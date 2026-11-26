@@ -272,9 +272,9 @@ suite('external purity summary', function () {
 
             assert.strictEqual(purityFor([], files), 'unknown');
             assert.strictEqual(exportHasPureObjectReturnForOrigin(namespace, source, resolveRuntimeModule), false);
-            assert.strictEqual(purityFor([ 'namespace' ], files), 'pure-object');
+            assert.strictEqual(purityFor([ 'namespace' ], files), 'module-namespace');
             assert.strictEqual(purityFor([ 'namespace', 'nested', 'object' ], files), 'pure-callable');
-            assert.strictEqual(purityFor([ 'local' ], files), 'pure-object');
+            assert.strictEqual(purityFor([ 'local' ], files), 'module-namespace');
             assert.strictEqual(purityFor([ 'local', 'nested', 'object' ], files), 'pure-callable');
         });
 

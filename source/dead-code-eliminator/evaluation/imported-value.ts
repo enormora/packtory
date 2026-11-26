@@ -1,5 +1,6 @@
 import {
     Node as TypeScriptMorphNode,
+    SyntaxKind,
     type CallExpression,
     type Expression,
     type PropertyAccessExpression
@@ -23,19 +24,33 @@ import { importedResult, opaqueResult, originOf, type AbstractValue } from './ab
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluationEnvironmentOf, type EvaluationEnvironment } from './evaluation-environment.ts';
 
-function shapeIsStable(expression: Expression, environment: EvaluationEnvironment): boolean {
-    return expressionBindingShapeIsStable(
-        expression,
-        createRuntimeCallablePurityProof(environment.resolveRuntimeModule)
-    );
-}
-
 function exportPurity(
     origin: ImportedExpressionOrigin,
     expression: Expression,
     environment: EvaluationEnvironment
 ): ExportPurity {
     return exportPurityForOrigin(origin, expression.getSourceFile(), environment.resolveRuntimeModule);
+}
+
+function originIsModuleNamespace(
+    origin: ImportedExpressionOrigin,
+    expression: Expression,
+    environment: EvaluationEnvironment
+): boolean {
+    return origin.path.length === 0 || exportPurity(origin, expression, environment) === 'module-namespace';
+}
+
+function readsModuleNamespaceMember(expression: Expression, environment: EvaluationEnvironment): boolean {
+    const member = unwrapExpression(expression).asKind(SyntaxKind.PropertyAccessExpression);
+    const namespaceOrigin = member === undefined ? undefined : resolveImportedExpressionPath(member.getExpression());
+    return namespaceOrigin !== undefined && originIsModuleNamespace(namespaceOrigin, expression, environment);
+}
+
+function shapeIsStable(expression: Expression, environment: EvaluationEnvironment): boolean {
+    return readsModuleNamespaceMember(expression, environment) || expressionBindingShapeIsStable(
+        expression,
+        createRuntimeCallablePurityProof(environment.resolveRuntimeModule)
+    );
 }
 
 function exportedResult(

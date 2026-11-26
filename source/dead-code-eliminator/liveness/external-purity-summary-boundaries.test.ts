@@ -183,7 +183,7 @@ suite('external purity summary boundaries', function () {
 
         assert.strictEqual(
             exportPurityForOrigin({ from: 'schema-lib', path: [ 'selected' ] }, source, resolveRuntimeModule),
-            'pure-object'
+            'module-namespace'
         );
         const inputs = observation.snapshot();
         if (inputs === null) {

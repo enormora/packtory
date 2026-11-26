@@ -27,7 +27,7 @@ import {
     type BuilderFunction
 } from './builder-return.ts';
 
-export type ExportPurity = 'pure-callable' | 'pure-object' | 'unknown';
+export type ExportPurity = 'module-namespace' | 'pure-callable' | 'pure-object' | 'unknown';
 
 type ExportPath = ImportedExpressionOrigin['path'];
 type RequestedExportPath = readonly [string, ...ExportPath];
@@ -300,7 +300,7 @@ function mergeNamespaceExports(context: SummaryContext, exportedName: string, mo
             context.exportPurities.set([ exportedName, ...entry.path ], entry.purity);
         }
     } else {
-        context.exportPurities.set([ exportedName ], 'pure-object');
+        context.exportPurities.set([ exportedName ], 'module-namespace');
     }
 }
 
