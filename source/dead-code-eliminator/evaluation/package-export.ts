@@ -1,6 +1,9 @@
 import {
     Node as TypeScriptMorphNode,
+    SyntaxKind,
     type ExportDeclaration,
+    type ImportSpecifier,
+    type NamespaceImport,
     type FunctionDeclaration,
     type SourceFile,
     type Statement,
@@ -10,11 +13,41 @@ import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
 
 export type PackageExportDeclaration = FunctionDeclaration | VariableDeclaration;
 
-function localDeclaration(declaration: TypeScriptMorphNode): PackageExportDeclaration | undefined {
-    if (TypeScriptMorphNode.isFunctionDeclaration(declaration)) {
+export type PackageBinding = PackageExportDeclaration | SourceFile;
+
+type ModuleExportLookup = (source: SourceFile, name: string) => PackageBinding | undefined;
+
+const maximumReexportDepth = 64;
+
+function importedModule(declaration: ImportSpecifier | NamespaceImport): SourceFile | undefined {
+    const importDeclaration = declaration.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration);
+    return resolveRuntimeModule(importDeclaration.getModuleSpecifierValue(), declaration.getSourceFile());
+}
+
+function importedBinding(
+    declaration: TypeScriptMorphNode | undefined,
+    lookupModuleExport: ModuleExportLookup
+): PackageBinding | undefined {
+    if (TypeScriptMorphNode.isNamespaceImport(declaration)) {
+        return importedModule(declaration);
+    }
+    if (!TypeScriptMorphNode.isImportSpecifier(declaration)) {
+        return undefined;
+    }
+    const target = importedModule(declaration);
+    return target === undefined ? undefined : lookupModuleExport(target, declaration.getName());
+}
+
+function localBinding(
+    declaration: TypeScriptMorphNode | undefined,
+    lookupModuleExport: ModuleExportLookup
+): PackageBinding | undefined {
+    if (
+        TypeScriptMorphNode.isFunctionDeclaration(declaration) || TypeScriptMorphNode.isVariableDeclaration(declaration)
+    ) {
         return declaration;
     }
-    return TypeScriptMorphNode.isVariableDeclaration(declaration) ? declaration : undefined;
+    return importedBinding(declaration, lookupModuleExport);
 }
 
 function declaredExport(statement: Statement, name: string): PackageExportDeclaration | undefined {
@@ -29,64 +62,87 @@ function declaredExport(statement: Statement, name: string): PackageExportDeclar
     });
 }
 
-function localSpecifierExport(declaration: ExportDeclaration, name: string): PackageExportDeclaration | undefined {
-    for (const specifier of declaration.getNamedExports()) {
-        const exportedName = specifier.getAliasNode()?.getText() ?? specifier.getName();
-        const [ target ] = exportedName === name ? specifier.getLocalTargetDeclarations() : [];
-        if (target !== undefined) {
-            return localDeclaration(target);
-        }
-    }
-    return undefined;
+function exportedNameOf(specifier: ReturnType<ExportDeclaration['getNamedExports']>[number]): string {
+    return specifier.getAliasNode()?.getText() ?? specifier.getName();
 }
 
-function reexportedName(declaration: ExportDeclaration, name: string): string | undefined {
-    if (declaration.getNamespaceExport() !== undefined) {
-        return undefined;
-    }
+function localSpecifierExport(
+    declaration: ExportDeclaration,
+    name: string,
+    lookupModuleExport: ModuleExportLookup
+): PackageBinding | undefined {
+    const specifier = declaration.getNamedExports().find(function (candidate) {
+        return exportedNameOf(candidate) === name;
+    });
+    const [ target ] = specifier?.getLocalTargetDeclarations() ?? [];
+    return localBinding(target, lookupModuleExport);
+}
+
+function namedReexportBinding(
+    declaration: ExportDeclaration,
+    target: SourceFile,
+    name: string,
+    lookupModuleExport: ModuleExportLookup
+): PackageBinding | undefined {
     const specifiers = declaration.getNamedExports();
     if (specifiers.length === 0) {
-        return name;
+        return name === 'default' ? undefined : lookupModuleExport(target, name);
     }
     const specifier = specifiers.find(function (candidate) {
-        return (candidate.getAliasNode()?.getText() ?? candidate.getName()) === name;
+        return exportedNameOf(candidate) === name;
     });
-    return specifier?.getName();
+    return specifier === undefined ? undefined : lookupModuleExport(target, specifier.getName());
 }
 
-type ModuleExportLookup = (source: SourceFile, name: string) => PackageExportDeclaration | undefined;
+function reexportBinding(
+    declaration: ExportDeclaration,
+    specifier: string,
+    name: string,
+    lookupModuleExport: ModuleExportLookup
+): PackageBinding | undefined {
+    const target = resolveRuntimeModule(specifier, declaration.getSourceFile());
+    if (target === undefined) {
+        return undefined;
+    }
+    const namespace = declaration.getNamespaceExport();
+    if (namespace === undefined) {
+        return namedReexportBinding(declaration, target, name, lookupModuleExport);
+    }
+    return namespace.getName() === name ? target : undefined;
+}
 
 function statementExport(
     statement: Statement,
     name: string,
     lookupModuleExport: ModuleExportLookup
-): PackageExportDeclaration | undefined {
+): PackageBinding | undefined {
     if (!TypeScriptMorphNode.isExportDeclaration(statement)) {
         return declaredExport(statement, name);
     }
     const specifier = statement.getModuleSpecifierValue();
-    if (specifier === undefined) {
-        return localSpecifierExport(statement, name);
-    }
-    const sourceName = reexportedName(statement, name);
-    if (sourceName === undefined) {
-        return undefined;
-    }
-    const target = resolveRuntimeModule(specifier, statement.getSourceFile());
-    return target === undefined ? undefined : lookupModuleExport(target, sourceName);
+    return specifier === undefined
+        ? localSpecifierExport(statement, name, lookupModuleExport)
+        : reexportBinding(statement, specifier, name, lookupModuleExport);
 }
 
-export function acyclicPackageExportDeclaration(
-    source: SourceFile,
-    name: string
-): PackageExportDeclaration | undefined {
+function exportBindingWithin(source: SourceFile, name: string, depth: number): PackageBinding | undefined {
+    if (depth > maximumReexportDepth) {
+        return undefined;
+    }
+    const lookupModuleExport: ModuleExportLookup = function (target, targetName) {
+        return exportBindingWithin(target, targetName, depth + 1);
+    };
     for (const statement of source.getStatements()) {
-        const found = statementExport(statement, name, acyclicPackageExportDeclaration);
+        const found = statementExport(statement, name, lookupModuleExport);
         if (found !== undefined) {
             return found;
         }
     }
     return undefined;
+}
+
+export function packageExportBinding(source: SourceFile, name: string): PackageBinding | undefined {
+    return exportBindingWithin(source, name, 0);
 }
 
 export function isPackageSource(source: SourceFile): boolean {

@@ -32,7 +32,7 @@ export function shareableConstantValue(
     if (bindingIsMutated(name)) {
         return opaqueResult('value');
     }
-    return isRecordResult(value)
+    return isRecordResult(value) && value.value.mutable
         ? recordShape(name, unwrapExpression(initializer))
         : value;
 }

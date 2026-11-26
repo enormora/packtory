@@ -21,6 +21,7 @@ export function createEvaluationContext(
         depth: 0,
         readConstant,
         consume: createEvaluationBudget(maximumEvaluationSteps),
+        interpretPackages: false,
         evaluate: evaluateExpression,
         execute: evaluateStatement,
         call

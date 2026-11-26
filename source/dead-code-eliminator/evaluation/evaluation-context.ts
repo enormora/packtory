@@ -63,6 +63,7 @@ export const normalCompletion: Completion = { type: 'normal' };
 export type EvaluationContext = {
     readonly locals: LocalScope;
     readonly consume: () => boolean;
+    readonly interpretPackages: boolean;
     readonly depth: number;
     readonly readConstant: (identifier: Identifier) => AbstractValue | undefined;
     readonly evaluate: (expression: TypeScriptMorphNodeType, context: EvaluationContext) => AbstractValue | undefined;

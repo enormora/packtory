@@ -61,6 +61,11 @@ function exportedResult(
     return importedResult(purity === 'pure-callable' ? 'callable' : 'object', origin);
 }
 
+function unknownImportValue(origin: ImportedExpressionOrigin, identifier: Expression): AbstractValue {
+    const interpreted = origin.path.length > 0 ? packageImportValue(origin, identifier) : undefined;
+    return interpreted ?? opaqueResult('value');
+}
+
 function summarizedImportValue(
     origin: ImportedExpressionOrigin,
     identifier: Expression,
@@ -68,7 +73,7 @@ function summarizedImportValue(
 ): AbstractValue {
     const purity = exportPurity(origin, identifier, environment);
     return purity === 'unknown'
-        ? packageImportValue(origin, identifier) ?? opaqueResult('value')
+        ? unknownImportValue(origin, identifier)
         : exportedResult(origin, purity);
 }
 

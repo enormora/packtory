@@ -81,6 +81,7 @@ function allocateArray(entries: readonly ArrayEntry[]): AbstractValue {
     }
     return {
         value: {
+            mutable: true,
             propertyReference(key) {
                 return properties.get(key);
             }

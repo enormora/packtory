@@ -1,24 +1,24 @@
-import { SyntaxKind, type SourceFile, type VariableDeclaration } from 'ts-morph';
+import type { SourceFile, VariableDeclaration } from 'ts-morph';
 import { opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { createCallEvaluator } from './callee-evaluation.ts';
-import { declarationOf, type EvaluationContext } from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import type { PackageModule } from './evaluation-environment.ts';
-import { intrinsicUndefinedValue } from './global-reference.ts';
 import { constantBinding } from './imported-constant.ts';
 import { createEvaluationContext } from './local-call.ts';
 import { sourceIsEvaluable } from './evaluable-source.ts';
 import { shareableConstantValue } from './shareable-constant.ts';
+import { createNamespaceValue, moduleBindingValue } from './package-binding.ts';
 
-function createPackageModule(source: SourceFile): PackageModule {
+type PackageModules = (source: SourceFile) => PackageModule;
+
+function createPackageModule(source: SourceFile, modules: PackageModules): PackageModule {
     const sourceIsSafe = sourceIsEvaluable(source);
     const values = new Map<VariableDeclaration, AbstractValue | undefined>();
     const callEvaluator = createCallEvaluator(source)();
+    let namespace: AbstractValue | null = null;
     const module: PackageModule = {
         readConstant(identifier) {
-            const declaration = declarationOf(identifier)?.asKind(SyntaxKind.VariableDeclaration);
-            return declaration?.getSourceFile() === source
-                ? module.bindingValue(declaration)
-                : intrinsicUndefinedValue(identifier);
+            return moduleBindingValue(identifier, modules);
         },
         call: callEvaluator,
         bindingValue(declaration) {
@@ -27,22 +27,30 @@ function createPackageModule(source: SourceFile): PackageModule {
                 return values.get(declaration);
             }
             values.set(declaration, undefined);
-            const context: EvaluationContext = createEvaluationContext(module.call, module.readConstant);
+            const context: EvaluationContext = {
+                ...createEvaluationContext(module.call, module.readConstant),
+                interpretPackages: true
+            };
             const evaluatedValue = context.evaluate(binding.expression, context);
             const value = shareableConstantValue(declaration, binding.expression, evaluatedValue) ??
                 opaqueResult('value');
             values.set(declaration, value);
             return value;
+        },
+        namespace() {
+            namespace = namespace ?? createNamespaceValue(source, modules);
+            return namespace;
         }
     };
     return module;
 }
 
-export function createPackageModules(): (source: SourceFile) => PackageModule {
+export function createPackageModules(): PackageModules {
     const modules = new WeakMap<SourceFile, PackageModule>();
-    return function (source) {
-        const module = modules.get(source) ?? createPackageModule(source);
+    const moduleOf: PackageModules = function (source) {
+        const module = modules.get(source) ?? createPackageModule(source, moduleOf);
         modules.set(source, module);
         return module;
     };
+    return moduleOf;
 }

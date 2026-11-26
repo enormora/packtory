@@ -4,11 +4,12 @@ import type { PureImportTrust } from '../../configuration/dead-code-elimination-
 import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import type { GlobalPath } from './global-path.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
-import type { AbstractValue } from './abstract-value.ts';
+import { opaqueResult, type AbstractValue } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 
 export type PackageModule = Pick<EvaluationContext, 'call' | 'readConstant'> & {
     readonly bindingValue: (declaration: VariableDeclaration) => AbstractValue | undefined;
+    readonly namespace: () => AbstractValue;
 };
 
 export type IntrinsicIntegrity = {
@@ -34,7 +35,12 @@ function unregisteredEnvironment(): EvaluationEnvironment {
         resolveRuntimeModule,
         readImportedConstant: constant(undefined),
         packageModule() {
-            return { readConstant: constant(undefined), call: constant(undefined), bindingValue: constant(undefined) };
+            return {
+                readConstant: constant(undefined),
+                call: constant(undefined),
+                bindingValue: constant(undefined),
+                namespace: constant(opaqueResult('value'))
+            };
         }
     };
 }

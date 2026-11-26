@@ -1,7 +1,7 @@
 import { Node as TypeScriptMorphNode, type CallExpression, type ParameterDeclaration, type SourceFile } from 'ts-morph';
 import { isDefined } from 'remeda';
 import { hasDynamicScope } from '../dynamic-scope.ts';
-import { closureContext } from './closure-context.ts';
+import { annotatedPackageClosureValue, closureContext } from './closure-context.ts';
 import {
     distributedArguments,
     distributedResult,
@@ -208,7 +208,11 @@ function calleeValueCall(
 ): AbstractValue | undefined {
     const callee = context.evaluate(call.getExpression(), context);
     const closureValue = callee === undefined ? undefined : distributedResult(callee, function (alternative) {
-        return isClosureResult(alternative) ? evaluateClosureCall(alternative.value, call, values, context) : undefined;
+        if (!isClosureResult(alternative)) {
+            return undefined;
+        }
+        return evaluateClosureCall(alternative.value, call, values, context) ??
+            annotatedPackageClosureValue(alternative.value);
     });
     return closureValue ?? nonLocalCallValue(call, values, context);
 }

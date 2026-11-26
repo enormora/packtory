@@ -6,6 +6,7 @@ export function createBoundedEvaluationContext(depth: number, fuel: number): Eva
     let remaining = fuel;
     return {
         depth,
+        interpretPackages: false,
         locals: createLocalScope(new Map()),
         consume() {
             remaining -= 1;

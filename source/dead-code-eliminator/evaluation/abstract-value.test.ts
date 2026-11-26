@@ -30,6 +30,7 @@ suite('abstract values', function () {
             test(`does not coerce records for ${SyntaxKind[operator]}`, function () {
                 const record = {
                     value: {
+                        mutable: true,
                         propertyReference() {
                             throw new Error('unexpected record coercion');
                         }

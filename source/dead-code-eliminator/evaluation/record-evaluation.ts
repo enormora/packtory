@@ -90,6 +90,7 @@ function createRecordAllocation(): RecordAllocation {
     const properties = new Map<string, StoredRecordField>();
     let nullPrototype = false;
     const value: AllocatedRecord = {
+        mutable: true,
         propertyReference(key) {
             const field = properties.get(key);
             if (field?.type === 'opaque' || !nullPrototype && field === undefined) {

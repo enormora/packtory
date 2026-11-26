@@ -19,6 +19,7 @@ import {
 export type AllocatedRecord = {
     readonly opaque?: never;
     readonly propertyReference: (key: string) => EvaluationReference | undefined;
+    readonly mutable: boolean;
 };
 
 type RecordResult = { readonly value: AllocatedRecord; };

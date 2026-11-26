@@ -10,7 +10,7 @@ import { createRuntimeSourceEvaluation, type PrimitiveEvaluator } from '../evalu
 import type { EvaluatedValue } from '../evaluation/primitive-value.ts';
 import { createPureCallResolver, type PureCallResolver } from '../evaluation/pure-local-call.ts';
 import { createFunctionSpecialization } from './function-specialization.ts';
-import { expressionIsWriteTarget } from './expression-write.ts';
+import { expressionIsWriteTarget, expressionNeedsReference } from './expression-write.ts';
 import { primitiveSource } from './primitive-source.ts';
 import { sourceReplacement } from './source-replacement.ts';
 
@@ -54,7 +54,7 @@ function valueSpecializationEdits(
     if (!isSpecializableExpression(expression) || expressionIsWriteTarget(expression)) {
         return [];
     }
-    const edit = editForExpression(expression, evaluate);
+    const edit = expressionNeedsReference(expression) ? undefined : editForExpression(expression, evaluate);
     return edit === undefined ? identityExpressionEdits(expression, resolveCall) : [ edit ];
 }
 

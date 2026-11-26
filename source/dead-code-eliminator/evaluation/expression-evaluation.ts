@@ -4,7 +4,7 @@ import { unwrapExpression } from '../expression-unwrapping.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import type { AbstractValue } from './abstract-value.ts';
 import { evaluateArray } from './array-evaluation.ts';
-import { evaluateIdentifier, evaluateMember } from './reference-evaluation.ts';
+import { evaluateIdentifier, evaluateMember, packageInterpretationValue } from './reference-evaluation.ts';
 import { evaluateRecordExpression } from './record-evaluation.ts';
 import { evaluateLiteral } from './literal-evaluation.ts';
 import { evaluateBinary, evaluateConditional, evaluateKeywordUnary, evaluateUnary } from './operator-evaluation.ts';
@@ -50,7 +50,9 @@ export function evaluateExpression(
     expression: TypeScriptMorphNodeType,
     context: EvaluationContext
 ): AbstractValue | undefined {
-    return context.consume() && TypeScriptMorphNode.isExpression(expression)
-        ? expressionValue(unwrapExpression(expression), context)
-        : undefined;
+    if (!context.consume() || !TypeScriptMorphNode.isExpression(expression)) {
+        return undefined;
+    }
+    const node = unwrapExpression(expression);
+    return expressionValue(node, context) ?? packageInterpretationValue(node, context, expressionValue);
 }

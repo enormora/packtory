@@ -18,17 +18,40 @@ function staticDependencies(source: SourceFile): readonly SourceFile[] {
     });
 }
 
-export function packageGraphIsAcyclic(source: SourceFile): boolean {
+function packageRootOf(source: SourceFile): string {
+    const filePath = source.getFilePath();
+    const marker = '/node_modules/';
+    if (!filePath.includes(marker)) {
+        return filePath;
+    }
+    const nameStart = filePath.lastIndexOf(marker) + marker.length;
+    const scopeEnd = filePath.startsWith('@', nameStart) ? filePath.indexOf('/', nameStart) + 1 : nameStart;
+    return filePath.slice(0, filePath.indexOf('/', scopeEnd));
+}
+
+function cycleStaysInPackage(stack: readonly SourceFile[], repeated: SourceFile): boolean {
+    const cycle = stack.slice(stack.indexOf(repeated));
+    const root = packageRootOf(repeated);
+    return cycle.every(function (module) {
+        return packageRootOf(module) === root;
+    });
+}
+
+export function packageGraphIsSelfContained(source: SourceFile): boolean {
     const finished = new Set<SourceFile>();
     let expansions = 0;
-    function exceedsExpansions(module: SourceFile): boolean {
+    function leavesThrough(module: SourceFile, stack: readonly SourceFile[]): boolean {
         if (finished.has(module)) {
             return false;
         }
         expansions += 1;
-        const exceeded = expansions > maximumModuleExpansions || staticDependencies(module).some(exceedsExpansions);
+        const leaves = expansions > maximumModuleExpansions || staticDependencies(module).some(function (dependency) {
+            return stack.includes(dependency)
+                ? !cycleStaysInPackage(stack, dependency)
+                : leavesThrough(dependency, [ ...stack, dependency ]);
+        });
         finished.add(module);
-        return exceeded;
+        return leaves;
     }
-    return !exceedsExpansions(source);
+    return !leavesThrough(source, [ source ]);
 }

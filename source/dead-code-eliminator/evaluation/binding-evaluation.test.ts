@@ -37,6 +37,7 @@ suite('local binding evaluation bounds', function () {
                 declaration,
                 {
                     value: {
+                        mutable: true,
                         propertyReference() {
                             assert.fail('An unknown key cannot select an own property');
                         }
