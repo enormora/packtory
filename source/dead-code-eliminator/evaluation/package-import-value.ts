@@ -7,10 +7,11 @@ import { evaluationEnvironmentOf } from './evaluation-environment.ts';
 import { packageBindingValue } from './package-binding.ts';
 import { isPackageSource, packageExportBinding, type PackageBinding } from './package-export.ts';
 import { packageGraphIsSelfContained } from './package-module-graph.ts';
+import { resolveModuleOnce } from './package-resolution.ts';
 
 function readablePackageSource(origin: ImportedExpressionOrigin, identifier: Expression): SourceFile | undefined {
     const importer = identifier.getSourceFile();
-    const source = evaluationEnvironmentOf(importer).resolveRuntimeModule(origin.from, importer);
+    const source = resolveModuleOnce(evaluationEnvironmentOf(importer).resolveRuntimeModule, origin.from, importer);
     return source !== undefined && isPackageSource(source) && packageGraphIsSelfContained(source) ? source : undefined;
 }
 

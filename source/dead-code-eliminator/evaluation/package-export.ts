@@ -9,7 +9,7 @@ import {
     type Statement,
     type VariableDeclaration
 } from 'ts-morph';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolvePackageModule } from './package-resolution.ts';
 
 export type PackageExportDeclaration = FunctionDeclaration | VariableDeclaration;
 
@@ -21,7 +21,7 @@ const maximumReexportDepth = 64;
 
 function importedModule(declaration: ImportSpecifier | NamespaceImport): SourceFile | undefined {
     const importDeclaration = declaration.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration);
-    return resolveRuntimeModule(importDeclaration.getModuleSpecifierValue(), declaration.getSourceFile());
+    return resolvePackageModule(importDeclaration.getModuleSpecifierValue(), declaration.getSourceFile());
 }
 
 function importedBinding(
@@ -100,7 +100,7 @@ function reexportBinding(
     name: string,
     lookupModuleExport: ModuleExportLookup
 ): PackageBinding | undefined {
-    const target = resolveRuntimeModule(specifier, declaration.getSourceFile());
+    const target = resolvePackageModule(specifier, declaration.getSourceFile());
     if (target === undefined) {
         return undefined;
     }

@@ -1,5 +1,5 @@
 import { Node as TypeScriptMorphNode, type SourceFile, type Statement } from 'ts-morph';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolvePackageModule } from './package-resolution.ts';
 
 const maximumModuleExpansions = 256;
 
@@ -13,7 +13,7 @@ function moduleSpecifierOf(statement: Statement): string | undefined {
 function staticDependencies(source: SourceFile): readonly SourceFile[] {
     return source.getStatements().flatMap(function (statement) {
         const specifier = moduleSpecifierOf(statement);
-        const dependency = specifier === undefined ? undefined : resolveRuntimeModule(specifier, source);
+        const dependency = specifier === undefined ? undefined : resolvePackageModule(specifier, source);
         return dependency === undefined ? [] : [ dependency ];
     });
 }
@@ -37,7 +37,7 @@ function cycleStaysInPackage(stack: readonly SourceFile[], repeated: SourceFile)
     });
 }
 
-export function packageGraphIsSelfContained(source: SourceFile): boolean {
+function walkPackageGraph(source: SourceFile): boolean {
     const finished = new Set<SourceFile>();
     let expansions = 0;
     function leavesThrough(module: SourceFile, stack: readonly SourceFile[]): boolean {
@@ -54,4 +54,12 @@ export function packageGraphIsSelfContained(source: SourceFile): boolean {
         return leaves;
     }
     return !leavesThrough(source, [ source ]);
+}
+
+const selfContainedGraphs = new WeakMap<SourceFile, { readonly selfContained: boolean; }>();
+
+export function packageGraphIsSelfContained(source: SourceFile): boolean {
+    const known = selfContainedGraphs.get(source) ?? { selfContained: walkPackageGraph(source) };
+    selfContainedGraphs.set(source, known);
+    return known.selfContained;
 }

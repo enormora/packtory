@@ -2,6 +2,7 @@ import { constant } from 'remeda';
 import {
     Node as TypeScriptMorphNode,
     type Identifier,
+    type FunctionDeclaration,
     type Node as TypeScriptMorphNodeType,
     type SourceFile
 } from 'ts-morph';
@@ -19,13 +20,24 @@ import {
 
 type PackageModules = (source: SourceFile) => PackageModule;
 
-function declarationValue(declaration: PackageExportDeclaration, modules: PackageModules): AbstractValue | undefined {
-    if (TypeScriptMorphNode.isVariableDeclaration(declaration)) {
-        return modules(declaration.getSourceFile()).bindingValue(declaration);
-    }
+const functionValues = new WeakMap<FunctionDeclaration, { readonly value: AbstractValue | undefined; }>();
+
+function stableFunctionValue(declaration: FunctionDeclaration): AbstractValue | undefined {
     return bindingValueIsStable(declaration.getNameNodeOrThrow())
         ? closureResult(declaration, createLocalScope(new Map()), undefined)
         : undefined;
+}
+
+function functionValue(declaration: FunctionDeclaration): AbstractValue | undefined {
+    const known = functionValues.get(declaration) ?? { value: stableFunctionValue(declaration) };
+    functionValues.set(declaration, known);
+    return known.value;
+}
+
+function declarationValue(declaration: PackageExportDeclaration, modules: PackageModules): AbstractValue | undefined {
+    return TypeScriptMorphNode.isVariableDeclaration(declaration)
+        ? modules(declaration.getSourceFile()).bindingValue(declaration)
+        : functionValue(declaration);
 }
 
 export function packageBindingValue(binding: PackageBinding, modules: PackageModules): AbstractValue | undefined {
