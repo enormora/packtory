@@ -10,7 +10,7 @@ import { evaluated } from './primitive-value.ts';
 
 function knownValue(content: string): AbstractValue | undefined {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
-    establishEvaluationEnvironment([ source ], undefined, resolveRuntimeModule);
+    establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).knownValue(expression);
 }
@@ -93,7 +93,7 @@ suite('string method calls', function () {
         ]
             .join('\n');
         const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
-        establishEvaluationEnvironment([ source ], undefined, resolveRuntimeModule);
+        establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
         const evaluation = createSourceEvaluation(source);
         const single = evaluation.knownValue(source.getVariableDeclarationOrThrow('single').getInitializerOrThrow());
         const nested = evaluation.knownValue(source.getVariableDeclarationOrThrow('value').getInitializerOrThrow());

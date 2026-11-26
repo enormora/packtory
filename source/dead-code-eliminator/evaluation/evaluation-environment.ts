@@ -1,9 +1,15 @@
 import { constant } from 'remeda';
-import type { Expression, Project, SourceFile } from 'ts-morph';
+import type { Expression, Project, SourceFile, VariableDeclaration } from 'ts-morph';
 import type { PureImportTrust } from '../../configuration/dead-code-elimination-settings.ts';
 import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import type { GlobalPath } from './global-path.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
+import type { AbstractValue } from './abstract-value.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
+
+export type PackageModule = Pick<EvaluationContext, 'call' | 'readConstant'> & {
+    readonly bindingValue: (declaration: VariableDeclaration) => AbstractValue | undefined;
+};
 
 export type IntrinsicIntegrity = {
     readonly isIntact: (path: GlobalPath) => boolean;
@@ -14,6 +20,7 @@ export type EvaluationEnvironment = {
     readonly pureImports: readonly PureImportTrust[];
     readonly resolveRuntimeModule: RuntimeModuleResolver;
     readonly readImportedConstant: (expression: Expression) => EvaluatedValue | undefined;
+    readonly packageModule: (source: SourceFile) => PackageModule;
 };
 
 function unregisteredEnvironment(): EvaluationEnvironment {
@@ -25,7 +32,10 @@ function unregisteredEnvironment(): EvaluationEnvironment {
         },
         pureImports: [],
         resolveRuntimeModule,
-        readImportedConstant: constant(undefined)
+        readImportedConstant: constant(undefined),
+        packageModule() {
+            return { readConstant: constant(undefined), call: constant(undefined), bindingValue: constant(undefined) };
+        }
     };
 }
 

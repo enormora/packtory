@@ -1,5 +1,6 @@
 import { Node as TypeScriptMorphNode, type Identifier, type Node as TypeScriptMorphNodeType } from 'ts-morph';
 import { hasDynamicScope } from '../dynamic-scope.ts';
+import { evaluated, type EvaluatedValue } from './primitive-value.ts';
 
 export function referencedSymbol(reference: Identifier): ReturnType<Identifier['getSymbol']> {
     const parent = reference.getParent();
@@ -19,4 +20,8 @@ export function resolvesToGlobal(reference: Identifier): boolean {
 
 export function intrinsicUndefined(reference: Identifier): boolean {
     return reference.getText() === 'undefined' && resolvesToGlobal(reference);
+}
+
+export function intrinsicUndefinedValue(reference: Identifier): EvaluatedValue | undefined {
+    return intrinsicUndefined(reference) ? evaluated(undefined) : undefined;
 }

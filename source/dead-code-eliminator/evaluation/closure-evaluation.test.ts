@@ -45,7 +45,8 @@ suite('closure evaluation', function () {
             'const run = () => compute();\nconst value = run();',
             'const run = async () => 1;\nconst value = run();',
             'const run = function () { return this; };\nconst value = run();',
-            'with (scope) {}\nconst run = () => 1;\nconst value = run();'
+            'with (scope) {}\nconst run = () => 1;\nconst value = run();',
+            'const read = () => late;\nconst value = read();\nconst late = 1;'
         ]
     ) {
         test(`keeps an unsupported closure call unknown: ${content}`, function () {

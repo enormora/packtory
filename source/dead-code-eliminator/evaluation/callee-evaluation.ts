@@ -1,6 +1,7 @@
 import { Node as TypeScriptMorphNode, type CallExpression, type ParameterDeclaration, type SourceFile } from 'ts-morph';
 import { isDefined } from 'remeda';
 import { hasDynamicScope } from '../dynamic-scope.ts';
+import { closureContext } from './closure-context.ts';
 import {
     distributedArguments,
     distributedResult,
@@ -190,12 +191,14 @@ function closureIsCallable(closure: LocalFunction): boolean {
 
 function evaluateClosureCall(
     closure: Closure,
+    call: CallExpression,
     values: readonly AbstractValue[],
     context: EvaluationContext
 ): AbstractValue | undefined {
-    return closureIsCallable(closure.closure)
-        ? evaluateFunctionInScope(closure.closure, values, context, closure.scope.fork())
-        : undefined;
+    const closureEvaluation = closureIsCallable(closure.closure) ? closureContext(closure, call, context) : undefined;
+    return closureEvaluation === undefined
+        ? undefined
+        : evaluateFunctionInScope(closure.closure, values, closureEvaluation, closure.scope.fork());
 }
 
 function calleeValueCall(
@@ -205,7 +208,7 @@ function calleeValueCall(
 ): AbstractValue | undefined {
     const callee = context.evaluate(call.getExpression(), context);
     const closureValue = callee === undefined ? undefined : distributedResult(callee, function (alternative) {
-        return isClosureResult(alternative) ? evaluateClosureCall(alternative.value, values, context) : undefined;
+        return isClosureResult(alternative) ? evaluateClosureCall(alternative.value, call, values, context) : undefined;
     });
     return closureValue ?? nonLocalCallValue(call, values, context);
 }

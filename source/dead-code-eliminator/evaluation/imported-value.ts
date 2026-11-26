@@ -22,6 +22,7 @@ import {
 import { createRuntimeCallablePurityProof } from '../runtime-call-purity.ts';
 import { importedResult, opaqueResult, originOf, type AbstractValue } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
+import { packageImportValue } from './package-import-value.ts';
 import { evaluationEnvironmentOf, type EvaluationEnvironment } from './evaluation-environment.ts';
 
 function exportPurity(
@@ -66,7 +67,9 @@ function summarizedImportValue(
     environment: EvaluationEnvironment
 ): AbstractValue {
     const purity = exportPurity(origin, identifier, environment);
-    return purity === 'unknown' ? opaqueResult('value') : exportedResult(origin, purity);
+    return purity === 'unknown'
+        ? packageImportValue(origin, identifier) ?? opaqueResult('value')
+        : exportedResult(origin, purity);
 }
 
 export function importedBindingValue(identifier: Expression): AbstractValue | undefined {

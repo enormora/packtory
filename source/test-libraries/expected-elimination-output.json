@@ -2045,7 +2045,7 @@
                             },
                             {
                                 "path": "consumer.js",
-                                "content": "import {key} from \"schema-lib\";({[key]:1});export function probe(){return 42;}"
+                                "content": "import \"schema-lib\";\n\nexport function probe(){return 42;}"
                             }
                         ]
                     },

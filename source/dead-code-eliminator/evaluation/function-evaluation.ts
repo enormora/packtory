@@ -1,6 +1,4 @@
 import type { SourceFile } from 'ts-morph';
-import { hasDynamicScope } from '../dynamic-scope.ts';
-import { runtimeSourceIsValid } from '../runtime-source-validity.ts';
 import { intrinsicUndefined } from './global-reference.ts';
 import {
     createCallEvaluator,
@@ -11,6 +9,7 @@ import {
 import type { LocalFunction } from './call-target.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { createEvaluationContext } from './local-call.ts';
+import { sourceIsEvaluable } from './evaluable-source.ts';
 import { primitiveResult } from './abstract-value.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
 
@@ -29,7 +28,7 @@ function createFunctionContext(source: SourceFile): (
     let sourceIsSafe: boolean | null = null;
     let evaluateCall: ReturnType<typeof createCallEvaluator> | null = null;
     return function (readConstant) {
-        sourceIsSafe = sourceIsSafe ?? (runtimeSourceIsValid(source) && !hasDynamicScope(source));
+        sourceIsSafe = sourceIsSafe ?? sourceIsEvaluable(source);
         if (!sourceIsSafe) {
             return undefined;
         }
