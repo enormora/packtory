@@ -59,6 +59,8 @@ type SummaryContext = {
 
 type SupportedObjectProperty = MethodDeclaration | PropertyAssignment;
 
+type ReexportNames = { readonly source: string; readonly exported: string; };
+
 function isNamedExportPath(path: ExportPath): path is RequestedExportPath {
     return typeof path[0] === 'string';
 }
@@ -231,11 +233,13 @@ function importedNamespaceSources(sourceFile: SourceFile): ReadonlyMap<string, s
 
 function mergeNestedNamedExport(
     context: SummaryContext,
-    exportedName: string,
+    names: ReexportNames,
     summary: ExternalPuritySummary
 ): void {
     for (const entry of summary.exports.values()) {
-        context.exportPurities.set([ exportedName, ...entry.path.slice(1) ], entry.purity);
+        if (entry.path[0] === names.source) {
+            context.exportPurities.set([ names.exported, ...entry.path.slice(1) ], entry.purity);
+        }
     }
 }
 
@@ -252,7 +256,7 @@ function mergeNamedExport(
             ...context.requestedPath.slice(1)
         ]);
         if (summary !== undefined) {
-            mergeNestedNamedExport(context, exportedName, summary);
+            mergeNestedNamedExport(context, { source: sourceName, exported: exportedName }, summary);
         }
     }
 }
@@ -323,10 +327,37 @@ function mergeNamespaceReexport(
     mergeNamespaceExports(context, exportedName, namespaceSource);
 }
 
+function* functionDeclarationEntries(declaration: FunctionDeclaration): Iterable<ExportPurityEntry> {
+    const name = declaration.getNameNodeOrThrow();
+    if (bindingValueIsStable(name)) {
+        yield* callableExportEntries(name.getText(), declaration);
+    }
+}
+
+function* localDeclarationEntries(declaration: TypeScriptMorphNode): Iterable<ExportPurityEntry> {
+    if (TypeScriptMorphNode.isFunctionDeclaration(declaration)) {
+        yield* functionDeclarationEntries(declaration);
+    }
+    if (TypeScriptMorphNode.isVariableDeclaration(declaration)) {
+        yield* variableExportEntries(declaration);
+    }
+}
+
+function mergeLocalNamedExport(context: SummaryContext, namedExport: ExportSpecifier): void {
+    const exportedName = namedExport.getAliasNode()?.getText() ?? namedExport.getName();
+    for (const declaration of namedExport.getLocalTargetDeclarations()) {
+        for (const [ path, purity ] of localDeclarationEntries(declaration)) {
+            context.exportPurities.set([ exportedName, ...path.slice(1) ], purity);
+        }
+    }
+}
+
 function mergeLocalExportDeclaration(context: SummaryContext, declaration: ExportDeclaration): void {
     for (const namedExport of declaration.getNamedExports()) {
         const namespaceSource = context.namespaces.get(namedExport.getName());
-        if (namespaceSource !== undefined) {
+        if (namespaceSource === undefined) {
+            mergeLocalNamedExport(context, namedExport);
+        } else {
             mergeNamespaceReexport(context, namedExport, namespaceSource);
         }
     }
@@ -342,15 +373,10 @@ function mergeExportDeclaration(context: SummaryContext, declaration: ExportDecl
 }
 
 function addFunctionExport(statement: FunctionDeclaration, context: SummaryContext): void {
-    if (!statement.isExported()) {
+    if (!statement.hasExportKeyword() || statement.getName() !== context.requestedPath[0]) {
         return;
     }
-    const name = statement.getNameNode();
-    const [ requestedName ] = context.requestedPath;
-    if (name?.getText() !== requestedName || !bindingValueIsStable(name)) {
-        return;
-    }
-    for (const [ path, purity ] of callableExportEntries(requestedName, statement)) {
+    for (const [ path, purity ] of functionDeclarationEntries(statement)) {
         context.exportPurities.set(path, purity);
     }
 }

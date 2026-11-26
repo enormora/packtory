@@ -284,9 +284,7 @@ suite('external purity summary', function () {
                 content: [
                     'export const z = { value: 1, ...extra };',
                     'export const count = 1;',
-                    'export let missingInitializer;',
-                    'const hidden = () => ({});',
-                    'export { hidden as visible };'
+                    'export let missingInitializer;'
                 ]
                     .join('\n')
             } ];
@@ -296,7 +294,6 @@ suite('external purity summary', function () {
             assert.strictEqual(purityFor([ 'count' ], files), 'unknown');
             assert.strictEqual(purityFor([ 'missingInitializer' ], files), 'unknown');
             assert.strictEqual(purityFor([ 'S' ], files), 'unknown');
-            assert.strictEqual(purityFor([ 'visible' ], files), 'unknown');
             assert.strictEqual(purityFor([ 'missing' ], files), 'unknown');
         });
 

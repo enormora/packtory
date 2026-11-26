@@ -53,6 +53,16 @@ suite('Zod purity integration', function () {
         assert.strictEqual(isPure(expression), true);
     });
 
+    test('proves Zod mini enum construction pure through its aliased export', function () {
+        const sourceFile = sourceFileWithInstalledPackages(
+            'import { z } from "zod/mini";\nconst schema = z.enum([ "first", "second" ]);',
+            undefined
+        );
+        const expression = sourceFile.getVariableDeclarationOrThrow('schema').getInitializerOrThrow();
+
+        assert.strictEqual(createExpressionPurityChecker()(expression), true);
+    });
+
     test('classifies trusted Zod mini fluent builder calls as pure', function () {
         const classifySideEffects = createSideEffectClassifier();
         const sourceFile = sourceFileWithInstalledPackages(
