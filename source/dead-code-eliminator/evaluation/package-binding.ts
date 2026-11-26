@@ -1,3 +1,4 @@
+import { constant } from 'remeda';
 import {
     Node as TypeScriptMorphNode,
     type Identifier,
@@ -6,6 +7,7 @@ import {
 } from 'ts-morph';
 import { bindingValueIsStable } from '../binding-stability.ts';
 import { closureResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
+import { createFixedRecord, dataSlot } from './object-model.ts';
 import { createLocalScope, declarationOf } from './evaluation-context.ts';
 import { intrinsicUndefinedValue } from './global-reference.ts';
 import type { PackageModule } from './evaluation-environment.ts';
@@ -14,7 +16,6 @@ import {
     type PackageBinding,
     type PackageExportDeclaration
 } from './package-export.ts';
-import { evaluated } from './primitive-value.ts';
 
 type PackageModules = (source: SourceFile) => PackageModule;
 
@@ -23,7 +24,7 @@ function declarationValue(declaration: PackageExportDeclaration, modules: Packag
         return modules(declaration.getSourceFile()).bindingValue(declaration);
     }
     return bindingValueIsStable(declaration.getNameNodeOrThrow())
-        ? closureResult(declaration, createLocalScope(new Map()))
+        ? closureResult(declaration, createLocalScope(new Map()), undefined)
         : undefined;
 }
 
@@ -34,18 +35,14 @@ export function packageBindingValue(binding: PackageBinding, modules: PackageMod
 }
 
 export function createNamespaceValue(source: SourceFile, modules: PackageModules): AbstractValue {
-    return {
-        value: {
-            mutable: false,
-            propertyReference(key) {
-                const binding = packageExportBinding(source, key);
-                const value = binding === undefined
-                    ? evaluated(undefined)
-                    : packageBindingValue(binding, modules) ?? opaqueResult('value');
-                return { value };
-            }
-        }
-    };
+    const namespace = createFixedRecord(function (key) {
+        const binding = packageExportBinding(source, key);
+        const value = binding === undefined
+            ? undefined
+            : packageBindingValue(binding, modules) ?? opaqueResult('value');
+        return value === undefined ? undefined : { ...dataSlot(value), writable: false, configurable: false };
+    }, constant(undefined));
+    return { value: namespace };
 }
 
 function isModuleDeclaration(

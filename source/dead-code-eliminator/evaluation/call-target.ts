@@ -7,7 +7,9 @@ import {
     type Expression,
     type FunctionDeclaration,
     type FunctionExpression,
+    type GetAccessorDeclaration,
     type MethodDeclaration,
+    type SetAccessorDeclaration,
     type NewExpression,
     type SourceFile,
     type ParameterDeclaration,
@@ -30,10 +32,12 @@ export function localFunction(node: TypeScriptMorphNode | undefined): LocalFunct
 }
 
 export type LocalFunction = ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration;
+
+export type ExecutableFunction = GetAccessorDeclaration | LocalFunction | SetAccessorDeclaration;
 export type CallTargetResolver = (call: CallExpression | NewExpression) => LocalFunction | undefined;
 type LocalFunctionPredicate = (target: LocalFunction) => boolean;
 
-export function runtimeParameters(target: LocalFunction): readonly ParameterDeclaration[] {
+export function runtimeParameters(target: ExecutableFunction): readonly ParameterDeclaration[] {
     return target.getParameters().filter(function hasRuntimeArgument(parameter) {
         return parameter.getName() !== 'this';
     });
@@ -58,7 +62,7 @@ function directiveText(statement: Statement): string | undefined {
     return TypeScriptMorphNode.isStringLiteral(expression) ? expression.getText() : undefined;
 }
 
-function sourceIsStrict(source: SourceFile): boolean {
+export function sourceIsStrict(source: SourceFile): boolean {
     if (ts.isExternalModule(source.compilerNode)) {
         return true;
     }

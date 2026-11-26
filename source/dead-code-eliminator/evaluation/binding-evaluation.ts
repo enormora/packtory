@@ -6,6 +6,7 @@ import {
 } from 'ts-morph';
 import { evaluatePropertyKey } from './property-key-evaluation.ts';
 import { distributedResult, isRecordResult, type AbstractValue, type EvaluationReference } from './abstract-value.ts';
+import { readProperty } from './object-model.ts';
 import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
 
 type LocalBinding = BindingElement | VariableDeclaration;
@@ -44,7 +45,7 @@ function initializeObjectBinding(
             return false;
         }
         const key = bindingKey(element, local);
-        const property = key === undefined ? undefined : value.value.propertyReference(key)?.value;
+        const property = key === undefined ? undefined : readProperty(value, key, element, local);
         const selected = property === undefined ? undefined : bindingValue(element, property, local);
         return selected !== undefined && initialize(element, selected, local);
     });

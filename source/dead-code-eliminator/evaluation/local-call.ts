@@ -8,7 +8,7 @@ import { evaluateExpression } from './expression-evaluation.ts';
 import { evaluateStatement } from './statement-evaluation.ts';
 import { constantValueFor, type KnownConstants } from './constant-binding.ts';
 import type { AbstractValue } from './abstract-value.ts';
-import { createCallEvaluator } from './callee-evaluation.ts';
+import { applyFunction, createCallEvaluator } from './callee-evaluation.ts';
 
 const maximumEvaluationSteps = 2048;
 
@@ -22,6 +22,9 @@ export function createEvaluationContext(
         readConstant,
         consume: createEvaluationBudget(maximumEvaluationSteps),
         interpretPackages: false,
+        allocation: {},
+        thisValue: undefined,
+        apply: applyFunction,
         evaluate: evaluateExpression,
         execute: evaluateStatement,
         call

@@ -30,7 +30,7 @@ test('only opaque objects and callables can carry an imported origin', function 
 
 test('allocated records cannot also describe opaque values', function () {
     type MixedValue = {
-        readonly propertyReference: AllocatedRecord['propertyReference'];
+        readonly ownSlot: AllocatedRecord['ownSlot'];
         readonly opaque: 'object';
         readonly origin: undefined;
     };

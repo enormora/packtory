@@ -9842,7 +9842,7 @@
                         "contents": [
                             {
                                 "path": "index.js",
-                                "content": "export function probe(){const object={};object[(\"answer\")]=42;return object.answer;}"
+                                "content": "export function probe(){return 42;}"
                             }
                         ]
                     }
@@ -25084,7 +25084,7 @@
                         "contents": [
                             {
                                 "path": "index.js",
-                                "content": "import \"schema-lib\";export function probe(){const {value=(42)}={};return value;}"
+                                "content": "import \"schema-lib\";export function probe(){return 42;}"
                             }
                         ]
                     },

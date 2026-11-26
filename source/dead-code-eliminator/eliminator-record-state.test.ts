@@ -82,8 +82,8 @@ const discardedRecordCases: readonly ReturnEvaluationCase[] = [ {
 }, {
     name: 'method overrides data',
     content: 'function compute(){return {n:0,n(){return 42;}};}export function probe(){return typeof compute().n;}',
-    discardable: false,
-    result: undefined
+    discardable: true,
+    result: { value: 'function' }
 }, {
     name: 'function-valued prototype setter',
     content: 'function compute(){return {__proto__:function(){},n:42};}export function probe(){return compute().n;}',

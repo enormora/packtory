@@ -47,6 +47,16 @@ function classExpressionValue(expression: ClassExpression, context: EvaluationCo
     return impure ? undefined : opaqueResult('value');
 }
 
+function functionScopedValue(expression: Expression, context: EvaluationContext): AbstractValue | undefined {
+    if (TypeScriptMorphNode.isFunctionExpression(expression) || TypeScriptMorphNode.isArrowFunction(expression)) {
+        return closureResult(expression, context.locals, context.thisValue);
+    }
+    if (TypeScriptMorphNode.isThisExpression(expression)) {
+        return context.thisValue;
+    }
+    return TypeScriptMorphNode.isRegularExpressionLiteral(expression) ? opaqueResult('value') : undefined;
+}
+
 export function evaluateLiteral(expression: Expression, context: EvaluationContext): AbstractValue | undefined {
     if (TypeScriptMorphNode.isTemplateExpression(expression)) {
         return evaluateTemplate(expression, context);
@@ -54,10 +64,5 @@ export function evaluateLiteral(expression: Expression, context: EvaluationConte
     if (TypeScriptMorphNode.isClassExpression(expression)) {
         return classExpressionValue(expression, context);
     }
-    if (TypeScriptMorphNode.isFunctionExpression(expression) || TypeScriptMorphNode.isArrowFunction(expression)) {
-        return closureResult(expression, context.locals);
-    }
-    return TypeScriptMorphNode.isRegularExpressionLiteral(expression)
-        ? opaqueResult('value')
-        : literalValue(expression);
+    return functionScopedValue(expression, context) ?? literalValue(expression);
 }

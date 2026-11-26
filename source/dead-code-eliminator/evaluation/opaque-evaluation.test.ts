@@ -26,7 +26,8 @@ const leafCases: readonly OpaqueCase[] = [
         discardable: true,
         result: undefined
     },
-    { content: 'const value = { ...{ get size() { return 1; } } };', discardable: false, result: undefined },
+    { content: 'const value = { ...{ get size() { return 1; } } };', discardable: true, result: undefined },
+    { content: 'const value = { ...{ get size() { return compute(); } } };', discardable: false, result: undefined },
     { content: 'const value = function () {};', discardable: true, result: undefined },
     { content: 'const value = () => 1;', discardable: true, result: undefined },
     { content: 'const value = /x/;', discardable: true, result: undefined },

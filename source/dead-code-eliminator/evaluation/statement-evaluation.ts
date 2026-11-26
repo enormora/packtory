@@ -316,7 +316,9 @@ function statementCompletion(statement: Statement, context: EvaluationContext): 
     if (TypeScriptMorphNode.isVariableStatement(statement)) {
         return executeVariable(statement, context);
     }
-    return TypeScriptMorphNode.isEmptyStatement(statement) ? normalCompletion : executeControlFlow(statement, context);
+    return TypeScriptMorphNode.isEmptyStatement(statement) || TypeScriptMorphNode.isFunctionDeclaration(statement)
+        ? normalCompletion
+        : executeControlFlow(statement, context);
 }
 
 export function evaluateStatement(statement: Statement, context: EvaluationContext): Completion | undefined {

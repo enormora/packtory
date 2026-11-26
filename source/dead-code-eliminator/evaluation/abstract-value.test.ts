@@ -30,11 +30,19 @@ suite('abstract values', function () {
             test(`does not coerce records for ${SyntaxKind[operator]}`, function () {
                 const record = {
                     value: {
+                        allocation: {},
+                        prototype: 'object',
                         mutable: true,
-                        propertyReference() {
+                        ownSlot() {
+                            throw new Error('unexpected record coercion');
+                        },
+                        ownEntries() {
+                            throw new Error('unexpected record coercion');
+                        },
+                        defineSlot() {
                             throw new Error('unexpected record coercion');
                         }
-                    }
+                    } as const
                 };
                 const primitive = evaluated(1);
                 assert.strictEqual(evaluateAbstractBinary(operator, record, primitive), undefined);

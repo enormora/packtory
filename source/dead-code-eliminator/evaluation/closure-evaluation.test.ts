@@ -32,7 +32,18 @@ suite('closure evaluation', function () {
                 2
             ],
             [ 'function apply(callback, input) { return callback(input); }\nconst value = apply((v) => v + 1, 1);', 2 ],
-            [ 'const increment = function (input) { return input + 1; };\nconst value = increment(1);', 2 ]
+            [ 'const increment = function (input) { return input + 1; };\nconst value = increment(1);', 2 ],
+            [ 'const read = function () { return this === undefined; };\nconst value = read();', true ],
+            [
+                'function run() { const holder = { value: 2, read() { return this.value; } }; return holder.read(); }\n' +
+                'const value = run();',
+                2
+            ],
+            [
+                'function run() { const holder = { value: 3, read() { return (() => this.value)(); } }; return holder.read(); }\n' +
+                'const value = run();',
+                3
+            ]
         ] as const
     ) {
         test(`calls a closure value: ${content}`, function () {
@@ -44,7 +55,6 @@ suite('closure evaluation', function () {
         const content of [
             'const run = () => compute();\nconst value = run();',
             'const run = async () => 1;\nconst value = run();',
-            'const run = function () { return this; };\nconst value = run();',
             'with (scope) {}\nconst run = () => 1;\nconst value = run();',
             'const read = () => late;\nconst value = read();\nconst late = 1;'
         ]

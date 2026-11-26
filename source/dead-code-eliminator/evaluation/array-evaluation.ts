@@ -5,14 +5,9 @@ import {
     type SpreadElement
 } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import {
-    maximumEvaluationDepth,
-    readOnlyBinding,
-    type EvaluationContext,
-    writableBinding
-} from './evaluation-context.ts';
-import { evaluated } from './primitive-value.ts';
-import { isOpaqueArrayResult, opaqueResult, type AbstractValue, type EvaluationReference } from './abstract-value.ts';
+import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
+import { isOpaqueArrayResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
+import { createArrayRecord } from './object-model.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
 
 type ArrayEntry = AbstractValue | 'hole';
@@ -70,25 +65,6 @@ function collectEntries(array: ArrayLiteralExpression, context: EvaluationContex
     return entries;
 }
 
-function allocateArray(entries: readonly ArrayEntry[]): AbstractValue {
-    const properties = new Map<string, EvaluationReference>([
-        [ 'length', readOnlyBinding(evaluated(entries.length)) ]
-    ]);
-    for (const [ index, entry ] of entries.entries()) {
-        if (entry !== 'hole') {
-            properties.set(String(index), writableBinding(entry));
-        }
-    }
-    return {
-        value: {
-            mutable: true,
-            propertyReference(key) {
-                return properties.get(key);
-            }
-        }
-    };
-}
-
 export function evaluateArray(array: ArrayLiteralExpression, context: EvaluationContext): AbstractValue | undefined {
     if (context.depth >= maximumEvaluationDepth) {
         return undefined;
@@ -97,5 +73,7 @@ export function evaluateArray(array: ArrayLiteralExpression, context: Evaluation
     if (entries === undefined) {
         return undefined;
     }
-    return entries === 'unknown-entries' ? opaqueResult('array') : allocateArray(entries);
+    return entries === 'unknown-entries'
+        ? opaqueResult('array')
+        : { value: createArrayRecord(context.allocation, entries) };
 }

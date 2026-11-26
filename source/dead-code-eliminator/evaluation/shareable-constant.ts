@@ -4,7 +4,7 @@ import { isRecordResult, opaqueResult, type AbstractValue } from './abstract-val
 import { bindingIsMutated } from './binding-mutation.ts';
 import { constantArrayStaysIterable, constantObjectStaysSpreadSafe } from './constant-shape.ts';
 
-export function objectLiteralIsSpreadSafe(initializer: Expression): boolean {
+function objectLiteralIsSpreadSafe(initializer: Expression): boolean {
     return TypeScriptMorphNode.isObjectLiteralExpression(initializer) &&
         initializer.getProperties().every(function (property) {
             return !TypeScriptMorphNode.isGetAccessorDeclaration(property) &&

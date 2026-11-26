@@ -41,7 +41,7 @@ export function builderReturnExpression(builder: BuilderFunction): Expression | 
     return TypeScriptMorphNode.isReturnStatement(first) ? first.getExpression() : undefined;
 }
 
-export function objectMember(property: TypeScriptMorphNode): ObjectMember | undefined {
+function objectMember(property: TypeScriptMorphNode): ObjectMember | undefined {
     return property.asKind(SyntaxKind.PropertyAssignment) ?? property.asKind(SyntaxKind.MethodDeclaration) ??
         property.asKind(SyntaxKind.GetAccessor) ?? property.asKind(SyntaxKind.SetAccessor);
 }

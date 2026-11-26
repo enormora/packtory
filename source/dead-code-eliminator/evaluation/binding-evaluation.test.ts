@@ -37,9 +37,17 @@ suite('local binding evaluation bounds', function () {
                 declaration,
                 {
                     value: {
+                        allocation: {},
+                        prototype: 'object',
                         mutable: true,
-                        propertyReference() {
+                        ownSlot() {
                             assert.fail('An unknown key cannot select an own property');
+                        },
+                        ownEntries() {
+                            assert.fail('An unknown key cannot list own properties');
+                        },
+                        defineSlot() {
+                            assert.fail('An unknown key cannot define a property');
                         }
                     }
                 },

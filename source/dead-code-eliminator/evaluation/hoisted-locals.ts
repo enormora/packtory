@@ -1,9 +1,9 @@
 import { Node as TypeScriptMorphNode, VariableDeclarationKind, type VariableDeclaration } from 'ts-morph';
-import type { LocalFunction } from './call-target.ts';
+import type { ExecutableFunction } from './call-target.ts';
 import { declarationOf, type EvaluationContext, writableBinding } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
 
-function hoistedDeclarations(target: LocalFunction): readonly VariableDeclaration[] {
+function hoistedDeclarations(target: ExecutableFunction): readonly VariableDeclaration[] {
     const declarations: VariableDeclaration[] = [];
     target.getBody()?.forEachDescendant(function (node, traversal) {
         if (
@@ -20,7 +20,7 @@ function hoistedDeclarations(target: LocalFunction): readonly VariableDeclaratio
     return declarations;
 }
 
-export function initializeHoistedLocals(target: LocalFunction, context: EvaluationContext): boolean {
+export function initializeHoistedLocals(target: ExecutableFunction, context: EvaluationContext): boolean {
     return hoistedDeclarations(target).every(function (declaration) {
         const name = declaration.getNameNode();
         if (

@@ -7,6 +7,11 @@ export function createBoundedEvaluationContext(depth: number, fuel: number): Eva
     return {
         depth,
         interpretPackages: false,
+        allocation: {},
+        thisValue: undefined,
+        apply() {
+            return undefined;
+        },
         locals: createLocalScope(new Map()),
         consume() {
             remaining -= 1;

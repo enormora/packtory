@@ -7,6 +7,7 @@ import { variableInitializer } from '../pure-expression-test-support.ts';
 import { isRecordResult, type AllocatedRecord } from './abstract-value.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
 import { evaluateArray } from './array-evaluation.ts';
+import { dataSlot } from './object-model.ts';
 
 function arrayExpression(content: string): ArrayLiteralExpression {
     return variableInitializer(`const value=${content};`, 'value').asKindOrThrow(SyntaxKind.ArrayLiteralExpression);
@@ -50,29 +51,38 @@ suite('array evaluation bounds', function () {
         assert.strictEqual(evaluateArray(arrayExpression('[42]'), context), undefined);
     });
 
-    test('retains sparse lengths without assuming inherited hole values', function () {
+    test('keeps holes as missing own entries next to the length', function () {
         const array = evaluatedArray('[,42]');
-        assert.deepStrictEqual(array.propertyReference('length')?.value, { value: 2 });
-        assert.strictEqual(array.propertyReference('0'), undefined);
-        assert.strictEqual(array.propertyReference('missing'), undefined);
+        assert.deepStrictEqual(array.ownSlot('length'), {
+            ...dataSlot({ value: 2 }),
+            enumerable: false,
+            configurable: false
+        });
+        assert.strictEqual(array.ownSlot('0'), undefined);
+        assert.deepStrictEqual(array.ownSlot('1'), dataSlot({ value: 42 }));
+        assert.deepStrictEqual(
+            array.ownEntries()?.map(function ([ key ]) {
+                return key;
+            }),
+            [ '1', 'length' ]
+        );
     });
 
-    test('shares updates to existing entries', function () {
+    test('replaces existing entries', function () {
         const array = evaluatedArray('[21]');
-        const reference = array.propertyReference('0');
-        assertDefined(reference);
-        assertDefined(reference.assign);
-        assert.deepStrictEqual(reference.assign({ value: 42 }), { value: 42 });
-        assert.deepStrictEqual(array.propertyReference('0')?.value, { value: 42 });
+        assert.strictEqual(array.defineSlot('0', dataSlot({ value: 42 })), true);
+        assert.deepStrictEqual(array.ownSlot('0'), dataSlot({ value: 42 }));
     });
 
-    test('rejects length writes without changing the known length', function () {
+    test('rejects length writes and new entries', function () {
         const array = evaluatedArray('[21]');
-        const reference = array.propertyReference('length');
-        assertDefined(reference);
-        assert.partialDeepStrictEqual(
-            { assign: reference.assign, value: reference.value },
-            { assign: undefined, value: { value: 1 } }
+        assert.strictEqual(array.defineSlot('length', dataSlot({ value: 2 })), false);
+        assert.strictEqual(array.defineSlot('1', dataSlot({ value: 2 })), false);
+        assert.deepStrictEqual(
+            array.ownEntries()?.map(function ([ key ]) {
+                return key;
+            }),
+            [ '0', 'length' ]
         );
     });
 });

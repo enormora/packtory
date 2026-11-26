@@ -3,9 +3,11 @@ import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
+import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
 import { evaluateExpression } from './expression-evaluation.ts';
 import { evaluateRecordExpression, recordPropertyReference } from './record-evaluation.ts';
+import { typeOfResult } from './abstract-value.ts';
 
 suite('record evaluation limits', function () {
     test('charges each field even when its initializer has an independent proof', function () {
@@ -88,15 +90,15 @@ suite('record evaluation limits', function () {
                 [ '({__proto__:null,set answer(value){}}).missing;', { value: undefined } ],
                 [ '({__proto__:null,answer(){return 42;}}).missing;', { value: undefined } ],
                 [ '({get answer(){return 42;}}).answer;', undefined ],
-                [ '({answer(){return 42;}}).answer;', undefined ],
+                [ '({answer(){return 42;}}).answer;', 'function' ],
                 [ '({__proto__:null,get answer(){return 42;}}).answer;', undefined ],
                 [ '({["__proto__"]:42}).__proto__;', { value: 42 } ],
                 [ '({__proto__:null,answer:1,answer:42}).answer;', { value: 42 } ],
-                [ '({__proto__:{answer:42}}).answer;', undefined ],
+                [ '({__proto__:{answer:42}}).answer;', { value: 42 } ],
                 [ '({__proto__:null}).constructor;', { value: undefined } ],
-                [ '({answer:()=>42}).answer;', undefined ],
+                [ '({answer:()=>42}).answer;', 'function' ],
                 [ '({answer:()=>42,answer:42}).answer;', { value: 42 } ],
-                [ '({answer:42,answer(){return 1;}}).answer;', undefined ]
+                [ '({answer:42,answer(){return 1;}}).answer;', 'function' ]
             ] as const
         ) {
             test(`preserves record reference behavior for ${content}`, function () {
@@ -104,10 +106,13 @@ suite('record evaluation limits', function () {
                 const expression = source
                     .getFirstDescendantByKindOrThrow(SyntaxKind.ExpressionStatement)
                     .getExpression();
-                assert.deepStrictEqual(
-                    evaluateExpression(expression, createBoundedEvaluationContext(0, 100)),
-                    expected
-                );
+                const value = evaluateExpression(expression, createBoundedEvaluationContext(0, 100));
+                if (expected === 'function') {
+                    assertDefined(value);
+                    assert.strictEqual(typeOfResult(value), 'function');
+                } else {
+                    assert.deepStrictEqual(value, expected);
+                }
             });
         }
     });

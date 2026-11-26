@@ -4,7 +4,9 @@ import {
     type ArrowFunction,
     type FunctionDeclaration,
     type FunctionExpression,
+    type GetAccessorDeclaration,
     type MethodDeclaration,
+    type SetAccessorDeclaration,
     type Node as TypeScriptMorphNode
 } from 'ts-morph';
 import type { ImportedExpressionOrigin } from '../imported-expression-origin.ts';
@@ -16,17 +18,46 @@ import {
     type EvaluatedValue
 } from './primitive-value.ts';
 
+export type DataSlot = {
+    readonly kind: 'data';
+    readonly value: AbstractValue;
+    readonly getter: undefined;
+    readonly setter: undefined;
+    readonly writable: boolean;
+    readonly enumerable: boolean;
+    readonly configurable: boolean;
+};
+
+export type AccessorSlot = {
+    readonly kind: 'accessor';
+    readonly getter: AbstractValue | undefined;
+    readonly setter: AbstractValue | undefined;
+    readonly writable: false;
+    readonly enumerable: boolean;
+    readonly configurable: boolean;
+};
+
+export type PropertySlot = AccessorSlot | DataSlot;
+
+export type ObjectPrototype = AllocatedRecord | 'array' | 'object' | 'unknown' | null;
+
 export type AllocatedRecord = {
     readonly opaque?: never;
-    readonly propertyReference: (key: string) => EvaluationReference | undefined;
+    readonly allocation: Readonly<Record<string, unknown>>;
+    readonly prototype: ObjectPrototype;
     readonly mutable: boolean;
+    readonly ownSlot: (key: string) => PropertySlot | undefined;
+    readonly ownEntries: () => readonly (readonly [string, PropertySlot])[] | undefined;
+    readonly defineSlot: (key: string, slot: PropertySlot) => boolean;
 };
 
 type RecordResult = { readonly value: AllocatedRecord; };
 
 type SymbolResult = { readonly value: symbol; };
 
-type ClosureFunction = ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration;
+type AccessorFunction = GetAccessorDeclaration | SetAccessorDeclaration;
+
+type ClosureFunction = AccessorFunction | ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration;
 
 export type LocalScope = Pick<Map<TypeScriptMorphNode, EvaluationReference>, 'get' | 'set'> & {
     readonly fork: () => LocalScope;
@@ -34,9 +65,10 @@ export type LocalScope = Pick<Map<TypeScriptMorphNode, EvaluationReference>, 'ge
 
 export type Closure = {
     readonly opaque?: never;
-    readonly propertyReference?: never;
+    readonly ownSlot?: never;
     readonly closure: ClosureFunction;
     readonly scope: LocalScope;
+    readonly lexicalThis: AbstractValue | undefined;
 };
 
 type ClosureResult = { readonly value: Closure; };
@@ -46,7 +78,7 @@ type Alternatives = readonly [AbstractValue, ...AbstractValue[]];
 type AlternativesResult = {
     readonly value: {
         readonly opaque?: never;
-        readonly propertyReference?: never;
+        readonly ownSlot?: never;
         readonly alternatives: Alternatives;
     };
 };
@@ -65,7 +97,7 @@ type ImportedOpaqueValue = {
     readonly origin: ImportedExpressionOrigin;
 };
 
-type OpaqueValue = { readonly propertyReference?: never; } & (ImportedOpaqueValue | UnattributedOpaqueValue);
+type OpaqueValue = { readonly ownSlot?: never; } & (ImportedOpaqueValue | UnattributedOpaqueValue);
 type OpaqueResult = { readonly value: OpaqueValue; };
 
 type IdentityResult = ClosureResult | RecordResult | SymbolResult;
@@ -82,7 +114,15 @@ export type ReadonlyEvaluationReference = {
     readonly assign?: never;
 };
 
-export type EvaluationReference = ReadonlyEvaluationReference | WritableEvaluationReference;
+export type GuardedEvaluationReference = {
+    readonly value: AbstractValue;
+    readonly assign: (value: AbstractValue) => AbstractValue | undefined;
+};
+
+export type EvaluationReference =
+    GuardedEvaluationReference |
+    ReadonlyEvaluationReference |
+    WritableEvaluationReference;
 
 export function isPrimitiveResult(result: AbstractValue): result is EvaluatedValue {
     return result.value === null || typeof result.value !== 'object' && typeof result.value !== 'symbol';
@@ -92,8 +132,12 @@ function isOpaqueResult(result: AbstractValue): result is OpaqueResult {
     return result.value !== null && typeof result.value === 'object' && result.value.opaque !== undefined;
 }
 
-export function closureResult(closure: ClosureFunction, scope: LocalScope): ClosureResult {
-    return { value: { closure, scope } };
+export function closureResult(
+    closure: ClosureFunction,
+    scope: LocalScope,
+    lexicalThis: AbstractValue | undefined
+): ClosureResult {
+    return { value: { closure, scope, lexicalThis } };
 }
 
 export function isClosureResult(result: AbstractValue): result is ClosureResult {
@@ -296,7 +340,7 @@ function distributedPairResult(
 
 export function isRecordResult(result: AbstractValue): result is RecordResult {
     return result.value !== null && typeof result.value === 'object' &&
-        result.value.propertyReference !== undefined;
+        result.value.ownSlot !== undefined;
 }
 
 type JavaScriptType = 'bigint' | 'boolean' | 'function' | 'number' | 'object' | 'string' | 'symbol' | 'undefined';
