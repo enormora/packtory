@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
+import { eitherResult, type AbstractValue } from './abstract-value.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { evaluated, type EvaluatedValue } from './primitive-value.ts';
 
@@ -8,6 +9,12 @@ function evaluatedValue(content: string): EvaluatedValue | undefined {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).primitiveValue(expression);
+}
+
+function knownValue(content: string): AbstractValue | undefined {
+    const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
+    const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
+    return createSourceEvaluation(source).knownValue(expression);
 }
 
 suite('closure evaluation', function () {
@@ -45,4 +52,32 @@ suite('closure evaluation', function () {
             assert.strictEqual(evaluatedValue(content), undefined);
         });
     }
+
+    suite('closures chosen by an unknown condition', function () {
+        test('calls every closure a value may hold and joins the results', function () {
+            assert.deepStrictEqual(
+                knownValue('const pick = /x/ ? (v) => v : (v) => v + 1;\nconst value = pick(1);'),
+                eitherResult(evaluated(1), evaluated(2))
+            );
+        });
+
+        test('evaluates a factory that returns early on an unknown condition', function () {
+            const content = [
+                'const enabled = /x/;',
+                'function format(open) { if (!enabled) { return (input) => input; } return (input) => open + input; }',
+                'const bold = format("[");',
+                'const value = bold("x");'
+            ]
+                .join('\n');
+
+            assert.deepStrictEqual(knownValue(content), eitherResult(evaluated('[x'), evaluated('x')));
+        });
+
+        test('keeps a call unknown when one of the possible closures has effects', function () {
+            assert.strictEqual(
+                knownValue('const pick = /x/ ? (v) => v : (v) => compute(v);\nconst value = pick(1);'),
+                undefined
+            );
+        });
+    });
 });

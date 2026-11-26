@@ -5,7 +5,7 @@ import {
     type VariableDeclaration
 } from 'ts-morph';
 import { evaluatePropertyKey } from './property-key-evaluation.ts';
-import { isRecordResult, type AbstractValue, type EvaluationReference } from './abstract-value.ts';
+import { distributedResult, isRecordResult, type AbstractValue, type EvaluationReference } from './abstract-value.ts';
 import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
 
 type LocalBinding = BindingElement | VariableDeclaration;
@@ -17,7 +17,11 @@ function bindingValue(
     context: EvaluationContext
 ): AbstractValue | undefined {
     const fallback = element.getInitializer();
-    return fallback !== undefined && value.value === undefined ? context.evaluate(fallback, context) : value;
+    return distributedResult(value, function (alternative) {
+        return fallback !== undefined && alternative.value === undefined
+            ? context.evaluate(fallback, context)
+            : alternative;
+    });
 }
 
 function bindingKey(element: BindingElement, context: EvaluationContext): string | undefined {

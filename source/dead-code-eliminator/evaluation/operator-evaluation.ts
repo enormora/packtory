@@ -12,6 +12,7 @@ import { isAssignmentOperator } from '../assignment-operator.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
 import {
+    eitherResult,
     evaluateAbstractBinary,
     evaluateAbstractUnary,
     opaqueResult,
@@ -20,7 +21,7 @@ import {
     type AbstractValue
 } from './abstract-value.ts';
 import { evaluateAssignment, evaluateUpdate } from './assignment-evaluation.ts';
-import { evaluateLogicalOperands } from './short-circuit-evaluation.ts';
+import { evaluateLogicalOperands, speculativeValue } from './short-circuit-evaluation.ts';
 
 export function evaluateUnary(
     expression: PostfixUnaryExpression | PrefixUnaryExpression,
@@ -56,6 +57,12 @@ export function evaluateBinary(expression: BinaryExpression, context: Evaluation
         : binaryOperandsValue(expression, context);
 }
 
+function eitherBranchValue(expression: ConditionalExpression, context: EvaluationContext): AbstractValue | undefined {
+    const whenTrue = speculativeValue(expression.getWhenTrue(), context);
+    const whenFalse = speculativeValue(expression.getWhenFalse(), context);
+    return whenTrue === undefined || whenFalse === undefined ? undefined : eitherResult(whenTrue, whenFalse);
+}
+
 export function evaluateConditional(
     expression: ConditionalExpression,
     context: EvaluationContext
@@ -66,7 +73,7 @@ export function evaluateConditional(
     }
     const truthy = truthinessOf(condition);
     if (truthy === undefined) {
-        return undefined;
+        return eitherBranchValue(expression, context);
     }
     return context.evaluate(truthy ? expression.getWhenTrue() : expression.getWhenFalse(), context);
 }

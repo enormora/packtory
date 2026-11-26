@@ -2,6 +2,7 @@ import { Node as TypeScriptMorphNode, type CallExpression, type ParameterDeclara
 import { isDefined } from 'remeda';
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import {
+    distributedResult,
     isClosureResult,
     isPrimitiveResult,
     primitiveResult,
@@ -202,9 +203,10 @@ function calleeValueCall(
     context: EvaluationContext
 ): AbstractValue | undefined {
     const callee = context.evaluate(call.getExpression(), context);
-    return callee !== undefined && isClosureResult(callee)
-        ? evaluateClosureCall(callee.value, values, context) ?? annotatedCallValue(call)
-        : nonLocalCallValue(call, values, context);
+    const closureValue = callee === undefined ? undefined : distributedResult(callee, function (alternative) {
+        return isClosureResult(alternative) ? evaluateClosureCall(alternative.value, values, context) : undefined;
+    });
+    return closureValue ?? nonLocalCallValue(call, values, context);
 }
 
 function evaluateCall(

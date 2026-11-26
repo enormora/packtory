@@ -2,7 +2,8 @@ import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
     type Expression,
-    type Node as TypeScriptMorphNodeType
+    type Node as TypeScriptMorphNodeType,
+    type Statement
 } from 'ts-morph';
 import { isAssignmentOperator } from '../assignment-operator.ts';
 
@@ -16,6 +17,6 @@ function writesState(node: TypeScriptMorphNodeType): boolean {
     return TypeScriptMorphNode.isDeleteExpression(node);
 }
 
-export function expressionIsWriteFree(expression: Expression): boolean {
+export function expressionIsWriteFree(expression: Expression | Statement): boolean {
     return !writesState(expression) && !expression.getDescendants().some(writesState);
 }

@@ -9,6 +9,10 @@ import { evaluated } from './primitive-value.ts';
 
 type ExpectedResult = AbstractValue | 'record' | undefined;
 
+function alternativesOf(alternatives: readonly [AbstractValue, ...AbstractValue[]]): AbstractValue {
+    return { value: { alternatives } };
+}
+
 function knownValueOf(content: string): AbstractValue | 'record' | undefined {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
     establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
@@ -18,10 +22,10 @@ function knownValueOf(content: string): AbstractValue | 'record' | undefined {
 }
 
 const operatorCases: readonly (readonly [string, ExpectedResult])[] = [
-    [ 'const value = /x/ || 1;', opaqueResult('value') ],
-    [ 'const value = typeof /x/ || 1;', opaqueResult('primitive') ],
-    [ 'const value = typeof /x/ || /y/;', opaqueResult('value') ],
-    [ 'const value = /x/ && 1 + 2;', opaqueResult('value') ],
+    [ 'const value = /x/ || 1;', alternativesOf([ opaqueResult('value'), evaluated(1) ]) ],
+    [ 'const value = typeof /x/ || 1;', alternativesOf([ opaqueResult('primitive'), evaluated(1) ]) ],
+    [ 'const value = typeof /x/ || /y/;', alternativesOf([ opaqueResult('primitive'), opaqueResult('value') ]) ],
+    [ 'const value = /x/ && 1 + 2;', alternativesOf([ opaqueResult('value'), evaluated(3) ]) ],
     [ 'const value = !/x/;', opaqueResult('primitive') ],
     [ 'const value = -(typeof /x/);', opaqueResult('primitive') ],
     [ 'function probe() { let a = 0; /x/ && (a = 1); return a; }\nconst value = probe();', undefined ],
@@ -45,7 +49,7 @@ const literalCases: readonly (readonly [string, ExpectedResult])[] = [
 
 const callCases: readonly (readonly [string, ExpectedResult])[] = [
     [ 'const value = /*#__PURE__*/ make();', opaqueResult('value') ],
-    [ 'const value = /x/ || Symbol();', opaqueResult('value') ],
+    [ 'const value = /x/ || typeof Symbol();', alternativesOf([ opaqueResult('value'), evaluated('symbol') ]) ],
     [ 'const value = /x/ || Symbol(compute());', undefined ],
     [ 'const value = /x/ || Symbol(/y/);', undefined ],
     [ 'const value = /*#__PURE__*/ new Holder(1);', 'record' ],

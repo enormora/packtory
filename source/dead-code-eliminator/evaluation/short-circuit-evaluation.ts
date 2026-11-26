@@ -1,20 +1,29 @@
-import type { BinaryExpression } from 'ts-morph';
+import type { BinaryExpression, Expression, Statement } from 'ts-morph';
 import { eitherResult, shortCircuitSelection, type AbstractValue } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluateCallWithoutLocalTargets } from './opaque-call.ts';
 import { expressionIsWriteFree } from './write-free-expression.ts';
+
+export function speculativeContext(
+    node: Expression | Statement,
+    context: EvaluationContext
+): EvaluationContext | undefined {
+    return expressionIsWriteFree(node)
+        ? { ...context, locals: context.locals.fork(), call: evaluateCallWithoutLocalTargets }
+        : undefined;
+}
+
+export function speculativeValue(expression: Expression, context: EvaluationContext): AbstractValue | undefined {
+    const speculative = speculativeContext(expression, context);
+    return speculative?.evaluate(expression, speculative);
+}
 
 function speculativeRightValue(
     expression: BinaryExpression,
     left: AbstractValue,
     context: EvaluationContext
 ): AbstractValue | undefined {
-    const right = expression.getRight();
-    if (!expressionIsWriteFree(right)) {
-        return undefined;
-    }
-    const speculative = { ...context, call: evaluateCallWithoutLocalTargets };
-    const value = speculative.evaluate(right, speculative);
+    const value = speculativeValue(expression.getRight(), context);
     return value === undefined ? undefined : eitherResult(left, value);
 }
 

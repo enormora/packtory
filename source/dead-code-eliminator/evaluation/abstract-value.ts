@@ -40,6 +40,18 @@ export type Closure = {
 
 type ClosureResult = { readonly value: Closure; };
 
+type Alternatives = readonly [AbstractValue, ...AbstractValue[]];
+
+type AlternativesResult = {
+    readonly value: {
+        readonly opaque?: never;
+        readonly propertyReference?: never;
+        readonly alternatives: Alternatives;
+    };
+};
+
+const maximumAlternatives = 4;
+
 type OpaqueKind = 'array' | 'callable' | 'object' | 'oversized-bigint' | 'primitive' | 'value';
 
 type UnattributedOpaqueValue = {
@@ -55,7 +67,9 @@ type ImportedOpaqueValue = {
 type OpaqueValue = { readonly propertyReference?: never; } & (ImportedOpaqueValue | UnattributedOpaqueValue);
 type OpaqueResult = { readonly value: OpaqueValue; };
 
-export type AbstractValue = ClosureResult | EvaluatedValue | OpaqueResult | RecordResult | SymbolResult;
+type IdentityResult = ClosureResult | RecordResult | SymbolResult;
+
+export type AbstractValue = AlternativesResult | EvaluatedValue | IdentityResult | OpaqueResult;
 
 export type WritableEvaluationReference = {
     readonly value: AbstractValue;
@@ -83,6 +97,27 @@ export function closureResult(closure: ClosureFunction, scope: LocalScope): Clos
 
 export function isClosureResult(result: AbstractValue): result is ClosureResult {
     return result.value !== null && typeof result.value === 'object' && Object.hasOwn(result.value, 'closure');
+}
+
+function isAlternativesResult(result: AbstractValue): result is AlternativesResult {
+    return result.value !== null && typeof result.value === 'object' && Object.hasOwn(result.value, 'alternatives');
+}
+
+function alternativesOf(result: AbstractValue): Alternatives {
+    return isAlternativesResult(result) ? result.value.alternatives : [ result ];
+}
+
+function isSameAlternative(left: AbstractValue, right: AbstractValue): boolean {
+    return Object.is(left.value, right.value);
+}
+
+function agreedOutcome<Outcome>(
+    alternatives: readonly AbstractValue[],
+    outcome: (alternative: AbstractValue) => Outcome | undefined
+): Outcome | undefined {
+    const outcomes = new Set(alternatives.map(outcome));
+    const [ agreed ] = outcomes;
+    return outcomes.size === 1 ? agreed : undefined;
 }
 
 export function opaqueResult(kind: OpaqueKind): OpaqueResult {
@@ -116,21 +151,21 @@ function isCoercionSafe(result: AbstractValue): boolean {
     return isPrimitiveResult(result) && typeof result.value !== 'bigint';
 }
 
-export function truthinessOf(result: AbstractValue): boolean | undefined {
+function singleTruthiness(result: AbstractValue): boolean | undefined {
     if (hasUnknownPrimitiveShape(result)) {
         return undefined;
     }
     return isTruthy(result.value);
 }
 
-function nullishOf(result: AbstractValue): boolean | undefined {
+function singleNullishOutcome(result: AbstractValue): boolean | undefined {
     if (hasUnknownPrimitiveShape(result)) {
         return undefined;
     }
     return result.value === null || result.value === undefined;
 }
 
-export function knownConditionOf(result: AbstractValue): 'falsyNonNullish' | 'nullish' | 'truthy' | undefined {
+function singleKnownCondition(result: AbstractValue): 'falsyNonNullish' | 'nullish' | 'truthy' | undefined {
     if (hasUnknownPrimitiveShape(result)) {
         return undefined;
     }
@@ -139,6 +174,18 @@ export function knownConditionOf(result: AbstractValue): 'falsyNonNullish' | 'nu
         return 'truthy';
     }
     return value === null || value === undefined ? 'nullish' : 'falsyNonNullish';
+}
+
+export function knownConditionOf(result: AbstractValue): 'falsyNonNullish' | 'nullish' | 'truthy' | undefined {
+    return agreedOutcome(alternativesOf(result), singleKnownCondition);
+}
+
+export function truthinessOf(result: AbstractValue): boolean | undefined {
+    return agreedOutcome(alternativesOf(result), singleTruthiness);
+}
+
+export function nullishOf(result: AbstractValue): boolean | undefined {
+    return agreedOutcome(alternativesOf(result), singleNullishOutcome);
 }
 
 export type ShortCircuitSelection = 'either' | 'left' | 'right';
@@ -172,8 +219,64 @@ export function shortCircuitSelection(operator: SyntaxKind, left: AbstractValue)
     return selected ? 'left' : 'right';
 }
 
+function distinctAlternatives(left: AbstractValue, right: AbstractValue): Alternatives {
+    let distinct = alternativesOf(left);
+    for (const alternative of alternativesOf(right)) {
+        const known = distinct.some(function (candidate) {
+            return isSameAlternative(candidate, alternative);
+        });
+        if (!known) {
+            distinct = [ ...distinct, alternative ];
+        }
+    }
+    return distinct;
+}
+
 export function eitherResult(left: AbstractValue, right: AbstractValue): AbstractValue {
-    return opaqueResult(isCoercionSafe(left) && isCoercionSafe(right) ? 'primitive' : 'value');
+    const distinct = distinctAlternatives(left, right);
+    if (distinct.length === 1) {
+        return left;
+    }
+    return distinct.length > maximumAlternatives
+        ? opaqueResult(distinct.every(isCoercionSafe) ? 'primitive' : 'value')
+        : { value: { alternatives: distinct } };
+}
+
+function joinedWith(
+    joined: AbstractValue | undefined,
+    evaluateNext: () => AbstractValue | undefined
+): AbstractValue | undefined {
+    if (joined === undefined) {
+        return undefined;
+    }
+    const next = evaluateNext();
+    return next === undefined ? undefined : eitherResult(joined, next);
+}
+
+export function distributedResult(
+    operand: AbstractValue,
+    evaluate: (alternative: AbstractValue) => AbstractValue | undefined
+): AbstractValue | undefined {
+    const [ first, ...rest ] = alternativesOf(operand);
+    let joined = evaluate(first);
+    for (const alternative of rest) {
+        joined = joinedWith(joined, function () {
+            return evaluate(alternative);
+        });
+    }
+    return joined;
+}
+
+function distributedPairResult(
+    left: AbstractValue,
+    right: AbstractValue,
+    evaluate: (leftAlternative: AbstractValue, rightAlternative: AbstractValue) => AbstractValue | undefined
+): AbstractValue | undefined {
+    return distributedResult(left, function (leftAlternative) {
+        return distributedResult(right, function (rightAlternative) {
+            return evaluate(leftAlternative, rightAlternative);
+        });
+    });
 }
 
 export function isRecordResult(result: AbstractValue): result is RecordResult {
@@ -192,18 +295,30 @@ const opaqueTypeNames: Readonly<Record<OpaqueKind, JavaScriptType | undefined>> 
     value: undefined
 };
 
-export function typeOfResult(result: AbstractValue): JavaScriptType | undefined {
+function singleTypeOf(result: AbstractValue): JavaScriptType | undefined {
     if (isClosureResult(result)) {
         return 'function';
     }
     return isOpaqueResult(result) ? opaqueTypeNames[result.value.opaque] : typeof result.value;
 }
 
-export function strictlyEqualResults(left: AbstractValue, right: AbstractValue): boolean | undefined {
+export function typeOfResult(result: AbstractValue): JavaScriptType | undefined {
+    return agreedOutcome(alternativesOf(result), singleTypeOf);
+}
+
+function singleStrictEquality(left: AbstractValue, right: AbstractValue): boolean | undefined {
     if (isOpaqueResult(left) || isOpaqueResult(right)) {
         return undefined;
     }
     return left.value === right.value;
+}
+
+export function strictlyEqualResults(left: AbstractValue, right: AbstractValue): boolean | undefined {
+    return agreedOutcome(alternativesOf(left), function (leftAlternative) {
+        return agreedOutcome(alternativesOf(right), function (rightAlternative) {
+            return singleStrictEquality(leftAlternative, rightAlternative);
+        });
+    });
 }
 
 function oversizedBigIntResult(
@@ -233,7 +348,7 @@ function opaqueUnaryResult(operator: SyntaxKind, operand: AbstractValue): Abstra
     return isCoercionSafe(operand) && isCoercingUnaryOperator(operator) ? opaqueResult('primitive') : undefined;
 }
 
-export function evaluateAbstractUnary(operator: SyntaxKind, operand: AbstractValue): AbstractValue | undefined {
+function singleUnaryResult(operator: SyntaxKind, operand: AbstractValue): AbstractValue | undefined {
     if (operator === SyntaxKind.ExclamationToken) {
         return negationResult(operand);
     }
@@ -241,6 +356,12 @@ export function evaluateAbstractUnary(operator: SyntaxKind, operand: AbstractVal
         return opaqueUnaryResult(operator, operand);
     }
     return isPrimitiveResult(operand) ? evaluatePrimitiveUnary(operator, operand.value) : undefined;
+}
+
+export function evaluateAbstractUnary(operator: SyntaxKind, operand: AbstractValue): AbstractValue | undefined {
+    return distributedResult(operand, function (alternative) {
+        return singleUnaryResult(operator, alternative);
+    });
 }
 
 function strictEqualityResult(
@@ -289,6 +410,19 @@ function coercedPrimitiveResult(
         : undefined;
 }
 
+function singleBinaryResult(
+    operator: SyntaxKind,
+    left: AbstractValue,
+    right: AbstractValue
+): AbstractValue | undefined {
+    if (operator === SyntaxKind.EqualsEqualsEqualsToken || operator === SyntaxKind.ExclamationEqualsEqualsToken) {
+        return strictEqualityResult(operator, left, right);
+    }
+    return evaluatePrimitiveBinary(operator, left.value, right.value) ??
+        oversizedBigIntResult(operator, left, right) ??
+        coercedPrimitiveResult(operator, left, right);
+}
+
 export function evaluateAbstractBinary(
     operator: SyntaxKind,
     left: AbstractValue,
@@ -297,10 +431,7 @@ export function evaluateAbstractBinary(
     if (operator === SyntaxKind.CommaToken) {
         return right;
     }
-    if (operator === SyntaxKind.EqualsEqualsEqualsToken || operator === SyntaxKind.ExclamationEqualsEqualsToken) {
-        return strictEqualityResult(operator, left, right);
-    }
-    return evaluatePrimitiveBinary(operator, left.value, right.value) ??
-        oversizedBigIntResult(operator, left, right) ??
-        coercedPrimitiveResult(operator, left, right);
+    return distributedPairResult(left, right, function (leftAlternative, rightAlternative) {
+        return singleBinaryResult(operator, leftAlternative, rightAlternative);
+    });
 }
