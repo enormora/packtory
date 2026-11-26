@@ -186,7 +186,7 @@ suite('external purity summary', function () {
                     'export function declared();',
                     'export function empty() {}',
                     'export function computed() { return compute(); }',
-                    'export function annotated() { /* @__NO_SIDE_EFFECTS__ */ return compute(); }'
+                    '/* @__NO_SIDE_EFFECTS__ */ export function annotated() { return compute(); }'
                 ]
                     .join('\n')
             } ];

@@ -94,4 +94,20 @@ suite('external purity summary local export specifiers', function () {
 
         assert.strictEqual(purityFor([ 'renamed' ], files), 'unknown');
     });
+
+    test('exportPurityForOrigin reads a side-effect annotation only from a function header', function () {
+        const files = [ {
+            filePath: '/project/node_modules/schema-lib/index.js',
+            content: [
+                'export /* @__NO_SIDE_EFFECTS__ */ function annotatedAfterExport() { return compute(); }',
+                'export function annotatedInBody() { /* @__NO_SIDE_EFFECTS__ */ return compute(); }',
+                'export function nested() { const inner = /* @__NO_SIDE_EFFECTS__ */ () => compute(); return inner(); }'
+            ]
+                .join('\n')
+        } ];
+
+        assert.strictEqual(purityFor([ 'annotatedAfterExport' ], files), 'pure-callable');
+        assert.strictEqual(purityFor([ 'annotatedInBody' ], files), 'unknown');
+        assert.strictEqual(purityFor([ 'nested' ], files), 'unknown');
+    });
 });
