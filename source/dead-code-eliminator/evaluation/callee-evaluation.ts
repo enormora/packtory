@@ -1,6 +1,14 @@
 import { Node as TypeScriptMorphNode, type CallExpression, type ParameterDeclaration, type SourceFile } from 'ts-morph';
 import { isDefined } from 'remeda';
-import { isPrimitiveResult, primitiveResult, type AbstractValue } from './abstract-value.ts';
+import { hasDynamicScope } from '../dynamic-scope.ts';
+import {
+    isClosureResult,
+    isPrimitiveResult,
+    primitiveResult,
+    type AbstractValue,
+    type Closure,
+    type LocalScope
+} from './abstract-value.ts';
 import {
     createCallTargetResolver,
     parameterBindingIsStable,
@@ -83,15 +91,24 @@ export function evaluateFunctionBody(target: LocalFunction, context: EvaluationC
     return completionValue(context.execute(body, context));
 }
 
+function evaluateFunctionInScope(
+    target: LocalFunction,
+    values: readonly AbstractValue[],
+    context: EvaluationContext,
+    scope: LocalScope
+): AbstractValue | undefined {
+    const local = { ...context, locals: scope, depth: context.depth + 1 };
+    return bindParameters(target, values, local)
+        ? evaluateFunctionBody(target, local)
+        : undefined;
+}
+
 export function evaluateFunctionCall(
     target: LocalFunction,
     values: readonly AbstractValue[],
     context: EvaluationContext
 ): AbstractValue | undefined {
-    const local = { ...context, locals: createLocalScope(new Map()), depth: context.depth + 1 };
-    return bindParameters(target, values, local)
-        ? evaluateFunctionBody(target, local)
-        : undefined;
+    return evaluateFunctionInScope(target, values, context, createLocalScope(new Map()));
 }
 
 function primitiveArguments(values: readonly AbstractValue[]): readonly PrimitiveValue[] | undefined {
@@ -165,6 +182,31 @@ export function functionIsSynchronous(target: LocalFunction): boolean {
     return !target.isAsync() && (TypeScriptMorphNode.isArrowFunction(target) || !target.isGenerator());
 }
 
+function closureIsCallable(closure: LocalFunction): boolean {
+    return functionIsSynchronous(closure) && !hasDynamicScope(closure.getSourceFile());
+}
+
+function evaluateClosureCall(
+    closure: Closure,
+    values: readonly AbstractValue[],
+    context: EvaluationContext
+): AbstractValue | undefined {
+    return closureIsCallable(closure.closure)
+        ? evaluateFunctionInScope(closure.closure, values, context, closure.scope.fork())
+        : undefined;
+}
+
+function calleeValueCall(
+    call: CallExpression,
+    values: readonly AbstractValue[],
+    context: EvaluationContext
+): AbstractValue | undefined {
+    const callee = context.evaluate(call.getExpression(), context);
+    return callee !== undefined && isClosureResult(callee)
+        ? evaluateClosureCall(callee.value, values, context) ?? annotatedCallValue(call)
+        : nonLocalCallValue(call, values, context);
+}
+
 function evaluateCall(
     call: CallExpression,
     context: EvaluationContext,
@@ -182,7 +224,7 @@ function evaluateCall(
     }
     const target = resolveTarget(call);
     return target === undefined
-        ? nonLocalCallValue(call, values, context)
+        ? calleeValueCall(call, values, context)
         : evaluateResult(target, values, context) ?? annotatedCallValue(call);
 }
 

@@ -1,5 +1,12 @@
 import { isTruthy } from 'remeda';
-import { SyntaxKind } from 'ts-morph';
+import {
+    SyntaxKind,
+    type ArrowFunction,
+    type FunctionDeclaration,
+    type FunctionExpression,
+    type MethodDeclaration,
+    type Node as TypeScriptMorphNode
+} from 'ts-morph';
 import type { ImportedExpressionOrigin } from '../imported-expression-origin.ts';
 import {
     evaluated,
@@ -18,6 +25,21 @@ type RecordResult = { readonly value: AllocatedRecord; };
 
 type SymbolResult = { readonly value: symbol; };
 
+type ClosureFunction = ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration;
+
+export type LocalScope = Pick<Map<TypeScriptMorphNode, EvaluationReference>, 'get' | 'set'> & {
+    readonly fork: () => LocalScope;
+};
+
+export type Closure = {
+    readonly opaque?: never;
+    readonly propertyReference?: never;
+    readonly closure: ClosureFunction;
+    readonly scope: LocalScope;
+};
+
+type ClosureResult = { readonly value: Closure; };
+
 type OpaqueKind = 'array' | 'callable' | 'object' | 'oversized-bigint' | 'primitive' | 'value';
 
 type UnattributedOpaqueValue = {
@@ -33,7 +55,7 @@ type ImportedOpaqueValue = {
 type OpaqueValue = { readonly propertyReference?: never; } & (ImportedOpaqueValue | UnattributedOpaqueValue);
 type OpaqueResult = { readonly value: OpaqueValue; };
 
-export type AbstractValue = EvaluatedValue | OpaqueResult | RecordResult | SymbolResult;
+export type AbstractValue = ClosureResult | EvaluatedValue | OpaqueResult | RecordResult | SymbolResult;
 
 export type WritableEvaluationReference = {
     readonly value: AbstractValue;
@@ -53,6 +75,14 @@ export function isPrimitiveResult(result: AbstractValue): result is EvaluatedVal
 
 function isOpaqueResult(result: AbstractValue): result is OpaqueResult {
     return result.value !== null && typeof result.value === 'object' && result.value.opaque !== undefined;
+}
+
+export function closureResult(closure: ClosureFunction, scope: LocalScope): ClosureResult {
+    return { value: { closure, scope } };
+}
+
+export function isClosureResult(result: AbstractValue): result is ClosureResult {
+    return result.value !== null && typeof result.value === 'object' && Object.hasOwn(result.value, 'closure');
 }
 
 export function opaqueResult(kind: OpaqueKind): OpaqueResult {
@@ -163,6 +193,9 @@ const opaqueTypeNames: Readonly<Record<OpaqueKind, JavaScriptType | undefined>> 
 };
 
 export function typeOfResult(result: AbstractValue): JavaScriptType | undefined {
+    if (isClosureResult(result)) {
+        return 'function';
+    }
     return isOpaqueResult(result) ? opaqueTypeNames[result.value.opaque] : typeof result.value;
 }
 

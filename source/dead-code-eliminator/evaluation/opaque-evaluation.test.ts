@@ -30,7 +30,7 @@ const leafCases: readonly OpaqueCase[] = [
     { content: 'const value = function () {};', discardable: true, result: undefined },
     { content: 'const value = () => 1;', discardable: true, result: undefined },
     { content: 'const value = /x/;', discardable: true, result: undefined },
-    { content: 'const value = typeof (() => 1);', discardable: true, result: undefined },
+    { content: 'const value = typeof (() => 1);', discardable: true, result: evaluated('function') },
     { content: 'const value = !/x/;', discardable: true, result: undefined },
     { content: 'const value = -/x/;', discardable: false, result: undefined },
     { content: 'const value = -(typeof /x/);', discardable: true, result: undefined },

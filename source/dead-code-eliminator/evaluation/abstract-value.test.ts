@@ -4,6 +4,7 @@ import { SyntaxKind } from 'ts-morph';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import {
     evaluateAbstractBinary,
+    isClosureResult,
     isPrimitiveResult,
     isRecordResult,
     opaqueResult,
@@ -117,6 +118,14 @@ suite('abstract values', function () {
             assertDefined(oversized);
 
             assert.strictEqual(evaluateAbstractBinary(SyntaxKind.PlusToken, oversized, evaluated(1n)), undefined);
+        });
+    });
+
+    suite('closure values', function () {
+        test('recognizes only closure values as closures', function () {
+            for (const value of [ evaluated(null), evaluated('closure'), opaqueResult('callable') ]) {
+                assert.strictEqual(isClosureResult(value), false);
+            }
         });
     });
 });

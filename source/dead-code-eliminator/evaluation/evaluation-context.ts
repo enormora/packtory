@@ -9,6 +9,7 @@ import {
 import type {
     AbstractValue,
     EvaluationReference,
+    LocalScope,
     ReadonlyEvaluationReference,
     WritableEvaluationReference
 } from './abstract-value.ts';
@@ -21,10 +22,6 @@ export function createEvaluationBudget(maximumSteps: number): () => boolean {
         return Number.isSafeInteger(steps.next().value);
     };
 }
-
-export type LocalScope = Pick<Map<TypeScriptMorphNodeType, EvaluationReference>, 'get' | 'set'> & {
-    readonly fork: () => LocalScope;
-};
 
 export function readOnlyBinding(value: AbstractValue): ReadonlyEvaluationReference {
     return { value };

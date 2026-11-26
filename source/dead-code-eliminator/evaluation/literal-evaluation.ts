@@ -4,14 +4,9 @@ import { Node as TypeScriptMorphNode, type ClassExpression, type Expression } fr
 import { hasClassImpurity } from '../class-purity.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluated, numericLiteralValue, type EvaluatedValue } from './primitive-value.ts';
-import { opaqueResult, type AbstractValue } from './abstract-value.ts';
+import { closureResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { evaluateTemplate } from './template-evaluation.ts';
 import { evaluateComputedKey } from './property-key-evaluation.ts';
-
-function isOpaqueValueLiteral(expression: Expression): boolean {
-    return TypeScriptMorphNode.isRegularExpressionLiteral(expression) ||
-        TypeScriptMorphNode.isFunctionExpression(expression) || TypeScriptMorphNode.isArrowFunction(expression);
-}
 
 function literalValue(expression: Expression): EvaluatedValue | undefined {
     return match(expression)
@@ -59,5 +54,10 @@ export function evaluateLiteral(expression: Expression, context: EvaluationConte
     if (TypeScriptMorphNode.isClassExpression(expression)) {
         return classExpressionValue(expression, context);
     }
-    return isOpaqueValueLiteral(expression) ? opaqueResult('value') : literalValue(expression);
+    if (TypeScriptMorphNode.isFunctionExpression(expression) || TypeScriptMorphNode.isArrowFunction(expression)) {
+        return closureResult(expression, context.locals);
+    }
+    return TypeScriptMorphNode.isRegularExpressionLiteral(expression)
+        ? opaqueResult('value')
+        : literalValue(expression);
 }
