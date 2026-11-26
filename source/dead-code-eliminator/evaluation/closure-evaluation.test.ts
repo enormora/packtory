@@ -34,6 +34,7 @@ suite('closure evaluation', function () {
             [ 'function apply(callback, input) { return callback(input); }\nconst value = apply((v) => v + 1, 1);', 2 ],
             [ 'const increment = function (input) { return input + 1; };\nconst value = increment(1);', 2 ],
             [ 'const read = function () { return this === undefined; };\nconst value = read();', true ],
+            [ 'function read() { return this === undefined; }\nconst value = read();', true ],
             [
                 'function run() { const holder = { value: 2, read() { return this.value; } }; return holder.read(); }\n' +
                 'const value = run();',

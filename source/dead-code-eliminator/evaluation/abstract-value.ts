@@ -39,7 +39,7 @@ export type AccessorSlot = {
 
 export type PropertySlot = AccessorSlot | DataSlot;
 
-export type ObjectPrototype = AllocatedRecord | 'array' | 'object' | 'unknown' | null;
+export type ObjectPrototype = AllocatedRecord | 'array' | 'function' | 'object' | 'unknown' | null;
 
 export type AllocatedRecord = {
     readonly opaque?: never;
@@ -57,7 +57,9 @@ type SymbolResult = { readonly value: symbol; };
 
 type AccessorFunction = GetAccessorDeclaration | SetAccessorDeclaration;
 
-type ClosureFunction = AccessorFunction | ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration;
+type CallableFunction = ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration;
+
+export type ClosureFunction = AccessorFunction | CallableFunction;
 
 export type LocalScope = Pick<Map<TypeScriptMorphNode, EvaluationReference>, 'get' | 'set'> & {
     readonly fork: () => LocalScope;
@@ -69,9 +71,10 @@ export type Closure = {
     readonly closure: ClosureFunction;
     readonly scope: LocalScope;
     readonly lexicalThis: AbstractValue | undefined;
+    readonly object: AllocatedRecord;
 };
 
-type ClosureResult = { readonly value: Closure; };
+export type ClosureResult = { readonly value: Closure; };
 
 type Alternatives = readonly [AbstractValue, ...AbstractValue[]];
 
@@ -130,14 +133,6 @@ export function isPrimitiveResult(result: AbstractValue): result is EvaluatedVal
 
 function isOpaqueResult(result: AbstractValue): result is OpaqueResult {
     return result.value !== null && typeof result.value === 'object' && result.value.opaque !== undefined;
-}
-
-export function closureResult(
-    closure: ClosureFunction,
-    scope: LocalScope,
-    lexicalThis: AbstractValue | undefined
-): ClosureResult {
-    return { value: { closure, scope, lexicalThis } };
 }
 
 export function isClosureResult(result: AbstractValue): result is ClosureResult {
@@ -341,6 +336,13 @@ function distributedPairResult(
 export function isRecordResult(result: AbstractValue): result is RecordResult {
     return result.value !== null && typeof result.value === 'object' &&
         result.value.ownSlot !== undefined;
+}
+
+export function objectOfResult(result: AbstractValue): AllocatedRecord | undefined {
+    if (isRecordResult(result)) {
+        return result.value;
+    }
+    return isClosureResult(result) ? result.value.object : undefined;
 }
 
 type JavaScriptType = 'bigint' | 'boolean' | 'function' | 'number' | 'object' | 'string' | 'symbol' | 'undefined';

@@ -29,6 +29,7 @@ import { eitherResult, truthinessOf, type AbstractValue } from './abstract-value
 import { speculativeContext } from './short-circuit-evaluation.ts';
 import { resourceBindingIsHarmless } from './resource-binding.ts';
 import { evaluateSwitch } from './switch-evaluation.ts';
+import { hoistBlockFunctions } from './hoisted-locals.ts';
 
 type Loop = {
     readonly body: Statement;
@@ -157,7 +158,7 @@ function executeStatements(statements: readonly Statement[], context: Evaluation
 }
 
 function executeBlock(block: Block, context: EvaluationContext): Completion | undefined {
-    return executeStatements(block.getStatements(), { ...context, locals: context.locals.fork() });
+    return executeStatements(block.getStatements(), hoistBlockFunctions(block, context));
 }
 
 function completeIteration(completion: Completion | undefined): Completion | undefined {

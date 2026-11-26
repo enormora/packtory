@@ -4,7 +4,8 @@ import { Node as TypeScriptMorphNode, type ClassExpression, type Expression } fr
 import { hasClassImpurity } from '../class-purity.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluated, numericLiteralValue, type EvaluatedValue } from './primitive-value.ts';
-import { closureResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
+import { opaqueResult, type AbstractValue } from './abstract-value.ts';
+import { createClosureValue } from './function-object.ts';
 import { evaluateTemplate } from './template-evaluation.ts';
 import { evaluateComputedKey } from './property-key-evaluation.ts';
 
@@ -49,7 +50,7 @@ function classExpressionValue(expression: ClassExpression, context: EvaluationCo
 
 function functionScopedValue(expression: Expression, context: EvaluationContext): AbstractValue | undefined {
     if (TypeScriptMorphNode.isFunctionExpression(expression) || TypeScriptMorphNode.isArrowFunction(expression)) {
-        return closureResult(expression, context.locals, context.thisValue);
+        return createClosureValue(expression, context.locals, context.thisValue, context.allocation);
     }
     if (TypeScriptMorphNode.isThisExpression(expression)) {
         return context.thisValue;

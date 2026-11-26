@@ -11,9 +11,9 @@ import {
 } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import {
-    closureResult,
     isPrimitiveResult,
     isRecordResult,
+    objectOfResult,
     type AbstractValue,
     type AccessorSlot,
     type AllocatedRecord,
@@ -21,6 +21,7 @@ import {
 } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { accessorSlot, dataSlot, readProperty } from './object-model.ts';
+import { createClosureValue } from './function-object.ts';
 import { evaluatePropertyKey } from './property-key-evaluation.ts';
 
 type DataEntry = { readonly kind: 'data'; readonly key: string; readonly value: AbstractValue; };
@@ -32,7 +33,6 @@ type NamedProperty = GetAccessorDeclaration | MethodDeclaration | PropertyAssign
 export type MemberEntry = AccessorEntry | DataEntry | SpreadEntry;
 type RecordEntry = MemberEntry | PrototypeEntry;
 type RecordLayout = { readonly prototype: ObjectPrototype | 'invalid'; readonly members: readonly MemberEntry[]; };
-type RecordValue = { readonly value: AllocatedRecord; };
 
 function shorthandEntry(property: ShorthandPropertyAssignment, context: EvaluationContext): RecordEntry | undefined {
     const value = context.evaluate(property.getNameNode(), context);
@@ -56,7 +56,7 @@ function namedEntry(property: NamedProperty, context: EvaluationContext): Record
     if (TypeScriptMorphNode.isPropertyAssignment(property)) {
         return assignedEntry(property, key, context);
     }
-    const value = closureResult(property, context.locals, undefined);
+    const value = createClosureValue(property, context.locals, undefined, context.allocation);
     if (TypeScriptMorphNode.isMethodDeclaration(property)) {
         return { kind: 'data', key, value };
     }
@@ -109,11 +109,11 @@ export function evaluateRecordLayout(
 
 function copyEnumerableSlots(
     record: AllocatedRecord,
-    source: RecordValue,
+    source: AbstractValue,
     site: TypeScriptMorphNodeType,
     context: EvaluationContext
 ): boolean {
-    return source.value.ownEntries()?.every(function ([ key, slot ]) {
+    return objectOfResult(source)?.ownEntries()?.every(function ([ key, slot ]) {
         if (!slot.enumerable) {
             return true;
         }
@@ -131,7 +131,7 @@ function spreadCopy(
     if (isPrimitiveResult(source)) {
         return typeof source.value !== 'string' || source.value === '';
     }
-    return isRecordResult(source) && copyEnumerableSlots(record, source, site, context);
+    return copyEnumerableSlots(record, source, site, context);
 }
 
 function mergedAccessorSlot(record: AllocatedRecord, entry: AccessorEntry): AccessorSlot {

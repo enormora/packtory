@@ -7,7 +7,8 @@ import {
     type SourceFile
 } from 'ts-morph';
 import { bindingValueIsStable } from '../binding-stability.ts';
-import { closureResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
+import { opaqueResult, type AbstractValue } from './abstract-value.ts';
+import { createClosureValue } from './function-object.ts';
 import { createFixedRecord, dataSlot } from './object-model.ts';
 import { createLocalScope, declarationOf } from './evaluation-context.ts';
 import { intrinsicUndefinedValue } from './global-reference.ts';
@@ -24,7 +25,7 @@ const functionValues = new WeakMap<FunctionDeclaration, { readonly value: Abstra
 
 function stableFunctionValue(declaration: FunctionDeclaration): AbstractValue | undefined {
     return bindingValueIsStable(declaration.getNameNodeOrThrow())
-        ? closureResult(declaration, createLocalScope(new Map()), undefined)
+        ? createClosureValue(declaration, createLocalScope(new Map()), undefined, {})
         : undefined;
 }
 

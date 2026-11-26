@@ -2,7 +2,7 @@ import { constant } from 'remeda';
 import { match } from 'ts-pattern';
 import type { Node as TypeScriptMorphNode } from 'ts-morph';
 import {
-    isRecordResult,
+    objectOfResult,
     opaqueResult,
     type AbstractValue,
     type AccessorSlot,
@@ -28,6 +28,10 @@ type OwnRead = AbstractValue | 'inherit' | 'unknown';
 type TerminalPrototype = Exclude<ObjectPrototype, AllocatedRecord>;
 
 const maximumArrayIndex = 4_294_967_294;
+
+function functionPrototypeMembers(): ReadonlySet<string> {
+    return new Set([ 'apply', 'arguments', 'bind', 'call', 'caller' ]);
+}
 
 function objectPrototypeMembers(): ReadonlySet<string> {
     return new Set([
@@ -142,6 +146,13 @@ function terminalRead(prototype: TerminalPrototype, access: PropertyAccess): Abs
                 access
             );
         })
+        .with('function', function () {
+            return intrinsicRead(
+                [ 'Object', 'Function' ],
+                inheritsObjectMember || functionPrototypeMembers().has(access.key),
+                access
+            );
+        })
         .with('unknown', constant(undefined))
         .exhaustive();
 }
@@ -213,7 +224,8 @@ export function readProperty(
     site: TypeScriptMorphNode,
     context: EvaluationContext
 ): AbstractValue | undefined {
-    return isRecordResult(receiver) ? readChain(receiver.value, { key, receiver, site, context }) : undefined;
+    const object = objectOfResult(receiver);
+    return object === undefined ? undefined : readChain(object, { key, receiver, site, context });
 }
 
 function inheritedSlot(prototype: ObjectPrototype, access: PropertyAccess): PropertySlot | 'absent' | undefined {
@@ -272,15 +284,16 @@ export function propertyReference(
     site: TypeScriptMorphNode,
     context: EvaluationContext
 ): GuardedEvaluationReference | undefined {
-    if (!isRecordResult(receiver)) {
+    const object = objectOfResult(receiver);
+    if (object === undefined) {
         return undefined;
     }
     const access: PropertyAccess = { key, receiver, site, context };
-    const value = readChain(receiver.value, access);
+    const value = readChain(object, access);
     return value === undefined ? undefined : {
         value,
         assign(next) {
-            return writeRecordProperty(receiver.value, next, access) ? next : undefined;
+            return writeRecordProperty(object, next, access) ? next : undefined;
         }
     };
 }

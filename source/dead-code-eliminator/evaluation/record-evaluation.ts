@@ -4,14 +4,17 @@ import {
     type NewExpression,
     type ObjectLiteralExpression
 } from 'ts-morph';
+import { constant } from 'remeda';
 import {
     isSpreadSafeObjectResult,
+    nullishOf,
     opaqueResult,
     type AbstractValue,
     type EvaluationReference
 } from './abstract-value.ts';
+import { evaluated } from './primitive-value.ts';
 import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
-import { evaluateMemberAccess } from './property-key-evaluation.ts';
+import { evaluateMemberAccess, type MemberAccess } from './property-key-evaluation.ts';
 import { evaluateConstructionEffects } from './construction-evaluation.ts';
 import { nonLocalConstructionIsEffectFree } from './intrinsic-construction.ts';
 import { createOrdinaryRecord, propertyReference } from './object-model.ts';
@@ -46,12 +49,22 @@ function allocateRecord(object: ObjectLiteralExpression, context: EvaluationCont
     return complete ? { value: record } : spreadObjectShape(layout.members);
 }
 
+function shortCircuitedReference(access: MemberAccess): EvaluationReference | undefined {
+    return access.optional && nullishOf(access.receiver) === true
+        ? { value: evaluated(undefined), assign: constant(undefined) }
+        : undefined;
+}
+
 export function recordPropertyReference(
     expression: Expression,
     context: EvaluationContext
 ): EvaluationReference | undefined {
     const access = evaluateMemberAccess(expression, context);
-    return access === undefined ? undefined : propertyReference(access.receiver, access.key, expression, context);
+    if (access === undefined) {
+        return undefined;
+    }
+    return shortCircuitedReference(access) ??
+        propertyReference(access.receiver, access.key, expression, context);
 }
 
 function constructionValue(expression: NewExpression, context: EvaluationContext): AbstractValue | undefined {

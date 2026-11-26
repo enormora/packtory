@@ -6,7 +6,7 @@ import {
 } from 'ts-morph';
 import { isDefined } from 'remeda';
 import { hasDynamicScope } from '../dynamic-scope.ts';
-import { annotatedPackageClosureValue, closureContext, receivedCallee } from './closure-context.ts';
+import { annotatedPackageClosureValue, callsLocalBinding, closureContext, receivedCallee } from './closure-context.ts';
 import {
     distributedArguments,
     distributedResult,
@@ -274,7 +274,7 @@ function evaluateCall(
     if (!values.every(isDefined)) {
         return undefined;
     }
-    const target = resolveTarget(call);
+    const target = callsLocalBinding(call, context) ? undefined : resolveTarget(call);
     return distributedArguments(values, function (argumentValues) {
         return target === undefined
             ? calleeValueCall(call, argumentValues, context)

@@ -33,7 +33,7 @@ function memberAccessKey(
         : evaluateComputedKey(expression.getArgumentExpressionOrThrow(), context);
 }
 
-type MemberAccess = { readonly receiver: AbstractValue; readonly key: string; };
+export type MemberAccess = { readonly receiver: AbstractValue; readonly key: string; readonly optional: boolean; };
 
 function memberExpression(expression: Expression): ElementAccessExpression | PropertyAccessExpression | undefined {
     return expression.asKind(SyntaxKind.PropertyAccessExpression) ??
@@ -50,5 +50,5 @@ export function evaluateMemberAccess(expression: Expression, context: Evaluation
         return undefined;
     }
     const key = memberAccessKey(member, context);
-    return key === undefined ? undefined : { receiver, key };
+    return key === undefined ? undefined : { receiver, key, optional: member.hasQuestionDotToken() };
 }
