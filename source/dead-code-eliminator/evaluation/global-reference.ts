@@ -1,6 +1,7 @@
 import { Node as TypeScriptMorphNode, type Identifier, type Node as TypeScriptMorphNodeType } from 'ts-morph';
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import { evaluated, type EvaluatedValue } from './primitive-value.ts';
+import { isPackageSource } from './package-export.ts';
 
 export function referencedSymbol(reference: Identifier): ReturnType<Identifier['getSymbol']> {
     const parent = reference.getParent();
@@ -14,8 +15,16 @@ export function bindingDeclarationsOf(reference: Identifier): readonly TypeScrip
     });
 }
 
+function describesEnvironment(declaration: TypeScriptMorphNodeType): boolean {
+    const source = declaration.getSourceFile();
+    return source.isDeclarationFile() && isPackageSource(source);
+}
+
 export function resolvesToGlobal(reference: Identifier): boolean {
-    return bindingDeclarationsOf(reference).length === 0 && !hasDynamicScope(reference.getSourceFile());
+    const declarations = bindingDeclarationsOf(reference).filter(function declaresInBundle(declaration) {
+        return !describesEnvironment(declaration);
+    });
+    return declarations.length === 0 && !hasDynamicScope(reference.getSourceFile());
 }
 
 export function intrinsicUndefined(reference: Identifier): boolean {
