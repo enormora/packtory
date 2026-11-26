@@ -267,6 +267,20 @@ export function distributedResult(
     return joined;
 }
 
+export function distributedArguments(
+    values: readonly AbstractValue[],
+    evaluate: (values: readonly AbstractValue[]) => AbstractValue | undefined
+): AbstractValue | undefined {
+    const alternatives = values.find(isAlternativesResult);
+    if (alternatives === undefined) {
+        return evaluate(values);
+    }
+    const position = values.indexOf(alternatives);
+    return distributedResult(alternatives, function (alternative) {
+        return distributedArguments(values.with(position, alternative), evaluate);
+    });
+}
+
 function distributedPairResult(
     left: AbstractValue,
     right: AbstractValue,

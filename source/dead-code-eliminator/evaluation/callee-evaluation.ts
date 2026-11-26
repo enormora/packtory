@@ -2,6 +2,7 @@ import { Node as TypeScriptMorphNode, type CallExpression, type ParameterDeclara
 import { isDefined } from 'remeda';
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import {
+    distributedArguments,
     distributedResult,
     isClosureResult,
     isPrimitiveResult,
@@ -225,9 +226,11 @@ function evaluateCall(
         return undefined;
     }
     const target = resolveTarget(call);
-    return target === undefined
-        ? calleeValueCall(call, values, context)
-        : evaluateResult(target, values, context) ?? annotatedCallValue(call);
+    return distributedArguments(values, function (argumentValues) {
+        return target === undefined
+            ? calleeValueCall(call, argumentValues, context)
+            : evaluateResult(target, argumentValues, context) ?? annotatedCallValue(call);
+    });
 }
 
 export function createCallEvaluator(sourceFile: SourceFile): () => EvaluationContext['call'] {

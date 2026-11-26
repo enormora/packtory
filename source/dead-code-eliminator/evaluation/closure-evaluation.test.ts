@@ -73,6 +73,15 @@ suite('closure evaluation', function () {
             assert.deepStrictEqual(knownValue(content), eitherResult(evaluated('[x'), evaluated('x')));
         });
 
+        test('calls a function once per combination of alternative arguments', function () {
+            assert.deepStrictEqual(
+                knownValue(
+                    'const pick = /x/ ? "a" : "b";\nconst join = (x, y) => x + y;\nconst value = join("c", pick);'
+                ),
+                eitherResult(evaluated('ca'), evaluated('cb'))
+            );
+        });
+
         test('keeps a call unknown when one of the possible closures has effects', function () {
             assert.strictEqual(
                 knownValue('const pick = /x/ ? (v) => v : (v) => compute(v);\nconst value = pick(1);'),
