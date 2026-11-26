@@ -5,6 +5,7 @@ import { bindingReference, type EvaluationContext } from './evaluation-context.t
 import { importedMemberValue } from './imported-value.ts';
 import { iterableArrayBindingValue } from './constant-shape.ts';
 import { recordPropertyReference } from './record-evaluation.ts';
+import { evaluateStringLength } from './string-method-call.ts';
 
 export function evaluateIdentifier(identifier: Identifier, context: EvaluationContext): AbstractValue | undefined {
     return bindingReference(identifier, context)?.value ?? context.readConstant(identifier) ??
@@ -15,5 +16,6 @@ export function evaluateMember(
     access: PropertyAccessExpression,
     context: EvaluationContext
 ): AbstractValue | undefined {
-    return recordPropertyReference(access, context)?.value ?? importedMemberValue(access, context);
+    return recordPropertyReference(access, context)?.value ?? evaluateStringLength(access, context) ??
+        importedMemberValue(access, context);
 }
