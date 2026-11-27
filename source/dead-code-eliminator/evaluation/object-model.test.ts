@@ -94,7 +94,7 @@ suite('object model', function () {
                 site(),
                 accessorContext()
             );
-            assert.strictEqual(reference?.assign({ value: 2 }), undefined);
+            assert.strictEqual(reference?.assign?.({ value: 2 }), undefined);
         });
     });
 
@@ -121,7 +121,7 @@ suite('object model', function () {
             test(`writes ${key} only through a setter or writable data`, function () {
                 const context = accessorContext();
                 const reference = propertyReference(accessorRecord(context), key, site(), context);
-                assert.deepStrictEqual(reference?.assign({ value: 2 }), expected);
+                assert.deepStrictEqual(reference?.assign?.({ value: 2 }), expected);
             });
         }
 
@@ -133,7 +133,7 @@ suite('object model', function () {
                 createOrdinaryRecord(context.allocation, grandparent)
             );
             const reference = propertyReference({ value: record }, 'added', site(), context);
-            assert.deepStrictEqual(reference?.assign({ value: 2 }), { value: 2 });
+            assert.deepStrictEqual(reference?.assign?.({ value: 2 }), { value: 2 });
             assert.deepStrictEqual(record.ownSlot('added'), dataSlot({ value: 2 }));
         });
 
@@ -143,7 +143,7 @@ suite('object model', function () {
             const record = createOrdinaryRecord(context.allocation, fixed);
             const reference = propertyReference({ value: record }, 'added', site(), context);
             assert.deepStrictEqual(reference?.value, { value: undefined });
-            assert.deepStrictEqual(reference.assign({ value: 2 }), { value: 2 });
+            assert.deepStrictEqual(reference.assign?.({ value: 2 }), { value: 2 });
         });
 
         test('refuses to shadow a property of a prototype from an earlier evaluation', function () {
@@ -153,7 +153,7 @@ suite('object model', function () {
             const record = createOrdinaryRecord(context.allocation, prototype);
             const reference = propertyReference({ value: record }, 'shared', site(), context);
             assert.deepStrictEqual(reference?.value, { value: { opaque: 'value', origin: undefined } });
-            assert.strictEqual(reference.assign({ value: 2 }), undefined);
+            assert.strictEqual(reference.assign?.({ value: 2 }), undefined);
         });
 
         test('refuses new properties below a prototype from an earlier evaluation', function () {

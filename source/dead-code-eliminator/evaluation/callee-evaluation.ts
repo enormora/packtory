@@ -6,7 +6,12 @@ import {
 } from 'ts-morph';
 import { isDefined } from 'remeda';
 import { hasDynamicScope } from '../dynamic-scope.ts';
-import { annotatedPackageClosureValue, callsLocalBinding, closureContext, receivedCallee } from './closure-context.ts';
+import {
+    annotatedPackageClosureValue,
+    applyIntrinsicCallee,
+    callsLocalBinding,
+    receivedCallee
+} from './closure-context.ts';
 import {
     distributedArguments,
     distributedResult,
@@ -226,21 +231,18 @@ function evaluateClosureCall(
     invocation: Invocation,
     context: EvaluationContext
 ): AbstractValue | undefined {
-    const closureEvaluation = closureIsCallable(closure.closure)
-        ? closureContext(closure, invocation.site, context)
-        : undefined;
-    return closureEvaluation === undefined
-        ? undefined
-        : evaluateFunctionInScope(closure.closure, invocation.values, closureEvaluation, {
+    return closureIsCallable(closure.closure)
+        ? evaluateFunctionInScope(closure.closure, invocation.values, context, {
             scope: closure.scope.fork(),
             thisValue: closureThis(closure, invocation.thisValue)
-        });
+        })
+        : undefined;
 }
 
 export const applyFunction: EvaluationContext['apply'] = function (invocation, context) {
     return distributedResult(invocation.callee, function (alternative) {
         if (!isClosureResult(alternative)) {
-            return undefined;
+            return applyIntrinsicCallee(alternative, invocation);
         }
         return evaluateClosureCall(alternative.value, invocation, context) ??
             annotatedPackageClosureValue(alternative.value);

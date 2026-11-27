@@ -6,6 +6,7 @@ import { importedMemberValue } from './imported-value.ts';
 import { iterableArrayBindingValue } from './constant-shape.ts';
 import { recordPropertyReference } from './record-evaluation.ts';
 import { evaluateStringLength } from './string-method-call.ts';
+import { intrinsicGlobalValue } from './intrinsic-value.ts';
 import { packageIdentifierValue, readsPackageImport } from './package-import-value.ts';
 
 const packageInterpretationSteps = 100_000;
@@ -20,7 +21,7 @@ function interpretedPackageBinding(identifier: Identifier, context: EvaluationCo
 
 export function evaluateIdentifier(identifier: Identifier, context: EvaluationContext): AbstractValue | undefined {
     return scopedValue(identifier, context) ?? interpretedPackageBinding(identifier, context) ??
-        iterableArrayBindingValue(identifier) ?? declaredBindingValue(identifier);
+        iterableArrayBindingValue(identifier) ?? declaredBindingValue(identifier) ?? intrinsicGlobalValue(identifier);
 }
 
 export function packageInterpretationValue(

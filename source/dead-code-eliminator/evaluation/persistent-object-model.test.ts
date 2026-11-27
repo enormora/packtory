@@ -45,7 +45,7 @@ suite('object model state', function () {
             const record = recordWith({ plain: dataSlot({ value: 1 }) });
             assert.deepStrictEqual(readProperty(record, 'plain', site(), context), { value: 1 });
             const reference = propertyReference(record, 'plain', site(), context);
-            assert.deepStrictEqual(reference?.assign({ value: 2 }), { value: 2 });
+            assert.deepStrictEqual(reference?.assign?.({ value: 2 }), { value: 2 });
             assert.deepStrictEqual(readProperty(record, 'plain', site(), context), { value: 2 });
             assert.deepStrictEqual(readProperty(record, 'plain', site(), trustingContext()), {
                 value: 1
@@ -66,7 +66,7 @@ suite('object model state', function () {
             const prototype = createOrdinaryRecord(persistent, null);
             const record = createOrdinaryRecord(context.allocation, prototype);
             const reference = propertyReference({ value: record }, 'added', site(), context);
-            assert.deepStrictEqual(reference?.assign({ value: 2 }), { value: 2 });
+            assert.deepStrictEqual(reference?.assign?.({ value: 2 }), { value: 2 });
             assert.deepStrictEqual(record.ownSlot('added'), dataSlot({ value: 2 }));
         });
     });
@@ -88,7 +88,7 @@ suite('object model state', function () {
             const context = trustingContext();
             const fixed = { value: createFixedRecord(constant(slot), constant([])) };
             assert.deepStrictEqual(readProperty(fixed, 'any', site(), context), { value: 1 });
-            assert.strictEqual(propertyReference(fixed, 'any', site(), context)?.assign({ value: 2 }), undefined);
+            assert.strictEqual(propertyReference(fixed, 'any', site(), context)?.assign?.({ value: 2 }), undefined);
         });
 
         test('copies a fixed object as itself', function () {

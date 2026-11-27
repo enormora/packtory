@@ -52,7 +52,10 @@ suite('function objects', function () {
             [ 'const value = ({ ...function named(first) {} }).name;', undefined ],
             [ 'const value = ({ ...function named(first) {} }).prototype;', undefined ],
             [ 'const value = typeof { ...(function* () {}).prototype };', 'object' ],
-            [ 'const make = function () {};\nconst value = (make.prototype, 1);', 1 ]
+            [ 'const make = function () {};\nconst value = (make.prototype, 1);', 1 ],
+            [ 'const value = typeof (() => 1).apply;', 'function' ],
+            [ 'const value = typeof (() => 1).bind;', 'function' ],
+            [ 'const value = typeof (() => 1).call;', 'function' ]
         ] as const
     ) {
         test(`evaluates ${content}`, function () {
@@ -67,7 +70,7 @@ suite('function objects', function () {
             'function run() { function Make() {} return { ...Make.prototype }.constructor === Make; }\nconst value = run();',
             'Function.prototype.missing = 1;\nconst value = (() => 1).missing;',
             'Object.prototype.missing = 1;\nconst value = (() => 1).missing;',
-            ...[ 'apply', 'arguments', 'bind', 'call', 'caller' ].map(function (key) {
+            ...[ 'arguments', 'caller' ].map(function (key) {
                 return `const value = typeof (() => 1).${key};`;
             }),
             'function run() { const read = () => 1; read.name = "other"; return read.name; }\nconst value = run();',

@@ -57,8 +57,6 @@ suite('object literal evaluation', function () {
             'return { ...{ a: 1, get b() { return compute(); } } };',
             'return typeof [ 1 ].map;',
             'return new Set()[0];',
-            'return typeof [ 1 ].toString;',
-            'return typeof ({ __proto__: 5 }).toString;',
             'const {} = null; return 1;'
         ]
     ) {
@@ -82,18 +80,31 @@ suite('object literal evaluation', function () {
             '__lookupSetter__',
             '__proto__',
             'constructor',
-            'hasOwnProperty',
-            'isPrototypeOf',
-            'propertyIsEnumerable',
-            'toLocaleString',
-            'toString',
-            'valueOf'
+            'toLocaleString'
         ]
     ) {
         test(`keeps the inherited Object.prototype member ${member} unknown`, function () {
             assert.strictEqual(moduleValue(`function run() { return typeof ({}).${member}; }`), undefined);
         });
     }
+
+    suite('built-in methods', function () {
+        for (
+            const read of [
+                ...[ 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', 'toString', 'valueOf' ].map(
+                    function (member) {
+                        return `({}).${member}`;
+                    }
+                ),
+                '[ 1 ].toString',
+                '({ __proto__: 5 }).toString'
+            ]
+        ) {
+            test(`reads the built-in method ${read}`, function () {
+                assert.deepStrictEqual(moduleValue(`function run() { return typeof ${read}; }`), evaluated('function'));
+            });
+        }
+    });
 
     for (
         const [ patch, read ] of [

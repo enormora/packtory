@@ -1,25 +1,12 @@
 import { Node as TypeScriptMorphNode, type CallExpression, type Expression } from 'ts-morph';
 import { builderCallIsPure } from '../liveness/builder-return.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { opaqueResult, type AbstractValue, type Closure } from './abstract-value.ts';
+import { isIntrinsicResult, opaqueResult, type AbstractValue, type Closure } from './abstract-value.ts';
+import { applyIntrinsicFunction } from './intrinsic-function-call.ts';
 import { isPackageSource } from './package-export.ts';
 import { readProperty } from './object-model.ts';
 import { evaluateMemberAccess } from './property-key-evaluation.ts';
-import { bindingReference, type EvaluationContext } from './evaluation-context.ts';
-import { evaluationEnvironmentOf } from './evaluation-environment.ts';
-
-export function closureContext(
-    closure: Closure,
-    site: TypeScriptMorphNode,
-    context: EvaluationContext
-): EvaluationContext {
-    const source = closure.closure.getSourceFile();
-    if (source === site.getSourceFile()) {
-        return context;
-    }
-    const module = evaluationEnvironmentOf(source).packageModule(source);
-    return { ...context, readConstant: module.readConstant, call: module.call };
-}
+import { bindingReference, type EvaluationContext, type Invocation } from './evaluation-context.ts';
 
 export function annotatedPackageClosureValue(closure: Closure): AbstractValue | undefined {
     const declaration = closure.closure;
@@ -53,4 +40,8 @@ export function receivedCallee(expression: Expression, context: EvaluationContex
 
 export function callsLocalBinding(call: CallExpression, context: EvaluationContext): boolean {
     return bindingReference(unwrapExpression(call.getExpression()), context) !== undefined;
+}
+
+export function applyIntrinsicCallee(callee: AbstractValue, invocation: Invocation): AbstractValue | undefined {
+    return isIntrinsicResult(callee) ? applyIntrinsicFunction(callee.value.intrinsic, invocation) : undefined;
 }

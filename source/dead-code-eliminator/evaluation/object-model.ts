@@ -2,6 +2,7 @@ import { constant } from 'remeda';
 import { match } from 'ts-pattern';
 import type { Node as TypeScriptMorphNode } from 'ts-morph';
 import {
+    isIntrinsicResult,
     objectOfResult,
     opaqueResult,
     type AbstractValue,
@@ -9,7 +10,7 @@ import {
     type AllocatedRecord,
     type Allocation,
     type DataSlot,
-    type GuardedEvaluationReference,
+    type EvaluationReference,
     type ObjectPrototype,
     type PropertySlot,
     type SlotEntries
@@ -17,6 +18,7 @@ import {
 import { trustsAllocation, type EvaluationContext } from './evaluation-context.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
 import { evaluated } from './primitive-value.ts';
+import { intrinsicHasMember, intrinsicMemberValue, intrinsicPrototypeMember } from './intrinsic-value.ts';
 
 type PropertyAccess = {
     readonly key: string;
@@ -158,7 +160,10 @@ function intrinsicRead(
     const intact = owners.every(function (owner) {
         return integrity.isIntact([ owner, 'prototype', access.key ]);
     });
-    return intact && !inheritsMember ? evaluated(undefined) : undefined;
+    if (!intact) {
+        return undefined;
+    }
+    return inheritsMember ? intrinsicPrototypeMember(owners, access.key) : evaluated(undefined);
 }
 
 function terminalRead(prototype: TerminalPrototype, access: PropertyAccess): AbstractValue | undefined {
@@ -172,14 +177,14 @@ function terminalRead(prototype: TerminalPrototype, access: PropertyAccess): Abs
         })
         .with('array', function () {
             return intrinsicRead(
-                [ 'Object', 'Array' ],
+                [ 'Array', 'Object' ],
                 inheritsObjectMember || !isArrayIndexKey(access.key),
                 access
             );
         })
         .with('function', function () {
             return intrinsicRead(
-                [ 'Object', 'Function' ],
+                [ 'Function', 'Object' ],
                 inheritsObjectMember || functionPrototypeMembers().has(access.key),
                 access
             );
@@ -281,14 +286,38 @@ function readChain(record: AllocatedRecord, access: PropertyAccess): AbstractVal
     return terminalRead(terminalPrototype(record), access);
 }
 
-export function readProperty(
+function terminalPresence(record: AllocatedRecord, access: PropertyAccess): boolean | undefined {
+    const value = terminalRead(terminalPrototype(record), access);
+    if (value === undefined) {
+        return undefined;
+    }
+    return value.value !== undefined;
+}
+
+function recordPresence(record: AllocatedRecord, access: PropertyAccess): boolean | undefined {
+    for (const current of prototypeChain(record)) {
+        const store = slotStore(current, access.context);
+        if (store === undefined) {
+            return undefined;
+        }
+        if (store.ownSlot(access.key) !== undefined) {
+            return true;
+        }
+    }
+    return terminalPresence(record, access);
+}
+
+export function propertyPresence(
     receiver: AbstractValue,
     key: string,
     site: TypeScriptMorphNode,
     context: EvaluationContext
-): AbstractValue | undefined {
+): boolean | 'unknown' | undefined {
+    if (isIntrinsicResult(receiver)) {
+        return intrinsicHasMember(receiver.value.intrinsic, key) ? true : 'unknown';
+    }
     const object = objectOfResult(receiver);
-    return object === undefined ? undefined : readChain(object, { key, receiver, site, context });
+    return object === undefined ? undefined : recordPresence(object, { key, receiver, site, context }) ?? 'unknown';
 }
 
 function inheritedSlot(prototype: ObjectPrototype, access: PropertyAccess): PropertySlot | 'absent' | undefined {
@@ -355,7 +384,11 @@ export function propertyReference(
     key: string,
     site: TypeScriptMorphNode,
     context: EvaluationContext
-): GuardedEvaluationReference | undefined {
+): EvaluationReference | undefined {
+    if (isIntrinsicResult(receiver)) {
+        const member = intrinsicMemberValue(receiver.value.intrinsic, receiver.value.kind, key, site);
+        return member === undefined ? undefined : { value: member };
+    }
     const object = objectOfResult(receiver);
     if (object === undefined) {
         return undefined;
@@ -368,6 +401,15 @@ export function propertyReference(
             return writeRecordProperty(object, next, access) ? next : undefined;
         }
     };
+}
+
+export function readProperty(
+    receiver: AbstractValue,
+    key: string,
+    site: TypeScriptMorphNode,
+    context: EvaluationContext
+): AbstractValue | undefined {
+    return propertyReference(receiver, key, site, context)?.value;
 }
 
 export function createArrayRecord(

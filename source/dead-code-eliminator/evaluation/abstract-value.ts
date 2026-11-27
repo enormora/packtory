@@ -121,7 +121,18 @@ type ImportedOpaqueValue = {
 type OpaqueValue = { readonly ownSlot?: never; } & (ImportedOpaqueValue | UnattributedOpaqueValue);
 type OpaqueResult = { readonly value: OpaqueValue; };
 
-type IdentityResult = ClosureResult | RecordResult | SymbolResult;
+export type IntrinsicKind = 'function' | 'object' | 'symbol';
+
+type IntrinsicResult = {
+    readonly value: {
+        readonly opaque?: never;
+        readonly ownSlot?: never;
+        readonly intrinsic: string;
+        readonly kind: IntrinsicKind;
+    };
+};
+
+type IdentityResult = ClosureResult | IntrinsicResult | RecordResult | SymbolResult;
 
 export type AbstractValue = AlternativesResult | EvaluatedValue | IdentityResult | OpaqueResult;
 
@@ -135,7 +146,7 @@ type ReadonlyEvaluationReference = {
     readonly assign?: never;
 };
 
-export type GuardedEvaluationReference = {
+type GuardedEvaluationReference = {
     readonly value: AbstractValue;
     readonly assign: (value: AbstractValue) => AbstractValue | undefined;
 };
@@ -154,6 +165,10 @@ function isOpaqueResult(result: AbstractValue): result is OpaqueResult {
 
 export function isClosureResult(result: AbstractValue): result is ClosureResult {
     return result.value !== null && typeof result.value === 'object' && Object.hasOwn(result.value, 'closure');
+}
+
+export function isIntrinsicResult(result: AbstractValue): result is IntrinsicResult {
+    return result.value !== null && typeof result.value === 'object' && Object.hasOwn(result.value, 'intrinsic');
 }
 
 function isAlternativesResult(result: AbstractValue): result is AlternativesResult {
@@ -377,6 +392,9 @@ function singleTypeOf(result: AbstractValue): JavaScriptType | undefined {
     if (isClosureResult(result)) {
         return 'function';
     }
+    if (isIntrinsicResult(result)) {
+        return result.value.kind;
+    }
     return isOpaqueResult(result) ? opaqueTypeNames[result.value.opaque] : typeof result.value;
 }
 
@@ -387,6 +405,9 @@ export function typeOfResult(result: AbstractValue): JavaScriptType | undefined 
 function singleStrictEquality(left: AbstractValue, right: AbstractValue): boolean | undefined {
     if (isOpaqueResult(left) || isOpaqueResult(right)) {
         return undefined;
+    }
+    if (isIntrinsicResult(left) && isIntrinsicResult(right)) {
+        return left.value.intrinsic === right.value.intrinsic ? true : undefined;
     }
     return left.value === right.value;
 }

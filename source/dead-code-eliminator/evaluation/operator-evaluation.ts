@@ -15,6 +15,7 @@ import {
     eitherResult,
     evaluateAbstractBinary,
     evaluateAbstractUnary,
+    isPrimitiveResult,
     opaqueResult,
     truthinessOf,
     typeOfResult,
@@ -22,6 +23,7 @@ import {
 } from './abstract-value.ts';
 import { evaluateAssignment, evaluateUpdate } from './assignment-evaluation.ts';
 import { evaluateLogicalOperands, speculativeValue } from './short-circuit-evaluation.ts';
+import { propertyPresence } from './object-model.ts';
 
 export function evaluateUnary(
     expression: PostfixUnaryExpression | PrefixUnaryExpression,
@@ -35,6 +37,34 @@ export function evaluateUnary(
     return operand === undefined ? undefined : evaluateAbstractUnary(operator, operand);
 }
 
+function presenceValue(
+    key: AbstractValue,
+    receiver: AbstractValue,
+    site: BinaryExpression,
+    context: EvaluationContext
+): AbstractValue | undefined {
+    if (!isPrimitiveResult(key)) {
+        return undefined;
+    }
+    const presence = propertyPresence(receiver, String(key.value), site, context);
+    if (presence === undefined) {
+        return undefined;
+    }
+    return presence === 'unknown' ? opaqueResult('primitive') : evaluated(presence);
+}
+
+function combinedOperandsValue(
+    expression: BinaryExpression,
+    left: AbstractValue,
+    right: AbstractValue,
+    context: EvaluationContext
+): AbstractValue | undefined {
+    const operator = expression.getOperatorToken().getKind();
+    return operator === SyntaxKind.InKeyword
+        ? presenceValue(left, right, expression, context)
+        : evaluateAbstractBinary(operator, left, right);
+}
+
 function binaryOperandsValue(expression: BinaryExpression, context: EvaluationContext): AbstractValue | undefined {
     const left = context.evaluate(expression.getLeft(), context);
     if (left === undefined) {
@@ -45,9 +75,7 @@ function binaryOperandsValue(expression: BinaryExpression, context: EvaluationCo
         return logical;
     }
     const right = context.evaluate(expression.getRight(), context);
-    return right === undefined
-        ? undefined
-        : evaluateAbstractBinary(expression.getOperatorToken().getKind(), left, right);
+    return right === undefined ? undefined : combinedOperandsValue(expression, left, right, context);
 }
 
 export function evaluateBinary(expression: BinaryExpression, context: EvaluationContext): AbstractValue | undefined {
