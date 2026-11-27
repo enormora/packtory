@@ -27,6 +27,19 @@ suite('intrinsic-integrity', function () {
         assert.strictEqual(integrity.isIntact(arrayIterator), true);
     });
 
+    for (
+        const [ content, expected ] of [
+            [ 'export {};', true ],
+            [ 'Object.prototype.extra = 1;\nexport {};', false ],
+            [ 'Object = replacement;\nexport {};', false ],
+            [ 'Array.prototype.extra = 1;\nexport {};', true ]
+        ] as const
+    ) {
+        test(`decides whether Object.prototype holds only built-in members after ${content}`, function () {
+            assert.strictEqual(integrityOf(content).holdsOnlyBuiltInMembers([ 'Object', 'prototype' ]), expected);
+        });
+    }
+
     suite('detected writes', function () {
         for (
             const write of [
@@ -144,6 +157,7 @@ suite('intrinsic-integrity', function () {
             const reader = createProject().createSourceFile('/reader.js', 'export const key = Symbol("x");');
 
             assert.strictEqual(intrinsicIntegrityOf(reader).isIntact(symbolConstructor), false);
+            assert.strictEqual(intrinsicIntegrityOf(reader).holdsOnlyBuiltInMembers([ 'Object', 'prototype' ]), false);
         });
 
         test('keeps the established bundle integrity instead of scanning files added later', function () {

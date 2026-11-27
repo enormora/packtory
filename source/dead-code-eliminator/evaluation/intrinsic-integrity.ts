@@ -217,6 +217,11 @@ export function scanIntrinsicIntegrity(sources: readonly SourceFile[]): Intrinsi
             return patched.every(function (patchedPath) {
                 return !isPrefixOf(patchedPath, path);
             });
+        },
+        holdsOnlyBuiltInMembers(path) {
+            return patched.every(function (patchedPath) {
+                return !isPrefixOf(patchedPath, path) && !isPrefixOf(path, patchedPath);
+            });
         }
     };
 }

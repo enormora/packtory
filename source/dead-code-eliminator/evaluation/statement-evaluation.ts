@@ -17,6 +17,8 @@ import {
     type WhileStatement
 } from 'ts-morph';
 import {
+    completeIteration,
+    completeLoop,
     normalCompletion,
     readOnlyBinding,
     type Completion,
@@ -160,14 +162,6 @@ function executeStatements(statements: readonly Statement[], context: Evaluation
 
 function executeBlock(block: Block, context: EvaluationContext): Completion | undefined {
     return executeStatements(block.getStatements(), hoistBlockFunctions(block, context));
-}
-
-function completeIteration(completion: Completion | undefined): Completion | undefined {
-    return completion?.type === 'continue' ? normalCompletion : completion;
-}
-
-function completeLoop(completion: Completion | undefined): Completion | undefined {
-    return completion?.type === 'break' ? normalCompletion : completion;
 }
 
 function executeIteration(loop: Loop, context: EvaluationContext): Completion | undefined {

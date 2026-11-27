@@ -1,6 +1,7 @@
 import { Node as TypeScriptMorphNode, type ClassDeclaration, type Statement, type TryStatement } from 'ts-morph';
 import { normalCompletion, type Completion, type EvaluationContext, writableBinding } from './evaluation-context.ts';
 import { evaluateClassValue } from './class-value.ts';
+import { executeIterationLoop } from './iteration-statement-evaluation.ts';
 
 function completeFinally(completion: Completion, finalCompletion: Completion | undefined): Completion | undefined {
     if (finalCompletion === undefined) {
@@ -31,5 +32,7 @@ export function executeStructuredStatement(statement: Statement, context: Evalua
     if (TypeScriptMorphNode.isClassDeclaration(statement)) {
         return executeClass(statement, context);
     }
-    return TypeScriptMorphNode.isTryStatement(statement) ? executeTry(statement, context) : undefined;
+    return TypeScriptMorphNode.isTryStatement(statement)
+        ? executeTry(statement, context)
+        : executeIterationLoop(statement, context);
 }

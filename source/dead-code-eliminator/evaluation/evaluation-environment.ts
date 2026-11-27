@@ -15,6 +15,7 @@ export type PackageModule = Pick<EvaluationContext, 'call' | 'readConstant'> & {
 
 export type IntrinsicIntegrity = {
     readonly isIntact: (path: GlobalPath) => boolean;
+    readonly holdsOnlyBuiltInMembers: (path: GlobalPath) => boolean;
 };
 
 export type EvaluationEnvironment = {
@@ -31,9 +32,8 @@ export type EvaluationEnvironment = {
 function unregisteredEnvironment(): EvaluationEnvironment {
     return {
         intrinsics: {
-            isIntact() {
-                return false;
-            }
+            isIntact: constant(false),
+            holdsOnlyBuiltInMembers: constant(false)
         },
         pureImports: [],
         resolveRuntimeModule,
