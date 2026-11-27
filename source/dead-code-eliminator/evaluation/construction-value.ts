@@ -21,7 +21,7 @@ import {
     type Closure,
     type ClosureResult
 } from './abstract-value.ts';
-import { evaluateFunctionInScope } from './callee-evaluation.ts';
+import { evaluateFunctionInScope } from './function-scope-evaluation.ts';
 import { collectionKinds } from './collection-kind.ts';
 import { evaluateConstructionEffects } from './construction-evaluation.ts';
 import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';

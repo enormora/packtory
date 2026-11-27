@@ -1,7 +1,6 @@
 import {
     Node as TypeScriptMorphNode,
     type CallExpression,
-    type ParameterDeclaration,
     type SourceFile
 } from 'ts-morph';
 import { isDefined } from 'remeda';
@@ -19,13 +18,10 @@ import {
     isPrimitiveResult,
     primitiveResult,
     type AbstractValue,
-    type Closure,
-    type LocalScope
+    type Closure
 } from './abstract-value.ts';
 import {
     createCallTargetResolver,
-    parameterBindingIsStable,
-    runtimeParameters,
     sourceIsStrict,
     type CallTargetResolver,
     type ExecutableFunction,
@@ -34,13 +30,11 @@ import {
 import {
     createLocalScope,
     maximumEvaluationDepth,
-    type Completion,
     type EvaluationContext,
-    type Invocation,
-    writableBinding
+    type Invocation
 } from './evaluation-context.ts';
 import { evaluated, type EvaluatedValue, type PrimitiveValue } from './primitive-value.ts';
-import { initializeHoistedLocals } from './hoisted-locals.ts';
+import { evaluateFunctionInScope } from './function-scope-evaluation.ts';
 import { annotatedCallValue, nonLocalCallValue } from './opaque-call.ts';
 
 type CalleeEvaluation = (
@@ -52,7 +46,6 @@ type CalleeEvaluation = (
 const evaluatingCall = Symbol('Evaluating call');
 
 type NumberIdentity = (value: number) => bigint;
-export type CallFrame = { readonly scope: LocalScope; readonly thisValue: AbstractValue | undefined; };
 type CallResults = {
     readonly argument: (value: PrimitiveValue) => CallResults;
     readonly evaluate: (invoke: () => AbstractValue | undefined) => AbstractValue | undefined;
@@ -64,63 +57,6 @@ function createNumberIdentity(): NumberIdentity {
         encoded.setFloat64(0, value);
         return encoded.getBigUint64(0);
     };
-}
-
-function bindParameter(parameter: ParameterDeclaration, value: AbstractValue, context: EvaluationContext): boolean {
-    if (
-        !TypeScriptMorphNode.isIdentifier(parameter.getNameNode()) || parameter.isRestParameter() ||
-        parameter.getInitializer() !== undefined || !parameterBindingIsStable(parameter)
-    ) {
-        return false;
-    }
-    context.locals.set(parameter, writableBinding(value, context.allocation));
-    return true;
-}
-
-function bindParameters(
-    target: ExecutableFunction,
-    values: readonly AbstractValue[],
-    context: EvaluationContext
-): boolean {
-    return runtimeParameters(target).every(function (parameter, index) {
-        return bindParameter(parameter, values[index] ?? evaluated(undefined), context);
-    });
-}
-
-function completionValue(completion: Completion | undefined): AbstractValue | undefined {
-    if (completion === undefined) {
-        return undefined;
-    }
-    if (completion.type === 'return') {
-        return completion.value;
-    }
-    return completion.type === 'normal' ? evaluated(undefined) : undefined;
-}
-
-export function evaluateFunctionBody(
-    target: ExecutableFunction,
-    context: EvaluationContext
-): AbstractValue | undefined {
-    if (!initializeHoistedLocals(target, context)) {
-        return undefined;
-    }
-    const body = target.getBody();
-    if (!TypeScriptMorphNode.isBlock(body)) {
-        return TypeScriptMorphNode.isExpression(body) ? context.evaluate(body, context) : undefined;
-    }
-    return completionValue(context.execute(body, context));
-}
-
-export function evaluateFunctionInScope(
-    target: ExecutableFunction,
-    values: readonly AbstractValue[],
-    context: EvaluationContext,
-    frame: CallFrame
-): AbstractValue | undefined {
-    const local = { ...context, locals: frame.scope, depth: context.depth + 1, thisValue: frame.thisValue };
-    return bindParameters(target, values, local)
-        ? evaluateFunctionBody(target, local)
-        : undefined;
 }
 
 function plainCallThis(target: ExecutableFunction, context: EvaluationContext): AbstractValue | undefined {
