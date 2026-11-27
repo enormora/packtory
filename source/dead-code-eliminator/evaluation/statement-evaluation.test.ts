@@ -40,7 +40,7 @@ suite('return completion proofs', function () {
         const statement = source.getFirstDescendantByKindOrThrow(SyntaxKind.VariableStatement);
         const declaration = source.getVariableDeclarationOrThrow('value');
         const context = createBoundedEvaluationContext(0, 100);
-        const reference = writableBinding(evaluated(1));
+        const reference = writableBinding(evaluated(1), context.allocation);
         context.locals.set(declaration, reference);
         assert.strictEqual(evaluateStatement(statement, context), undefined);
         assert.deepStrictEqual(reference.value, { value: 1 });
@@ -57,7 +57,7 @@ suite('return completion proofs', function () {
         const statement = source.getFirstDescendantByKindOrThrow(SyntaxKind.VariableStatement);
         const declaration = source.getVariableDeclarationOrThrow('value');
         const context = createBoundedEvaluationContext(0, 100);
-        const reference = readOnlyBinding(evaluated(1));
+        const reference = readOnlyBinding(evaluated(1), context.allocation);
         context.locals.set(declaration, reference);
         assert.strictEqual(evaluateStatement(statement, context), undefined);
         assert.deepStrictEqual(reference.value, { value: 1 });

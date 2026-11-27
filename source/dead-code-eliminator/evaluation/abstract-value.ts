@@ -61,7 +61,21 @@ type CallableFunction = ArrowFunction | FunctionDeclaration | FunctionExpression
 
 export type ClosureFunction = AccessorFunction | CallableFunction;
 
-export type LocalScope = Pick<Map<TypeScriptMorphNode, EvaluationReference>, 'get' | 'set'> & {
+export type Allocation = Readonly<Record<string, unknown>>;
+
+export type ReadonlyBindingCell = ReadonlyEvaluationReference & {
+    readonly allocation: Allocation;
+    readonly writable: false;
+};
+
+export type WritableBindingCell = WritableEvaluationReference & {
+    readonly allocation: Allocation;
+    readonly writable: true;
+};
+
+export type BindingCell = ReadonlyBindingCell | WritableBindingCell;
+
+export type LocalScope = Pick<Map<TypeScriptMorphNode, BindingCell>, 'get' | 'set'> & {
     readonly fork: () => LocalScope;
 };
 
@@ -107,12 +121,12 @@ type IdentityResult = ClosureResult | RecordResult | SymbolResult;
 
 export type AbstractValue = AlternativesResult | EvaluatedValue | IdentityResult | OpaqueResult;
 
-export type WritableEvaluationReference = {
+type WritableEvaluationReference = {
     readonly value: AbstractValue;
     readonly assign: (value: AbstractValue) => AbstractValue;
 };
 
-export type ReadonlyEvaluationReference = {
+type ReadonlyEvaluationReference = {
     readonly value: AbstractValue;
     readonly assign?: never;
 };

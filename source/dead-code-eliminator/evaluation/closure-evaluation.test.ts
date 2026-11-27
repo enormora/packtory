@@ -32,6 +32,13 @@ suite('closure evaluation', function () {
                 2
             ],
             [ 'function apply(callback, input) { return callback(input); }\nconst value = apply((v) => v + 1, 1);', 2 ],
+            [ 'const read = (() => { const fixed = 2; return () => fixed; })();\nconst value = read();', 2 ],
+            [ 'const read = (() => { let fixed = 3; return () => fixed; })();\nconst value = read();', 3 ],
+            [
+                'const read = (() => { function inner() { return 4; } return () => inner(); })();\n' +
+                'const value = read();',
+                4
+            ],
             [ 'const increment = function (input) { return input + 1; };\nconst value = increment(1);', 2 ],
             [ 'const read = function () { return this === undefined; };\nconst value = read();', true ],
             [ 'function read() { return this === undefined; }\nconst value = read();', true ],
@@ -57,7 +64,11 @@ suite('closure evaluation', function () {
             'const run = () => compute();\nconst value = run();',
             'const run = async () => 1;\nconst value = run();',
             'with (scope) {}\nconst run = () => 1;\nconst value = run();',
-            'const read = () => late;\nconst value = read();\nconst late = 1;'
+            'const read = () => late;\nconst value = read();\nconst late = 1;',
+            'const counter = (() => { let count = 0; return () => ++count; })();\nconst value = counter();',
+            'const reset = (() => { let count = 0; return () => { count = 1; return 1; }; })();\nconst value = reset();',
+            'const read = (() => { let count = 0; globalThis.bump = () => { count += 1; }; return () => count; })();\n' +
+            'const value = read();'
         ]
     ) {
         test(`keeps an unsupported closure call unknown: ${content}`, function () {

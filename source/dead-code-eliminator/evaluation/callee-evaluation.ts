@@ -68,7 +68,7 @@ function bindParameter(parameter: ParameterDeclaration, value: AbstractValue, co
     ) {
         return false;
     }
-    context.locals.set(parameter, writableBinding(value));
+    context.locals.set(parameter, writableBinding(value, context.allocation));
     return true;
 }
 

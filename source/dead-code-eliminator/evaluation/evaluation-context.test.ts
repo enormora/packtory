@@ -1,9 +1,25 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { createEvaluationBudget, declarationOf } from './evaluation-context.ts';
+import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
+import {
+    bindingReference,
+    createEvaluationBudget,
+    declarationOf,
+    writableBinding
+} from './evaluation-context.ts';
 
 suite('evaluation context', function () {
+    test('hides a writable cell from an earlier evaluation that has no declared name', function () {
+        const source = createProject().createSourceFile('input.js', 'undeclared;');
+        const identifier = source.getFirstDescendantByKindOrThrow(SyntaxKind.Identifier);
+        const context = createBoundedEvaluationContext(0, 100);
+        context.locals.set(identifier, writableBinding({ value: 1 }, {}));
+        const reference = bindingReference(identifier, context);
+        assert.deepStrictEqual(reference, { value: { value: { opaque: 'value', origin: undefined } } });
+    });
+
     test('allows the configured number of steps and remains exhausted afterwards', function () {
         const consume = createEvaluationBudget(2);
         assert.deepStrictEqual([ consume(), consume(), consume(), consume() ], [ true, true, false, false ]);

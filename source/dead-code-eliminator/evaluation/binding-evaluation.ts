@@ -5,7 +5,13 @@ import {
     type VariableDeclaration
 } from 'ts-morph';
 import { evaluatePropertyKey } from './property-key-evaluation.ts';
-import { distributedResult, isRecordResult, type AbstractValue, type EvaluationReference } from './abstract-value.ts';
+import {
+    distributedResult,
+    isRecordResult,
+    type AbstractValue,
+    type Allocation,
+    type BindingCell
+} from './abstract-value.ts';
 import { readProperty } from './object-model.ts';
 import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
 
@@ -54,7 +60,7 @@ function initializeObjectBinding(
 export function initializeLocalBinding(
     declaration: LocalBinding,
     value: AbstractValue,
-    createReference: (value: AbstractValue) => EvaluationReference,
+    createReference: (value: AbstractValue, allocation: Allocation) => BindingCell,
     context: EvaluationContext
 ): boolean {
     if (context.depth >= maximumEvaluationDepth || !context.consume()) {
@@ -62,7 +68,7 @@ export function initializeLocalBinding(
     }
     const name = declaration.getNameNode();
     if (TypeScriptMorphNode.isIdentifier(name)) {
-        context.locals.set(declaration, createReference(value));
+        context.locals.set(declaration, createReference(value, context.allocation));
         return true;
     }
     return TypeScriptMorphNode.isObjectBindingPattern(name) &&

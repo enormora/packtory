@@ -36,7 +36,7 @@ export function initializeHoistedLocals(target: ExecutableFunction, context: Eva
         ) {
             return false;
         }
-        context.locals.set(declaration, writableBinding(evaluated(undefined)));
+        context.locals.set(declaration, writableBinding(evaluated(undefined), context.allocation));
         return true;
     });
 }
@@ -44,7 +44,7 @@ export function initializeHoistedLocals(target: ExecutableFunction, context: Eva
 function bindHoistedFunction(statement: Statement, context: EvaluationContext): void {
     if (TypeScriptMorphNode.isFunctionDeclaration(statement)) {
         const closure = createClosureValue(statement, context.locals, undefined, context.allocation);
-        context.locals.set(statement, writableBinding(closure));
+        context.locals.set(statement, writableBinding(closure, context.allocation));
     }
 }
 

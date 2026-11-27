@@ -6,12 +6,16 @@ import {
     type Node as TypeScriptMorphNodeType,
     type Statement
 } from 'ts-morph';
-import type {
-    AbstractValue,
-    EvaluationReference,
-    LocalScope,
-    ReadonlyEvaluationReference,
-    WritableEvaluationReference
+import { bindingValueIsStable } from '../binding-stability.ts';
+import {
+    opaqueResult,
+    type AbstractValue,
+    type Allocation,
+    type BindingCell,
+    type EvaluationReference,
+    type LocalScope,
+    type ReadonlyBindingCell,
+    type WritableBindingCell
 } from './abstract-value.ts';
 
 export const maximumEvaluationDepth = 32;
@@ -23,13 +27,15 @@ export function createEvaluationBudget(maximumSteps: number): () => boolean {
     };
 }
 
-export function readOnlyBinding(value: AbstractValue): ReadonlyEvaluationReference {
-    return { value };
+export function readOnlyBinding(value: AbstractValue, allocation: Allocation): ReadonlyBindingCell {
+    return { allocation, writable: false, value };
 }
 
-export function writableBinding(initial: AbstractValue): WritableEvaluationReference {
+export function writableBinding(initial: AbstractValue, allocation: Allocation): WritableBindingCell {
     let value = initial;
     return {
+        allocation,
+        writable: true,
         get value() {
             return value;
         },
@@ -40,7 +46,7 @@ export function writableBinding(initial: AbstractValue): WritableEvaluationRefer
     };
 }
 
-export function createLocalScope(initial: ReadonlyMap<TypeScriptMorphNodeType, EvaluationReference>): LocalScope {
+export function createLocalScope(initial: ReadonlyMap<TypeScriptMorphNodeType, BindingCell>): LocalScope {
     const cells = new Map(initial);
     return {
         get(key) {
@@ -92,8 +98,32 @@ export function declarationOf(node: TypeScriptMorphNodeType): TypeScriptMorphNod
     return declarations.length === 1 ? declarations[0] : undefined;
 }
 
-export function bindingReference(expression: Expression, context: EvaluationContext): EvaluationReference | undefined {
-    return TypeScriptMorphNode.isIdentifier(expression)
-        ? context.locals.get(declarationOf(expression) ?? expression)
+const stableBindings = new WeakMap<TypeScriptMorphNodeType, { readonly stable: boolean; }>();
+
+function declaredName(declaration: TypeScriptMorphNodeType): TypeScriptMorphNodeType | undefined {
+    return TypeScriptMorphNode.isBindingNamed(declaration) || TypeScriptMorphNode.isFunctionDeclaration(declaration)
+        ? declaration.getNameNode()
         : undefined;
+}
+
+function capturedBindingIsStable(declaration: TypeScriptMorphNodeType): boolean {
+    const name = declaredName(declaration);
+    const known = stableBindings.get(declaration) ?? {
+        stable: TypeScriptMorphNode.isIdentifier(name) && bindingValueIsStable(name)
+    };
+    stableBindings.set(declaration, known);
+    return known.stable;
+}
+
+function capturedReference(cell: BindingCell, declaration: TypeScriptMorphNodeType): EvaluationReference {
+    const stable = !cell.writable || capturedBindingIsStable(declaration);
+    return { value: stable ? cell.value : opaqueResult('value') };
+}
+
+export function bindingReference(expression: Expression, context: EvaluationContext): EvaluationReference | undefined {
+    const declaration = declarationOf(expression) ?? expression;
+    const cell = context.locals.get(declaration);
+    return cell === undefined || cell.allocation === context.allocation
+        ? cell
+        : capturedReference(cell, declaration);
 }
