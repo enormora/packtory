@@ -42,6 +42,10 @@ export function callsLocalBinding(call: CallExpression, context: EvaluationConte
     return bindingReference(unwrapExpression(call.getExpression()), context) !== undefined;
 }
 
-export function applyIntrinsicCallee(callee: AbstractValue, invocation: Invocation): AbstractValue | undefined {
-    return isIntrinsicResult(callee) ? applyIntrinsicFunction(callee.value.intrinsic, invocation) : undefined;
+export function applyIntrinsicCallee(
+    callee: AbstractValue,
+    invocation: Invocation,
+    context: EvaluationContext
+): AbstractValue | undefined {
+    return isIntrinsicResult(callee) ? applyIntrinsicFunction(callee.value.intrinsic, invocation, context) : undefined;
 }

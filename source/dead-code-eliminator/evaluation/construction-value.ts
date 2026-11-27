@@ -3,6 +3,9 @@ import { Node as TypeScriptMorphNode, type NewExpression } from 'ts-morph';
 import {
     distributedResult,
     isClassResult,
+    isIntrinsicResult,
+    opaqueResult,
+    primitiveResult,
     isClosureResult,
     isPrimitiveResult,
     objectOfResult,
@@ -142,6 +145,40 @@ function constructedValue(
     return values.every(isDefined) ? constructWith(target, { target, values, site, context }) : undefined;
 }
 
+type RegularExpressionSource = { readonly pattern: string; readonly flags: string | undefined; };
+
+const maximumRegularExpressionArguments = 2;
+
+function textOf(value: AbstractValue | undefined): string | undefined {
+    const primitive = primitiveResult(value);
+    return primitive?.value === undefined ? undefined : String(primitive.value);
+}
+
+function regularExpressionSource(site: NewExpression, context: EvaluationContext): RegularExpressionSource | undefined {
+    const texts = site.getArguments().map(function (argument) {
+        return textOf(context.evaluate(argument, context));
+    });
+    const [ pattern, flags ] = texts;
+    const complete = texts.length <= maximumRegularExpressionArguments && texts.every(isDefined);
+    return complete && pattern !== undefined ? { pattern, flags } : undefined;
+}
+
+function sourceIsValid(source: RegularExpressionSource): boolean {
+    const { pattern, flags } = source;
+    let valid = true;
+    try {
+        Reflect.construct(RegExp, [ pattern, flags ]);
+    } catch {
+        valid = false;
+    }
+    return valid;
+}
+
+function regularExpressionValue(site: NewExpression, context: EvaluationContext): AbstractValue | undefined {
+    const source = regularExpressionSource(site, context);
+    return source !== undefined && sourceIsValid(source) ? opaqueResult('object') : undefined;
+}
+
 function declaredConstructionValue(expression: NewExpression, context: EvaluationContext): AbstractValue | undefined {
     const effectFree = evaluateConstructionEffects(expression, context) ||
         nonLocalConstructionIsEffectFree(expression, context);
@@ -154,6 +191,9 @@ export function constructionValue(expression: NewExpression, context: Evaluation
     }
     const local = { ...context, depth: context.depth + 1 };
     const target = local.evaluate(expression.getExpression(), local);
+    if (target !== undefined && isIntrinsicResult(target) && target.value.intrinsic === 'RegExp') {
+        return regularExpressionValue(expression, local);
+    }
     return evaluatesConstructor(target)
         ? constructedValue(expression, target, local)
         : declaredConstructionValue(expression, context);

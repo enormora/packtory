@@ -30,7 +30,7 @@ type PropertyAccess = {
 
 type OwnRead = AbstractValue | 'inherit' | 'unknown';
 
-type TerminalPrototype = Exclude<ObjectPrototype, AllocatedRecord>;
+export type TerminalPrototype = Exclude<ObjectPrototype, AllocatedRecord>;
 
 const maximumArrayIndex = 4_294_967_294;
 
@@ -197,7 +197,7 @@ function terminalRead(prototype: TerminalPrototype, access: PropertyAccess): Abs
         .exhaustive();
 }
 
-type SlotStore = Pick<AllocatedRecord, 'defineSlot' | 'ownEntries' | 'ownSlot'>;
+export type SlotStore = Pick<AllocatedRecord, 'defineSlot' | 'ownEntries' | 'ownSlot'>;
 
 function isFresh(record: AllocatedRecord, context: EvaluationContext): boolean {
     return record.allocation === context.allocation;
@@ -217,7 +217,7 @@ function journalStore(record: AllocatedRecord, context: EvaluationContext): Slot
     };
 }
 
-function slotStore(record: AllocatedRecord, context: EvaluationContext): SlotStore | undefined {
+export function slotStore(record: AllocatedRecord, context: EvaluationContext): SlotStore | undefined {
     if (isFresh(record, context) || !record.mutable) {
         return record;
     }
@@ -267,14 +267,14 @@ function ownRead(record: AllocatedRecord, access: PropertyAccess): OwnRead {
     return slot === undefined ? 'inherit' : slotValue(slot, access) ?? 'unknown';
 }
 
-function prototypeChain(prototype: ObjectPrototype): readonly AllocatedRecord[] {
+export function prototypeChain(prototype: ObjectPrototype): readonly AllocatedRecord[] {
     return prototype === null || typeof prototype === 'string'
         ? []
         : [ prototype, ...prototypeChain(prototype.prototype) ];
 }
 
-function terminalPrototype(prototype: ObjectPrototype): TerminalPrototype {
-    return prototype === null || typeof prototype === 'string' ? prototype : terminalPrototype(prototype.prototype);
+export function terminalPrototypeOf(prototype: ObjectPrototype): TerminalPrototype {
+    return prototype === null || typeof prototype === 'string' ? prototype : terminalPrototypeOf(prototype.prototype);
 }
 
 function readChain(record: AllocatedRecord, access: PropertyAccess): AbstractValue | undefined {
@@ -287,11 +287,11 @@ function readChain(record: AllocatedRecord, access: PropertyAccess): AbstractVal
             return read;
         }
     }
-    return terminalRead(terminalPrototype(record), access);
+    return terminalRead(terminalPrototypeOf(record), access);
 }
 
 function terminalPresence(record: AllocatedRecord, access: PropertyAccess): boolean | undefined {
-    const value = terminalRead(terminalPrototype(record), access);
+    const value = terminalRead(terminalPrototypeOf(record), access);
     if (value === undefined) {
         return undefined;
     }

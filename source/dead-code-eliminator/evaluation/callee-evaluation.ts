@@ -245,7 +245,7 @@ function evaluateClosureCall(
 export const applyFunction: EvaluationContext['apply'] = function (invocation, context) {
     return distributedResult(invocation.callee, function (alternative) {
         if (!isClosureResult(alternative)) {
-            return applyIntrinsicCallee(alternative, invocation);
+            return applyIntrinsicCallee(alternative, invocation, context);
         }
         return evaluateClosureCall(alternative.value, invocation, context) ??
             annotatedPackageClosureValue(alternative.value);
