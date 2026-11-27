@@ -87,12 +87,13 @@ function intrinsicResult(path: string, kind: IntrinsicKind): AbstractValue {
     return { value: { intrinsic: path, kind } };
 }
 
-export function intrinsicGlobalValue(identifier: Identifier): AbstractValue | undefined {
-    const name = identifier.getText();
+export function intrinsicNamedValue(name: string, site: TypeScriptMorphNode): AbstractValue | undefined {
     const kind = intrinsicTable().get(name);
-    return kind !== undefined && resolvesToGlobal(identifier) && isIntact(name, identifier)
-        ? intrinsicResult(name, kind)
-        : undefined;
+    return kind !== undefined && isIntact(name, site) ? intrinsicResult(name, kind) : undefined;
+}
+
+export function intrinsicGlobalValue(identifier: Identifier): AbstractValue | undefined {
+    return resolvesToGlobal(identifier) ? intrinsicNamedValue(identifier.getText(), identifier) : undefined;
 }
 
 export function intrinsicPrototypeMember(owners: readonly string[], key: string): AbstractValue | undefined {

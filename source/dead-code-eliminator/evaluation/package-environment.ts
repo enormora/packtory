@@ -10,7 +10,7 @@ import { createStatementCleanliness } from './statement-cleanliness.ts';
 
 export type PackageEnvironment = Pick<
     EvaluationEnvironment,
-    'optimisticPackageStateTrust' | 'packageModule' | 'packageStateTrust'
+    'globalObject' | 'optimisticPackageStateTrust' | 'packageModule' | 'packageStateTrust'
 >;
 
 export function createPackageEnvironment(
@@ -21,6 +21,7 @@ export function createPackageEnvironment(
     const trust = createPackageStateTrust(sources, resolveModule, createStatementCleanliness());
     return {
         packageModule: packages.moduleOf,
+        globalObject: { value: packages.globalObject },
         packageStateTrust(expression) {
             const statement = loadTimeStatementOf(expression);
             return statement === undefined ? constant(false) : function (allocation) {

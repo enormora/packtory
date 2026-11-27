@@ -18,6 +18,7 @@ import {
 import { trustsAllocation, type EvaluationContext } from './evaluation-context.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
 import { evaluated } from './primitive-value.ts';
+import { globalMemberValue } from './global-object.ts';
 import { intrinsicHasMember, intrinsicMemberValue, intrinsicPrototypeMember } from './intrinsic-value.ts';
 
 type PropertyAccess = {
@@ -188,6 +189,9 @@ function terminalRead(prototype: TerminalPrototype, access: PropertyAccess): Abs
                 inheritsObjectMember || functionPrototypeMembers().has(access.key),
                 access
             );
+        })
+        .with('global', function () {
+            return globalMemberValue(access.key, access.site);
         })
         .with('unknown', constant(undefined))
         .exhaustive();

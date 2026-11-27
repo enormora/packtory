@@ -44,7 +44,7 @@ export type PropertySlot = AccessorSlot | DataSlot;
 
 export type Allocation = Readonly<Record<string, never>>;
 
-export type ObjectPrototype = AllocatedRecord | 'array' | 'function' | 'object' | 'unknown' | null;
+export type ObjectPrototype = AllocatedRecord | 'array' | 'function' | 'global' | 'object' | 'unknown' | null;
 
 export type SlotEntries = readonly (readonly [string, PropertySlot])[];
 

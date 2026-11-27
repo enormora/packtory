@@ -12,14 +12,15 @@ import { bindingShapeIsStable } from '../binding-stability.ts';
 import { breadthFirstClosure } from '../../directed-graph/breadth-first-closure.ts';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { isPackageSource } from './package-export.ts';
+import { globalObjectRoot, type StateRoot } from './global-object.ts';
 import { packageRootOf, resolvedDependencies } from './package-module-graph.ts';
 import { resolveModuleOnce } from './package-resolution.ts';
 
 export type StatementCleanliness = (statement: Statement) => boolean;
 
 export type PackageStateTrust = {
-    readonly consumersKeepShape: (root: string) => boolean;
-    readonly trustsAt: (root: string, statement: Statement) => boolean;
+    readonly consumersKeepShape: (root: StateRoot) => boolean;
+    readonly trustsAt: (root: StateRoot, statement: Statement) => boolean;
 };
 
 type Memo<Key, Value> = (key: Key, compute: () => Value) => Value;
@@ -47,7 +48,7 @@ function createRecursionSafeMemo<Key>(): Memo<Key, boolean> {
     };
 }
 
-function importedRoot(declaration: ImportDeclaration, resolve: RuntimeModuleResolver): string | undefined {
+function importedRoot(declaration: ImportDeclaration, resolve: RuntimeModuleResolver): StateRoot | undefined {
     const module = resolveModuleOnce(resolve, declaration.getModuleSpecifierValue(), declaration.getSourceFile());
     return module === undefined ? undefined : packageRootOf(module);
 }
@@ -64,7 +65,7 @@ function importedNames(declaration: ImportDeclaration): readonly Identifier[] {
 
 function rootImportNames(
     sources: readonly SourceFile[],
-    root: string,
+    root: StateRoot,
     resolve: RuntimeModuleResolver
 ): readonly Identifier[] {
     return sources
@@ -82,12 +83,20 @@ function referencedDeclarations(identifier: Identifier): readonly TypeScriptMorp
     return target?.getDeclarations() ?? [];
 }
 
-function createReachability(root: string): (node: TypeScriptMorphNodeType) => boolean {
+function globalObjectNames(): ReadonlySet<string> {
+    return new Set([ 'global', 'self', 'window' ]);
+}
+
+function createReachability(root: StateRoot): (node: TypeScriptMorphNodeType) => boolean {
     const memo = createRecursionSafeMemo<TypeScriptMorphNodeType>();
     return function reaches(node: TypeScriptMorphNodeType): boolean {
         return memo(node, function () {
             return node.getDescendantsOfKind(SyntaxKind.Identifier).some(function (identifier) {
-                return referencedDeclarations(identifier).some(function (declaration) {
+                const declarations = referencedDeclarations(identifier);
+                if (declarations.length === 0 || globalObjectNames().has(identifier.getText())) {
+                    return root === globalObjectRoot;
+                }
+                return declarations.some(function (declaration) {
                     const source = declaration.getSourceFile();
                     if (isPackageSource(source)) {
                         return packageRootOf(source) === root;
@@ -139,10 +148,10 @@ export function createPackageStateTrust(
         return !isPackageSource(source) && !source.isDeclarationFile();
     });
     const importersOf = createImporters(sources, resolve);
-    const stableRoots = createMemo<string, boolean>();
-    const reachingStatements = createMemo<string, readonly Statement[]>();
+    const stableRoots = createMemo<StateRoot, boolean>();
+    const reachingStatements = createMemo<StateRoot, readonly Statement[]>();
     const cleanStatements = createRecursionSafeMemo<Statement>();
-    const trustedStatements = createMemo<string, Memo<Statement, boolean>>();
+    const trustedStatements = createMemo<StateRoot, Memo<Statement, boolean>>();
 
     function mayRunBefore(earlier: Statement, later: Statement): boolean {
         const earlierSource = earlier.getSourceFile();
@@ -153,19 +162,19 @@ export function createPackageStateTrust(
         return !importersOf(laterSource).has(earlierSource) || importersOf(earlierSource).has(laterSource);
     }
 
-    function statementsBefore(root: string, statement: Statement): readonly Statement[] {
+    function statementsBefore(root: StateRoot, statement: Statement): readonly Statement[] {
         const candidates = reachingStatements(root, function () {
             return topLevelStatements(sources).filter(createReachability(root));
         });
         function earlierThan(current: Statement): readonly Statement[] {
             return candidates.filter(function (candidate) {
-                return mayRunBefore(candidate, current);
+                return !candidate.wasForgotten() && mayRunBefore(candidate, current);
             });
         }
         return Array.from(closureOf(earlierThan(statement), earlierThan));
     }
 
-    function consumersKeepShape(root: string): boolean {
+    function consumersKeepShape(root: StateRoot): boolean {
         return stableRoots(root, function () {
             return rootImportNames(sources, root, resolve).every(function (name) {
                 return bindingShapeIsStable(name, constant(true));

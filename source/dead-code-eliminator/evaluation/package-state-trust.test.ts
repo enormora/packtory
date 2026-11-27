@@ -241,6 +241,14 @@ suite('package state trust', function () {
             }, true);
         });
 
+        test('follows the implementation of an overloaded bundle function', function () {
+            assertTrusted({
+                'index.ts':
+                    `${importMake}\nfunction helper(): void;\nfunction helper(input?: number) { make.replace(); }\n` +
+                    'helper();\nconst value = make.method();'
+            }, false);
+        });
+
         test('ignores declaration files when following references', function () {
             assertTrusted({
                 'index.js': `${importMake}\nhelper();\nconst value = make.method();`,

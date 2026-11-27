@@ -15,6 +15,7 @@ export type StateJournal = {
     readonly defineSlot: (record: AllocatedRecord, key: string, slot: PropertySlot) => boolean;
     readonly cell: (cell: BindingCell) => BindingReference;
     readonly isRestored: () => boolean;
+    readonly commit: (record: AllocatedRecord) => void;
 };
 
 type CellValue = { readonly value: AbstractValue; };
@@ -47,7 +48,8 @@ export function createReadOnlyJournal(journal: StateJournal): StateJournal {
         cell(cell) {
             return { value: journal.cell(cell).value };
         },
-        isRestored: journal.isRestored
+        isRestored: journal.isRestored,
+        commit: constant(undefined)
     };
 }
 
@@ -89,6 +91,14 @@ export function createStateJournal(): StateJournal {
                     return value;
                 }
             };
+        },
+        commit(record) {
+            const written = writes.get(record) ?? new Map<string, PropertySlot>();
+            for (const [ key, slot ] of written) {
+                record.defineSlot(key, slot);
+            }
+            copies.delete(record);
+            writes.delete(record);
         },
         isRestored() {
             const recordsRestored = Array.from(writes).every(function ([ base, written ]) {

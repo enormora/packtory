@@ -56,9 +56,8 @@ function createPackageModule(source: SourceFile, modules: PackageModules, state:
     };
 }
 
-export type PackageModuleState = {
+export type PackageModuleState = Pick<PackageState, 'globalObject' | 'rootOf'> & {
     readonly moduleOf: PackageModules;
-    readonly rootOf: PackageState['rootOf'];
 };
 
 export function createPackageModules(state: PackageState): PackageModuleState {
@@ -68,5 +67,5 @@ export function createPackageModules(state: PackageState): PackageModuleState {
         modules.set(source, module);
         return module;
     };
-    return { moduleOf, rootOf: state.rootOf };
+    return { moduleOf, rootOf: state.rootOf, globalObject: state.globalObject };
 }

@@ -1,6 +1,8 @@
 import type { SourceFile } from 'ts-morph';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
-import type { Allocation, LocalScope } from './abstract-value.ts';
+import type { AllocatedRecord, Allocation, LocalScope } from './abstract-value.ts';
+import { createOrdinaryRecord } from './object-model.ts';
+import { globalObjectRoot, type StateRoot } from './global-object.ts';
 import { createLocalScope } from './evaluation-context.ts';
 import {
     initializeModuleScope,
@@ -16,7 +18,8 @@ export type PackageScopes = (source: SourceFile, moduleEvaluation: ModuleEvaluat
 
 export type PackageState = {
     readonly scopeOf: PackageScopes;
-    readonly rootOf: (allocation: Allocation) => string | undefined;
+    readonly globalObject: AllocatedRecord;
+    readonly rootOf: (allocation: Allocation) => StateRoot | undefined;
 };
 
 type RootRegistry = {
@@ -59,10 +62,18 @@ function bundleEntriesByRoot(
 type PackageInitialization = {
     readonly bundleSources: readonly SourceFile[];
     readonly resolve: RuntimeModuleResolver;
+    readonly globalObject: AllocatedRecord;
     readonly startRoot: (root: string) => void;
     readonly roots: (root: string) => RootRegistry;
     readonly defineScope: (module: SourceFile, scope: LocalScope) => void;
 };
+
+function settleRoot(state: ModuleInitializationState, globalObject: AllocatedRecord): void {
+    state.journal.commit(globalObject);
+    if (!state.journal.isRestored()) {
+        state.fail();
+    }
+}
 
 function initializeRoot(
     initialization: PackageInitialization,
@@ -89,18 +100,20 @@ function initializeRoot(
     for (const entry of [ ...entries, start ]) {
         visit(entry);
     }
-    if (!state.journal.isRestored()) {
-        state.fail();
-    }
+    settleRoot(state, initialization.globalObject);
 }
 
 export function createPackageState(bundleSources: readonly SourceFile[], resolve: RuntimeModuleResolver): PackageState {
     const scopes = new Map<SourceFile, LocalScope>();
     const initializedRoots = new Set<string>();
-    const roots = new WeakMap<Allocation, string>();
+    const roots = new WeakMap<Allocation, StateRoot>();
+    const globalAllocation: Allocation = {};
+    roots.set(globalAllocation, globalObjectRoot);
+    const globalObject = createOrdinaryRecord(globalAllocation, 'global');
     const initialization: PackageInitialization = {
         bundleSources,
         resolve,
+        globalObject,
         startRoot(root) {
             initializedRoots.add(root);
         },
@@ -129,6 +142,7 @@ export function createPackageState(bundleSources: readonly SourceFile[], resolve
     };
     return {
         scopeOf,
+        globalObject,
         rootOf(allocation) {
             return roots.get(allocation);
         }

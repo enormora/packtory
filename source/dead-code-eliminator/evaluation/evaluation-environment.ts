@@ -25,6 +25,7 @@ export type EvaluationEnvironment = {
     readonly packageModule: (source: SourceFile) => PackageModule;
     readonly packageStateTrust: (expression: TypeScriptMorphNode) => (allocation: Allocation) => boolean;
     readonly optimisticPackageStateTrust: (allocation: Allocation) => boolean;
+    readonly globalObject: AbstractValue | undefined;
 };
 
 function unregisteredEnvironment(): EvaluationEnvironment {
@@ -39,6 +40,7 @@ function unregisteredEnvironment(): EvaluationEnvironment {
         readImportedConstant: constant(undefined),
         packageStateTrust: constant(constant(false)),
         optimisticPackageStateTrust: constant(false),
+        globalObject: undefined,
         packageModule() {
             return {
                 readConstant: constant(undefined),
