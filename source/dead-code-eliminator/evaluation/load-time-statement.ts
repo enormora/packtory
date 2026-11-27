@@ -1,7 +1,8 @@
 import { Node as TypeScriptMorphNode, type Statement } from 'ts-morph';
 
 function runsLater(node: TypeScriptMorphNode): boolean {
-    return TypeScriptMorphNode.isFunctionLikeDeclaration(node) || TypeScriptMorphNode.isClassLikeDeclarationBase(node);
+    return TypeScriptMorphNode.isFunctionLikeDeclaration(node) || TypeScriptMorphNode.isFunctionExpression(node) ||
+        TypeScriptMorphNode.isArrowFunction(node) || TypeScriptMorphNode.isClassLikeDeclarationBase(node);
 }
 
 export function loadTimeStatementOf(node: TypeScriptMorphNode): Statement | undefined {

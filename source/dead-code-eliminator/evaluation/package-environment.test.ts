@@ -17,7 +17,9 @@ function environmentCase(): EnvironmentCase {
         analyzed: 'bundle',
         bundle: {
             'index.js': 'import { make } from "color-lib";\nconst value = make.method();\n' +
-                'export function read() { return make.method(); }'
+                'export function read() { return make.method(); }\n' +
+                'export const readLater = function () { return make.method(); };\n' +
+                'export const readArrow = () => make.method();'
         },
         dependency: { 'index.js': 'export const make = { method() { return 1; } };' },
         entry: 'index.js'
@@ -38,7 +40,7 @@ suite('package environment', function () {
             calls.map(function (call) {
                 return environment.packageStateTrust(call)(packageAllocation);
             }),
-            [ true, false ]
+            [ true, false, false, false ]
         );
     });
 
