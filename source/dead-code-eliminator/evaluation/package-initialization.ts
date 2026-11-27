@@ -14,7 +14,7 @@ import { createStateJournal } from './state-journal.ts';
 
 type ModuleEvaluations = (source: SourceFile) => ModuleEvaluation;
 
-export type PackageScopes = (source: SourceFile, moduleEvaluation: ModuleEvaluations) => LocalScope;
+type PackageScopes = (source: SourceFile, moduleEvaluation: ModuleEvaluations) => LocalScope;
 
 export type PackageState = {
     readonly scopeOf: PackageScopes;

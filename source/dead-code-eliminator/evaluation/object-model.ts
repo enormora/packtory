@@ -59,7 +59,7 @@ function isArrayIndexKey(key: string): boolean {
     return /^(?:0|[1-9]\d*)$/u.test(key) && Number(key) <= maximumArrayIndex;
 }
 
-export function orderedEntries(slots: ReadonlyMap<string, PropertySlot>): SlotEntries {
+function orderedEntries(slots: ReadonlyMap<string, PropertySlot>): SlotEntries {
     const entries = Array.from(slots);
     const indexes = entries
         .filter(function isIndexEntry([ key ]) {
