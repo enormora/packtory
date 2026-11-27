@@ -80,6 +80,7 @@ export type EvaluationContext = {
     readonly interpretPackages: boolean;
     readonly allocation: Allocation;
     readonly journal: StateJournal;
+    readonly trustsPackageState: (allocation: Allocation) => boolean;
     readonly thisValue: AbstractValue | undefined;
     readonly apply: (invocation: Invocation, context: EvaluationContext) => AbstractValue | undefined;
     readonly depth: number;
@@ -88,6 +89,10 @@ export type EvaluationContext = {
     readonly execute: (statement: Statement, context: EvaluationContext) => Completion | undefined;
     readonly call: (call: CallExpression, context: EvaluationContext) => AbstractValue | undefined;
 };
+
+export function trustsAllocation(allocation: Allocation, context: EvaluationContext): boolean {
+    return context.trustsPackageState(allocation);
+}
 
 export function declarationOf(node: TypeScriptMorphNodeType): TypeScriptMorphNodeType | undefined {
     const parent = node.getParent();
@@ -128,5 +133,7 @@ export function bindingReference(expression: Expression, context: EvaluationCont
     if (cell === undefined || cell.allocation === context.allocation) {
         return cell;
     }
-    return cell.allocation.persistent ? context.journal.cell(cell) : capturedReference(cell, declaration);
+    return trustsAllocation(cell.allocation, context)
+        ? context.journal.cell(cell)
+        : capturedReference(cell, declaration);
 }

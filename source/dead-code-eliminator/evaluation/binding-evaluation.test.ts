@@ -37,7 +37,7 @@ suite('local binding evaluation bounds', function () {
                 declaration,
                 {
                     value: {
-                        allocation: { persistent: false },
+                        allocation: {},
                         prototype: 'object',
                         mutable: true,
                         ownSlot() {

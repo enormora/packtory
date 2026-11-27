@@ -6,7 +6,7 @@ import {
 } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { createConstantBindingValues, localReadHasNoEffects, type KnownConstants } from './constant-binding.ts';
-import { createBoundedEvaluator } from './local-call.ts';
+import { createBoundedEvaluator, createOptimisticBoundedEvaluator } from './local-call.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
 import { primitiveResult, type AbstractValue } from './abstract-value.ts';
 import { createRuntimeBoundedEvaluator } from './runtime-evaluation.ts';
@@ -80,6 +80,10 @@ function sourceEvaluation(sourceFile: SourceFile, createEvaluator: typeof create
 
 export function createSourceEvaluation(sourceFile: SourceFile): SourceEvaluation {
     return sourceEvaluation(sourceFile, createBoundedEvaluator);
+}
+
+export function createOptimisticSourceEvaluation(sourceFile: SourceFile): SourceEvaluation {
+    return sourceEvaluation(sourceFile, createOptimisticBoundedEvaluator);
 }
 
 export function createRuntimeSourceEvaluation(sourceFile: SourceFile): SourceEvaluation {

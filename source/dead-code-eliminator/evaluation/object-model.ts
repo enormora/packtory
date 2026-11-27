@@ -14,7 +14,7 @@ import {
     type PropertySlot,
     type SlotEntries
 } from './abstract-value.ts';
-import type { EvaluationContext } from './evaluation-context.ts';
+import { trustsAllocation, type EvaluationContext } from './evaluation-context.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
 import { evaluated } from './primitive-value.ts';
 
@@ -136,7 +136,7 @@ export function createFixedRecord(
     ownEntries: AllocatedRecord['ownEntries']
 ): AllocatedRecord {
     const record: AllocatedRecord = {
-        allocation: { persistent: true },
+        allocation: {},
         prototype: null,
         mutable: false,
         ownSlot,
@@ -209,10 +209,10 @@ function journalStore(record: AllocatedRecord, context: EvaluationContext): Slot
 }
 
 function slotStore(record: AllocatedRecord, context: EvaluationContext): SlotStore | undefined {
-    if (isFresh(record, context)) {
+    if (isFresh(record, context) || !record.mutable) {
         return record;
     }
-    return record.allocation.persistent ? journalStore(record, context) : undefined;
+    return trustsAllocation(record.allocation, context) ? journalStore(record, context) : undefined;
 }
 
 export function ownEntriesOf(record: AllocatedRecord, context: EvaluationContext): SlotEntries | undefined {
@@ -246,10 +246,7 @@ function preexistingSlotValue(slot: PropertySlot, access: PropertyAccess): Abstr
 
 function preexistingRead(record: AllocatedRecord, access: PropertyAccess): OwnRead {
     const slot = record.ownSlot(access.key);
-    if (slot === undefined) {
-        return record.mutable ? 'unknown' : 'inherit';
-    }
-    return preexistingSlotValue(slot, access) ?? 'unknown';
+    return slot === undefined ? 'unknown' : preexistingSlotValue(slot, access) ?? 'unknown';
 }
 
 function ownRead(record: AllocatedRecord, access: PropertyAccess): OwnRead {

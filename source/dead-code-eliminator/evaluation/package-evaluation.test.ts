@@ -1,39 +1,13 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
+import { valueWithPackage, type PackageFiles } from '../../test-libraries/package-evaluation-fixtures.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
-import { opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
-import { evaluationEnvironmentOf } from './evaluation-environment.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
+import { opaqueResult } from './abstract-value.ts';
+import { evaluationEnvironmentOf } from './evaluation-environment.ts';
 import { evaluated } from './primitive-value.ts';
-
-type PackageFiles = Readonly<Record<string, string>>;
-
-function valueWithPackage(content: string, files: PackageFiles): AbstractValue | undefined {
-    const project = createProject({
-        withFiles: [
-            { filePath: '/project/source/index.js', content: `${content}\nexport {};` },
-            {
-                filePath: '/project/node_modules/color-lib/package.json',
-                content: '{"type":"module","exports":"./index.js"}'
-            },
-            ...Object.entries(files).map(function ([ name, fileContent ]) {
-                if (name.startsWith('/')) {
-                    return { filePath: name, content: fileContent };
-                }
-                const filePath = name.startsWith('../')
-                    ? `/project/node_modules/${name.slice(3)}`
-                    : `/project/node_modules/color-lib/${name}`;
-                return { filePath, content: fileContent };
-            })
-        ]
-    });
-    establishEvaluationEnvironment(project.getSourceFiles(), [], resolveRuntimeModule);
-    const source = project.getSourceFileOrThrow('/project/source/index.js');
-    const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
-    return createSourceEvaluation(source).knownValue(expression);
-}
 
 const formatter = [
     'const prefix = "[";',
@@ -62,6 +36,7 @@ suite('package evaluation', function () {
             test(`follows ${String(hops)} re-export hops only up to the limit`, function () {
                 assert.deepStrictEqual(
                     valueWithPackage(
+                        'all',
                         'import { wrap } from "color-lib";\nconst value = wrap("a");',
                         reexportChain(hops)
                     ),
@@ -147,7 +122,11 @@ suite('package evaluation', function () {
     ) {
         test(`calls package functions found through ${name}`, function () {
             assert.deepStrictEqual(
-                valueWithPackage('import { wrap, shout } from "color-lib";\nconst value = wrap(shout("a"));', files),
+                valueWithPackage(
+                    'all',
+                    'import { wrap, shout } from "color-lib";\nconst value = wrap(shout("a"));',
+                    files
+                ),
                 evaluated('[a!]')
             );
         });
@@ -241,7 +220,7 @@ suite('package evaluation', function () {
     ) {
         test(`keeps a package call unknown through ${name}`, function () {
             assert.deepStrictEqual(
-                valueWithPackage('import { wrap } from "color-lib";\nconst value = wrap("a");', files),
+                valueWithPackage('all', 'import { wrap } from "color-lib";\nconst value = wrap("a");', files),
                 undefined
             );
         });
@@ -250,17 +229,16 @@ suite('package evaluation', function () {
     suite('package boundaries', function () {
         test('reads a package constant whose initializer cannot be evaluated as an unknown value', function () {
             assert.deepStrictEqual(
-                valueWithPackage(
-                    'import { current } from "color-lib";\nconst value = current;',
-                    { 'index.js': 'export const current = compute();' }
-                ),
+                valueWithPackage('all', 'import { current } from "color-lib";\nconst value = current;', {
+                    'index.js': 'export const current = compute();'
+                }),
                 opaqueResult('value')
             );
         });
 
         test('does not re-export a default export through export star', function () {
             assert.deepStrictEqual(
-                valueWithPackage('import wrap from "color-lib";\nconst value = wrap("a");', {
+                valueWithPackage('all', 'import wrap from "color-lib";\nconst value = wrap("a");', {
                     'index.js': 'export * from "./base.js";',
                     'base.js': `${formatter.replace('export const wrap', 'const wrap')}\nexport { wrap as default };`
                 }),
@@ -274,20 +252,25 @@ suite('package evaluation', function () {
             };
             assert.deepStrictEqual(
                 valueWithPackage(
+                    'all',
                     'import * as colors from "color-lib";\nconst value = colors.missing === undefined;',
                     files
                 ),
                 evaluated(true)
             );
             assert.deepStrictEqual(
-                valueWithPackage('import * as colors from "color-lib";\nconst value = colors.reassigned;', files),
+                valueWithPackage(
+                    'all',
+                    'import * as colors from "color-lib";\nconst value = colors.reassigned;',
+                    files
+                ),
                 opaqueResult('value')
             );
         });
 
         test('interprets a call through a re-exported namespace import of a package', function () {
             assert.deepStrictEqual(
-                valueWithPackage('import { base } from "color-lib";\nconst value = base.wrap("a");', {
+                valueWithPackage('all', 'import { base } from "color-lib";\nconst value = base.wrap("a");', {
                     'index.js': 'import * as base from "./base.js";\nexport { base };',
                     'base.js': formatter
                 }),
@@ -297,7 +280,7 @@ suite('package evaluation', function () {
 
         test('interprets a call through a namespace re-export of a package', function () {
             assert.deepStrictEqual(
-                valueWithPackage('import { palette } from "color-lib";\nconst value = palette.wrap("a");', {
+                valueWithPackage('all', 'import { palette } from "color-lib";\nconst value = palette.wrap("a");', {
                     'index.js': 'export * as palette from "./base.js";',
                     'base.js': formatter
                 }),
@@ -307,7 +290,7 @@ suite('package evaluation', function () {
 
         test('interprets a call of a package namespace member', function () {
             assert.deepStrictEqual(
-                valueWithPackage('import * as colors from "color-lib";\nconst value = colors.wrap("a");', {
+                valueWithPackage('all', 'import * as colors from "color-lib";\nconst value = colors.wrap("a");', {
                     'index.js': formatter
                 }),
                 evaluated('[a]')
@@ -326,14 +309,14 @@ suite('package evaluation', function () {
 
         test('keeps reading a bundle constant before its declaration unknown inside a closure', function () {
             assert.strictEqual(
-                valueWithPackage('const read = () => late;\nconst value = read();\nconst late = 1;', {}),
+                valueWithPackage('all', 'const read = () => late;\nconst value = read();\nconst late = 1;', {}),
                 undefined
             );
         });
 
         test('reads a namespace import of a package as an unknown value', function () {
             assert.deepStrictEqual(
-                valueWithPackage('import * as colors from "color-lib";\nconst value = colors;', {
+                valueWithPackage('all', 'import * as colors from "color-lib";\nconst value = colors;', {
                     'index.js': 'export default function (input) { return input; }'
                 }),
                 opaqueResult('value')
@@ -363,6 +346,7 @@ suite('package evaluation', function () {
         test('does not spread a package namespace', function () {
             assert.strictEqual(
                 valueWithPackage(
+                    'all',
                     'import * as colors from "color-lib";\nfunction run() { return { ...colors }; }\nconst value = run();',
                     { 'index.js': formatter }
                 ),
@@ -372,7 +356,7 @@ suite('package evaluation', function () {
 
         test('does not trust an annotated getter whose body cannot be evaluated', function () {
             assert.strictEqual(
-                valueWithPackage('import { make } from "color-lib";\nconst value = make();', {
+                valueWithPackage('all', 'import { make } from "color-lib";\nconst value = make();', {
                     'index.js': [
                         'export function make() {',
                         '    const o = { /* @__NO_SIDE_EFFECTS__ */ get v() { return compute(); } };',
@@ -396,18 +380,26 @@ suite('package evaluation', function () {
 
         test('trusts an annotated package function whose body cannot be evaluated', function () {
             assert.deepStrictEqual(
-                valueWithPackage('import * as tools from "color-lib";\nconst value = tools.keep(tools.tag("a"));', {
-                    'index.js': annotated
-                }),
+                valueWithPackage(
+                    'all',
+                    'import * as tools from "color-lib";\nconst value = tools.keep(tools.tag("a"));',
+                    {
+                        'index.js': annotated
+                    }
+                ),
                 opaqueResult('value')
             );
         });
 
         test('does not trust an unannotated package function whose body cannot be evaluated', function () {
             assert.strictEqual(
-                valueWithPackage('import * as tools from "color-lib";\nconst value = tools.keep(tools.plain("a"));', {
-                    'index.js': annotated
-                }),
+                valueWithPackage(
+                    'all',
+                    'import * as tools from "color-lib";\nconst value = tools.keep(tools.plain("a"));',
+                    {
+                        'index.js': annotated
+                    }
+                ),
                 undefined
             );
         });
@@ -415,6 +407,7 @@ suite('package evaluation', function () {
         test('does not trust an annotated bundle function whose body cannot be evaluated', function () {
             assert.strictEqual(
                 valueWithPackage(
+                    'all',
                     'const tag = /* @__NO_SIDE_EFFECTS__ */ (value) => compute(value);\nconst value = tag("a");',
                     {}
                 ),
@@ -425,6 +418,7 @@ suite('package evaluation', function () {
         test('trusts an annotated package function reached through a local alias', function () {
             assert.deepStrictEqual(
                 valueWithPackage(
+                    'all',
                     [
                         'import * as tools from "color-lib";',
                         'function run() { const tag = tools.tag; return tools.keep(tag("a")); }',
@@ -440,6 +434,7 @@ suite('package evaluation', function () {
         test('interprets package imports when calling a package function through a bundle alias', function () {
             assert.deepStrictEqual(
                 valueWithPackage(
+                    'all',
                     'import { wrap } from "color-lib";\nconst format = wrap;\nconst value = format("a");',
                     {
                         'index.js': `import { prefix } from "./prefix.js";\n${
@@ -455,6 +450,7 @@ suite('package evaluation', function () {
         test('interprets an import read inside a bundle function', function () {
             assert.deepStrictEqual(
                 valueWithPackage(
+                    'all',
                     'import { wrap } from "color-lib";\nfunction run() { const format = wrap; return format("a"); }\nconst value = run();',
                     { 'index.js': formatter }
                 ),
@@ -503,7 +499,7 @@ suite('package evaluation', function () {
         ) {
             test(`reads a package export through ${name}`, function () {
                 assert.deepStrictEqual(
-                    valueWithPackage('import { wrap } from "color-lib";\nconst value = wrap("a");', files),
+                    valueWithPackage('all', 'import { wrap } from "color-lib";\nconst value = wrap("a");', files),
                     expected
                 );
             });

@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { eitherResult, type AbstractValue } from './abstract-value.ts';
-import { createSourceEvaluation } from './constant-evaluation.ts';
+import { createOptimisticSourceEvaluation, createSourceEvaluation } from './constant-evaluation.ts';
 import { evaluated, type EvaluatedValue } from './primitive-value.ts';
 
 function evaluatedValue(content: string): EvaluatedValue | undefined {
@@ -18,6 +18,15 @@ function knownValue(content: string): AbstractValue | undefined {
 }
 
 suite('closure evaluation', function () {
+    test('keeps a reassigned captured variable unknown in an optimistic evaluation outside an environment', function () {
+        const content =
+            'const read = (() => { let count = 0; function bump() { count += 1; } return () => count; })();\n' +
+            'const value = read();\nexport {};';
+        const source = createProject().createSourceFile('input.js', content);
+        const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
+        assert.strictEqual(createOptimisticSourceEvaluation(source).primitiveValue(expression), undefined);
+    });
+
     for (
         const [ content, expected ] of [
             [ 'const make = (open) => (input) => open + input;\nconst value = make("[")("x");', '[x' ],
@@ -67,7 +76,7 @@ suite('closure evaluation', function () {
             'const read = () => late;\nconst value = read();\nconst late = 1;',
             'const counter = (() => { let count = 0; return () => ++count; })();\nconst value = counter();',
             'const reset = (() => { let count = 0; return () => { count = 1; return 1; }; })();\nconst value = reset();',
-            'const read = (() => { let count = 0; globalThis.bump = () => { count += 1; }; return () => count; })();\n' +
+            'const read = (() => { let count = 0; function bump() { count += 1; } return () => count; })();\n' +
             'const value = read();'
         ]
     ) {

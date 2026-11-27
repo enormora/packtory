@@ -3,15 +3,17 @@ import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-mod
 
 type Resolution = { readonly module: SourceFile | undefined; };
 
-const resolutions = new WeakMap<SourceFile, Map<string, Resolution>>();
+const resolutions = new WeakMap<RuntimeModuleResolver, WeakMap<SourceFile, Map<string, Resolution>>>();
 
 export function resolveModuleOnce(
     resolve: RuntimeModuleResolver,
     specifier: string,
     importer: SourceFile
 ): SourceFile | undefined {
-    const byImporter = resolutions.get(importer) ?? new Map<string, Resolution>();
-    resolutions.set(importer, byImporter);
+    const byResolver = resolutions.get(resolve) ?? new WeakMap<SourceFile, Map<string, Resolution>>();
+    resolutions.set(resolve, byResolver);
+    const byImporter = byResolver.get(importer) ?? new Map<string, Resolution>();
+    byResolver.set(importer, byImporter);
     const resolution = byImporter.get(specifier) ?? { module: resolve(specifier, importer) };
     byImporter.set(specifier, resolution);
     return resolution.module;

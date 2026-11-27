@@ -30,7 +30,7 @@ suite('abstract values', function () {
             test(`does not coerce records for ${SyntaxKind[operator]}`, function () {
                 const record = {
                     value: {
-                        allocation: { persistent: false },
+                        allocation: {},
                         prototype: 'object',
                         mutable: true,
                         ownSlot() {

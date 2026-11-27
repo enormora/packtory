@@ -123,12 +123,20 @@ function referenceCallsValue(reference: TypeScriptMorphNodeType, proveRuntimeCal
         calledMemberIsPure(reference, proveRuntimeCall);
 }
 
+function referenceIsTypeOnly(reference: TypeScriptMorphNodeType): boolean {
+    const parent = reference.getParent();
+    return TypeScriptMorphNode.isQualifiedName(parent)
+        ? referenceIsTypeOnly(parent)
+        : TypeScriptMorphNode.isTypeNode(parent);
+}
+
 function referencePreservesShape(
     reference: TypeScriptMorphNodeType,
     observe: ReferenceObserver,
     proveRuntimeCall: RuntimeCallProof
 ): boolean {
     return referenceDeclaresBinding(reference) || referenceIsModuleBinding(reference) ||
+        referenceIsTypeOnly(reference) ||
         referenceCreatesAlias(reference, observe) || referenceContinuesObservation(reference, observe) ||
         referenceCallsValue(reference, proveRuntimeCall);
 }

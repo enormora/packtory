@@ -82,14 +82,21 @@ suite('pure-expression fact propagation', function () {
         assert.strictEqual(isPureExpression(expression, undefined), true);
     });
 
-    test('isPureExpression rejects unknown external object properties used as spreads', function () {
-        const expression = expressionWithSchemaPackage(
-            'import { z } from "schema-lib";\nconst schema = { ...z.missing };',
-            'export const z = {};'
-        );
+    for (
+        const [ dependency, expected ] of [
+            [ 'export const z = {};', true ],
+            [ 'export const z = { get missing() { console.log("read"); return {}; } };', false ]
+        ] as const
+    ) {
+        test(`isPureExpression interprets external object properties used as spreads: ${dependency}`, function () {
+            const expression = expressionWithSchemaPackage(
+                'import { z } from "schema-lib";\nconst schema = { ...z.missing };',
+                dependency
+            );
 
-        assert.strictEqual(isPureExpression(expression, undefined), false);
-    });
+            assert.strictEqual(isPureExpression(expression, undefined), expected);
+        });
+    }
 
     test('isPureExpression treats trusted import property access as a spreadable object', function () {
         const settings: DeadCodeEliminationSettings = { enabled: true, pureImports: [ { from: 'lib' } ] };

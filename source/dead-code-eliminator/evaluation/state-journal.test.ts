@@ -3,9 +3,9 @@ import { suite, test } from 'mocha';
 import type { AbstractValue, AllocatedRecord, PropertySlot } from './abstract-value.ts';
 import { readOnlyBinding, writableBinding } from './evaluation-context.ts';
 import { accessorSlot, createArrayRecord, createOrdinaryRecord, dataSlot } from './object-model.ts';
-import { createStateJournal } from './state-journal.ts';
+import { createReadOnlyJournal, createStateJournal } from './state-journal.ts';
 
-const persistent = { persistent: true };
+const persistent = {};
 
 function recordWith(slots: Readonly<Record<string, PropertySlot>>): AllocatedRecord {
     const record = createOrdinaryRecord(persistent, null);
@@ -113,5 +113,25 @@ suite('state journal', function () {
         const journal = createStateJournal();
         assert.strictEqual(journal.cell(binding).assign, undefined);
         assert.deepStrictEqual(journal.cell(binding).value, { value: 1 });
+    });
+
+    test('reads through a read-only journal without recording writes', function () {
+        const record = recordWith({ value: dataSlot({ value: 1 }) });
+        const binding = writableBinding({ value: 1 }, persistent);
+        const journal = createStateJournal();
+        journal.defineSlot(record, 'value', dataSlot({ value: 2 }));
+        const readOnly = createReadOnlyJournal(journal);
+        assert.deepStrictEqual(
+            [ readOnly.ownSlot(record, 'value'), readOnly.ownEntries(record), readOnly.cell(binding).value ],
+            [ dataSlot({ value: 2 }), [ [ 'value', dataSlot({ value: 2 }) ] ], { value: 1 } ]
+        );
+        assert.deepStrictEqual(
+            [
+                readOnly.defineSlot(record, 'value', dataSlot({ value: 1 })),
+                readOnly.cell(binding).assign,
+                readOnly.isRestored()
+            ],
+            [ false, undefined, false ]
+        );
     });
 });

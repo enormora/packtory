@@ -1,5 +1,6 @@
 import { Node as TypeScriptMorphNode, type SourceFile, type Statement } from 'ts-morph';
-import { resolvePackageModule } from './package-resolution.ts';
+import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
+import { resolveModuleOnce } from './package-resolution.ts';
 
 const maximumModuleExpansions = 256;
 
@@ -10,15 +11,19 @@ function moduleSpecifierOf(statement: Statement): string | undefined {
     return TypeScriptMorphNode.isExportDeclaration(statement) ? statement.getModuleSpecifierValue() : undefined;
 }
 
-function staticDependencies(source: SourceFile): readonly SourceFile[] {
+export function resolvedDependencies(source: SourceFile, resolve: RuntimeModuleResolver): readonly SourceFile[] {
     return source.getStatements().flatMap(function (statement) {
         const specifier = moduleSpecifierOf(statement);
-        const dependency = specifier === undefined ? undefined : resolvePackageModule(specifier, source);
+        const dependency = specifier === undefined ? undefined : resolveModuleOnce(resolve, specifier, source);
         return dependency === undefined ? [] : [ dependency ];
     });
 }
 
-function packageRootOf(source: SourceFile): string {
+export function staticDependencies(source: SourceFile): readonly SourceFile[] {
+    return resolvedDependencies(source, resolveRuntimeModule);
+}
+
+export function packageRootOf(source: SourceFile): string {
     const filePath = source.getFilePath();
     const marker = '/node_modules/';
     if (!filePath.includes(marker)) {

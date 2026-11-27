@@ -355,15 +355,6 @@ suite('pure-expression builder facts', function () {
             );
         });
 
-        test('rejects getter-backed builder properties', function () {
-            const expression = schemaExpression([
-                'import { z } from "schema-lib";',
-                'const schema = z.string();'
-            ], schemaPackageFile('export const z = { get string() { return function () { return {}; }; } };'));
-
-            assert.strictEqual(isPureExpression(expression, undefined), false);
-        });
-
         for (
             const mutation of [
                 [ 'const builder = z;', 'const schema = builder.string();', 'builder.string = compute;' ],
@@ -438,5 +429,23 @@ suite('pure-expression builder facts', function () {
                 assert.strictEqual(isPureExpression(expression, settings), false);
             }
         });
+    });
+
+    suite('getter-backed builders', function () {
+        for (
+            const [ getter, expected ] of [
+                [ 'get string() { return function () { return {}; }; }', true ],
+                [ 'get string() { console.log("read"); return function () { return {}; }; }', false ]
+            ] as const
+        ) {
+            test(`interprets getter-backed builder properties: ${getter}`, function () {
+                const expression = schemaExpression([
+                    'import { z } from "schema-lib";',
+                    'const schema = z.string();'
+                ], schemaPackageFile(`export const z = { ${getter} };`));
+
+                assert.strictEqual(isPureExpression(expression, undefined), expected);
+            });
+        }
     });
 });

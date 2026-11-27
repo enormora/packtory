@@ -1,3 +1,4 @@
+import { constant } from 'remeda';
 import {
     strictlyEqualResults,
     type AbstractValue,
@@ -36,6 +37,18 @@ function recordIsRestored(base: AllocatedRecord, written: ReadonlyMap<string, Pr
     return Array.from(written).every(function ([ key, slot ]) {
         return slotsAgree(base.ownSlot(key), slot);
     });
+}
+
+export function createReadOnlyJournal(journal: StateJournal): StateJournal {
+    return {
+        ownSlot: journal.ownSlot,
+        ownEntries: journal.ownEntries,
+        defineSlot: constant(false),
+        cell(cell) {
+            return { value: journal.cell(cell).value };
+        },
+        isRestored: journal.isRestored
+    };
 }
 
 export function createStateJournal(): StateJournal {

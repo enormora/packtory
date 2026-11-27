@@ -8,8 +8,11 @@ export function createBoundedEvaluationContext(depth: number, fuel: number): Eva
     return {
         depth,
         interpretPackages: false,
-        allocation: { persistent: false },
+        allocation: {},
         journal: createStateJournal(),
+        trustsPackageState() {
+            return false;
+        },
         thisValue: undefined,
         apply() {
             return undefined;

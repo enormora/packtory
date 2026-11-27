@@ -2,6 +2,8 @@ import {
     Node as TypeScriptMorphNode,
     VariableDeclarationKind,
     type Block,
+    type Node as TypeScriptMorphNodeType,
+    type SourceFile,
     type Statement,
     type VariableDeclaration
 } from 'ts-morph';
@@ -10,9 +12,9 @@ import { declarationOf, type EvaluationContext, writableBinding } from './evalua
 import { createClosureValue } from './function-object.ts';
 import { evaluated } from './primitive-value.ts';
 
-function hoistedDeclarations(target: ExecutableFunction): readonly VariableDeclaration[] {
+function hoistedDeclarations(scope: TypeScriptMorphNodeType | undefined): readonly VariableDeclaration[] {
     const declarations: VariableDeclaration[] = [];
-    target.getBody()?.forEachDescendant(function (node, traversal) {
+    scope?.forEachDescendant(function (node, traversal) {
         if (
             TypeScriptMorphNode.isFunctionLikeDeclaration(node) || TypeScriptMorphNode.isClassLikeDeclarationBase(node)
         ) {
@@ -27,8 +29,8 @@ function hoistedDeclarations(target: ExecutableFunction): readonly VariableDecla
     return declarations;
 }
 
-export function initializeHoistedLocals(target: ExecutableFunction, context: EvaluationContext): boolean {
-    return hoistedDeclarations(target).every(function (declaration) {
+function initializeHoistedVariables(scope: TypeScriptMorphNodeType | undefined, context: EvaluationContext): boolean {
+    return hoistedDeclarations(scope).every(function (declaration) {
         const name = declaration.getNameNode();
         if (
             !TypeScriptMorphNode.isIdentifier(name) || name.getText() === 'arguments' ||
@@ -41,6 +43,10 @@ export function initializeHoistedLocals(target: ExecutableFunction, context: Eva
     });
 }
 
+export function initializeHoistedLocals(target: ExecutableFunction, context: EvaluationContext): boolean {
+    return initializeHoistedVariables(target.getBody(), context);
+}
+
 function bindHoistedFunction(statement: Statement, context: EvaluationContext): void {
     if (TypeScriptMorphNode.isFunctionDeclaration(statement)) {
         const closure = createClosureValue(statement, context.locals, undefined, context.allocation);
@@ -48,10 +54,19 @@ function bindHoistedFunction(statement: Statement, context: EvaluationContext): 
     }
 }
 
+function bindHoistedFunctions(statements: readonly Statement[], context: EvaluationContext): void {
+    for (const statement of statements) {
+        bindHoistedFunction(statement, context);
+    }
+}
+
 export function hoistBlockFunctions(block: Block, context: EvaluationContext): EvaluationContext {
     const local = { ...context, locals: context.locals.fork() };
-    for (const statement of block.getStatements()) {
-        bindHoistedFunction(statement, local);
-    }
+    bindHoistedFunctions(block.getStatements(), local);
     return local;
+}
+
+export function hoistModuleDeclarations(source: SourceFile, context: EvaluationContext): void {
+    bindHoistedFunctions(source.getStatements(), context);
+    initializeHoistedVariables(source, context);
 }

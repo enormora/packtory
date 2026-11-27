@@ -4,7 +4,7 @@ import { createProject } from '../../test-libraries/typescript-project.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
 import { schemaPackageFile, schemaPackageManifest } from '../pure-expression-test-support.ts';
 import type { DeadCodeEliminationSettings } from '../../configuration/dead-code-elimination-settings.ts';
-import { importedResult, opaqueResult, typeOfResult, type AbstractValue } from './abstract-value.ts';
+import { importedResult, isRecordResult, opaqueResult, typeOfResult, type AbstractValue } from './abstract-value.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
 
@@ -172,11 +172,6 @@ suite('imported values', function () {
                     'import { z } from "schema-lib";',
                     'export function mutate() { z.nested.extra = 1; }',
                     'const value = z.nested.make();'
-                ],
-                [
-                    'import { tools } from "schema-lib";',
-                    'export function check(input) { return tools.parse(input); }',
-                    'const value = tools.make();'
                 ]
             ]
         ) {
@@ -184,6 +179,16 @@ suite('imported values', function () {
                 assert.strictEqual(namespacePackageValue(content.join('\n')), undefined);
             });
         }
+
+        test('trusts package state when the bundle only calls members of an imported object', function () {
+            const value = namespacePackageValue([
+                'import { tools } from "schema-lib";',
+                'export function check(input) { return tools.parse(input); }',
+                'const value = tools.make();'
+            ]
+                .join('\n'));
+            assert.strictEqual(value !== undefined && isRecordResult(value), true);
+        });
     });
 
     test('reports an imported callable as a function', function () {

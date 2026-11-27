@@ -1,14 +1,15 @@
 import { constant } from 'remeda';
-import type { Expression, Project, SourceFile, VariableDeclaration } from 'ts-morph';
+import type { Expression, Node as TypeScriptMorphNode, Project, SourceFile } from 'ts-morph';
 import type { PureImportTrust } from '../../configuration/dead-code-elimination-settings.ts';
 import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
+import type { PackageExportDeclaration } from './package-export.ts';
 import type { GlobalPath } from './global-path.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
-import { opaqueResult, type AbstractValue } from './abstract-value.ts';
+import { opaqueResult, type AbstractValue, type Allocation } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 
 export type PackageModule = Pick<EvaluationContext, 'call' | 'readConstant'> & {
-    readonly bindingValue: (declaration: VariableDeclaration) => AbstractValue | undefined;
+    readonly bindingValue: (declaration: PackageExportDeclaration) => AbstractValue | undefined;
     readonly namespace: () => AbstractValue;
 };
 
@@ -22,6 +23,8 @@ export type EvaluationEnvironment = {
     readonly resolveRuntimeModule: RuntimeModuleResolver;
     readonly readImportedConstant: (expression: Expression) => EvaluatedValue | undefined;
     readonly packageModule: (source: SourceFile) => PackageModule;
+    readonly packageStateTrust: (expression: TypeScriptMorphNode) => (allocation: Allocation) => boolean;
+    readonly optimisticPackageStateTrust: (allocation: Allocation) => boolean;
 };
 
 function unregisteredEnvironment(): EvaluationEnvironment {
@@ -34,6 +37,8 @@ function unregisteredEnvironment(): EvaluationEnvironment {
         pureImports: [],
         resolveRuntimeModule,
         readImportedConstant: constant(undefined),
+        packageStateTrust: constant(constant(false)),
+        optimisticPackageStateTrust: constant(false),
         packageModule() {
             return {
                 readConstant: constant(undefined),

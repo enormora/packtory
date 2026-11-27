@@ -50,7 +50,7 @@ function accessorRecord(context: EvaluationContext): AbstractValue {
 
 suite('object model', function () {
     test('lists array index keys first in ascending order', function () {
-        const record = createOrdinaryRecord({ persistent: false }, null);
+        const record = createOrdinaryRecord({}, null);
         for (const key of [ 'b', '2', '01', '4294967295', 'a', '10', '1a', '4294967294', '1' ]) {
             record.defineSlot(key, dataSlot({ value: key }));
         }
@@ -75,7 +75,7 @@ suite('object model', function () {
 
         test('reads fixed data, unknown writable data and fixed getters', function () {
             const context = accessorContext();
-            const record = recordWith({ persistent: false }, slots);
+            const record = recordWith({}, slots);
             assert.deepStrictEqual(readProperty(record, 'fixed', site(), context), { value: 1 });
             assert.deepStrictEqual(readProperty(record, 'writable', site(), context), {
                 value: { opaque: 'value', origin: undefined }
@@ -89,7 +89,7 @@ suite('object model', function () {
 
         test('refuses writes', function () {
             const reference = propertyReference(
-                recordWith({ persistent: false }, slots),
+                recordWith({}, slots),
                 'writable',
                 site(),
                 accessorContext()
@@ -137,18 +137,28 @@ suite('object model', function () {
             assert.deepStrictEqual(record.ownSlot('added'), dataSlot({ value: 2 }));
         });
 
-        test('refuses to add a property below a fixed prototype from an earlier evaluation', function () {
+        test('adds a property below a fixed prototype from an earlier evaluation', function () {
             const context = accessorContext();
-            const fixed = { ...createOrdinaryRecord({ persistent: false }, null), mutable: false };
+            const fixed = { ...createOrdinaryRecord({}, null), mutable: false };
             const record = createOrdinaryRecord(context.allocation, fixed);
             const reference = propertyReference({ value: record }, 'added', site(), context);
             assert.deepStrictEqual(reference?.value, { value: undefined });
+            assert.deepStrictEqual(reference.assign({ value: 2 }), { value: 2 });
+        });
+
+        test('refuses to shadow a property of a prototype from an earlier evaluation', function () {
+            const context = accessorContext();
+            const prototype = createOrdinaryRecord({}, null);
+            prototype.defineSlot('shared', { ...dataSlot({ value: 1 }), configurable: false });
+            const record = createOrdinaryRecord(context.allocation, prototype);
+            const reference = propertyReference({ value: record }, 'shared', site(), context);
+            assert.deepStrictEqual(reference?.value, { value: { opaque: 'value', origin: undefined } });
             assert.strictEqual(reference.assign({ value: 2 }), undefined);
         });
 
         test('refuses new properties below a prototype from an earlier evaluation', function () {
             const context = accessorContext();
-            const record = createOrdinaryRecord(context.allocation, createOrdinaryRecord({ persistent: false }, null));
+            const record = createOrdinaryRecord(context.allocation, createOrdinaryRecord({}, null));
             assert.strictEqual(propertyReference({ value: record }, 'added', site(), context), undefined);
         });
     });

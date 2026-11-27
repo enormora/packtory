@@ -40,7 +40,7 @@ export type AccessorSlot = {
 
 export type PropertySlot = AccessorSlot | DataSlot;
 
-export type Allocation = { readonly persistent: boolean; };
+export type Allocation = Readonly<Record<string, never>>;
 
 export type ObjectPrototype = AllocatedRecord | 'array' | 'function' | 'object' | 'unknown' | null;
 

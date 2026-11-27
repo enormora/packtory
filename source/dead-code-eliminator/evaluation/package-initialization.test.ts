@@ -1,0 +1,101 @@
+import assert from 'node:assert';
+import { suite, test } from 'mocha';
+import { valueWithPackage } from '../../test-libraries/package-evaluation-fixtures.ts';
+import { opaqueResult } from './abstract-value.ts';
+import { evaluated } from './primitive-value.ts';
+
+suite('package module initialization', function () {
+    test('initializes a dependency package that the bundle does not import', function () {
+        assert.deepStrictEqual(
+            valueWithPackage(
+                'bundle',
+                'import { wrap } from "color-lib";\nconst value = wrap("a");',
+                {
+                    'index.js': 'import { prefix } from "../other-lib/index.js";\n' +
+                        'export const wrap = (input) => prefix + input;',
+                    '../other-lib/package.json': '{"type":"module"}',
+                    '../other-lib/index.js': 'export const prefix = "[";'
+                }
+            ),
+            evaluated('[a')
+        );
+    });
+
+    test('leaves a module with dynamic scope uninitialized', function () {
+        assert.strictEqual(
+            valueWithPackage('all', 'import { wrap } from "color-lib";\nconst value = wrap("a");', {
+                'index.js': 'export const wrap = (input) => input;\neval("");'
+            }),
+            undefined
+        );
+    });
+
+    test('reads objects from before a failed statement as unknown', function () {
+        const files = {
+            'index.js': 'const state = { count: 1 };\nmissing();\nexport const copy = state.count;\n' +
+                'export const after = 2;'
+        };
+        assert.deepStrictEqual(
+            valueWithPackage('all', 'import { copy } from "color-lib";\nconst value = copy;', files),
+            opaqueResult('value')
+        );
+        assert.deepStrictEqual(
+            valueWithPackage('all', 'import { after } from "color-lib";\nconst value = after;', files),
+            evaluated(2)
+        );
+    });
+
+    test('reads a binding of a module whose initialization has not finished as unknown', function () {
+        assert.deepStrictEqual(
+            valueWithPackage('all', 'import { early } from "color-lib";\nconst value = early;', {
+                'index.js': 'export { early } from "./reader.js";\nexport const prefix = "[";',
+                'reader.js': 'import { prefix } from "./index.js";\nexport const early = prefix.length;'
+            }),
+            opaqueResult('value')
+        );
+    });
+
+    for (
+        const [ kind, expected ] of [
+            [ 'let', evaluated(2) ],
+            [ 'const', opaqueResult('value') ]
+        ] as const
+    ) {
+        test(`keeps a ${kind} binding whose initializer fails assignable only as declared`, function () {
+            assert.deepStrictEqual(
+                valueWithPackage('all', 'import { read } from "color-lib";\nconst value = read;', {
+                    'index.js': `${kind} state = missing();\nstate = 2;\nexport const read = state;`
+                }),
+                expected
+            );
+        });
+    }
+
+    test('reads a binding whose initializer fails as unknown from later functions', function () {
+        assert.deepStrictEqual(
+            valueWithPackage('all', 'import { wrap } from "color-lib";\nconst value = wrap("a");', {
+                'index.js': 'const state = missing();\nexport const wrap = (input) => [ state, input ][1];'
+            }),
+            evaluated('a')
+        );
+    });
+
+    test('keeps bindings of the same statement initialized before a failing declarator', function () {
+        assert.deepStrictEqual(
+            valueWithPackage('all', 'import { first } from "color-lib";\nconst value = first;', {
+                'index.js': 'export const first = 1, second = missing();'
+            }),
+            evaluated(1)
+        );
+    });
+
+    test('reads a binding of an unfinished module as an unknown value', function () {
+        assert.notDeepStrictEqual(
+            valueWithPackage('all', 'import { early } from "color-lib";\nconst value = early;', {
+                'index.js': 'export { early } from "./reader.js";\nexport const prefix = "[";',
+                'reader.js': 'import { prefix } from "./index.js";\nexport const early = typeof prefix;'
+            }),
+            evaluated('object')
+        );
+    });
+});

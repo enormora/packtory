@@ -3,13 +3,20 @@ import { eitherResult, shortCircuitSelection, type AbstractValue } from './abstr
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluateCallWithoutLocalTargets } from './opaque-call.ts';
 import { expressionIsWriteFree } from './write-free-expression.ts';
+import { createReadOnlyJournal } from './state-journal.ts';
 
 export function speculativeContext(
     node: Expression | Statement,
     context: EvaluationContext
 ): EvaluationContext | undefined {
     return expressionIsWriteFree(node)
-        ? { ...context, locals: context.locals.fork(), call: evaluateCallWithoutLocalTargets }
+        ? {
+            ...context,
+            locals: context.locals.fork(),
+            call: evaluateCallWithoutLocalTargets,
+            allocation: {},
+            journal: createReadOnlyJournal(context.journal)
+        }
         : undefined;
 }
 
