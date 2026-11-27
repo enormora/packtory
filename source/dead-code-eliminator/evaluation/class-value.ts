@@ -22,6 +22,7 @@ import {
     type AllocatedRecord,
     type ClassNode,
     type ClassResult,
+    type InstanceField,
     type ObjectPrototype,
     type PropertySlot
 } from './abstract-value.ts';
@@ -37,6 +38,7 @@ type ClassBody = {
     readonly value: ClassResult;
     readonly prototype: AllocatedRecord;
     readonly context: EvaluationContext;
+    readonly declareField: (field: InstanceField) => void;
 };
 
 function builtInParentPrototype(parent: AbstractValue): ObjectPrototype | undefined {
@@ -90,17 +92,32 @@ function className(node: ClassNode): AbstractValue {
     return name === undefined ? opaqueResult('primitive') : evaluated(name);
 }
 
-function createClassObject(node: ClassNode, parent: ClassParent, context: EvaluationContext): ClassBody {
-    const parentObject = parent.value === undefined ? undefined : objectOfResult(parent.value);
-    const object = createOrdinaryRecord(context.allocation, parentObject ?? 'function');
-    const prototype = createOrdinaryRecord(context.allocation, parent.prototype);
-    const value: ClassResult = { value: { classNode: node, scope: context.locals, parent: parent.value, object } };
+function defineClassSlots(node: ClassNode, value: ClassResult, prototype: AllocatedRecord): void {
+    const { object } = value.value;
     const hidden = { enumerable: false, writable: false };
     object.defineSlot('length', { ...dataSlot(constructorLength(node)), ...hidden });
     object.defineSlot('name', { ...dataSlot(className(node)), ...hidden });
     object.defineSlot('prototype', { ...dataSlot({ value: prototype }), ...hidden, configurable: false });
     prototype.defineSlot('constructor', { ...dataSlot(value), enumerable: false });
-    return { value, prototype, context: { ...context, thisValue: value } };
+}
+
+function createClassObject(node: ClassNode, parent: ClassParent, context: EvaluationContext): ClassBody {
+    const parentObject = parent.value === undefined ? undefined : objectOfResult(parent.value);
+    const object = createOrdinaryRecord(context.allocation, parentObject ?? 'function');
+    const prototype = createOrdinaryRecord(context.allocation, parent.prototype);
+    const instanceFields = Array.of<InstanceField>();
+    const value: ClassResult = {
+        value: { classNode: node, scope: context.locals, parent: parent.value, object, instanceFields }
+    };
+    defineClassSlots(node, value, prototype);
+    return {
+        value,
+        prototype,
+        context: { ...context, thisValue: value },
+        declareField(field) {
+            instanceFields.push(field);
+        }
+    };
 }
 
 type ClassMethod = GetAccessorDeclaration | MethodDeclaration | SetAccessorDeclaration;
@@ -155,6 +172,15 @@ function defineStaticField(member: PropertyDeclaration, body: ClassBody): boolea
     return key !== undefined && value !== undefined && defineOwnProperty(body.value.value.object, key, dataSlot(value));
 }
 
+function declareInstanceField(member: PropertyDeclaration, body: ClassBody): boolean {
+    const key = memberKey(member, body);
+    if (key === undefined) {
+        return false;
+    }
+    body.declareField({ key, initializer: member.getInitializer() });
+    return true;
+}
+
 function initializeStaticMember(member: ClassElement, body: ClassBody): boolean {
     if (TypeScriptMorphNode.isClassStaticBlockDeclaration(member)) {
         return body.context.execute(member.getBody().asKindOrThrow(SyntaxKind.Block), body.context)?.type === 'normal';
@@ -162,7 +188,7 @@ function initializeStaticMember(member: ClassElement, body: ClassBody): boolean 
     if (!TypeScriptMorphNode.isPropertyDeclaration(member)) {
         return true;
     }
-    return member.isStatic() ? defineStaticField(member, body) : memberKey(member, body) !== undefined;
+    return member.isStatic() ? defineStaticField(member, body) : declareInstanceField(member, body);
 }
 
 export function evaluateClassValue(node: ClassNode, context: EvaluationContext): ClassResult | undefined {

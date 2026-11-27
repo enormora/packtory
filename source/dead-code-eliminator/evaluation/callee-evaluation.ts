@@ -52,7 +52,7 @@ type CalleeEvaluation = (
 const evaluatingCall = Symbol('Evaluating call');
 
 type NumberIdentity = (value: number) => bigint;
-type CallFrame = { readonly scope: LocalScope; readonly thisValue: AbstractValue | undefined; };
+export type CallFrame = { readonly scope: LocalScope; readonly thisValue: AbstractValue | undefined; };
 type CallResults = {
     readonly argument: (value: PrimitiveValue) => CallResults;
     readonly evaluate: (invoke: () => AbstractValue | undefined) => AbstractValue | undefined;
@@ -111,7 +111,7 @@ export function evaluateFunctionBody(
     return completionValue(context.execute(body, context));
 }
 
-function evaluateFunctionInScope(
+export function evaluateFunctionInScope(
     target: ExecutableFunction,
     values: readonly AbstractValue[],
     context: EvaluationContext,
@@ -209,7 +209,10 @@ function createCalleeEvaluation(): CalleeEvaluation {
 }
 
 export function functionIsSynchronous(target: ExecutableFunction): boolean {
-    if (TypeScriptMorphNode.isGetAccessorDeclaration(target) || TypeScriptMorphNode.isSetAccessorDeclaration(target)) {
+    if (
+        TypeScriptMorphNode.isGetAccessorDeclaration(target) || TypeScriptMorphNode.isSetAccessorDeclaration(target) ||
+        TypeScriptMorphNode.isConstructorDeclaration(target)
+    ) {
         return true;
     }
     return !target.isAsync() && (TypeScriptMorphNode.isArrowFunction(target) || !target.isGenerator());

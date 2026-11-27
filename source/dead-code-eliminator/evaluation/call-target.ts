@@ -4,6 +4,7 @@ import {
     ts,
     type ArrowFunction,
     type CallExpression,
+    type ConstructorDeclaration,
     type Expression,
     type FunctionDeclaration,
     type FunctionExpression,
@@ -33,7 +34,9 @@ export function localFunction(node: TypeScriptMorphNode | undefined): LocalFunct
 
 export type LocalFunction = ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration;
 
-export type ExecutableFunction = GetAccessorDeclaration | LocalFunction | SetAccessorDeclaration;
+type DeclaredMethod = ConstructorDeclaration | GetAccessorDeclaration | SetAccessorDeclaration;
+
+export type ExecutableFunction = DeclaredMethod | LocalFunction;
 export type CallTargetResolver = (call: CallExpression | NewExpression) => LocalFunction | undefined;
 type LocalFunctionPredicate = (target: LocalFunction) => boolean;
 

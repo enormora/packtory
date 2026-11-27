@@ -98,6 +98,8 @@ export type Closure = {
 
 export type ClosureResult = { readonly value: Closure; };
 
+export type InstanceField = { readonly key: string; readonly initializer: TypeScriptMorphNode | undefined; };
+
 export type ClassValue = {
     readonly opaque?: never;
     readonly ownSlot?: never;
@@ -105,6 +107,7 @@ export type ClassValue = {
     readonly scope: LocalScope;
     readonly parent: AbstractValue | undefined;
     readonly object: AllocatedRecord;
+    readonly instanceFields: readonly InstanceField[];
 };
 
 export type ClassResult = { readonly value: ClassValue; };
