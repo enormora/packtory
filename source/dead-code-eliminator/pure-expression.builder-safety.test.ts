@@ -14,37 +14,59 @@ suite('builder proof safety', function () {
         });
     }
 
-    test('distinguishes a function property from a returned object property', function () {
-        const expression = expressionWithSchemaPackage(
-            'import { make } from "schema-lib"; function compute() { return 1; } const schema = make.method(compute());',
-            'export const make = () => ({ method() { return {}; } });'
-        );
-        assert.strictEqual(isPureExpression(expression, undefined), false);
-    });
+    for (
+        const [ name, call, implementation ] of [
+            [
+                'a function property from a returned object property',
+                'make.method(compute())',
+                'export const make = () => ({ method() { return {}; } });'
+            ],
+            [
+                'dotted property names from nested accesses',
+                'make.method.deep(compute())',
+                'export const make = { "method.deep"() { return {}; } };'
+            ]
+        ] as const
+    ) {
+        test(`distinguishes ${name}`, function () {
+            const expression = expressionWithSchemaPackage(
+                `import { make } from "schema-lib"; function compute() { return 1; } const schema = ${call};`,
+                implementation
+            );
+            assert.strictEqual(isPureExpression(expression, undefined), false);
+        });
+    }
 
-    test('distinguishes dotted property names from nested accesses', function () {
-        const expression = expressionWithSchemaPackage(
-            'import { make } from "schema-lib"; function compute() { return 1; } const schema = make.method.deep(compute());',
-            'export const make = { "method.deep"() { return {}; } };'
-        );
-        assert.strictEqual(isPureExpression(expression, undefined), false);
-    });
-
-    const unknownBuilders = [
-        'export function make() { return { value: console.log("effect") }; }',
-        'export function make(value = console.log("effect")) { return {}; }',
-        'export function make({ value }) { return {}; }',
-        'export function make() { return [...missing]; }',
-        'export async function make() { return { get then() { console.log("effect"); } }; }'
-    ];
-
-    for (const implementation of unknownBuilders) {
+    for (
+        const implementation of [
+            'export function make() { return { value: console.log("effect") }; }',
+            'export function make({ value }) { return {}; }',
+            'export function make() { return [...missing]; }',
+            'export async function make() { return { get then() { console.log("effect"); } }; }'
+        ]
+    ) {
         test(`preserves calls to ${implementation}`, function () {
             const expression = expressionWithSchemaPackage(
                 'import { make } from "schema-lib"; function compute() { return null; } const schema = make(compute());',
                 implementation
             );
             assert.strictEqual(isPureExpression(expression, undefined), false);
+        });
+    }
+
+    for (
+        const [ call, pure ] of [
+            [ 'make()', false ],
+            [ 'make(undefined)', false ],
+            [ 'make(compute())', true ]
+        ] as const
+    ) {
+        test(`decides whether ${call} runs a default parameter with an effect`, function () {
+            const expression = expressionWithSchemaPackage(
+                `import { make } from "schema-lib"; function compute() { return null; } const schema = ${call};`,
+                'export function make(value = console.log("effect")) { return {}; }'
+            );
+            assert.strictEqual(isPureExpression(expression, undefined), pure);
         });
     }
 
