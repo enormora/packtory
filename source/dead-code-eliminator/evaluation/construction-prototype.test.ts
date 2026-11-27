@@ -20,7 +20,8 @@ suite('construction prototype', function () {
                 closure,
                 scope: context.locals,
                 lexicalThis: undefined,
-                object: createOrdinaryRecord({}, 'unknown')
+                object: createOrdinaryRecord({}, 'unknown'),
+                bound: undefined
             }
         };
         context.locals.set(declaration, readOnlyBinding(value, context.allocation));

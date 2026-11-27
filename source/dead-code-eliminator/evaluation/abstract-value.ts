@@ -94,6 +94,8 @@ export type LocalScope = Pick<Map<TypeScriptMorphNode, BindingCell>, 'get' | 'se
     readonly fork: () => LocalScope;
 };
 
+export type FunctionBinding = { readonly thisValue: AbstractValue; readonly values: readonly AbstractValue[]; };
+
 export type Closure = {
     readonly opaque?: never;
     readonly ownSlot?: never;
@@ -101,6 +103,7 @@ export type Closure = {
     readonly scope: LocalScope;
     readonly lexicalThis: AbstractValue | undefined;
     readonly object: AllocatedRecord;
+    readonly bound: FunctionBinding | undefined;
 };
 
 export type ClosureResult = { readonly value: Closure; };

@@ -70,7 +70,9 @@ function instanceFor(construction: Construction): AllocatedRecord | undefined {
 
 function isConstructibleFunction(closure: Closure): boolean {
     const target = closure.closure;
-    return TypeScriptMorphNode.isFunctionDeclaration(target) || TypeScriptMorphNode.isFunctionExpression(target);
+    const isDeclaredFunction = TypeScriptMorphNode.isFunctionDeclaration(target) ||
+        TypeScriptMorphNode.isFunctionExpression(target);
+    return isDeclaredFunction && closure.bound === undefined;
 }
 
 type InstanceInitialization = (instance: AllocatedRecord) => AbstractValue | undefined;

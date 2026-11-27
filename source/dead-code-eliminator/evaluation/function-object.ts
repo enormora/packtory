@@ -5,7 +5,9 @@ import {
     type AbstractValue,
     type AllocatedRecord,
     type Allocation,
+    type Closure,
     type ClosureFunction,
+    type FunctionBinding,
     type ClosureResult,
     type LocalScope
 } from './abstract-value.ts';
@@ -64,7 +66,28 @@ export function createClosureValue(
     allocation: Allocation
 ): ClosureResult {
     const object = createOrdinaryRecord(allocation, 'function');
-    const value: ClosureResult = { value: { closure, scope, lexicalThis, object } };
+    const value: ClosureResult = { value: { closure, scope, lexicalThis, object, bound: undefined } };
     defineFunctionSlots(object, value, allocation);
     return value;
+}
+
+export type BoundFunctionSlots = { readonly name: AbstractValue; readonly length: AbstractValue; };
+
+function combinedBinding(target: Closure, binding: FunctionBinding): FunctionBinding {
+    return target.bound === undefined
+        ? binding
+        : { thisValue: target.bound.thisValue, values: [ ...target.bound.values, ...binding.values ] };
+}
+
+export function createBoundClosureValue(
+    target: Closure,
+    binding: FunctionBinding,
+    slots: BoundFunctionSlots,
+    allocation: Allocation
+): ClosureResult {
+    const object = createOrdinaryRecord(allocation, 'function');
+    const hidden = { enumerable: false, writable: false };
+    object.defineSlot('length', { ...dataSlot(slots.length), ...hidden });
+    object.defineSlot('name', { ...dataSlot(slots.name), ...hidden });
+    return { value: { ...target, object, bound: combinedBinding(target, binding) } };
 }

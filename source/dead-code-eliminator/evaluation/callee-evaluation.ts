@@ -226,7 +226,8 @@ function closureThis(closure: Closure, thisValue: AbstractValue | undefined): Ab
     if (TypeScriptMorphNode.isArrowFunction(closure.closure)) {
         return closure.lexicalThis;
     }
-    return thisValue ?? (sourceIsStrict(closure.closure.getSourceFile()) ? evaluated(undefined) : undefined);
+    const received = closure.bound === undefined ? thisValue : closure.bound.thisValue;
+    return received ?? (sourceIsStrict(closure.closure.getSourceFile()) ? evaluated(undefined) : undefined);
 }
 
 function evaluateClosureCall(
@@ -235,7 +236,7 @@ function evaluateClosureCall(
     context: EvaluationContext
 ): AbstractValue | undefined {
     return closureIsCallable(closure.closure)
-        ? evaluateFunctionInScope(closure.closure, invocation.values, context, {
+        ? evaluateFunctionInScope(closure.closure, [ ...closure.bound?.values ?? [], ...invocation.values ], context, {
             scope: closure.scope.fork(),
             thisValue: closureThis(closure, invocation.thisValue)
         })

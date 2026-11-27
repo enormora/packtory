@@ -1,4 +1,11 @@
-import { isPrimitiveResult, objectOfResult, primitiveResult, type AbstractValue } from './abstract-value.ts';
+import {
+    isClosureResult,
+    isPrimitiveResult,
+    objectOfResult,
+    opaqueResult,
+    primitiveResult,
+    type AbstractValue
+} from './abstract-value.ts';
 import { collectionFunctions, type IntrinsicFunction } from './collection-method-call.ts';
 import type { EvaluationContext, Invocation } from './evaluation-context.ts';
 import {
@@ -7,7 +14,8 @@ import {
     ownSlotPresence,
     prototypeOf
 } from './object-reflection.ts';
-import { arrayLengthOf, dataSlot, slotStore } from './object-model.ts';
+import { createBoundClosureValue } from './function-object.ts';
+import { arrayLengthOf, dataSlot, readProperty, slotStore } from './object-model.ts';
 import { propertyKeyOf } from './property-key-evaluation.ts';
 import { evaluated } from './primitive-value.ts';
 
@@ -87,6 +95,40 @@ function pushedLength(invocation: Invocation, context: EvaluationContext): Abstr
     return pushed ? evaluated(arrayLengthOf(store)) : undefined;
 }
 
+function boundName(name: AbstractValue): AbstractValue {
+    if (!isPrimitiveResult(name)) {
+        return opaqueResult('primitive');
+    }
+    return evaluated(typeof name.value === 'string' ? `bound ${name.value}` : 'bound ');
+}
+
+function boundLength(length: AbstractValue, boundArgumentCount: number): AbstractValue {
+    if (!isPrimitiveResult(length)) {
+        return opaqueResult('primitive');
+    }
+    const integer = typeof length.value === 'number' ? Math.trunc(length.value) : 0;
+    return evaluated(Math.max(0, (Number.isNaN(integer) ? 0 : integer) - boundArgumentCount));
+}
+
+function boundFunction(invocation: Invocation, context: EvaluationContext): AbstractValue | undefined {
+    const target = invocation.thisValue ?? evaluated(undefined);
+    if (!isClosureResult(target)) {
+        return undefined;
+    }
+    const name = readProperty(target, 'name', invocation.site, context);
+    const length = readProperty(target, 'length', invocation.site, context);
+    if (name === undefined || length === undefined) {
+        return undefined;
+    }
+    const values = invocation.values.slice(1);
+    return createBoundClosureValue(
+        target.value,
+        { thisValue: argumentAt(invocation, 0), values },
+        { name: boundName(name), length: boundLength(length, values.length) },
+        context.allocation
+    );
+}
+
 function intrinsicFunctions(): ReadonlyMap<string, IntrinsicFunction> {
     return new Map<string, IntrinsicFunction>([
         [ 'Symbol.for', registeredSymbol ],
@@ -115,6 +157,7 @@ function intrinsicFunctions(): ReadonlyMap<string, IntrinsicFunction> {
             }
         ],
         [ 'Function.prototype.call', calledFunction ],
+        [ 'Function.prototype.bind', boundFunction ],
         [ 'BigInt', bigIntValue ],
         [ 'Array.prototype.push', pushedLength ],
         ...collectionFunctions()
