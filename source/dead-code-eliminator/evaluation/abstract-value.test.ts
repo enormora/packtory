@@ -18,6 +18,7 @@ import {
     typeOfResult,
     type AbstractValue
 } from './abstract-value.ts';
+import { createOrdinaryRecord } from './object-model.ts';
 import { evaluated } from './primitive-value.ts';
 
 function exponentiation(base: bigint, exponent: bigint): AbstractValue | undefined {
@@ -57,6 +58,37 @@ suite('abstract values', function () {
                 const primitive = evaluated(1);
                 assert.strictEqual(evaluateAbstractBinary(operator, record, primitive), undefined);
                 assert.strictEqual(evaluateAbstractBinary(operator, primitive, record), undefined);
+            });
+        }
+    });
+
+    suite('loose equality with nullish values', function () {
+        const object: AbstractValue = { value: createOrdinaryRecord({}, 'object') };
+        for (
+            const [ name, operator, left, right, expected ] of [
+                [ 'object == null', SyntaxKind.EqualsEqualsToken, object, evaluated(null), evaluated(false) ],
+                [ 'undefined == object', SyntaxKind.EqualsEqualsToken, evaluated(undefined), object, evaluated(false) ],
+                [
+                    'object != undefined',
+                    SyntaxKind.ExclamationEqualsToken,
+                    object,
+                    evaluated(undefined),
+                    evaluated(true)
+                ],
+                [ 'null != object', SyntaxKind.ExclamationEqualsToken, evaluated(null), object, evaluated(true) ],
+                [ 'object == 0', SyntaxKind.EqualsEqualsToken, object, evaluated(0), undefined ],
+                [ 'object + null', SyntaxKind.PlusToken, object, evaluated(null), undefined ],
+                [
+                    'opaque object == null',
+                    SyntaxKind.EqualsEqualsToken,
+                    opaqueResult('object'),
+                    evaluated(null),
+                    undefined
+                ]
+            ] as const
+        ) {
+            test(`evaluates ${name}`, function () {
+                assert.deepStrictEqual(evaluateAbstractBinary(operator, left, right), expected);
             });
         }
     });

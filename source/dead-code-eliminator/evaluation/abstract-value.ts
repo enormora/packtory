@@ -538,6 +538,26 @@ function coercedPrimitiveResult(
         : undefined;
 }
 
+function isNullishPrimitive(result: AbstractValue): boolean {
+    return isPrimitiveResult(result) && (result.value === null || result.value === undefined);
+}
+
+function comparesObjectWithNullish(left: AbstractValue, right: AbstractValue): boolean {
+    return isNullishPrimitive(left) && objectOfResult(right) !== undefined ||
+        isNullishPrimitive(right) && objectOfResult(left) !== undefined;
+}
+
+function looseNullishEqualityResult(
+    operator: SyntaxKind,
+    left: AbstractValue,
+    right: AbstractValue
+): AbstractValue | undefined {
+    const isLooseEquality = operator === SyntaxKind.EqualsEqualsToken || operator === SyntaxKind.ExclamationEqualsToken;
+    return isLooseEquality && comparesObjectWithNullish(left, right)
+        ? evaluated(operator === SyntaxKind.ExclamationEqualsToken)
+        : undefined;
+}
+
 function singleBinaryResult(
     operator: SyntaxKind,
     left: AbstractValue,
@@ -546,7 +566,8 @@ function singleBinaryResult(
     if (operator === SyntaxKind.EqualsEqualsEqualsToken || operator === SyntaxKind.ExclamationEqualsEqualsToken) {
         return strictEqualityResult(operator, left, right);
     }
-    return evaluatePrimitiveBinary(operator, left.value, right.value) ??
+    return looseNullishEqualityResult(operator, left, right) ??
+        evaluatePrimitiveBinary(operator, left.value, right.value) ??
         oversizedBigIntResult(operator, left, right) ??
         coercedPrimitiveResult(operator, left, right);
 }
