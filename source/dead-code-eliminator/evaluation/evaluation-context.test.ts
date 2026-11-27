@@ -11,11 +11,23 @@ import {
 } from './evaluation-context.ts';
 
 suite('evaluation context', function () {
+    test('reads and journals a persistent cell', function () {
+        const source = createProject().createSourceFile('input.js', 'undeclared;');
+        const identifier = source.getFirstDescendantByKindOrThrow(SyntaxKind.Identifier);
+        const context = createBoundedEvaluationContext(0, 100);
+        const cell = writableBinding({ value: 1 }, { persistent: true });
+        context.locals.set(identifier, cell);
+        const reference = bindingReference(identifier, context);
+        assert.deepStrictEqual(reference?.assign?.({ value: 2 }), { value: 2 });
+        assert.deepStrictEqual(bindingReference(identifier, context)?.value, { value: 2 });
+        assert.deepStrictEqual(cell.value, { value: 1 });
+    });
+
     test('hides a writable cell from an earlier evaluation that has no declared name', function () {
         const source = createProject().createSourceFile('input.js', 'undeclared;');
         const identifier = source.getFirstDescendantByKindOrThrow(SyntaxKind.Identifier);
         const context = createBoundedEvaluationContext(0, 100);
-        context.locals.set(identifier, writableBinding({ value: 1 }, {}));
+        context.locals.set(identifier, writableBinding({ value: 1 }, { persistent: false }));
         const reference = bindingReference(identifier, context);
         assert.deepStrictEqual(reference, { value: { value: { opaque: 'value', origin: undefined } } });
     });

@@ -20,7 +20,7 @@ import {
     type ObjectPrototype
 } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
-import { accessorSlot, dataSlot, readProperty } from './object-model.ts';
+import { accessorSlot, dataSlot, ownEntriesOf, readProperty } from './object-model.ts';
 import { createClosureValue } from './function-object.ts';
 import { evaluatePropertyKey } from './property-key-evaluation.ts';
 
@@ -113,7 +113,8 @@ function copyEnumerableSlots(
     site: TypeScriptMorphNodeType,
     context: EvaluationContext
 ): boolean {
-    return objectOfResult(source)?.ownEntries()?.every(function ([ key, slot ]) {
+    const object = objectOfResult(source);
+    return (object === undefined ? undefined : ownEntriesOf(object, context))?.every(function ([ key, slot ]) {
         if (!slot.enumerable) {
             return true;
         }

@@ -25,7 +25,7 @@ const functionValues = new WeakMap<FunctionDeclaration, { readonly value: Abstra
 
 function stableFunctionValue(declaration: FunctionDeclaration): AbstractValue | undefined {
     return bindingValueIsStable(declaration.getNameNodeOrThrow())
-        ? createClosureValue(declaration, createLocalScope(new Map()), undefined, {})
+        ? createClosureValue(declaration, createLocalScope(new Map()), undefined, { persistent: false })
         : undefined;
 }
 

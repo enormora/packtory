@@ -30,6 +30,7 @@ export type DataSlot = {
 
 export type AccessorSlot = {
     readonly kind: 'accessor';
+    readonly value: undefined;
     readonly getter: AbstractValue | undefined;
     readonly setter: AbstractValue | undefined;
     readonly writable: false;
@@ -39,16 +40,21 @@ export type AccessorSlot = {
 
 export type PropertySlot = AccessorSlot | DataSlot;
 
+export type Allocation = { readonly persistent: boolean; };
+
 export type ObjectPrototype = AllocatedRecord | 'array' | 'function' | 'object' | 'unknown' | null;
+
+export type SlotEntries = readonly (readonly [string, PropertySlot])[];
 
 export type AllocatedRecord = {
     readonly opaque?: never;
-    readonly allocation: Readonly<Record<string, unknown>>;
+    readonly allocation: Allocation;
     readonly prototype: ObjectPrototype;
     readonly mutable: boolean;
     readonly ownSlot: (key: string) => PropertySlot | undefined;
-    readonly ownEntries: () => readonly (readonly [string, PropertySlot])[] | undefined;
+    readonly ownEntries: () => SlotEntries | undefined;
     readonly defineSlot: (key: string, slot: PropertySlot) => boolean;
+    readonly copy: () => AllocatedRecord;
 };
 
 type RecordResult = { readonly value: AllocatedRecord; };
@@ -60,8 +66,6 @@ type AccessorFunction = GetAccessorDeclaration | SetAccessorDeclaration;
 type CallableFunction = ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration;
 
 export type ClosureFunction = AccessorFunction | CallableFunction;
-
-export type Allocation = Readonly<Record<string, unknown>>;
 
 export type ReadonlyBindingCell = ReadonlyEvaluationReference & {
     readonly allocation: Allocation;
@@ -136,10 +140,9 @@ export type GuardedEvaluationReference = {
     readonly assign: (value: AbstractValue) => AbstractValue | undefined;
 };
 
-export type EvaluationReference =
-    GuardedEvaluationReference |
-    ReadonlyEvaluationReference |
-    WritableEvaluationReference;
+export type BindingReference = ReadonlyEvaluationReference | WritableEvaluationReference;
+
+export type EvaluationReference = BindingReference | GuardedEvaluationReference;
 
 export function isPrimitiveResult(result: AbstractValue): result is EvaluatedValue {
     return result.value === null || typeof result.value !== 'object' && typeof result.value !== 'symbol';

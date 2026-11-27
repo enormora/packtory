@@ -4,7 +4,7 @@ import type { SourceFile } from 'ts-morph';
 import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
-import type { AbstractValue, PropertySlot } from './abstract-value.ts';
+import type { AbstractValue, Allocation, PropertySlot } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
 import { accessorSlot, createOrdinaryRecord, dataSlot, propertyReference, readProperty } from './object-model.ts';
@@ -27,7 +27,7 @@ function site(): SourceFile {
 }
 
 function recordWith(
-    allocation: Readonly<Record<string, unknown>>,
+    allocation: Allocation,
     slots: Readonly<Record<string, PropertySlot>>
 ): AbstractValue {
     const record = createOrdinaryRecord(allocation, null);
@@ -50,7 +50,7 @@ function accessorRecord(context: EvaluationContext): AbstractValue {
 
 suite('object model', function () {
     test('lists array index keys first in ascending order', function () {
-        const record = createOrdinaryRecord({}, null);
+        const record = createOrdinaryRecord({ persistent: false }, null);
         for (const key of [ 'b', '2', '01', '4294967295', 'a', '10', '1a', '4294967294', '1' ]) {
             record.defineSlot(key, dataSlot({ value: key }));
         }
@@ -75,7 +75,7 @@ suite('object model', function () {
 
         test('reads fixed data, unknown writable data and fixed getters', function () {
             const context = accessorContext();
-            const record = recordWith({}, slots);
+            const record = recordWith({ persistent: false }, slots);
             assert.deepStrictEqual(readProperty(record, 'fixed', site(), context), { value: 1 });
             assert.deepStrictEqual(readProperty(record, 'writable', site(), context), {
                 value: { opaque: 'value', origin: undefined }
@@ -88,7 +88,12 @@ suite('object model', function () {
         });
 
         test('refuses writes', function () {
-            const reference = propertyReference(recordWith({}, slots), 'writable', site(), accessorContext());
+            const reference = propertyReference(
+                recordWith({ persistent: false }, slots),
+                'writable',
+                site(),
+                accessorContext()
+            );
             assert.strictEqual(reference?.assign({ value: 2 }), undefined);
         });
     });
@@ -134,7 +139,7 @@ suite('object model', function () {
 
         test('refuses to add a property below a fixed prototype from an earlier evaluation', function () {
             const context = accessorContext();
-            const fixed = { ...createOrdinaryRecord({}, null), mutable: false };
+            const fixed = { ...createOrdinaryRecord({ persistent: false }, null), mutable: false };
             const record = createOrdinaryRecord(context.allocation, fixed);
             const reference = propertyReference({ value: record }, 'added', site(), context);
             assert.deepStrictEqual(reference?.value, { value: undefined });
@@ -143,7 +148,7 @@ suite('object model', function () {
 
         test('refuses new properties below a prototype from an earlier evaluation', function () {
             const context = accessorContext();
-            const record = createOrdinaryRecord(context.allocation, createOrdinaryRecord({}, null));
+            const record = createOrdinaryRecord(context.allocation, createOrdinaryRecord({ persistent: false }, null));
             assert.strictEqual(propertyReference({ value: record }, 'added', site(), context), undefined);
         });
     });

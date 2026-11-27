@@ -4,6 +4,7 @@ import {
     opaqueResult,
     type AbstractValue,
     type AllocatedRecord,
+    type Allocation,
     type ClosureFunction,
     type ClosureResult,
     type LocalScope
@@ -11,8 +12,6 @@ import {
 import { runtimeParameters } from './call-target.ts';
 import { createOrdinaryRecord, dataSlot } from './object-model.ts';
 import { evaluated } from './primitive-value.ts';
-
-type Allocation = Readonly<Record<string, unknown>>;
 
 function functionName(closure: ClosureFunction): AbstractValue {
     const name = TypeScriptMorphNode.isFunctionDeclaration(closure) || TypeScriptMorphNode.isFunctionExpression(closure)

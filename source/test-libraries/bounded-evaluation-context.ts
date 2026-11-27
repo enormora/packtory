@@ -1,13 +1,15 @@
 import { createLocalScope, type EvaluationContext } from '../dead-code-eliminator/evaluation/evaluation-context.ts';
 import { evaluateExpression } from '../dead-code-eliminator/evaluation/expression-evaluation.ts';
 import { evaluateStatement } from '../dead-code-eliminator/evaluation/statement-evaluation.ts';
+import { createStateJournal } from '../dead-code-eliminator/evaluation/state-journal.ts';
 
 export function createBoundedEvaluationContext(depth: number, fuel: number): EvaluationContext {
     let remaining = fuel;
     return {
         depth,
         interpretPackages: false,
-        allocation: {},
+        allocation: { persistent: false },
+        journal: createStateJournal(),
         thisValue: undefined,
         apply() {
             return undefined;

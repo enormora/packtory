@@ -37,7 +37,7 @@ suite('local binding evaluation bounds', function () {
                 declaration,
                 {
                     value: {
-                        allocation: {},
+                        allocation: { persistent: false },
                         prototype: 'object',
                         mutable: true,
                         ownSlot() {
@@ -48,6 +48,9 @@ suite('local binding evaluation bounds', function () {
                         },
                         defineSlot() {
                             assert.fail('An unknown key cannot define a property');
+                        },
+                        copy() {
+                            assert.fail('An unknown key cannot copy a record');
                         }
                     }
                 },

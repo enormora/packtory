@@ -9,6 +9,7 @@ import { evaluateStatement } from './statement-evaluation.ts';
 import { constantValueFor, type KnownConstants } from './constant-binding.ts';
 import type { AbstractValue } from './abstract-value.ts';
 import { applyFunction, createCallEvaluator } from './callee-evaluation.ts';
+import { createStateJournal } from './state-journal.ts';
 
 const maximumEvaluationSteps = 2048;
 
@@ -22,7 +23,8 @@ export function createEvaluationContext(
         readConstant,
         consume: createEvaluationBudget(maximumEvaluationSteps),
         interpretPackages: false,
-        allocation: {},
+        allocation: { persistent: false },
+        journal: createStateJournal(),
         thisValue: undefined,
         apply: applyFunction,
         evaluate: evaluateExpression,

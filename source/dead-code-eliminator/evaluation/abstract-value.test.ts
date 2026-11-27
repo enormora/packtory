@@ -30,7 +30,7 @@ suite('abstract values', function () {
             test(`does not coerce records for ${SyntaxKind[operator]}`, function () {
                 const record = {
                     value: {
-                        allocation: {},
+                        allocation: { persistent: false },
                         prototype: 'object',
                         mutable: true,
                         ownSlot() {
@@ -40,6 +40,9 @@ suite('abstract values', function () {
                             throw new Error('unexpected record coercion');
                         },
                         defineSlot() {
+                            throw new Error('unexpected record coercion');
+                        },
+                        copy() {
                             throw new Error('unexpected record coercion');
                         }
                     } as const

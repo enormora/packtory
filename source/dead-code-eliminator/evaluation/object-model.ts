@@ -7,10 +7,12 @@ import {
     type AbstractValue,
     type AccessorSlot,
     type AllocatedRecord,
+    type Allocation,
     type DataSlot,
     type GuardedEvaluationReference,
     type ObjectPrototype,
-    type PropertySlot
+    type PropertySlot,
+    type SlotEntries
 } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
@@ -54,7 +56,7 @@ function isArrayIndexKey(key: string): boolean {
     return /^(?:0|[1-9]\d*)$/u.test(key) && Number(key) <= maximumArrayIndex;
 }
 
-function orderedEntries(slots: ReadonlyMap<string, PropertySlot>): readonly (readonly [string, PropertySlot])[] {
+export function orderedEntries(slots: ReadonlyMap<string, PropertySlot>): SlotEntries {
     const entries = Array.from(slots);
     const indexes = entries
         .filter(function isIndexEntry([ key ]) {
@@ -70,7 +72,15 @@ function orderedEntries(slots: ReadonlyMap<string, PropertySlot>): readonly (rea
 }
 
 export function accessorSlot(getter: AbstractValue | undefined, setter: AbstractValue | undefined): AccessorSlot {
-    return { kind: 'accessor', getter, setter, writable: false, enumerable: true, configurable: true };
+    return {
+        kind: 'accessor',
+        value: undefined,
+        getter,
+        setter,
+        writable: false,
+        enumerable: true,
+        configurable: true
+    };
 }
 
 export function dataSlot(value: AbstractValue): DataSlot {
@@ -85,15 +95,15 @@ export function dataSlot(value: AbstractValue): DataSlot {
     };
 }
 
-function refuseSlot(): boolean {
-    return false;
-}
+type SlotAcceptance = (key: string, slots: ReadonlyMap<string, PropertySlot>) => boolean;
 
-export function createOrdinaryRecord(
-    allocation: Readonly<Record<string, unknown>>,
-    prototype: ObjectPrototype
+function createSlotRecord(
+    allocation: Allocation,
+    prototype: ObjectPrototype,
+    initial: SlotEntries,
+    accepts: SlotAcceptance
 ): AllocatedRecord {
-    const slots = new Map<string, PropertySlot>();
+    const slots = new Map(initial);
     return {
         allocation,
         prototype,
@@ -105,17 +115,38 @@ export function createOrdinaryRecord(
             return orderedEntries(slots);
         },
         defineSlot(key, slot) {
+            if (!accepts(key, slots)) {
+                return false;
+            }
             slots.set(key, slot);
             return true;
+        },
+        copy() {
+            return createSlotRecord(allocation, prototype, Array.from(slots), accepts);
         }
     };
+}
+
+export function createOrdinaryRecord(allocation: Allocation, prototype: ObjectPrototype): AllocatedRecord {
+    return createSlotRecord(allocation, prototype, [], constant(true));
 }
 
 export function createFixedRecord(
     ownSlot: AllocatedRecord['ownSlot'],
     ownEntries: AllocatedRecord['ownEntries']
 ): AllocatedRecord {
-    return { allocation: {}, prototype: null, mutable: false, ownSlot, ownEntries, defineSlot: refuseSlot };
+    const record: AllocatedRecord = {
+        allocation: { persistent: true },
+        prototype: null,
+        mutable: false,
+        ownSlot,
+        ownEntries,
+        defineSlot: constant(false),
+        copy() {
+            return record;
+        }
+    };
+    return record;
 }
 
 function intrinsicRead(
@@ -157,8 +188,35 @@ function terminalRead(prototype: TerminalPrototype, access: PropertyAccess): Abs
         .exhaustive();
 }
 
+type SlotStore = Pick<AllocatedRecord, 'defineSlot' | 'ownEntries' | 'ownSlot'>;
+
 function isFresh(record: AllocatedRecord, context: EvaluationContext): boolean {
     return record.allocation === context.allocation;
+}
+
+function journalStore(record: AllocatedRecord, context: EvaluationContext): SlotStore {
+    return {
+        ownSlot(key) {
+            return context.journal.ownSlot(record, key);
+        },
+        ownEntries() {
+            return context.journal.ownEntries(record);
+        },
+        defineSlot(key, slot) {
+            return context.journal.defineSlot(record, key, slot);
+        }
+    };
+}
+
+function slotStore(record: AllocatedRecord, context: EvaluationContext): SlotStore | undefined {
+    if (isFresh(record, context)) {
+        return record;
+    }
+    return record.allocation.persistent ? journalStore(record, context) : undefined;
+}
+
+export function ownEntriesOf(record: AllocatedRecord, context: EvaluationContext): SlotEntries | undefined {
+    return slotStore(record, context)?.ownEntries();
 }
 
 function invokeAccessor(
@@ -186,13 +244,21 @@ function preexistingSlotValue(slot: PropertySlot, access: PropertyAccess): Abstr
     return slot.writable ? opaqueResult('value') : slotValue(slot, access);
 }
 
-function ownRead(record: AllocatedRecord, access: PropertyAccess): OwnRead {
+function preexistingRead(record: AllocatedRecord, access: PropertyAccess): OwnRead {
     const slot = record.ownSlot(access.key);
-    const fresh = isFresh(record, access.context);
     if (slot === undefined) {
-        return !fresh && record.mutable ? 'unknown' : 'inherit';
+        return record.mutable ? 'unknown' : 'inherit';
     }
-    return (fresh ? slotValue(slot, access) : preexistingSlotValue(slot, access)) ?? 'unknown';
+    return preexistingSlotValue(slot, access) ?? 'unknown';
+}
+
+function ownRead(record: AllocatedRecord, access: PropertyAccess): OwnRead {
+    const store = slotStore(record, access.context);
+    if (store === undefined) {
+        return preexistingRead(record, access);
+    }
+    const slot = store.ownSlot(access.key);
+    return slot === undefined ? 'inherit' : slotValue(slot, access) ?? 'unknown';
 }
 
 function prototypeChain(prototype: ObjectPrototype): readonly AllocatedRecord[] {
@@ -230,10 +296,11 @@ export function readProperty(
 
 function inheritedSlot(prototype: ObjectPrototype, access: PropertyAccess): PropertySlot | 'absent' | undefined {
     for (const current of prototypeChain(prototype)) {
-        if (!isFresh(current, access.context)) {
+        const store = slotStore(current, access.context);
+        if (store === undefined) {
             return undefined;
         }
-        const slot = current.ownSlot(access.key);
+        const slot = store.ownSlot(access.key);
         if (slot !== undefined) {
             return slot;
         }
@@ -246,7 +313,7 @@ function writeThroughSetter(slot: AccessorSlot, value: AbstractValue, access: Pr
 }
 
 function writeOwnSlot(
-    record: AllocatedRecord,
+    record: SlotStore,
     slot: PropertySlot,
     value: AbstractValue,
     access: PropertyAccess
@@ -256,8 +323,13 @@ function writeOwnSlot(
         : writeThroughSetter(slot, value, access);
 }
 
-function writeNewSlot(record: AllocatedRecord, value: AbstractValue, access: PropertyAccess): boolean {
-    const inherited = inheritedSlot(record.prototype, access);
+function writeNewSlot(
+    record: SlotStore,
+    prototype: ObjectPrototype,
+    value: AbstractValue,
+    access: PropertyAccess
+): boolean {
+    const inherited = inheritedSlot(prototype, access);
     if (inherited === undefined) {
         return false;
     }
@@ -271,11 +343,14 @@ function writeNewSlot(record: AllocatedRecord, value: AbstractValue, access: Pro
 }
 
 function writeRecordProperty(record: AllocatedRecord, value: AbstractValue, access: PropertyAccess): boolean {
-    if (!isFresh(record, access.context)) {
+    const store = slotStore(record, access.context);
+    if (store === undefined) {
         return false;
     }
-    const own = record.ownSlot(access.key);
-    return own === undefined ? writeNewSlot(record, value, access) : writeOwnSlot(record, own, value, access);
+    const own = store.ownSlot(access.key);
+    return own === undefined
+        ? writeNewSlot(store, record.prototype, value, access)
+        : writeOwnSlot(store, own, value, access);
 }
 
 export function propertyReference(
@@ -299,7 +374,7 @@ export function propertyReference(
 }
 
 export function createArrayRecord(
-    allocation: Readonly<Record<string, unknown>>,
+    allocation: Allocation,
     entries: readonly (AbstractValue | 'hole')[]
 ): AllocatedRecord {
     const slots = new Map<string, PropertySlot>([
@@ -310,22 +385,7 @@ export function createArrayRecord(
             slots.set(String(index), dataSlot(entry));
         }
     }
-    return {
-        allocation,
-        prototype: 'array',
-        mutable: true,
-        ownSlot(key) {
-            return slots.get(key);
-        },
-        ownEntries() {
-            return orderedEntries(slots);
-        },
-        defineSlot(key, slot) {
-            if (key === 'length' || !slots.has(key)) {
-                return refuseSlot();
-            }
-            slots.set(key, slot);
-            return true;
-        }
-    };
+    return createSlotRecord(allocation, 'array', Array.from(slots), function acceptsArraySlot(key, existing) {
+        return key !== 'length' && existing.has(key);
+    });
 }

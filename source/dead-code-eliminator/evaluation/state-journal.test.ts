@@ -1,0 +1,117 @@
+import assert from 'node:assert';
+import { suite, test } from 'mocha';
+import type { AbstractValue, AllocatedRecord, PropertySlot } from './abstract-value.ts';
+import { readOnlyBinding, writableBinding } from './evaluation-context.ts';
+import { accessorSlot, createArrayRecord, createOrdinaryRecord, dataSlot } from './object-model.ts';
+import { createStateJournal } from './state-journal.ts';
+
+const persistent = { persistent: true };
+
+function recordWith(slots: Readonly<Record<string, PropertySlot>>): AllocatedRecord {
+    const record = createOrdinaryRecord(persistent, null);
+    for (const [ key, slot ] of Object.entries(slots)) {
+        record.defineSlot(key, slot);
+    }
+    return record;
+}
+
+suite('state journal', function () {
+    test('reads a record unchanged until the journal defines a slot', function () {
+        const record = recordWith({ value: dataSlot({ value: 1 }) });
+        const journal = createStateJournal();
+        assert.deepStrictEqual(journal.ownSlot(record, 'value'), dataSlot({ value: 1 }));
+        assert.strictEqual(journal.defineSlot(record, 'value', dataSlot({ value: 2 })), true);
+        assert.strictEqual(journal.defineSlot(record, 'added', dataSlot({ value: 3 })), true);
+        assert.deepStrictEqual(journal.ownSlot(record, 'value'), dataSlot({ value: 2 }));
+        assert.deepStrictEqual(journal.ownEntries(record), [
+            [ 'value', dataSlot({ value: 2 }) ],
+            [ 'added', dataSlot({ value: 3 }) ]
+        ]);
+        assert.deepStrictEqual(record.ownEntries(), [ [ 'value', dataSlot({ value: 1 }) ] ]);
+    });
+
+    test('keeps the slot rules of the record it copies', function () {
+        const journal = createStateJournal();
+        const array = createArrayRecord(persistent, [ { value: 1 } ]);
+        assert.strictEqual(journal.defineSlot(array, '1', dataSlot({ value: 2 })), false);
+        assert.strictEqual(journal.isRestored(), true);
+        assert.strictEqual(journal.defineSlot(array, '0', dataSlot({ value: 2 })), true);
+        assert.deepStrictEqual(journal.ownSlot(array, '0'), dataSlot({ value: 2 }));
+    });
+
+    const getter: AbstractValue = { value: 'getter' };
+    for (
+        const [ name, base, written, restored ] of [
+            [ 'an equal value', dataSlot({ value: 1 }), dataSlot({ value: 1 }), true ],
+            [ 'another value', dataSlot({ value: 1 }), dataSlot({ value: 2 }), false ],
+            [ 'another kind', dataSlot({ value: 1 }), accessorSlot(getter, undefined), false ],
+            [ 'another writability', dataSlot({ value: 1 }), { ...dataSlot({ value: 1 }), writable: false }, false ],
+            [
+                'another enumerability',
+                dataSlot({ value: 1 }),
+                { ...dataSlot({ value: 1 }), enumerable: false },
+                false
+            ],
+            [
+                'another configurability',
+                dataSlot({ value: 1 }),
+                { ...dataSlot({ value: 1 }), configurable: false },
+                false
+            ],
+            [ 'the same accessor', accessorSlot(getter, undefined), accessorSlot(getter, undefined), true ],
+            [ 'another getter', accessorSlot(getter, undefined), accessorSlot({ value: 'other' }, undefined), false ],
+            [ 'another setter', accessorSlot(getter, undefined), accessorSlot(getter, getter), false ],
+            [ 'an added getter', accessorSlot(undefined, undefined), accessorSlot(getter, undefined), false ],
+            [ 'a removed getter', accessorSlot(getter, undefined), accessorSlot(undefined, undefined), false ],
+            [
+                'an opaque value',
+                dataSlot({ value: 1 }),
+                dataSlot({ value: { opaque: 'value', origin: undefined } }),
+                false
+            ]
+        ] as const
+    ) {
+        test(`decides whether a slot rewritten with ${name} is restored`, function () {
+            const record = recordWith({ value: base });
+            const journal = createStateJournal();
+            journal.defineSlot(record, 'value', written);
+            assert.strictEqual(journal.isRestored(), restored);
+        });
+    }
+
+    test('requires every rewritten slot to be restored', function () {
+        const record = recordWith({ first: dataSlot({ value: 1 }), second: dataSlot({ value: 2 }) });
+        const journal = createStateJournal();
+        journal.defineSlot(record, 'first', dataSlot({ value: 1 }));
+        journal.defineSlot(record, 'second', dataSlot({ value: 3 }));
+        assert.strictEqual(journal.isRestored(), false);
+    });
+
+    test('treats an added slot as a change', function () {
+        const record = recordWith({});
+        const journal = createStateJournal();
+        assert.strictEqual(journal.isRestored(), true);
+        journal.defineSlot(record, 'added', dataSlot({ value: 1 }));
+        assert.strictEqual(journal.isRestored(), false);
+    });
+
+    test('journals binding assignments and compares them with the binding value', function () {
+        const binding = writableBinding({ value: 1 }, persistent);
+        const journal = createStateJournal();
+        const reference = journal.cell(binding);
+        assert.deepStrictEqual(reference.value, { value: 1 });
+        assert.deepStrictEqual(reference.assign?.({ value: 2 }), { value: 2 });
+        assert.deepStrictEqual(journal.cell(binding).value, { value: 2 });
+        assert.deepStrictEqual(binding.value, { value: 1 });
+        assert.strictEqual(journal.isRestored(), false);
+        reference.assign?.({ value: 1 });
+        assert.strictEqual(journal.isRestored(), true);
+    });
+
+    test('refuses assignments to a constant binding', function () {
+        const binding = readOnlyBinding({ value: 1 }, persistent);
+        const journal = createStateJournal();
+        assert.strictEqual(journal.cell(binding).assign, undefined);
+        assert.deepStrictEqual(journal.cell(binding).value, { value: 1 });
+    });
+});

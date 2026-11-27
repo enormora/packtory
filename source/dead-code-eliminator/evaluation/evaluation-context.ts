@@ -7,6 +7,7 @@ import {
     type Statement
 } from 'ts-morph';
 import { bindingValueIsStable } from '../binding-stability.ts';
+import type { StateJournal } from './state-journal.ts';
 import {
     opaqueResult,
     type AbstractValue,
@@ -77,7 +78,8 @@ export type EvaluationContext = {
     readonly locals: LocalScope;
     readonly consume: () => boolean;
     readonly interpretPackages: boolean;
-    readonly allocation: Readonly<Record<string, unknown>>;
+    readonly allocation: Allocation;
+    readonly journal: StateJournal;
     readonly thisValue: AbstractValue | undefined;
     readonly apply: (invocation: Invocation, context: EvaluationContext) => AbstractValue | undefined;
     readonly depth: number;
@@ -123,7 +125,8 @@ function capturedReference(cell: BindingCell, declaration: TypeScriptMorphNodeTy
 export function bindingReference(expression: Expression, context: EvaluationContext): EvaluationReference | undefined {
     const declaration = declarationOf(expression) ?? expression;
     const cell = context.locals.get(declaration);
-    return cell === undefined || cell.allocation === context.allocation
-        ? cell
-        : capturedReference(cell, declaration);
+    if (cell === undefined || cell.allocation === context.allocation) {
+        return cell;
+    }
+    return cell.allocation.persistent ? context.journal.cell(cell) : capturedReference(cell, declaration);
 }
