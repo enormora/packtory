@@ -1,19 +1,11 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { createProject } from '../../test-libraries/typescript-project.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
-import { createSourceEvaluation } from './constant-evaluation.ts';
-import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
+import { functionBodyValue } from '../../test-libraries/function-body-evaluation.ts';
 import { evaluated, type EvaluatedValue } from './primitive-value.ts';
 
 function runValue(body: string): EvaluatedValue | undefined {
     const prelude = 'const captured = (() => { const state = { a: 1 }; return () => state; })();';
-    const content =
-        `${prelude}\nfunction run() { const shared = captured(); ${body} }\nconst value = run();\nexport {};`;
-    const source = createProject().createSourceFile('input.js', content);
-    establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
-    const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
-    return createSourceEvaluation(source).primitiveValue(expression);
+    return functionBodyValue(prelude, `const shared = captured(); ${body}`);
 }
 
 suite('object reflection', function () {

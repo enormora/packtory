@@ -1,19 +1,10 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { createProject } from '../../test-libraries/typescript-project.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
-import { createSourceEvaluation } from './constant-evaluation.ts';
-import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
+import { functionBodyValue } from '../../test-libraries/function-body-evaluation.ts';
 import { evaluated, type EvaluatedValue } from './primitive-value.ts';
 
 function runValue(body: string): EvaluatedValue | undefined {
-    const source = createProject().createSourceFile(
-        'input.js',
-        `const Arrow = function () { return 1; };\nfunction run() { ${body} }\nconst value = run();\nexport {};`
-    );
-    establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
-    const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
-    return createSourceEvaluation(source).primitiveValue(expression);
+    return functionBodyValue('const Arrow = function () { return 1; };', body);
 }
 
 suite('construction', function () {
