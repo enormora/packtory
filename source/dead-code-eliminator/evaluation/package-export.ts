@@ -1,6 +1,7 @@
 import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
+    type ClassDeclaration,
     type ExportDeclaration,
     type ImportSpecifier,
     type NamespaceImport,
@@ -11,7 +12,7 @@ import {
 } from 'ts-morph';
 import { resolvePackageModule } from './package-resolution.ts';
 
-export type PackageExportDeclaration = FunctionDeclaration | VariableDeclaration;
+export type PackageExportDeclaration = ClassDeclaration | FunctionDeclaration | VariableDeclaration;
 
 export type PackageBinding = PackageExportDeclaration | SourceFile;
 
@@ -38,20 +39,22 @@ function importedBinding(
     return target === undefined ? undefined : lookupModuleExport(target, declaration.getName());
 }
 
+function isNamedDeclaration(node: TypeScriptMorphNode | undefined): node is ClassDeclaration | FunctionDeclaration {
+    return TypeScriptMorphNode.isFunctionDeclaration(node) || TypeScriptMorphNode.isClassDeclaration(node);
+}
+
 function localBinding(
     declaration: TypeScriptMorphNode | undefined,
     lookupModuleExport: ModuleExportLookup
 ): PackageBinding | undefined {
-    if (
-        TypeScriptMorphNode.isFunctionDeclaration(declaration) || TypeScriptMorphNode.isVariableDeclaration(declaration)
-    ) {
+    if (isNamedDeclaration(declaration) || TypeScriptMorphNode.isVariableDeclaration(declaration)) {
         return declaration;
     }
     return importedBinding(declaration, lookupModuleExport);
 }
 
 function declaredExport(statement: Statement, name: string): PackageExportDeclaration | undefined {
-    if (TypeScriptMorphNode.isFunctionDeclaration(statement)) {
+    if (isNamedDeclaration(statement)) {
         return statement.hasExportKeyword() && statement.getName() === name ? statement : undefined;
     }
     if (!TypeScriptMorphNode.isVariableStatement(statement) || !statement.hasExportKeyword()) {

@@ -2,6 +2,8 @@ import { isTruthy } from 'remeda';
 import {
     SyntaxKind,
     type ArrowFunction,
+    type ClassDeclaration,
+    type ClassExpression,
     type FunctionDeclaration,
     type FunctionExpression,
     type GetAccessorDeclaration,
@@ -67,6 +69,8 @@ type CallableFunction = ArrowFunction | FunctionDeclaration | FunctionExpression
 
 export type ClosureFunction = AccessorFunction | CallableFunction;
 
+export type ClassNode = ClassDeclaration | ClassExpression;
+
 export type ReadonlyBindingCell = ReadonlyEvaluationReference & {
     readonly allocation: Allocation;
     readonly writable: false;
@@ -93,6 +97,17 @@ export type Closure = {
 };
 
 export type ClosureResult = { readonly value: Closure; };
+
+export type ClassValue = {
+    readonly opaque?: never;
+    readonly ownSlot?: never;
+    readonly classNode: ClassNode;
+    readonly scope: LocalScope;
+    readonly parent: AbstractValue | undefined;
+    readonly object: AllocatedRecord;
+};
+
+export type ClassResult = { readonly value: ClassValue; };
 
 type Alternatives = readonly [AbstractValue, ...AbstractValue[]];
 
@@ -132,7 +147,7 @@ type IntrinsicResult = {
     };
 };
 
-type IdentityResult = ClosureResult | IntrinsicResult | RecordResult | SymbolResult;
+type IdentityResult = ClassResult | ClosureResult | IntrinsicResult | RecordResult | SymbolResult;
 
 export type AbstractValue = AlternativesResult | EvaluatedValue | IdentityResult | OpaqueResult;
 
@@ -165,6 +180,10 @@ function isOpaqueResult(result: AbstractValue): result is OpaqueResult {
 
 export function isClosureResult(result: AbstractValue): result is ClosureResult {
     return result.value !== null && typeof result.value === 'object' && Object.hasOwn(result.value, 'closure');
+}
+
+export function isClassResult(result: AbstractValue): result is ClassResult {
+    return result.value !== null && typeof result.value === 'object' && Object.hasOwn(result.value, 'classNode');
 }
 
 export function isIntrinsicResult(result: AbstractValue): result is IntrinsicResult {
@@ -374,7 +393,7 @@ export function objectOfResult(result: AbstractValue): AllocatedRecord | undefin
     if (isRecordResult(result)) {
         return result.value;
     }
-    return isClosureResult(result) ? result.value.object : undefined;
+    return isClosureResult(result) || isClassResult(result) ? result.value.object : undefined;
 }
 
 type JavaScriptType = 'bigint' | 'boolean' | 'function' | 'number' | 'object' | 'string' | 'symbol' | 'undefined';
@@ -389,7 +408,7 @@ const opaqueTypeNames: Readonly<Record<OpaqueKind, JavaScriptType | undefined>> 
 };
 
 function singleTypeOf(result: AbstractValue): JavaScriptType | undefined {
-    if (isClosureResult(result)) {
+    if (isClosureResult(result) || isClassResult(result)) {
         return 'function';
     }
     if (isIntrinsicResult(result)) {

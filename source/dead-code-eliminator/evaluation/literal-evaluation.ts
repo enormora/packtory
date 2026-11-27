@@ -1,13 +1,12 @@
 import { match } from 'ts-pattern';
 import { constant } from 'remeda';
-import { Node as TypeScriptMorphNode, type ClassExpression, type Expression } from 'ts-morph';
-import { hasClassImpurity } from '../class-purity.ts';
+import { Node as TypeScriptMorphNode, type Expression } from 'ts-morph';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluated, numericLiteralValue, type EvaluatedValue } from './primitive-value.ts';
 import { opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { createClosureValue } from './function-object.ts';
+import { classExpressionValue } from './class-value.ts';
 import { evaluateTemplate } from './template-evaluation.ts';
-import { evaluateComputedKey } from './property-key-evaluation.ts';
 
 function literalValue(expression: Expression): EvaluatedValue | undefined {
     return match(expression)
@@ -33,19 +32,6 @@ function literalValue(expression: Expression): EvaluatedValue | undefined {
             return evaluated(null);
         })
         .otherwise(constant(undefined));
-}
-
-function classExpressionValue(expression: ClassExpression, context: EvaluationContext): AbstractValue | undefined {
-    const impure = hasClassImpurity(
-        expression,
-        function (candidate) {
-            return context.evaluate(candidate, context) !== undefined;
-        },
-        function (key) {
-            return evaluateComputedKey(key, context);
-        }
-    );
-    return impure ? undefined : opaqueResult('value');
 }
 
 function functionScopedValue(expression: Expression, context: EvaluationContext): AbstractValue | undefined {

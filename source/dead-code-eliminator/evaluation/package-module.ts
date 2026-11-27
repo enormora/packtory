@@ -28,7 +28,7 @@ function sharedValue(
     rootOf: PackageState['rootOf']
 ): AbstractValue | undefined {
     if (
-        TypeScriptMorphNode.isFunctionDeclaration(declaration) ||
+        !TypeScriptMorphNode.isVariableDeclaration(declaration) ||
         isRecordResult(value) && rootOf(value.value.allocation) !== undefined
     ) {
         return value;

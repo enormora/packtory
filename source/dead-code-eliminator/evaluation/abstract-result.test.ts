@@ -2,22 +2,25 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
-import { isRecordResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
+import { isClassResult, isRecordResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
 import { evaluated } from './primitive-value.ts';
 
-type ExpectedResult = AbstractValue | 'record' | undefined;
+type ExpectedResult = AbstractValue | 'class' | 'record' | undefined;
 
 function alternativesOf(alternatives: readonly [AbstractValue, ...AbstractValue[]]): AbstractValue {
     return { value: { alternatives } };
 }
 
-function knownValueOf(content: string): AbstractValue | 'record' | undefined {
+function knownValueOf(content: string): ExpectedResult {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
     establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     const value = createSourceEvaluation(source).knownValue(expression);
+    if (value !== undefined && isClassResult(value)) {
+        return 'class';
+    }
     return value !== undefined && isRecordResult(value) ? 'record' : value;
 }
 
@@ -42,8 +45,8 @@ const literalCases: readonly (readonly [string, ExpectedResult])[] = [
     [ 'const base = { a: 1 };\nconst value = base;', opaqueResult('object') ],
     [ 'const base = { get a() { return 1; } };\nconst value = base;', opaqueResult('value') ],
     [ 'const base = { a: 1 };\nbase.a = 2;\nconst value = base;', opaqueResult('value') ],
-    [ 'const value = class { static x = 1; };', opaqueResult('value') ],
-    [ 'const key = "a";\nconst value = class { static [key] = 1; };', opaqueResult('value') ],
+    [ 'const value = class { static x = 1; };', 'class' ],
+    [ 'const key = "a";\nconst value = class { static [key] = 1; };', 'class' ],
     [ 'const value = class { static x = compute(); };', undefined ]
 ];
 
@@ -98,7 +101,7 @@ suite('abstract results', function () {
     test('creates a symbol through a computed global key', function () {
         const value = knownValueOf('const value = globalThis["Symbol"]("a");');
 
-        assert.ok(value !== undefined && value !== 'record');
+        assert.ok(value !== undefined && value !== 'record' && value !== 'class');
         assert.strictEqual(typeof value.value, 'symbol');
     });
 
