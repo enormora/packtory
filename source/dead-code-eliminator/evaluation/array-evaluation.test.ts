@@ -74,15 +74,21 @@ suite('array evaluation bounds', function () {
         assert.deepStrictEqual(array.ownSlot('0'), dataSlot({ value: 42 }));
     });
 
-    test('rejects length writes and new entries', function () {
+    test('rejects length and named writes but grows with new entries', function () {
         const array = evaluatedArray('[21]');
         assert.strictEqual(array.defineSlot('length', dataSlot({ value: 2 })), false);
-        assert.strictEqual(array.defineSlot('1', dataSlot({ value: 2 })), false);
+        assert.strictEqual(array.defineSlot('named', dataSlot({ value: 2 })), false);
+        assert.strictEqual(array.defineSlot('2', dataSlot({ value: 3 })), true);
+        assert.strictEqual(array.defineSlot('1', dataSlot({ value: 2 })), true);
+        assert.deepStrictEqual(array.ownEntries(), [
+            [ '0', dataSlot({ value: 21 }) ],
+            [ '1', dataSlot({ value: 2 }) ],
+            [ '2', dataSlot({ value: 3 }) ],
+            [ 'length', { ...dataSlot({ value: 3 }), enumerable: false, configurable: false } ]
+        ]);
         assert.deepStrictEqual(
-            array.ownEntries()?.map(function ([ key ]) {
-                return key;
-            }),
-            [ '0', 'length' ]
+            [ array.collection, array.defineEntry('key', { value: 1 }), array.entry('key') ],
+            [ undefined, false, undefined ]
         );
     });
 });

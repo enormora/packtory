@@ -1,4 +1,4 @@
-import { isPrimitiveResult, primitiveResult, type AbstractValue } from './abstract-value.ts';
+import { isPrimitiveResult, objectOfResult, primitiveResult, type AbstractValue } from './abstract-value.ts';
 import { collectionFunctions, type IntrinsicFunction } from './collection-method-call.ts';
 import type { EvaluationContext, Invocation } from './evaluation-context.ts';
 import {
@@ -7,6 +7,7 @@ import {
     ownSlotPresence,
     prototypeOf
 } from './object-reflection.ts';
+import { arrayLengthOf, dataSlot, slotStore } from './object-model.ts';
 import { propertyKeyOf } from './property-key-evaluation.ts';
 import { evaluated } from './primitive-value.ts';
 
@@ -77,6 +78,15 @@ function bigIntValue(invocation: Invocation): AbstractValue | undefined {
         : undefined;
 }
 
+function pushedLength(invocation: Invocation, context: EvaluationContext): AbstractValue | undefined {
+    const array = objectOfResult(invocation.thisValue ?? evaluated(undefined));
+    const store = array?.prototype === 'array' ? slotStore(array, context) : undefined;
+    const pushed = store !== undefined && invocation.values.every(function (value) {
+        return store.defineSlot(String(arrayLengthOf(store)), dataSlot(value));
+    });
+    return pushed ? evaluated(arrayLengthOf(store)) : undefined;
+}
+
 function intrinsicFunctions(): ReadonlyMap<string, IntrinsicFunction> {
     return new Map<string, IntrinsicFunction>([
         [ 'Symbol.for', registeredSymbol ],
@@ -106,6 +116,7 @@ function intrinsicFunctions(): ReadonlyMap<string, IntrinsicFunction> {
         ],
         [ 'Function.prototype.call', calledFunction ],
         [ 'BigInt', bigIntValue ],
+        [ 'Array.prototype.push', pushedLength ],
         ...collectionFunctions()
     ]);
 }

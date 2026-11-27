@@ -29,6 +29,7 @@ import {
 } from './evaluation-context.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
 import {
+    arrayLengthOf,
     prototypeChain,
     readProperty,
     slotStore,
@@ -88,11 +89,9 @@ function iterate(
 }
 
 function arrayLength(array: AllocatedRecord, context: EvaluationContext): number | undefined {
-    const store = array.prototype === 'array' ? slotStore(array, context) : undefined;
-    const lengthSlot = store?.ownSlot('length');
-    return lengthSlot?.kind === 'data' && isPrimitiveResult(lengthSlot.value)
-        ? Number(lengthSlot.value.value)
-        : undefined;
+    const store = slotStore(array, context);
+    const length = store === undefined ? undefined : arrayLengthOf(store);
+    return array.prototype === 'array' ? length : undefined;
 }
 
 function arrayElements(

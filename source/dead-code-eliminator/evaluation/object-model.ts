@@ -3,6 +3,7 @@ import { match } from 'ts-pattern';
 import type { Node as TypeScriptMorphNode } from 'ts-morph';
 import {
     isIntrinsicResult,
+    isPrimitiveResult,
     objectOfResult,
     opaqueResult,
     type AbstractValue,
@@ -110,13 +111,10 @@ export function dataSlot(value: AbstractValue): DataSlot {
     };
 }
 
-type SlotAcceptance = (key: string, slots: ReadonlyMap<string, PropertySlot>) => boolean;
-
 type RecordState = {
     readonly allocation: Allocation;
     readonly prototype: ObjectPrototype;
     readonly collection: CollectionKind | undefined;
-    readonly accepts: SlotAcceptance;
 };
 
 function createSlotRecord(
@@ -138,9 +136,6 @@ function createSlotRecord(
             return orderedEntries(slots);
         },
         defineSlot(key, slot) {
-            if (!state.accepts(key, slots)) {
-                return false;
-            }
             slots.set(key, slot);
             return true;
         },
@@ -161,11 +156,11 @@ function createSlotRecord(
 }
 
 export function createOrdinaryRecord(allocation: Allocation, prototype: ObjectPrototype): AllocatedRecord {
-    return createSlotRecord({ allocation, prototype, collection: undefined, accepts: constant(true) }, [], []);
+    return createSlotRecord({ allocation, prototype, collection: undefined }, [], []);
 }
 
 export function createCollectionRecord(allocation: Allocation, collection: CollectionKind): AllocatedRecord {
-    return createSlotRecord({ allocation, prototype: collection, collection, accepts: constant(true) }, [], []);
+    return createSlotRecord({ allocation, prototype: collection, collection }, [], []);
 }
 
 export function createFixedRecord(
@@ -466,25 +461,51 @@ export function readProperty(
     return propertyReference(receiver, key, site, context)?.value;
 }
 
+function arrayLengthSlot(length: number): PropertySlot {
+    return { ...dataSlot(evaluated(length)), enumerable: false, configurable: false };
+}
+
+function createGrowableArray(allocation: Allocation, elements: SlotEntries, initialLength: number): AllocatedRecord {
+    const slots = new Map(elements);
+    let length = initialLength;
+    return {
+        allocation,
+        prototype: 'array',
+        mutable: true,
+        collection: undefined,
+        ownSlot(key) {
+            return key === 'length' ? arrayLengthSlot(length) : slots.get(key);
+        },
+        ownEntries() {
+            return [ ...orderedEntries(slots), [ 'length', arrayLengthSlot(length) ] ];
+        },
+        defineSlot(key, slot) {
+            if (!isArrayIndexKey(key)) {
+                return false;
+            }
+            slots.set(key, slot);
+            length = Math.max(length, Number(key) + 1);
+            return true;
+        },
+        entry: constant(undefined),
+        defineEntry: constant(false),
+        copy() {
+            return createGrowableArray(allocation, Array.from(slots), length);
+        }
+    };
+}
+
 export function createArrayRecord(
     allocation: Allocation,
     entries: readonly (AbstractValue | 'hole')[]
 ): AllocatedRecord {
-    const slots = new Map<string, PropertySlot>([
-        [ 'length', { ...dataSlot(evaluated(entries.length)), enumerable: false, configurable: false } ]
-    ]);
-    for (const [ index, entry ] of entries.entries()) {
-        if (entry !== 'hole') {
-            slots.set(String(index), dataSlot(entry));
-        }
-    }
-    const state: RecordState = {
-        allocation,
-        prototype: 'array',
-        collection: undefined,
-        accepts(key, existing) {
-            return key !== 'length' && existing.has(key);
-        }
-    };
-    return createSlotRecord(state, Array.from(slots), []);
+    const elements = Array.from(entries.entries()).flatMap(function ([ index, entry ]) {
+        return entry === 'hole' ? [] : [ [ String(index), dataSlot(entry) ] as const ];
+    });
+    return createGrowableArray(allocation, elements, entries.length);
+}
+
+export function arrayLengthOf(store: SlotStore): number | undefined {
+    const length = store.ownSlot('length')?.value;
+    return length !== undefined && isPrimitiveResult(length) ? Number(length.value) : undefined;
 }

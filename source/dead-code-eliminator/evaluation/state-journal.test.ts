@@ -40,10 +40,18 @@ suite('state journal', function () {
         test('keeps the slot rules of the record it copies', function () {
             const journal = createStateJournal();
             const array = createArrayRecord(persistent, [ { value: 1 } ]);
-            assert.strictEqual(journal.defineSlot(array, '1', dataSlot({ value: 2 })), false);
+            assert.strictEqual(journal.defineSlot(array, 'named', dataSlot({ value: 2 })), false);
             assert.strictEqual(journal.isRestored(), true);
-            assert.strictEqual(journal.defineSlot(array, '0', dataSlot({ value: 2 })), true);
-            assert.deepStrictEqual(journal.ownSlot(array, '0'), dataSlot({ value: 2 }));
+            assert.strictEqual(journal.defineSlot(array, '1', dataSlot({ value: 2 })), true);
+            assert.deepStrictEqual(
+                [
+                    journal.ownSlot(array, '1'),
+                    journal.ownSlot(array, 'length')?.value,
+                    array.ownSlot('length')?.value
+                ],
+                [ dataSlot({ value: 2 }), { value: 2 }, { value: 1 } ]
+            );
+            assert.strictEqual(journal.isRestored(), false);
         });
 
         const getter: AbstractValue = { value: 'getter' };
