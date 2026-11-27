@@ -2,7 +2,6 @@ import {
     Node as TypeScriptMorphNode,
     VariableDeclarationKind,
     type Block,
-    type ClassDeclaration,
     type BreakStatement,
     type ContinueStatement,
     type ExpressionStatement,
@@ -31,7 +30,7 @@ import { speculativeContext } from './short-circuit-evaluation.ts';
 import { resourceBindingIsHarmless } from './resource-binding.ts';
 import { evaluateSwitch } from './switch-evaluation.ts';
 import { hoistBlockFunctions } from './hoisted-locals.ts';
-import { evaluateClassValue } from './class-value.ts';
+import { executeStructuredStatement } from './structured-statement-evaluation.ts';
 
 type Loop = {
     readonly body: Statement;
@@ -270,15 +269,6 @@ function executeIf(branch: IfStatement, context: EvaluationContext): Completion 
     return selected === undefined ? normalCompletion : context.execute(selected, context);
 }
 
-function executeClass(declaration: ClassDeclaration, context: EvaluationContext): Completion | undefined {
-    const value = evaluateClassValue(declaration, context);
-    if (value === undefined) {
-        return undefined;
-    }
-    context.locals.set(declaration, writableBinding(value, context.allocation));
-    return normalCompletion;
-}
-
 function executeVariable(statement: VariableStatement, context: EvaluationContext): Completion | undefined {
     return declareLocals(statement.getDeclarationList(), context)
         ? normalCompletion
@@ -296,7 +286,7 @@ function executeLoopStatement(statement: Statement, context: EvaluationContext):
     }
     return TypeScriptMorphNode.isWhileStatement(statement) || TypeScriptMorphNode.isDoStatement(statement)
         ? executeWhileOrDo(statement, context)
-        : undefined;
+        : executeStructuredStatement(statement, context);
 }
 
 function executeControlFlow(statement: Statement, context: EvaluationContext): Completion | undefined {
@@ -318,9 +308,6 @@ function executeControlFlow(statement: Statement, context: EvaluationContext): C
 function executeDeclaration(statement: Statement, context: EvaluationContext): Completion | undefined {
     if (TypeScriptMorphNode.isVariableStatement(statement)) {
         return executeVariable(statement, context);
-    }
-    if (TypeScriptMorphNode.isClassDeclaration(statement)) {
-        return executeClass(statement, context);
     }
     return TypeScriptMorphNode.isEmptyStatement(statement) || TypeScriptMorphNode.isFunctionDeclaration(statement)
         ? normalCompletion
