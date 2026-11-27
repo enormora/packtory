@@ -4,6 +4,7 @@ import {
     distributedResult,
     isClassResult,
     isIntrinsicResult,
+    nullishOf,
     opaqueResult,
     primitiveResult,
     isClosureResult,
@@ -13,6 +14,7 @@ import {
     type AbstractValue,
     type AllocatedRecord,
     type ClassResult,
+    type CollectionKind,
     type ClassValue,
     type InstanceField,
     type ObjectPrototype,
@@ -20,10 +22,11 @@ import {
     type ClosureResult
 } from './abstract-value.ts';
 import { evaluateFunctionInScope } from './callee-evaluation.ts';
+import { collectionKinds } from './collection-kind.ts';
 import { evaluateConstructionEffects } from './construction-evaluation.ts';
 import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
 import { nonLocalConstructionIsEffectFree } from './intrinsic-construction.ts';
-import { createOrdinaryRecord, dataSlot, readProperty } from './object-model.ts';
+import { createCollectionRecord, createOrdinaryRecord, dataSlot, readProperty } from './object-model.ts';
 import { evaluated } from './primitive-value.ts';
 
 type Construction = {
@@ -185,14 +188,40 @@ function declaredConstructionValue(expression: NewExpression, context: Evaluatio
     return effectFree ? { value: createOrdinaryRecord(context.allocation, 'unknown') } : undefined;
 }
 
+function emptyCollectionValue(kind: CollectionKind): IntrinsicConstruction {
+    return function (site, context) {
+        const empty = site.getArguments().every(function (argument) {
+            const value = context.evaluate(argument, context);
+            return value !== undefined && nullishOf(value) === true;
+        });
+        return empty
+            ? { value: createCollectionRecord(context.allocation, kind) }
+            : declaredConstructionValue(site, context);
+    };
+}
+
+type IntrinsicConstruction = (site: NewExpression, context: EvaluationContext) => AbstractValue | undefined;
+
+function intrinsicConstructions(): ReadonlyMap<string, IntrinsicConstruction> {
+    return new Map([
+        [ 'RegExp', regularExpressionValue ],
+        ...collectionKinds().map(function (kind) {
+            return [ kind, emptyCollectionValue(kind) ] as const;
+        })
+    ]);
+}
+
 export function constructionValue(expression: NewExpression, context: EvaluationContext): AbstractValue | undefined {
     if (context.depth >= maximumEvaluationDepth) {
         return undefined;
     }
     const local = { ...context, depth: context.depth + 1 };
     const target = local.evaluate(expression.getExpression(), local);
-    if (target !== undefined && isIntrinsicResult(target) && target.value.intrinsic === 'RegExp') {
-        return regularExpressionValue(expression, local);
+    const intrinsicConstruction = target !== undefined && isIntrinsicResult(target)
+        ? intrinsicConstructions().get(target.value.intrinsic)
+        : undefined;
+    if (intrinsicConstruction !== undefined) {
+        return intrinsicConstruction(expression, local);
     }
     return evaluatesConstructor(target)
         ? constructedValue(expression, target, local)

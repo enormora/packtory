@@ -42,6 +42,13 @@ suite('abstract values', function () {
                         defineSlot() {
                             throw new Error('unexpected record coercion');
                         },
+                        collection: undefined,
+                        entry() {
+                            throw new Error('unexpected record coercion');
+                        },
+                        defineEntry() {
+                            throw new Error('unexpected record coercion');
+                        },
                         copy() {
                             throw new Error('unexpected record coercion');
                         }

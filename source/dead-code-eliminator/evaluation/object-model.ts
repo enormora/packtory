@@ -8,6 +8,7 @@ import {
     type AbstractValue,
     type AccessorSlot,
     type AllocatedRecord,
+    type CollectionKind,
     type Allocation,
     type DataSlot,
     type EvaluationReference,
@@ -36,6 +37,17 @@ const maximumArrayIndex = 4_294_967_294;
 
 function functionPrototypeMembers(): ReadonlySet<string> {
     return new Set([ 'apply', 'arguments', 'bind', 'call', 'caller' ]);
+}
+
+function collectionPrototypeMembers(collection: CollectionKind): ReadonlySet<string> {
+    const weak = [ 'delete', 'has' ];
+    const members: Readonly<Record<CollectionKind, readonly string[]>> = {
+        WeakSet: [ ...weak, 'add' ],
+        WeakMap: [ ...weak, 'get', 'set' ],
+        Set: [ ...weak, 'add', 'clear', 'entries', 'forEach', 'keys', 'size', 'values', '@@iterator' ],
+        Map: [ ...weak, 'clear', 'entries', 'forEach', 'get', 'keys', 'set', 'size', 'values', '@@iterator' ]
+    };
+    return new Set(members[collection]);
 }
 
 function objectPrototypeMembers(): ReadonlySet<string> {
@@ -100,17 +112,25 @@ export function dataSlot(value: AbstractValue): DataSlot {
 
 type SlotAcceptance = (key: string, slots: ReadonlyMap<string, PropertySlot>) => boolean;
 
+type RecordState = {
+    readonly allocation: Allocation;
+    readonly prototype: ObjectPrototype;
+    readonly collection: CollectionKind | undefined;
+    readonly accepts: SlotAcceptance;
+};
+
 function createSlotRecord(
-    allocation: Allocation,
-    prototype: ObjectPrototype,
+    state: RecordState,
     initial: SlotEntries,
-    accepts: SlotAcceptance
+    initialEntries: readonly (readonly [unknown, AbstractValue | undefined])[]
 ): AllocatedRecord {
     const slots = new Map(initial);
+    const entries = new Map(initialEntries);
     return {
-        allocation,
-        prototype,
+        allocation: state.allocation,
+        prototype: state.prototype,
         mutable: true,
+        collection: state.collection,
         ownSlot(key) {
             return slots.get(key);
         },
@@ -118,20 +138,34 @@ function createSlotRecord(
             return orderedEntries(slots);
         },
         defineSlot(key, slot) {
-            if (!accepts(key, slots)) {
+            if (!state.accepts(key, slots)) {
                 return false;
             }
             slots.set(key, slot);
             return true;
         },
+        entry(key) {
+            return entries.get(key);
+        },
+        defineEntry(key, value) {
+            if (state.collection === undefined) {
+                return false;
+            }
+            entries.set(key, value);
+            return true;
+        },
         copy() {
-            return createSlotRecord(allocation, prototype, Array.from(slots), accepts);
+            return createSlotRecord(state, Array.from(slots), Array.from(entries));
         }
     };
 }
 
 export function createOrdinaryRecord(allocation: Allocation, prototype: ObjectPrototype): AllocatedRecord {
-    return createSlotRecord(allocation, prototype, [], constant(true));
+    return createSlotRecord({ allocation, prototype, collection: undefined, accepts: constant(true) }, [], []);
+}
+
+export function createCollectionRecord(allocation: Allocation, collection: CollectionKind): AllocatedRecord {
+    return createSlotRecord({ allocation, prototype: collection, collection, accepts: constant(true) }, [], []);
 }
 
 export function createFixedRecord(
@@ -145,6 +179,9 @@ export function createFixedRecord(
         ownSlot,
         ownEntries,
         defineSlot: constant(false),
+        collection: undefined,
+        entry: constant(undefined),
+        defineEntry: constant(false),
         copy() {
             return record;
         }
@@ -193,11 +230,18 @@ function terminalRead(prototype: TerminalPrototype, access: PropertyAccess): Abs
         .with('global', function () {
             return globalMemberValue(access.key, access.site);
         })
+        .with('Map', 'Set', 'WeakMap', 'WeakSet', function (collection) {
+            return intrinsicRead(
+                [ collection, 'Object' ],
+                inheritsObjectMember || collectionPrototypeMembers(collection).has(access.key),
+                access
+            );
+        })
         .with('unknown', constant(undefined))
         .exhaustive();
 }
 
-export type SlotStore = Pick<AllocatedRecord, 'defineSlot' | 'ownEntries' | 'ownSlot'>;
+export type SlotStore = Pick<AllocatedRecord, 'defineEntry' | 'defineSlot' | 'entry' | 'ownEntries' | 'ownSlot'>;
 
 function isFresh(record: AllocatedRecord, context: EvaluationContext): boolean {
     return record.allocation === context.allocation;
@@ -213,6 +257,12 @@ function journalStore(record: AllocatedRecord, context: EvaluationContext): Slot
         },
         defineSlot(key, slot) {
             return context.journal.defineSlot(record, key, slot);
+        },
+        entry(key) {
+            return context.journal.entry(record, key);
+        },
+        defineEntry(key, value) {
+            return context.journal.defineEntry(record, key, value);
         }
     };
 }
@@ -428,7 +478,13 @@ export function createArrayRecord(
             slots.set(String(index), dataSlot(entry));
         }
     }
-    return createSlotRecord(allocation, 'array', Array.from(slots), function acceptsArraySlot(key, existing) {
-        return key !== 'length' && existing.has(key);
-    });
+    const state: RecordState = {
+        allocation,
+        prototype: 'array',
+        collection: undefined,
+        accepts(key, existing) {
+            return key !== 'length' && existing.has(key);
+        }
+    };
+    return createSlotRecord(state, Array.from(slots), []);
 }

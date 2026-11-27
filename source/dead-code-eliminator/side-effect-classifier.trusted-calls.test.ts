@@ -14,7 +14,8 @@ suite('side-effect-classifier trusted calls', function () {
                 'new WeakSet()',
                 'new TextEncoder()',
                 'new TextDecoder()',
-                'new globalThis["Set"]()'
+                'new globalThis["Set"]()',
+                'new globalThis["Set"]([ 1 ])'
             ]
         ) {
             test(`treats a built-in construction with safe arguments as pure: ${construction}`, function () {

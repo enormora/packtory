@@ -1,4 +1,5 @@
 import { isPrimitiveResult, primitiveResult, type AbstractValue } from './abstract-value.ts';
+import { collectionFunctions, type IntrinsicFunction } from './collection-method-call.ts';
 import type { EvaluationContext, Invocation } from './evaluation-context.ts';
 import {
     defineOwnProperty,
@@ -8,8 +9,6 @@ import {
 } from './object-reflection.ts';
 import { propertyKeyOf } from './property-key-evaluation.ts';
 import { evaluated } from './primitive-value.ts';
-
-type IntrinsicFunction = (invocation: Invocation, context: EvaluationContext) => AbstractValue | undefined;
 
 const registeredSymbols = new Map<string, symbol>();
 
@@ -106,7 +105,8 @@ function intrinsicFunctions(): ReadonlyMap<string, IntrinsicFunction> {
             }
         ],
         [ 'Function.prototype.call', calledFunction ],
-        [ 'BigInt', bigIntValue ]
+        [ 'BigInt', bigIntValue ],
+        ...collectionFunctions()
     ]);
 }
 

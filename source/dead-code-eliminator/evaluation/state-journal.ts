@@ -13,6 +13,8 @@ export type StateJournal = {
     readonly ownSlot: (record: AllocatedRecord, key: string) => PropertySlot | undefined;
     readonly ownEntries: (record: AllocatedRecord) => SlotEntries | undefined;
     readonly defineSlot: (record: AllocatedRecord, key: string, slot: PropertySlot) => boolean;
+    readonly entry: (record: AllocatedRecord, key: unknown) => AbstractValue | undefined;
+    readonly defineEntry: (record: AllocatedRecord, key: unknown, value: AbstractValue | undefined) => boolean;
     readonly cell: (cell: BindingCell) => BindingReference;
     readonly isRestored: () => boolean;
     readonly commit: (record: AllocatedRecord) => void;
@@ -34,9 +36,15 @@ function slotsAgree(base: PropertySlot | undefined, current: PropertySlot): bool
         valuesAgree(base.getter, current.getter) && valuesAgree(base.setter, current.setter);
 }
 
-function recordIsRestored(base: AllocatedRecord, written: ReadonlyMap<string, PropertySlot>): boolean {
+function slotsAreRestored(base: AllocatedRecord, written: ReadonlyMap<string, PropertySlot>): boolean {
     return Array.from(written).every(function ([ key, slot ]) {
         return slotsAgree(base.ownSlot(key), slot);
+    });
+}
+
+function entriesAreRestored(base: AllocatedRecord, written: ReadonlyMap<unknown, AbstractValue | undefined>): boolean {
+    return Array.from(written).every(function ([ key, value ]) {
+        return valuesAgree(base.entry(key), value);
     });
 }
 
@@ -45,6 +53,8 @@ export function createReadOnlyJournal(journal: StateJournal): StateJournal {
         ownSlot: journal.ownSlot,
         ownEntries: journal.ownEntries,
         defineSlot: constant(false),
+        entry: journal.entry,
+        defineEntry: constant(false),
         cell(cell) {
             return { value: journal.cell(cell).value };
         },
@@ -55,10 +65,26 @@ export function createReadOnlyJournal(journal: StateJournal): StateJournal {
 
 export function createStateJournal(): StateJournal {
     const copies = new Map<AllocatedRecord, AllocatedRecord>();
-    const writes = new Map<AllocatedRecord, Map<string, PropertySlot>>();
+    const slotWrites = new Map<AllocatedRecord, Map<string, PropertySlot>>();
+    const entryWrites = new Map<AllocatedRecord, Map<unknown, AbstractValue | undefined>>();
     const cells = new Map<BindingCell, CellValue>();
     function currentRecord(record: AllocatedRecord): AllocatedRecord {
         return copies.get(record) ?? record;
+    }
+    function writtenSlots(record: AllocatedRecord): Map<string, PropertySlot> {
+        const written = slotWrites.get(record) ?? new Map<string, PropertySlot>();
+        slotWrites.set(record, written);
+        return written;
+    }
+    function writtenEntries(record: AllocatedRecord): Map<unknown, AbstractValue | undefined> {
+        const written = entryWrites.get(record) ?? new Map<unknown, AbstractValue | undefined>();
+        entryWrites.set(record, written);
+        return written;
+    }
+    function writableCopy(record: AllocatedRecord): AllocatedRecord {
+        const copy = currentRecord(record) === record ? record.copy() : currentRecord(record);
+        copies.set(record, copy);
+        return copy;
     }
     return {
         ownSlot(record, key) {
@@ -68,13 +94,19 @@ export function createStateJournal(): StateJournal {
             return currentRecord(record).ownEntries();
         },
         defineSlot(record, key, slot) {
-            const copy = copies.get(record) ?? record.copy();
-            const written = writes.get(record) ?? new Map<string, PropertySlot>();
-            copies.set(record, copy);
-            writes.set(record, written);
-            const defined = copy.defineSlot(key, slot);
+            const defined = writableCopy(record).defineSlot(key, slot);
             if (defined) {
-                written.set(key, slot);
+                writtenSlots(record).set(key, slot);
+            }
+            return defined;
+        },
+        entry(record, key) {
+            return currentRecord(record).entry(key);
+        },
+        defineEntry(record, key, value) {
+            const defined = writableCopy(record).defineEntry(key, value);
+            if (defined) {
+                writtenEntries(record).set(key, value);
             }
             return defined;
         },
@@ -93,18 +125,24 @@ export function createStateJournal(): StateJournal {
             };
         },
         commit(record) {
-            const written = writes.get(record) ?? new Map<string, PropertySlot>();
-            for (const [ key, slot ] of written) {
+            for (const [ key, slot ] of writtenSlots(record)) {
                 record.defineSlot(key, slot);
             }
+            for (const [ key, value ] of writtenEntries(record)) {
+                record.defineEntry(key, value);
+            }
             copies.delete(record);
-            writes.delete(record);
+            slotWrites.delete(record);
+            entryWrites.delete(record);
         },
         isRestored() {
-            const recordsRestored = Array.from(writes).every(function ([ base, written ]) {
-                return recordIsRestored(base, written);
+            const slotsRestored = Array.from(slotWrites).every(function ([ base, written ]) {
+                return slotsAreRestored(base, written);
             });
-            return recordsRestored && Array.from(cells).every(function ([ cell, current ]) {
+            const entriesRestored = Array.from(entryWrites).every(function ([ base, written ]) {
+                return entriesAreRestored(base, written);
+            });
+            return slotsRestored && entriesRestored && Array.from(cells).every(function ([ cell, current ]) {
                 return valuesAgree(cell.value, current.value);
             });
         }

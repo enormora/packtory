@@ -96,6 +96,14 @@ suite('object model state', function () {
             assert.strictEqual(fixed.copy(), fixed);
         });
 
+        test('holds no collection entries in a fixed object', function () {
+            const fixed = createFixedRecord(constant(slot), constant([]));
+            assert.deepStrictEqual(
+                [ fixed.collection, fixed.defineEntry('key', { value: 1 }), fixed.entry('key') ],
+                [ undefined, false, undefined ]
+            );
+        });
+
         test('lists entries of a fixed object but not of an object from an earlier evaluation', function () {
             const context = trustingContext();
             const fixed = createFixedRecord(constant(slot), constant([ [ 'fixed', slot ] ]));

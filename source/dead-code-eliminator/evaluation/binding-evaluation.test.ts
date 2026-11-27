@@ -49,6 +49,13 @@ suite('local binding evaluation bounds', function () {
                         defineSlot() {
                             assert.fail('An unknown key cannot define a property');
                         },
+                        collection: undefined,
+                        entry() {
+                            assert.fail('An unknown key cannot read entries');
+                        },
+                        defineEntry() {
+                            assert.fail('An unknown key cannot define entries');
+                        },
                         copy() {
                             assert.fail('An unknown key cannot copy a record');
                         }

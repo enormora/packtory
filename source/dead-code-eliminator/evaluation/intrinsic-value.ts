@@ -2,6 +2,7 @@ import type { Identifier, Node as TypeScriptMorphNode } from 'ts-morph';
 import { opaqueResult, type AbstractValue, type IntrinsicKind } from './abstract-value.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
 import { resolvesToGlobal } from './global-reference.ts';
+import { collectionKinds, collectionMethodNames } from './collection-kind.ts';
 import { evaluated } from './primitive-value.ts';
 
 type IntrinsicTable = ReadonlyMap<string, IntrinsicKind>;
@@ -77,6 +78,9 @@ function intrinsicTable(): IntrinsicTable {
         ...namesOf('Array', [ 'from', 'isArray', 'of' ], 'function'),
         ...namesOf('Symbol', [ 'for', 'keyFor' ], 'function'),
         [ 'BigInt', 'function' ],
+        ...collectionKinds().flatMap(function (kind) {
+            return namesOf(`${kind}.prototype`, collectionMethodNames(kind), 'function');
+        }),
         ...namesOf('Symbol', [ 'asyncIterator', 'hasInstance', 'iterator', 'toPrimitive', 'toStringTag' ], 'symbol')
     ]);
 }

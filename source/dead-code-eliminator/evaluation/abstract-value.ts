@@ -44,7 +44,11 @@ export type PropertySlot = AccessorSlot | DataSlot;
 
 export type Allocation = Readonly<Record<string, never>>;
 
-export type ObjectPrototype = AllocatedRecord | 'array' | 'function' | 'global' | 'object' | 'unknown' | null;
+export type CollectionKind = 'Map' | 'Set' | 'WeakMap' | 'WeakSet';
+
+type IntrinsicPrototype = CollectionKind | 'array' | 'function' | 'global' | 'object';
+
+export type ObjectPrototype = AllocatedRecord | IntrinsicPrototype | 'unknown' | null;
 
 export type SlotEntries = readonly (readonly [string, PropertySlot])[];
 
@@ -56,6 +60,9 @@ export type AllocatedRecord = {
     readonly ownSlot: (key: string) => PropertySlot | undefined;
     readonly ownEntries: () => SlotEntries | undefined;
     readonly defineSlot: (key: string, slot: PropertySlot) => boolean;
+    readonly collection: CollectionKind | undefined;
+    readonly entry: (key: unknown) => AbstractValue | undefined;
+    readonly defineEntry: (key: unknown, value: AbstractValue | undefined) => boolean;
     readonly copy: () => AllocatedRecord;
 };
 
