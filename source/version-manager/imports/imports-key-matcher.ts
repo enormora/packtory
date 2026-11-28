@@ -2,28 +2,29 @@ import type { MainPackageManifest } from '../../configuration/package-manifest.t
 
 export type ImportsField = NonNullable<MainPackageManifest['imports']>;
 
-function escapeRegExp(value: string): string {
-    return value.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-}
-
-function compareKeyRelevance(specifier: string, left: string, right: string): number {
-    if (left === specifier || right === specifier) {
-        return left === specifier ? -1 : 1;
+function matchesImportPattern(specifier: string, key: string): boolean {
+    const wildcard = key.indexOf('*');
+    if (wildcard === -1) {
+        return false;
     }
-    return right.length - left.length;
+    const prefix = key.slice(0, wildcard);
+    const suffix = key.slice(wildcard + 1);
+    return !suffix.includes('*') &&
+        specifier.length >= key.length - 1 &&
+        specifier.startsWith(prefix) &&
+        specifier.endsWith(suffix);
 }
 
 export function findMatchingImportEntryKey(specifier: string, importsField: ImportsField): string | undefined {
-    const matchingKeys = Object
+    if (Object.hasOwn(importsField, specifier)) {
+        return specifier;
+    }
+    return Object
         .keys(importsField)
-        .filter(function (key) {
-            const wildcardPattern = `^${escapeRegExp(key).replaceAll('\\*', '.*')}$`;
-            const wildcardRegularExpression = new RegExp(wildcardPattern);
-            return wildcardRegularExpression.test(specifier);
-        })
         .toSorted(function (left, right) {
-            return compareKeyRelevance(specifier, left, right);
+            return right.length - left.length;
+        })
+        .find(function (key) {
+            return matchesImportPattern(specifier, key);
         });
-
-    return matchingKeys[0];
 }
