@@ -43,7 +43,12 @@ suite('collection methods', function () {
             [ 'return typeof new Set();', 'object' ],
             [ 'return typeof new WeakMap().get;', 'function' ],
             [ 'return typeof new Set().hasOwnProperty;', 'function' ],
-            [ 'const set = new Set(); return Set.prototype.add.call(set, "a") === set && set.has("a");', true ]
+            [ 'const set = new Set(); return Set.prototype.add.call(set, "a") === set && set.has("a");', true ],
+            [
+                'const set = new Set(); Object.defineProperty(set, "probe", { get: Set.prototype.add }); set.probe; ' +
+                'return set.has(undefined);',
+                true
+            ]
         ] as const
     ) {
         test(`evaluates ${body}`, function () {
@@ -66,6 +71,7 @@ suite('collection methods', function () {
             'return typeof new Map()[Symbol.iterator];',
             'return new Set().has(Math);',
             'shared.add(1); return 1;',
+            'return Set.prototype.has.call(shared, 1);',
             'return shared.has(1);'
         ]
     ) {

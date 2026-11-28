@@ -2,18 +2,28 @@ import {
     isPrimitiveResult,
     objectOfResult,
     type AbstractValue,
+    type AllocatedRecord,
     type CollectionKind
 } from './abstract-value.ts';
 import { collectionKinds, collectionMethodNames, type CollectionMethodName } from './collection-kind.ts';
 import type { EvaluationContext, Invocation } from './evaluation-context.ts';
+import { fillGuardAt } from './guarded-fill.ts';
 import { slotStore, type SlotStore } from './object-model.ts';
 import { evaluated } from './primitive-value.ts';
 
 export type IntrinsicFunction = (invocation: Invocation, context: EvaluationContext) => AbstractValue | undefined;
 
-type CollectionAccess = { readonly store: SlotStore; readonly key: unknown; };
+type CollectionAccess = {
+    readonly collection: AllocatedRecord;
+    readonly store: SlotStore;
+    readonly key: unknown;
+};
 
-type CollectionMethod = (access: CollectionAccess, invocation: Invocation) => AbstractValue | undefined;
+type CollectionMethod = (
+    access: CollectionAccess,
+    invocation: Invocation,
+    context: EvaluationContext
+) => AbstractValue | undefined;
 
 type CollectionKey = { readonly key: unknown; readonly holdsObject: boolean; };
 
@@ -38,13 +48,9 @@ function acceptedKey(kind: CollectionKind, invocation: Invocation): CollectionKe
     return key?.holdsObject === true || !isWeak(kind) ? key : undefined;
 }
 
-function receiverStore(
-    kind: CollectionKind,
-    invocation: Invocation,
-    context: EvaluationContext
-): SlotStore | undefined {
+function receiverCollection(kind: CollectionKind, invocation: Invocation): AllocatedRecord | undefined {
     const receiver = objectOfResult(invocation.thisValue ?? evaluated(undefined));
-    return receiver?.collection === kind ? slotStore(receiver, context) : undefined;
+    return receiver?.collection === kind ? receiver : undefined;
 }
 
 function collectionAccess(
@@ -52,13 +58,18 @@ function collectionAccess(
     invocation: Invocation,
     context: EvaluationContext
 ): CollectionAccess | undefined {
-    const store = receiverStore(kind, invocation, context);
+    const collection = receiverCollection(kind, invocation);
+    if (collection === undefined) {
+        return undefined;
+    }
+    const store = slotStore(collection, context);
     const key = acceptedKey(kind, invocation);
-    return store === undefined || key === undefined ? undefined : { store, key: key.key };
+    return store === undefined || key === undefined ? undefined : { collection, store, key: key.key };
 }
 
 function storedEntry(entryValueIndex: number): CollectionMethod {
-    return function (access, invocation) {
+    return function (access, invocation, context) {
+        context.journal.noteFillGuard(access.collection, access.key, fillGuardAt(invocation.site));
         const stored = access.store.defineEntry(access.key, argumentAt(invocation, entryValueIndex));
         return stored ? invocation.thisValue : undefined;
     };
@@ -95,7 +106,7 @@ export function collectionFunctions(): readonly (readonly [string, IntrinsicFunc
         return collectionMethodNames(kind).map(function (name) {
             const intrinsicFunction: IntrinsicFunction = function (invocation, context) {
                 const access = collectionAccess(kind, invocation, context);
-                return access === undefined ? undefined : methodOf(name)(access, invocation);
+                return access === undefined ? undefined : methodOf(name)(access, invocation, context);
             };
             return [ `${kind}.prototype.${name}`, intrinsicFunction ] as const;
         });

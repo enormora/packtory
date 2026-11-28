@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { createProject } from '../../test-libraries/typescript-project.ts';
 import type { AbstractValue, AllocatedRecord, PropertySlot } from './abstract-value.ts';
 import { readOnlyBinding, writableBinding } from './evaluation-context.ts';
 import {
@@ -219,6 +220,96 @@ suite('state journal', function () {
                 [ { value: 'added' }, false ]
             );
             assert.strictEqual(journal.entry(collection, 'other'), undefined);
+        });
+    });
+
+    suite('changes', function () {
+        test('reports an overwritten slot as a change to existing state', function () {
+            const record = recordWith({ value: dataSlot({ value: 1 }) });
+            const journal = createStateJournal();
+            journal.defineSlot(record, 'value', dataSlot({ value: 2 }));
+            assert.deepStrictEqual(journal.changes(), {
+                altersExistingState: true,
+                slotAdditions: [],
+                entryAdditions: []
+            });
+        });
+
+        test('reports an added slot and whether it was written before being read', function () {
+            const record = recordWith({});
+            const journal = createStateJournal();
+            journal.defineSlot(record, 'added', dataSlot({ value: 1 }));
+            journal.ownSlot(record, 'read');
+            journal.ownSlot(record, 'other');
+            journal.defineSlot(record, 'read', dataSlot({ value: 2 }));
+            assert.deepStrictEqual(journal.changes(), {
+                altersExistingState: false,
+                slotAdditions: [
+                    { record, key: 'added', writtenFirst: true },
+                    { record, key: 'read', writtenFirst: false }
+                ],
+                entryAdditions: []
+            });
+        });
+
+        test('reports an added entry with its noted guard', function () {
+            const collection = createCollectionRecord(persistent, 'Set');
+            const guard = { scope: createProject().createSourceFile('guard.js', '') };
+            const journal = createStateJournal();
+            journal.defineEntry(collection, 'guarded', { value: 'guarded' });
+            journal.defineEntry(collection, 'plain', { value: 'plain' });
+            journal.noteFillGuard(collection, 'guarded', guard);
+            assert.deepStrictEqual(journal.changes(), {
+                altersExistingState: false,
+                slotAdditions: [],
+                entryAdditions: [
+                    { collection, key: 'guarded', guard },
+                    { collection, key: 'plain', guard: undefined }
+                ]
+            });
+        });
+
+        for (
+            const [ name, change ] of [
+                [ 'a replaced entry', { value: 2 } ],
+                [ 'a removed entry', undefined ]
+            ] as const
+        ) {
+            test(`reports ${name} as a change to existing state`, function () {
+                const collection = createCollectionRecord(persistent, 'Map');
+                collection.defineEntry('kept', { value: 1 });
+                const journal = createStateJournal();
+                journal.defineEntry(collection, 'kept', change);
+                assert.deepStrictEqual(journal.changes(), {
+                    altersExistingState: true,
+                    slotAdditions: [],
+                    entryAdditions: []
+                });
+            });
+        }
+
+        test('reports a changed binding as a change to existing state', function () {
+            const journal = createStateJournal();
+            journal.cell(writableBinding({ value: 1 }, persistent)).assign?.({ value: 2 });
+            assert.strictEqual(journal.changes().altersExistingState, true);
+        });
+
+        test('notes no guard through a read-only journal', function () {
+            const collection = createCollectionRecord(persistent, 'Set');
+            const journal = createStateJournal();
+            journal.defineEntry(collection, 'key', { value: 'key' });
+            const readOnly = createReadOnlyJournal(journal);
+            readOnly.noteFillGuard(collection, 'key', { scope: createProject().createSourceFile('guard.js', '') });
+            assert.deepStrictEqual(readOnly.changes().entryAdditions, [ { collection, key: 'key', guard: undefined } ]);
+        });
+
+        test('reads the record itself after committing it', function () {
+            const record = recordWith({});
+            const journal = createStateJournal();
+            journal.defineSlot(record, 'added', dataSlot({ value: 1 }));
+            journal.commit(record);
+            record.defineSlot('later', dataSlot({ value: 2 }));
+            assert.deepStrictEqual(journal.ownSlot(record, 'later'), dataSlot({ value: 2 }));
         });
     });
 });

@@ -1,4 +1,5 @@
 import { constant } from 'remeda';
+import type { Node as TypeScriptMorphNode } from 'ts-morph';
 import {
     strictlyEqualResults,
     type AbstractValue,
@@ -8,6 +9,23 @@ import {
     type PropertySlot,
     type SlotEntries
 } from './abstract-value.ts';
+import { createSlotAccessOrder, type SlotAccessOrder } from './slot-access-order.ts';
+
+export type FillGuard = { readonly scope: TypeScriptMorphNode; };
+
+type SlotAddition = { readonly record: AllocatedRecord; readonly key: string; readonly writtenFirst: boolean; };
+
+type EntryAddition = {
+    readonly collection: AllocatedRecord;
+    readonly key: unknown;
+    readonly guard: FillGuard | undefined;
+};
+
+type JournalChanges = {
+    readonly altersExistingState: boolean;
+    readonly slotAdditions: readonly SlotAddition[];
+    readonly entryAdditions: readonly EntryAddition[];
+};
 
 export type StateJournal = {
     readonly ownSlot: (record: AllocatedRecord, key: string) => PropertySlot | undefined;
@@ -16,6 +34,8 @@ export type StateJournal = {
     readonly entry: (record: AllocatedRecord, key: unknown) => AbstractValue | undefined;
     readonly defineEntry: (record: AllocatedRecord, key: unknown, value: AbstractValue | undefined) => boolean;
     readonly cell: (cell: BindingCell) => BindingReference;
+    readonly noteFillGuard: (collection: AllocatedRecord, key: unknown, guard: FillGuard | undefined) => void;
+    readonly changes: () => JournalChanges;
     readonly isRestored: () => boolean;
     readonly commit: (record: AllocatedRecord) => void;
 };
@@ -36,16 +56,62 @@ function slotsAgree(base: PropertySlot | undefined, current: PropertySlot): bool
         valuesAgree(base.getter, current.getter) && valuesAgree(base.setter, current.setter);
 }
 
-function slotsAreRestored(base: AllocatedRecord, written: ReadonlyMap<string, PropertySlot>): boolean {
-    return Array.from(written).every(function ([ key, slot ]) {
-        return slotsAgree(base.ownSlot(key), slot);
+type ChangedSlot = { readonly record: AllocatedRecord; readonly key: string; readonly added: boolean; };
+
+type ChangedEntry = { readonly collection: AllocatedRecord; readonly key: unknown; readonly added: boolean; };
+
+type JournalWrites = {
+    readonly slotWrites: ReadonlyMap<AllocatedRecord, ReadonlyMap<string, PropertySlot>>;
+    readonly entryWrites: ReadonlyMap<AllocatedRecord, ReadonlyMap<unknown, AbstractValue | undefined>>;
+    readonly cells: ReadonlyMap<BindingCell, CellValue>;
+    readonly guards: ReadonlyMap<AllocatedRecord, ReadonlyMap<unknown, FillGuard | undefined>>;
+    readonly order: SlotAccessOrder;
+};
+
+function changedSlots(writes: JournalWrites): readonly ChangedSlot[] {
+    return Array.from(writes.slotWrites).flatMap(function ([ record, written ]) {
+        return Array
+            .from(written)
+            .filter(function ([ key, slot ]) {
+                return !slotsAgree(record.ownSlot(key), slot);
+            })
+            .map(function ([ key ]) {
+                return { record, key, added: record.ownSlot(key) === undefined };
+            });
     });
 }
 
-function entriesAreRestored(base: AllocatedRecord, written: ReadonlyMap<unknown, AbstractValue | undefined>): boolean {
-    return Array.from(written).every(function ([ key, value ]) {
-        return valuesAgree(base.entry(key), value);
+function changedEntries(writes: JournalWrites): readonly ChangedEntry[] {
+    return Array.from(writes.entryWrites).flatMap(function ([ collection, written ]) {
+        return Array
+            .from(written)
+            .filter(function ([ key, value ]) {
+                return !valuesAgree(collection.entry(key), value);
+            })
+            .map(function ([ key ]) {
+                return { collection, key, added: collection.entry(key) === undefined };
+            });
     });
+}
+
+function journalChanges(writes: JournalWrites): JournalChanges {
+    const slots = changedSlots(writes);
+    const entries = changedEntries(writes);
+    const cellsChanged = Array.from(writes.cells).some(function ([ cell, current ]) {
+        return !valuesAgree(cell.value, current.value);
+    });
+    const isAddition = function (change: ChangedEntry | ChangedSlot): boolean {
+        return change.added;
+    };
+    return {
+        altersExistingState: cellsChanged || !slots.every(isAddition) || !entries.every(isAddition),
+        slotAdditions: slots.filter(isAddition).map(function ({ record, key }) {
+            return { record, key, writtenFirst: writes.order.writtenFirst(record, key) };
+        }),
+        entryAdditions: entries.filter(isAddition).map(function ({ collection, key }) {
+            return { collection, key, guard: writes.guards.get(collection)?.get(key) };
+        })
+    };
 }
 
 export function createReadOnlyJournal(journal: StateJournal): StateJournal {
@@ -58,19 +124,44 @@ export function createReadOnlyJournal(journal: StateJournal): StateJournal {
         cell(cell) {
             return { value: journal.cell(cell).value };
         },
+        noteFillGuard: constant(undefined),
+        changes: journal.changes,
         isRestored: journal.isRestored,
         commit: constant(undefined)
     };
 }
 
-export function createStateJournal(): StateJournal {
+type RecordCopies = {
+    readonly current: (record: AllocatedRecord) => AllocatedRecord;
+    readonly writable: (record: AllocatedRecord) => AllocatedRecord;
+    readonly release: (record: AllocatedRecord) => void;
+};
+
+function createRecordCopies(): RecordCopies {
     const copies = new Map<AllocatedRecord, AllocatedRecord>();
+    function current(record: AllocatedRecord): AllocatedRecord {
+        return copies.get(record) ?? record;
+    }
+    return {
+        current,
+        writable(record) {
+            const copy = current(record) === record ? record.copy() : current(record);
+            copies.set(record, copy);
+            return copy;
+        },
+        release(record) {
+            copies.delete(record);
+        }
+    };
+}
+
+export function createStateJournal(): StateJournal {
+    const copies = createRecordCopies();
     const slotWrites = new Map<AllocatedRecord, Map<string, PropertySlot>>();
     const entryWrites = new Map<AllocatedRecord, Map<unknown, AbstractValue | undefined>>();
     const cells = new Map<BindingCell, CellValue>();
-    function currentRecord(record: AllocatedRecord): AllocatedRecord {
-        return copies.get(record) ?? record;
-    }
+    const guards = new Map<AllocatedRecord, Map<unknown, FillGuard | undefined>>();
+    const order = createSlotAccessOrder();
     function writtenSlots(record: AllocatedRecord): Map<string, PropertySlot> {
         const written = slotWrites.get(record) ?? new Map<string, PropertySlot>();
         slotWrites.set(record, written);
@@ -81,30 +172,28 @@ export function createStateJournal(): StateJournal {
         entryWrites.set(record, written);
         return written;
     }
-    function writableCopy(record: AllocatedRecord): AllocatedRecord {
-        const copy = currentRecord(record) === record ? record.copy() : currentRecord(record);
-        copies.set(record, copy);
-        return copy;
-    }
     return {
         ownSlot(record, key) {
-            return currentRecord(record).ownSlot(key);
+            order.read(record, key);
+            return copies.current(record).ownSlot(key);
         },
         ownEntries(record) {
-            return currentRecord(record).ownEntries();
+            order.enumerate(record);
+            return copies.current(record).ownEntries();
         },
         defineSlot(record, key, slot) {
-            const defined = writableCopy(record).defineSlot(key, slot);
+            const defined = copies.writable(record).defineSlot(key, slot);
             if (defined) {
+                order.write(record, key);
                 writtenSlots(record).set(key, slot);
             }
             return defined;
         },
         entry(record, key) {
-            return currentRecord(record).entry(key);
+            return copies.current(record).entry(key);
         },
         defineEntry(record, key, value) {
-            const defined = writableCopy(record).defineEntry(key, value);
+            const defined = copies.writable(record).defineEntry(key, value);
             if (defined) {
                 writtenEntries(record).set(key, value);
             }
@@ -131,20 +220,27 @@ export function createStateJournal(): StateJournal {
             for (const [ key, value ] of writtenEntries(record)) {
                 record.defineEntry(key, value);
             }
-            copies.delete(record);
+            copies.release(record);
             slotWrites.delete(record);
             entryWrites.delete(record);
         },
+        noteFillGuard(collection, key, guard) {
+            const noted = guards.get(collection) ?? new Map<unknown, FillGuard | undefined>();
+            noted.set(key, guard);
+            guards.set(collection, noted);
+        },
+        changes() {
+            return journalChanges({ slotWrites, entryWrites, cells, guards, order });
+        },
         isRestored() {
-            const slotsRestored = Array.from(slotWrites).every(function ([ base, written ]) {
-                return slotsAreRestored(base, written);
+            const { altersExistingState, slotAdditions, entryAdditions } = journalChanges({
+                slotWrites,
+                entryWrites,
+                cells,
+                guards,
+                order
             });
-            const entriesRestored = Array.from(entryWrites).every(function ([ base, written ]) {
-                return entriesAreRestored(base, written);
-            });
-            return slotsRestored && entriesRestored && Array.from(cells).every(function ([ cell, current ]) {
-                return valuesAgree(cell.value, current.value);
-            });
+            return !altersExistingState && slotAdditions.length === 0 && entryAdditions.length === 0;
         }
     };
 }

@@ -4,6 +4,7 @@ import { createCallEvaluator } from './callee-evaluation.ts';
 import { constantValueFor, type KnownConstants } from './constant-binding.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluationEnvironmentOf } from './evaluation-environment.ts';
+import { changesAreUnobservable } from './guarded-fill.ts';
 import { createEvaluationContext } from './local-call.ts';
 
 export type BoundedEvaluator = (expression: TypeScriptMorphNode) => AbstractValue | undefined;
@@ -23,7 +24,7 @@ function createTrustingEvaluator(
             trustsPackageState: trustFor(expression)
         };
         const value = context.evaluate(expression, context);
-        return context.journal.isRestored() ? value : undefined;
+        return changesAreUnobservable(context.journal) ? value : undefined;
     };
 }
 
