@@ -30,7 +30,7 @@ export function localBindingReferences(name: Identifier, declaration: VariableDe
     });
 }
 
-type BindingReferences = WeakMap<ts.Identifier, readonly TypeScriptMorphNodeType[]>;
+type BindingReferences = WeakMap<ts.FunctionDeclaration | ts.Identifier, readonly TypeScriptMorphNodeType[]>;
 const bindingReferences = new WeakMap<ts.Program, BindingReferences>();
 
 function referencesInProgram(program: ts.Program): BindingReferences {
@@ -43,16 +43,16 @@ function referencesInProgram(program: ts.Program): BindingReferences {
     return references;
 }
 
-export function bindingReferenceTargets(name: Identifier): readonly TypeScriptMorphNodeType[] {
-    const references = referencesInProgram(name.getProject().getProgram().compilerObject);
-    const existing = references.get(name.compilerNode);
+export function bindingReferenceTargets(binding: FunctionDeclaration | Identifier): readonly TypeScriptMorphNodeType[] {
+    const references = referencesInProgram(binding.getProject().getProgram().compilerObject);
+    const existing = references.get(binding.compilerNode);
     if (existing !== undefined) {
         return existing;
     }
-    const targets = name.findReferences().flatMap(function (group) {
+    const targets = binding.findReferences().flatMap(function (group) {
         return group.getReferences().map(referenceTarget);
     });
-    references.set(name.compilerNode, targets);
+    references.set(binding.compilerNode, targets);
     return targets;
 }
 
