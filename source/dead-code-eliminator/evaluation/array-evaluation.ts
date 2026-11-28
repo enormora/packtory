@@ -9,6 +9,7 @@ import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-con
 import { isOpaqueArrayResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { createArrayRecord } from './object-model.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
+import { evaluated } from './primitive-value.ts';
 
 type ArrayEntry = AbstractValue | 'hole';
 
@@ -17,6 +18,14 @@ type ArrayEntries = readonly ArrayEntry[] | 'unknown-entries';
 const arrayIteratorPath = [ 'Array', 'prototype', '@@iterator' ];
 
 type EntryCollector = (array: ArrayLiteralExpression, context: EvaluationContext) => ArrayEntries | undefined;
+
+function spreadLiteralEntries(entries: ArrayEntries | undefined): ArrayEntries | undefined {
+    return entries === undefined || entries === 'unknown-entries'
+        ? entries
+        : entries.map(function (entry) {
+            return entry === 'hole' ? evaluated(undefined) : entry;
+        });
+}
 
 function spreadEntries(
     element: SpreadElement,
@@ -28,7 +37,7 @@ function spreadEntries(
     }
     const source = unwrapExpression(element.getExpression());
     if (TypeScriptMorphNode.isArrayLiteralExpression(source)) {
-        return collect(source, context);
+        return spreadLiteralEntries(collect(source, context));
     }
     const value = context.evaluate(source, context);
     return value !== undefined && isOpaqueArrayResult(value) ? 'unknown-entries' : undefined;
