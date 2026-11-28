@@ -2,10 +2,10 @@ import type { MainPackageManifest } from '../../configuration/package-manifest.t
 
 export type ImportsField = NonNullable<MainPackageManifest['imports']>;
 
-function matchesImportKey(specifier: string, key: string): boolean {
+function matchesImportPattern(specifier: string, key: string): boolean {
     const wildcard = key.indexOf('*');
     if (wildcard === -1) {
-        return specifier === key;
+        return false;
     }
     const prefix = key.slice(0, wildcard);
     const suffix = key.slice(wildcard + 1);
@@ -15,22 +15,16 @@ function matchesImportKey(specifier: string, key: string): boolean {
         specifier.endsWith(suffix);
 }
 
-function compareKeyRelevance(specifier: string, left: string, right: string): number {
-    if (left === specifier || right === specifier) {
-        return left === specifier ? -1 : 1;
-    }
-    return right.length - left.length;
-}
-
 export function findMatchingImportEntryKey(specifier: string, importsField: ImportsField): string | undefined {
-    const matchingKeys = Object
+    if (Object.hasOwn(importsField, specifier)) {
+        return specifier;
+    }
+    return Object
         .keys(importsField)
-        .filter(function (key) {
-            return matchesImportKey(specifier, key);
-        })
         .toSorted(function (left, right) {
-            return compareKeyRelevance(specifier, left, right);
+            return right.length - left.length;
+        })
+        .find(function (key) {
+            return matchesImportPattern(specifier, key);
         });
-
-    return matchingKeys[0];
 }
