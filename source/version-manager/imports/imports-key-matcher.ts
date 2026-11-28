@@ -9,10 +9,10 @@ function matchesImportKey(specifier: string, key: string): boolean {
     }
     const prefix = key.slice(0, wildcard);
     const suffix = key.slice(wildcard + 1);
-    return !suffix.includes('*')
-        && specifier.length >= key.length - 1
-        && specifier.startsWith(prefix)
-        && specifier.endsWith(suffix);
+    return !suffix.includes('*') &&
+        specifier.length >= key.length - 1 &&
+        specifier.startsWith(prefix) &&
+        specifier.endsWith(suffix);
 }
 
 function compareKeyRelevance(specifier: string, left: string, right: string): number {
