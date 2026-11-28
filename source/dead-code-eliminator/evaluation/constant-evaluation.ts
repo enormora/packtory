@@ -6,7 +6,7 @@ import {
 } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { createConstantBindingValues, localReadHasNoEffects, type KnownConstants } from './constant-binding.ts';
-import { createBoundedEvaluator, createOptimisticBoundedEvaluator } from './local-call.ts';
+import { createBoundedEvaluator, createOptimisticBoundedEvaluator } from './bounded-evaluation.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
 import { primitiveResult, type AbstractValue } from './abstract-value.ts';
 import { createRuntimeBoundedEvaluator } from './runtime-evaluation.ts';
