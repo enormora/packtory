@@ -2,6 +2,7 @@ import { Node as TypeScriptMorphNode, type ParameterDeclaration } from 'ts-morph
 import { strictlyEqualResults, type AbstractValue } from './abstract-value.ts';
 import { parameterBindingIsStable, runtimeParameters, type ExecutableFunction } from './call-target.ts';
 import { writableBinding, type EvaluationContext } from './evaluation-context.ts';
+import { createArrayRecord } from './object-model.ts';
 import { evaluated } from './primitive-value.ts';
 
 function parameterValue(
@@ -21,10 +22,7 @@ function parameterValue(
 }
 
 function bindParameter(parameter: ParameterDeclaration, received: AbstractValue, context: EvaluationContext): boolean {
-    if (
-        !TypeScriptMorphNode.isIdentifier(parameter.getNameNode()) || parameter.isRestParameter() ||
-        !parameterBindingIsStable(parameter)
-    ) {
+    if (!TypeScriptMorphNode.isIdentifier(parameter.getNameNode()) || !parameterBindingIsStable(parameter)) {
         return false;
     }
     const value = parameterValue(parameter, received, context);
@@ -41,6 +39,9 @@ export function bindParameters(
     context: EvaluationContext
 ): boolean {
     return runtimeParameters(target).every(function (parameter, index) {
-        return bindParameter(parameter, values[index] ?? evaluated(undefined), context);
+        const received = parameter.isRestParameter()
+            ? { value: createArrayRecord(context.allocation, values.slice(index)) }
+            : values[index] ?? evaluated(undefined);
+        return bindParameter(parameter, received, context);
     });
 }

@@ -7348,7 +7348,7 @@
                         "contents": [
                             {
                                 "path": "index.js",
-                                "content": "function compute(...values){return typeof values;}export const value=compute(1);export function probe(){return value;}"
+                                "content": "export const value=(\"object\");export function probe(){return value;}"
                             }
                         ]
                     }
@@ -9283,7 +9283,7 @@
                         "contents": [
                             {
                                 "path": "index.js",
-                                "content": "function identity(...value){return value;}export function probe(){return identity({answer:42})[0].answer;}"
+                                "content": "export function probe(){return (42);}"
                             }
                         ]
                     }

@@ -15,7 +15,11 @@ suite('parameter binding', function () {
             [ 'const read = (value = 3) => value; return read();', 3 ],
             [ 'const base = 4; function read(value = base) { return value; } return read();', 4 ],
             [ 'function read(value = () => 5) { return value(); } return read();', 5 ],
-            [ 'function read(value = typeof Math) { return value; } return read();', 'object' ]
+            [ 'function read(value = typeof Math) { return value; } return read();', 'object' ],
+            [ 'function read(...values) { return values.length; } return read();', 0 ],
+            [ 'function read(first, ...rest) { return rest[0] * 10 + rest.length; } return read(1, 2, 3);', 22 ],
+            [ 'const read = (...values) => values[0]; return read(4);', 4 ],
+            [ 'function read(...values) { values.push(5); return values[0]; } return read();', 5 ]
         ] as const
     ) {
         test(`evaluates ${body}`, function () {
@@ -30,7 +34,7 @@ suite('parameter binding', function () {
             'const second = 1; function read(first = second, second) { return first; } return read();',
             'function read(first = (() => second)(), second) { return 1; } return read();',
             'function read(value = 1) { return 1; } return read((function () {}).name);',
-            'function read(...values) { return 1; } return read();',
+            'function read(...[ value ]) { return 1; } return read(1);',
             'function read({ value }) { return 1; } return read({});'
         ]
     ) {
