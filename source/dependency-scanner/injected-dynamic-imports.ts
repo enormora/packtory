@@ -15,6 +15,7 @@ import {
     type StringLiteral,
     type Symbol as TypeScriptMorphSymbol
 } from 'ts-morph';
+import { bindingReferenceTargets } from '../dead-code-eliminator/reference-target.ts';
 
 type ImportingFunction = ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration;
 
@@ -357,7 +358,7 @@ function callSiteImportsArgument(
 }
 
 function projectHasImportingCallSite(input: Readonly<InjectedImportCall>): boolean {
-    return input.functionDeclaration.findReferencesAsNodes().some(function (reference) {
+    return bindingReferenceTargets(input.functionDeclaration).some(function (reference) {
         const containingCall = reference.asKind(SyntaxKind.CallExpression) ??
             reference.getFirstAncestorByKind(SyntaxKind.CallExpression);
         const calls = containingCall === undefined

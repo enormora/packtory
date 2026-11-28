@@ -4,6 +4,61 @@ import { createObservedProject, createProject } from '../test-libraries/typescri
 import { getInjectedDynamicImportLiterals } from './injected-dynamic-imports.ts';
 
 suite('injected import analysis work', function () {
+    test('finds each literal passed through the same injected loader', function () {
+        const project = createProject();
+        const source = project.createSourceFile(
+            '/project/loader.js',
+            [
+                'export function invoke(load){load("./first.js");return load("./second.js");}',
+                'invoke(path=>import(path));'
+            ]
+                .join('\n')
+        );
+        assert.deepStrictEqual(
+            getInjectedDynamicImportLiterals(source).map(function (literal) {
+                return literal.getLiteralText();
+            }),
+            [ './first.js', './second.js' ]
+        );
+    });
+
+    test('updates injected imports when a caller in another file changes', function () {
+        const project = createProject();
+        const source = project.createSourceFile(
+            '/project/loader.js',
+            'export function invoke(load){return load("./module.js");}'
+        );
+        const caller = project.createSourceFile(
+            '/project/main.js',
+            'import {invoke} from "./loader.js";invoke(value=>value);'
+        );
+        assert.deepStrictEqual(getInjectedDynamicImportLiterals(source), []);
+        caller.replaceWithText('import {invoke} from "./loader.js";invoke(path=>import(path));');
+        assert.deepStrictEqual(
+            getInjectedDynamicImportLiterals(source).map(function (literal) {
+                return literal.getLiteralText();
+            }),
+            [ './module.js' ]
+        );
+        caller.replaceWithText('import {invoke} from "./loader.js";invoke(value=>value);');
+        assert.deepStrictEqual(getInjectedDynamicImportLiterals(source), []);
+    });
+
+    test('finds injected imports in anonymous default functions', function () {
+        const project = createProject();
+        const source = project.createSourceFile(
+            '/project/loader.js',
+            'export default function(load){return load("./module.js");}'
+        );
+        project.createSourceFile('/project/main.js', 'import invoke from "./loader.js";invoke(path=>import(path));');
+        assert.deepStrictEqual(
+            getInjectedDynamicImportLiterals(source).map(function (literal) {
+                return literal.getLiteralText();
+            }),
+            [ './module.js' ]
+        );
+    });
+
     test('finds an injected loader among several function parameters', function () {
         const source = createProject().createSourceFile(
             'input.js',
