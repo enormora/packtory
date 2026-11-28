@@ -76,7 +76,7 @@ function intrinsicTable(): IntrinsicTable {
         ], 'function'),
         ...namesOf('Function.prototype', [ 'apply', 'bind', 'call' ], 'function'),
         ...namesOf('Array', [ 'from', 'isArray', 'of' ], 'function'),
-        ...namesOf('Array.prototype', [ 'push' ], 'function'),
+        ...namesOf('Array.prototype', [ 'map', 'push' ], 'function'),
         ...namesOf('Symbol', [ 'for', 'keyFor' ], 'function'),
         [ 'BigInt', 'function' ],
         ...collectionKinds().flatMap(function (kind) {

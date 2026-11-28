@@ -36,6 +36,7 @@ suite('object literal evaluation', function () {
             [ 'return [ , 1 ][0];', undefined ],
             [ 'const set = new Set(); set.added = 1; return set.added;', 1 ],
             [ 'return new Set()[0];', undefined ],
+            [ 'return typeof [ 1 ].map;', 'function' ],
             [ 'return ({ __proto__: null }).toString;', undefined ],
             [
                 'const o = { m() { function inner() { return this; } return inner() === undefined; } }; return o.m();',
@@ -57,7 +58,7 @@ suite('object literal evaluation', function () {
             'const o = { __proto__: () => 1 }; return 1;',
             'const set = new Set([ 1 ]); set.added = 1; return 1;',
             'return { ...{ a: 1, get b() { return compute(); } } };',
-            'return typeof [ 1 ].map;',
+            'return typeof [ 1 ].flat;',
             'return new Set([ 1 ])[0];',
             'const {} = null; return 1;'
         ]

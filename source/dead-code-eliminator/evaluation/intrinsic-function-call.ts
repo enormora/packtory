@@ -1,11 +1,11 @@
 import {
     isClosureResult,
     isPrimitiveResult,
-    objectOfResult,
     opaqueResult,
     primitiveResult,
     type AbstractValue
 } from './abstract-value.ts';
+import { arrayFunctions } from './array-method-call.ts';
 import { collectionFunctions, type IntrinsicFunction } from './collection-method-call.ts';
 import type { EvaluationContext, Invocation } from './evaluation-context.ts';
 import {
@@ -15,7 +15,7 @@ import {
     prototypeOf
 } from './object-reflection.ts';
 import { createBoundClosureValue } from './function-object.ts';
-import { arrayLengthOf, dataSlot, readProperty, slotStore } from './object-model.ts';
+import { readProperty } from './object-model.ts';
 import { propertyKeyOf } from './property-key-evaluation.ts';
 import { evaluated } from './primitive-value.ts';
 
@@ -86,15 +86,6 @@ function bigIntValue(invocation: Invocation): AbstractValue | undefined {
         : undefined;
 }
 
-function pushedLength(invocation: Invocation, context: EvaluationContext): AbstractValue | undefined {
-    const array = objectOfResult(invocation.thisValue ?? evaluated(undefined));
-    const store = array?.prototype === 'array' ? slotStore(array, context) : undefined;
-    const pushed = store !== undefined && invocation.values.every(function (value) {
-        return store.defineSlot(String(arrayLengthOf(store)), dataSlot(value));
-    });
-    return pushed ? evaluated(arrayLengthOf(store)) : undefined;
-}
-
 function boundName(name: AbstractValue): AbstractValue {
     if (!isPrimitiveResult(name)) {
         return opaqueResult('primitive');
@@ -159,8 +150,8 @@ function intrinsicFunctions(): ReadonlyMap<string, IntrinsicFunction> {
         [ 'Function.prototype.call', calledFunction ],
         [ 'Function.prototype.bind', boundFunction ],
         [ 'BigInt', bigIntValue ],
-        [ 'Array.prototype.push', pushedLength ],
-        ...collectionFunctions()
+        ...collectionFunctions(),
+        ...arrayFunctions()
     ]);
 }
 
