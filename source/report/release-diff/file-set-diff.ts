@@ -65,7 +65,7 @@ export type FileSetDiff = {
     readonly unchanged: readonly UnchangedFile[];
 };
 
-type PackageReleaseDiffState = (typeof packageReleaseDiffState)[keyof typeof packageReleaseDiffState];
+type PackageReleaseDiffState = typeof packageReleaseDiffState[keyof typeof packageReleaseDiffState];
 
 export type PackageReleaseDiff = {
     readonly name: string;

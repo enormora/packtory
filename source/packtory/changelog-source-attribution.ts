@@ -56,7 +56,7 @@ function parseJavaScriptObjectNotationRecord(content: string): Readonly<Record<s
 
 function dependencyFieldFrom(
     manifest: Readonly<Record<string, unknown>>,
-    fieldName: (typeof dependencyFieldNames)[number]
+    fieldName: typeof dependencyFieldNames[number]
 ): Readonly<Record<string, unknown>> {
     const field = manifest[fieldName];
     return isRecord(field) ? field : {};
@@ -65,7 +65,7 @@ function dependencyFieldFrom(
 function changedDependencyNamesFor(
     previousManifest: Readonly<Record<string, unknown>>,
     currentManifest: Readonly<Record<string, unknown>>,
-    fieldName: (typeof dependencyFieldNames)[number]
+    fieldName: typeof dependencyFieldNames[number]
 ): readonly string[] {
     const previousDependencies = dependencyFieldFrom(previousManifest, fieldName);
     const currentDependencies = dependencyFieldFrom(currentManifest, fieldName);

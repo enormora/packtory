@@ -5,7 +5,7 @@ import type { PublishAllResult } from '../../packtory/packtory.ts';
 import { partialFailureType, previewResultType } from '../../packtory/packtory-results.ts';
 import type { PartialError } from '../../packtory/scheduler.ts';
 
-export type PreviewResultType = (typeof previewResultType)[keyof typeof previewResultType];
+export type PreviewResultType = typeof previewResultType[keyof typeof previewResultType];
 
 type CheckFailure = { readonly type: typeof previewResultType.checks; readonly issues: readonly string[]; };
 type ConfigurationFailure = {

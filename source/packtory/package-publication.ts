@@ -61,7 +61,7 @@ export const publishedReleaseStatus = {
     newVersion: 'new-version'
 } as const;
 
-export type PublishedReleaseStatus = (typeof publishedReleaseStatus)[keyof typeof publishedReleaseStatus];
+export type PublishedReleaseStatus = typeof publishedReleaseStatus[keyof typeof publishedReleaseStatus];
 
 type BuildResultWithPublishedState = {
     readonly previousReleaseArtifacts: PublishedReleaseArtifactsMaybe;

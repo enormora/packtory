@@ -5,7 +5,7 @@ import type { packtoryConfigurationWithoutRegistrySchema } from './packtory-conf
 import type { registrySettingsSchema } from './registry-settings.ts';
 
 test('preserves configuration schema introspection types', function () {
-    expect<(typeof packtoryConfigurationSchema.def.left)['_zod']['config']>().type.toBe<z.core.$strip>();
+    expect<typeof packtoryConfigurationSchema.def.left['_zod']['config']>().type.toBe<z.core.$strip>();
     expect(packtoryConfigurationSchema.def.right).type.toBe<typeof packtoryConfigurationWithoutRegistrySchema>();
     expect(packtoryConfigurationSchema.def.left.shape.registrySettings.def.innerType).type.toBe<
         typeof registrySettingsSchema

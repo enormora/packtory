@@ -5,7 +5,7 @@ import type { FileManager } from '../file-manager/file-manager.ts';
 import { contentDigest } from '../common/value-fingerprint.ts';
 
 const operations = [ 'readFile', 'fileExists', 'directoryExists', 'readDir', 'realpath' ] as const;
-type Operation = (typeof operations)[number];
+type Operation = typeof operations[number];
 export const compilerInputsSchema = z.array(z.object({
     operation: z.enum(operations),
     filePath: z.string(),

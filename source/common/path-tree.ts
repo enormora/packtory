@@ -8,7 +8,7 @@ export const pathTreeNodeType = {
 
 type PathTreeNodeLike = {
     readonly name: string;
-    readonly type: (typeof pathTreeNodeType)[keyof typeof pathTreeNodeType];
+    readonly type: typeof pathTreeNodeType[keyof typeof pathTreeNodeType];
 };
 
 const manifestFilePriority = 0;

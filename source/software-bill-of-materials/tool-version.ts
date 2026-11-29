@@ -6,7 +6,7 @@ type ToolVersionResolverDependencies = {
     readonly importPackageManifest: (specifier: string) => Promise<unknown>;
 };
 
-type CandidatePackageName = (typeof candidatePackageNames)[number];
+type CandidatePackageName = typeof candidatePackageNames[number];
 
 function createToolVersionResolutionError(): Error {
     const intro = 'Cannot determine packtory tool version: neither "@packtory/cli" nor "packtory" is resolvable.';

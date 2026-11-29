@@ -92,7 +92,7 @@ export const pipelineCases = [
         minimal: false
     }
 ] as const;
-export type PipelineCase = (typeof pipelineCases)[number];
+export type PipelineCase = typeof pipelineCases[number];
 export type PipelineWorkload = AnalysisWorkload & {
     readonly configuration: PacktoryConfiguration;
     readonly vendorFiles: ReadonlyMap<string, Buffer>;

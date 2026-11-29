@@ -3,8 +3,8 @@ import type { PerformanceThresholds, PerformanceWorkload } from './performance-b
 export const workloadSizes = [ 'small', 'medium', 'large' ] as const;
 export const commandLineInterfaceWorkloadSizes = [ 'medium', 'large' ] as const;
 
-export type WorkloadSize = (typeof workloadSizes)[number];
-export type CommandLineInterfaceWorkloadSize = (typeof commandLineInterfaceWorkloadSizes)[number];
+export type WorkloadSize = typeof workloadSizes[number];
+export type CommandLineInterfaceWorkloadSize = typeof commandLineInterfaceWorkloadSizes[number];
 
 export type WorkloadDefinition = {
     readonly clusterCount: number;

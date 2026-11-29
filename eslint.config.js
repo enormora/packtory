@@ -26,7 +26,12 @@ export default [
     },
     {
         ...typescriptConfiguration,
-        files: [ '**/*.ts' ]
+        files: [ '**/*.ts' ],
+        rules: {
+            ...typescriptConfiguration.rules,
+            // Re-enable when ts-morph mixin inheritance is supported: https://github.com/typescript-eslint/typescript-eslint/issues/13214
+            '@typescript-eslint/no-unsafe-class-instance-assignment': 'off'
+        }
     },
     {
         ...mochaNodeAssertConfiguration,
