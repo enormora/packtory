@@ -1,7 +1,7 @@
 import { bold, green, red, yellow } from 'yoctocolors';
 import { spinnerResultStatus, type TerminalSpinnerRenderer } from './terminal-spinner-renderer.ts';
 
-type Status = (typeof spinnerResultStatus)[keyof typeof spinnerResultStatus];
+type Status = typeof spinnerResultStatus[keyof typeof spinnerResultStatus];
 
 export type LineSpinnerRendererDependencies = {
     readonly log: (message: string) => void;

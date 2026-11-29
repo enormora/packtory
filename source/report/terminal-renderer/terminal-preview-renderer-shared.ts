@@ -61,7 +61,7 @@ export function renderDiffLine(line: PreviewDiffLine, colors: Colors): string {
 export type FailureDocumentHeader = {
     readonly title: string;
     readonly modeLabel: string;
-    readonly resultType: (typeof previewResultType)[keyof typeof previewResultType];
+    readonly resultType: typeof previewResultType[keyof typeof previewResultType];
     readonly issues: readonly string[];
 };
 

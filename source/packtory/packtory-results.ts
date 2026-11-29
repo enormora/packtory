@@ -211,7 +211,7 @@ export function createReleaseDiffAllOutcome(
 }
 
 export type PackageReleaseAnalysisClassification =
-    (typeof releaseAnalysisClassification)[keyof typeof releaseAnalysisClassification];
+    typeof releaseAnalysisClassification[keyof typeof releaseAnalysisClassification];
 
 export type PackageReleaseAnalysis = {
     readonly classification: PackageReleaseAnalysisClassification;

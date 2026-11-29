@@ -13,7 +13,7 @@ export const vendoringCases = [
     'nested-versions',
     'repeated-outputs'
 ] as const;
-export type VendoringCase = (typeof vendoringCases)[number];
+export type VendoringCase = typeof vendoringCases[number];
 export type VendoringWorkload = {
     readonly initialDependencyNames: readonly string[];
     readonly manifestPaths: ReadonlySet<string>;

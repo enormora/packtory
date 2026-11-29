@@ -8,7 +8,7 @@ export const previewDiffLineType = {
     remove: 'remove'
 } as const;
 
-type PreviewDiffLineType = (typeof previewDiffLineType)[keyof typeof previewDiffLineType];
+type PreviewDiffLineType = typeof previewDiffLineType[keyof typeof previewDiffLineType];
 
 export type PreviewDiffLine = {
     readonly type: PreviewDiffLineType;

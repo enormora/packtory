@@ -4,7 +4,7 @@ export const spinnerResultStatus = {
     success: 'success'
 } as const;
 
-type Status = (typeof spinnerResultStatus)[keyof typeof spinnerResultStatus];
+type Status = typeof spinnerResultStatus[keyof typeof spinnerResultStatus];
 
 export type TerminalSpinnerRenderer = {
     add: (identifier: string, label: string, message: string) => void;

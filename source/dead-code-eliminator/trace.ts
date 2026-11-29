@@ -24,7 +24,7 @@ export const pruneKinds = {
     pairedMapOfPrunedResource: 'paired-map-of-pruned-resource',
     unreachableResource: 'unreachable-resource'
 } as const;
-export type PruneKind = (typeof pruneKinds)[keyof typeof pruneKinds];
+export type PruneKind = typeof pruneKinds[keyof typeof pruneKinds];
 
 type BindingRemovedTraceEvent = {
     readonly type: 'binding-removed';

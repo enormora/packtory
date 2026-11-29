@@ -6,12 +6,14 @@ const requestFieldNames = {
     expectedHeadObjectIdentifier: 'expectedHeadOid'
 } as const;
 
-type FieldName<Key> = Key extends keyof typeof requestFieldNames ? (typeof requestFieldNames)[Key] : Key;
+type FieldName<Key> = Key extends keyof typeof requestFieldNames ? typeof requestFieldNames[Key] : Key;
 
+/* eslint-disable @stylistic/no-extra-parens -- Preserve required infer parentheses: https://github.com/eslint-stylistic/eslint-stylistic/issues/1334 */
 type GitHubRequest<Input> = {
     readonly [Key in keyof Input as FieldName<Key>]: Input[Key] extends readonly (infer Element)[] ? Element[]
         : Input[Key];
 };
+/* eslint-enable @stylistic/no-extra-parens -- Limit the upstream workaround to this type. */
 
 function isRequestFieldName(key: string): key is keyof typeof requestFieldNames {
     return Object.hasOwn(requestFieldNames, key);

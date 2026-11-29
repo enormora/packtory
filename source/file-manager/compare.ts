@@ -8,7 +8,7 @@ export const fileDescriptionComparisonStatus = {
 } as const;
 
 type FileDescriptionsComparisonResult = {
-    readonly status: (typeof fileDescriptionComparisonStatus)[keyof typeof fileDescriptionComparisonStatus];
+    readonly status: typeof fileDescriptionComparisonStatus[keyof typeof fileDescriptionComparisonStatus];
 };
 
 export function compareFileDescriptions(

@@ -19,15 +19,15 @@ type BundledDependencySource<T> = {
 };
 
 export function bundledDependencyGroups(): readonly [
-    (typeof bundledDependencyGroup)['bundle'],
-    (typeof bundledDependencyGroup)['peer']
+    typeof bundledDependencyGroup['bundle'],
+    typeof bundledDependencyGroup['peer']
 ] {
     return [ bundledDependencyGroup.bundle, bundledDependencyGroup.peer ];
 }
 
 export function bundledDependencyLookupOrder(): readonly [
-    (typeof bundledDependencyGroup)['peer'],
-    (typeof bundledDependencyGroup)['bundle']
+    typeof bundledDependencyGroup['peer'],
+    typeof bundledDependencyGroup['bundle']
 ] {
     return [ bundledDependencyGroup.peer, bundledDependencyGroup.bundle ];
 }

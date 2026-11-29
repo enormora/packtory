@@ -26,7 +26,7 @@ export const compilerAnalysisCases = [
     { ...baseCase, name: 'diamond-imports', graph: 'diamond', sourceFileCount: diamondModuleCount },
     { ...baseCase, name: 'cyclic-imports', graph: 'cycle' }
 ] as const;
-type CompilerAnalysisCase = (typeof compilerAnalysisCases)[number];
+type CompilerAnalysisCase = typeof compilerAnalysisCases[number];
 
 function workloadDefinition(scenario: CompilerAnalysisCase, workload: PerformanceWorkload): AnalysisWorkloadDefinition {
     return {
