@@ -1,5 +1,4 @@
 import assert from 'node:assert';
-import { addMapping, GenMapping, toEncodedMap } from '@jridgewell/gen-mapping';
 import { TraceMap, eachMapping, decodedMappings, originalPositionFor } from '@jridgewell/trace-mapping';
 import { suite, test } from 'mocha';
 import { buildTextTransformMap, toSourceMapTransform, type PositionAtom } from './text-edits.ts';
@@ -59,30 +58,14 @@ function mappingNames(mapJavaScriptObjectNotation: string): readonly string[] {
     return result;
 }
 
-function singleMappingMap(generatedColumn: number, originalCode: string): string {
-    const map = new GenMapping({ file: 'index.ts' });
-    addMapping(map, {
-        generated: { line: 1, column: generatedColumn },
-        source: 'index.ts',
-        original: { line: 1, column: generatedColumn }
-    });
+function sourceMapFixture(originalCode: string, mappings: string, names: readonly string[]): string {
     return JSON.stringify({
-        ...toEncodedMap(map),
-        sourcesContent: [ originalCode ]
-    });
-}
-
-function singleNamedMappingMap(generatedColumn: number, originalCode: string, name: string): string {
-    const map = new GenMapping({ file: 'index.ts' });
-    addMapping(map, {
-        generated: { line: 1, column: generatedColumn },
-        source: 'index.ts',
-        original: { line: 1, column: generatedColumn },
-        name
-    });
-    return JSON.stringify({
-        ...toEncodedMap(map),
-        sourcesContent: [ originalCode ]
+        version: 3,
+        file: 'index.ts',
+        sources: [ 'index.ts' ],
+        sourcesContent: [ originalCode ],
+        names,
+        mappings
     });
 }
 
@@ -400,7 +383,7 @@ suite('source-map-composer', function () {
             const originalLiveColumn = editedOriginalCode.indexOf('live');
             const transformedLiveColumn = editedTransformedCode.indexOf('live');
             const result = recomposeSourceMapWithTransform(
-                singleMappingMap(originalLiveColumn, editedOriginalCode),
+                sourceMapFixture(editedOriginalCode, 'eAAe', []),
                 [
                     toSourceMapTransform(buildTextTransformMap(editedOriginalCode, editedTransformedCode))
                 ]
@@ -422,7 +405,7 @@ suite('source-map-composer', function () {
             const editedTransformedCode = 'import { live } from "./other";\nexport const api = live;';
             const originalLiveColumn = editedOriginalCode.indexOf('live');
             const result = recomposeSourceMapWithTransform(
-                singleNamedMappingMap(originalLiveColumn, editedOriginalCode, 'live'),
+                sourceMapFixture(editedOriginalCode, 'eAAeA', [ 'live' ]),
                 [
                     toSourceMapTransform(buildTextTransformMap(editedOriginalCode, editedTransformedCode))
                 ]
@@ -444,7 +427,7 @@ suite('source-map-composer', function () {
             const markerOriginalCode = 'import type { Dead } from "./types";\ntype Local = Dead;';
             const markerTransformedCode = 'export {};\n';
             const result = recomposeSourceMapWithTransform(
-                singleMappingMap(0, markerOriginalCode),
+                sourceMapFixture(markerOriginalCode, 'AAAA', []),
                 [
                     toSourceMapTransform(buildTextTransformMap(markerOriginalCode, markerTransformedCode))
                 ]
@@ -460,7 +443,7 @@ suite('source-map-composer', function () {
             const originalLiveColumn = firstOriginalCode.indexOf('live');
             const transformedLiveColumn = secondTransformedCode.indexOf('live');
             const result = recomposeSourceMapWithTransform(
-                singleMappingMap(originalLiveColumn, firstOriginalCode),
+                sourceMapFixture(firstOriginalCode, 'gCAAgC', []),
                 [
                     toSourceMapTransform(buildTextTransformMap(firstOriginalCode, firstTransformedCode)),
                     toSourceMapTransform(buildTextTransformMap(firstTransformedCode, secondTransformedCode))
