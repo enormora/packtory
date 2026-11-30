@@ -25,12 +25,8 @@ export async function runReleaseDiffStage(
         packageName({ resolvedPackage }) {
             return resolvedPackage.packagePlan.packageConfiguration.name;
         },
-        async execute({ resolvedPackage, result }) {
-            return comparePreparedRelease(
-                dependencies.artifactsBuilder,
-                resolvedPackage.packagePlan.packageConfiguration.name,
-                result
-            );
+        async execute(prepared) {
+            return comparePreparedRelease(dependencies.artifactsBuilder, prepared);
         }
     });
     return flattenScheduledResult(scheduled);

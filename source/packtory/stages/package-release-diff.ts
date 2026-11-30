@@ -11,7 +11,8 @@ import {
     formatFirstReleaseVersion,
     formatReleaseVersions
 } from '../../report/release-diff/release-version-transition.ts';
-import { type BuildAndPublishResult, releaseArtifactComparisonOf } from '../package-publication.ts';
+import { releaseArtifactComparisonOf } from '../package-publication.ts';
+import type { PreparedReleasePackage } from './publish-stage.ts';
 
 function asAddedFile(file: FileDescription): AddedFile {
     return {
@@ -23,9 +24,10 @@ function asAddedFile(file: FileDescription): AddedFile {
 
 export function comparePreparedRelease(
     artifactsBuilder: Pick<ArtifactsBuilder, 'collectContents'>,
-    name: string,
-    buildResult: BuildAndPublishResult
+    prepared: PreparedReleasePackage
 ): PackageReleaseDiff {
+    const { resolvedPackage, result: buildResult } = prepared;
+    const { name } = resolvedPackage.packagePlan.packageConfiguration;
     const comparison = releaseArtifactComparisonOf(buildResult);
     const chosenVersion = buildResult.bundle.version;
     if (comparison.state === packageReleaseDiffState.unchanged) {
@@ -45,14 +47,13 @@ export function comparePreparedRelease(
             files: { added: newSideFiles.map(asAddedFile), removed: [], modified: [], unchanged: [] }
         };
     }
-    const files = buildFileSetDiff(
-        canonicalizeReleaseArtifactFiles(comparison.previous.files),
-        canonicalizeReleaseArtifactFiles(newSideFiles)
-    );
     return {
         name,
         state: comparison.state,
         ...formatReleaseVersions(comparison.previous.version, chosenVersion),
-        files
+        files: buildFileSetDiff(
+            canonicalizeReleaseArtifactFiles(comparison.previous.files),
+            canonicalizeReleaseArtifactFiles(newSideFiles)
+        )
     };
 }
