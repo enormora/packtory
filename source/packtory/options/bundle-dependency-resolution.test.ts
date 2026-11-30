@@ -33,7 +33,7 @@ suite('bundle-dependency-resolution', function () {
             }
         }
 
-        assert.deepStrictEqual(schedule[0]?.[0].completedDependencies(), {
+        assert.deepStrictEqual(schedule[0][0].completedDependencies(), {
             bundleDependencies: [],
             bundlePeerDependencies: [],
             bundleDependencyClosure: []
