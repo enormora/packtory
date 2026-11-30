@@ -392,7 +392,7 @@ Number arithmetic, exponentiation, bitwise operations, and shifts preserve nativ
 
 Function-local `var` evaluation initializes bindings before executing the body and shares their state across blocks and loops. Duplicate variable or parameter declarations and `arguments` aliasing remain unknown. Empty base constructors can disappear while argument and class-definition effects remain. Conditions with proven outcomes can select branches even when evaluating the condition has effects; those effects and exceptions stay in order. An empty conditional reduces to its condition effects. Empty `do...while` loops disappear only when the condition is proven harmless and false. Calls in ES modules can drop trailing arguments when a stable local declaration leaves those parameters unused, cannot observe the argument list, and the omitted expressions are effect-free.
 
-Runtime preparation first validates syntax with `@babel/parser`, including early errors that TypeScript's AST can represent. Preparation leaves invalid sources unchanged. Sources whose module format is ambiguous must parse as both modules and CommonJS before preparation can change them.
+Runtime preparation first validates syntax with `oxc-parser`, including early errors that TypeScript's AST can represent. Preparation leaves invalid sources unchanged. Sources whose module format is ambiguous must parse as both modules and CommonJS before preparation can change them. Declaration files use the declaration graph and skip runtime preparation.
 
 Binding reference queries reuse results until any source in the compiler program changes.
 Syntax checks reuse results for unchanged compiler snapshots. Local preparation
@@ -446,7 +446,7 @@ recomposeSourceMap(originalMap, textTransform):
     return JSON with re-encoded mappings
 ```
 
-Linking and dead-code elimination share the `source-transformation` module. Import replacements use offsets from the existing AST; `magic-string` applies the edits without parsing the source again. Declaration removal retains ts-morph's formatting behavior and derives edits from the before/after text. Both paths record unchanged character ranges: `(originalStart, originalEnd, newStart)`.
+Linking and dead-code elimination share the `source-transformation` module. Import replacements use offsets from the existing AST and assemble text from retained ranges. Runtime preparation applies edits once through ts-morph. Declaration removal retains ts-morph's formatting behavior and derives edits from the before/after text. Each path records unchanged character ranges: `(originalStart, originalEnd, newStart)`.
 
 `@jridgewell/trace-mapping` re-encodes the translated mappings. Only surviving mappings from the input map are retained, including their original source and name indices. Source paths, `sourceRoot`, and embedded source content are preserved without requiring authored files on disk.
 

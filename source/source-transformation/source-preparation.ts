@@ -1,6 +1,6 @@
 import type { Node as TypeScriptMorphNode, SourceFile } from 'ts-morph';
 import { buildLineIndex, offsetToLineColumn } from './line-index.ts';
-import { applySourceTextEdits, type PositionAtom, type SourceTextEdit, type TextTransformMap } from './text-edits.ts';
+import { retainedTextRanges, type PositionAtom, type SourceTextEdit, type TextTransformMap } from './text-edits.ts';
 
 const maximumPreparationPasses = 32;
 
@@ -86,14 +86,15 @@ export function createSourcePreparation(sourceFile: SourceFile): SourcePreparati
         transformations,
         applyEdits(edits) {
             if (edits.length > 0) {
-                const transformation = applySourceTextEdits(sourceFile.getFullText(), edits);
+                const originalCode = sourceFile.getFullText();
+                const atoms = retainedTextRanges(originalCode.length, edits);
                 sourceFile.applyTextChanges(edits.map(function (edit) {
                     return {
                         span: { start: edit.start, length: edit.end - edit.start },
                         newText: edit.content
                     };
                 }));
-                transformations.push(transformation);
+                transformations.push({ originalCode, transformedCode: sourceFile.getFullText(), atoms });
             }
         },
         originalLineFor(node) {
