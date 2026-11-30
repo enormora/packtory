@@ -191,8 +191,9 @@ suite('abstract values', function () {
             const shared = opaqueResult('value');
             assert.deepStrictEqual(eitherResult(evaluated(1), evaluated(1)), evaluated(1));
             assert.strictEqual(eitherResult(shared, shared), shared);
+            const repeated = eitherResult(evaluated(2), evaluated(1));
             assert.deepStrictEqual(
-                eitherResult(evaluated(1), eitherResult(evaluated(2), evaluated(1))),
+                eitherResult(evaluated(1), repeated),
                 { value: { alternatives: [ evaluated(1), evaluated(2) ] } }
             );
             assert.deepStrictEqual(eitherResult(evaluated(0), evaluated(-0)), {
@@ -214,7 +215,8 @@ suite('abstract values', function () {
             const falsy = eitherResult(evaluated(0), evaluated(null));
             assert.strictEqual(truthinessOf(truthy), true);
             assert.strictEqual(truthinessOf(falsy), false);
-            assert.strictEqual(truthinessOf(eitherResult(evaluated(1), evaluated(0))), undefined);
+            const disagreeing = eitherResult(evaluated(1), evaluated(0));
+            assert.strictEqual(truthinessOf(disagreeing), undefined);
             assert.strictEqual(nullishOf(falsy), undefined);
             assert.strictEqual(nullishOf(truthy), false);
         });
@@ -222,13 +224,12 @@ suite('abstract values', function () {
         test('answers type and strict equality only when all alternatives agree', function () {
             const mixed = eitherResult(evaluated(1), evaluated('a'));
             assert.strictEqual(typeOfResult(mixed), undefined);
-            assert.strictEqual(typeOfResult(eitherResult(evaluated(1), evaluated(2))), 'number');
+            const numbers = eitherResult(evaluated(1), evaluated(2));
+            assert.strictEqual(typeOfResult(numbers), 'number');
             assert.strictEqual(strictlyEqualResults(mixed, evaluated(1)), undefined);
             assert.strictEqual(strictlyEqualResults(mixed, evaluated(2)), false);
-            assert.strictEqual(
-                strictlyEqualResults(evaluated(1), eitherResult(evaluated(1), evaluated(1n))),
-                undefined
-            );
+            const numberOrBigInt = eitherResult(evaluated(1), evaluated(1n));
+            assert.strictEqual(strictlyEqualResults(evaluated(1), numberOrBigInt), undefined);
         });
 
         test('distributes operators over alternatives and fails when any combination fails', function () {
@@ -241,12 +242,9 @@ suite('abstract values', function () {
                 evaluateAbstractUnary(SyntaxKind.MinusToken, numbers),
                 eitherResult(evaluated(-1), evaluated(-2))
             );
+            const numberOrBigInt = eitherResult(evaluated(1), evaluated(1n));
             assert.strictEqual(
-                evaluateAbstractBinary(
-                    SyntaxKind.PlusToken,
-                    eitherResult(evaluated(1), evaluated(1n)),
-                    evaluated(1)
-                ),
+                evaluateAbstractBinary(SyntaxKind.PlusToken, numberOrBigInt, evaluated(1)),
                 undefined
             );
             for (const accepted of [ 1, 2 ]) {

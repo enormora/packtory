@@ -80,12 +80,11 @@ suite('slot access order', function () {
     }
 
     test('settles a pending read of one object when another object is written', function () {
-        const order = orderAfter([ [ 'read', first, 'a' ], [ 'write', second, 'a', true ], [
-            'write',
-            first,
-            'a',
-            true
-        ] ]);
+        const order = orderAfter([
+            [ 'read', first, 'a' ],
+            [ 'write', second, 'a', true ],
+            [ 'write', first, 'a', true ]
+        ]);
         assert.deepStrictEqual([ order.writtenFirst(first, 'a'), order.writtenFirst(second, 'a') ], [ false, true ]);
     });
 });

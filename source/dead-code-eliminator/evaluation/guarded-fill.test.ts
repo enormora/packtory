@@ -40,6 +40,30 @@ function filledValue(parts: FillParts, bundle: string): unknown {
     });
 }
 
+function lazyPackage(install: string, extra: string): string {
+    return [
+        'const initialized = new WeakSet();',
+        'const internalsProto = {};',
+        'function Internals() {}',
+        'Internals.prototype = internalsProto;',
+        'let installing;',
+        'function Thing(value) { init(this, value); }',
+        'function init(inst, value) {',
+        'inst.value = value;',
+        'inst.internals = new Internals();',
+        'const target = Object.getPrototypeOf(inst);',
+        'if (!initialized.has(target)) {',
+        'initialized.add(target);',
+        'Object.defineProperty(target, "read", { value() { return this.value + this.internals.size; } });',
+        '}',
+        install,
+        '}',
+        'export function make(value) { return new Thing(value); }',
+        extra
+    ]
+        .join('\n');
+}
+
 suite('guarded fills', function () {
     for (
         const [ name, parts ] of [
@@ -281,30 +305,6 @@ suite('guarded fills', function () {
     }
 
     suite('lazy installs', function () {
-        function lazyPackage(install: string, extra: string): string {
-            return [
-                'const initialized = new WeakSet();',
-                'const internalsProto = {};',
-                'function Internals() {}',
-                'Internals.prototype = internalsProto;',
-                'let installing;',
-                'function Thing(value) { init(this, value); }',
-                'function init(inst, value) {',
-                'inst.value = value;',
-                'inst.internals = new Internals();',
-                'const target = Object.getPrototypeOf(inst);',
-                'if (!initialized.has(target)) {',
-                'initialized.add(target);',
-                'Object.defineProperty(target, "read", { value() { return this.value + this.internals.size; } });',
-                '}',
-                install,
-                '}',
-                'export function make(value) { return new Thing(value); }',
-                extra
-            ]
-                .join('\n');
-        }
-
         const presenceInstall = 'const proto = Object.getPrototypeOf(inst.internals);\n' +
             'if (!("size" in proto)) { Object.defineProperty(proto, "size", { get() { return 1; } }); }';
         const trackedInstall = 'const proto = Object.getPrototypeOf(inst.internals);\n' +

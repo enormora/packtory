@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
-import { schemaPackageFile, schemaPackageManifest } from '../pure-expression-test-support.ts';
+import { schemaPackageFile, schemaPackageManifest, type ProjectFile } from '../pure-expression-test-support.ts';
 import { importedResult, isRecordResult, opaqueResult, typeOfResult, type AbstractValue } from './abstract-value.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
@@ -25,13 +25,9 @@ const summarizedPackage = [
 ]
     .join('\n');
 
-function summarizedValue(content: string): AbstractValue | undefined {
+function valueWithPackageFiles(content: string, packageFiles: readonly ProjectFile[]): AbstractValue | undefined {
     const project = createProject({
-        withFiles: [
-            { filePath: '/project/source/index.ts', content },
-            schemaPackageManifest(),
-            schemaPackageFile(summarizedPackage)
-        ]
+        withFiles: [ { filePath: '/project/source/index.ts', content }, schemaPackageManifest(), ...packageFiles ]
     });
     const source = project.getSourceFileOrThrow('/project/source/index.ts');
     establishEvaluationEnvironment(project.getSourceFiles(), resolveRuntimeModule);
@@ -39,35 +35,31 @@ function summarizedValue(content: string): AbstractValue | undefined {
     return createSourceEvaluation(source).knownValue(expression);
 }
 
+function summarizedValue(content: string): AbstractValue | undefined {
+    return valueWithPackageFiles(content, [ schemaPackageFile(summarizedPackage) ]);
+}
+
 function namespacePackageValue(content: string): AbstractValue | undefined {
-    const project = createProject({
-        withFiles: [
-            { filePath: '/project/source/index.ts', content },
-            schemaPackageManifest(),
-            schemaPackageFile(
-                [
-                    'import * as z from "./schemas.js";',
-                    'export { z };',
-                    'export * from "./schemas.js";',
-                    'export const tools = { make() { return {}; } };'
-                ]
-                    .join('\n')
-            ),
-            {
-                filePath: '/project/node_modules/schema-lib/schemas.js',
-                content: [
-                    'export function make() { return {}; }',
-                    'export function parse(input) { record(input); }',
-                    'export const nested = { make() { return {}; } };'
-                ]
-                    .join('\n')
-            }
-        ]
-    });
-    const source = project.getSourceFileOrThrow('/project/source/index.ts');
-    establishEvaluationEnvironment(project.getSourceFiles(), resolveRuntimeModule);
-    const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
-    return createSourceEvaluation(source).knownValue(expression);
+    return valueWithPackageFiles(content, [
+        schemaPackageFile(
+            [
+                'import * as z from "./schemas.js";',
+                'export { z };',
+                'export * from "./schemas.js";',
+                'export const tools = { make() { return {}; } };'
+            ]
+                .join('\n')
+        ),
+        {
+            filePath: '/project/node_modules/schema-lib/schemas.js',
+            content: [
+                'export function make() { return {}; }',
+                'export function parse(input) { record(input); }',
+                'export const nested = { make() { return {}; } };'
+            ]
+                .join('\n')
+        }
+    ]);
 }
 
 suite('imported values', function () {

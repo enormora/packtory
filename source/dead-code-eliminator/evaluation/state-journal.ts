@@ -98,6 +98,10 @@ function changedEntries(writes: JournalWrites): readonly ChangedEntry[] {
     });
 }
 
+function isAddition(change: ChangedEntry | ChangedSlot): boolean {
+    return change.added;
+}
+
 function journalChanges(writes: JournalWrites): JournalChanges {
     const slots = changedSlots(writes);
     const entries = changedEntries(writes);
@@ -109,9 +113,6 @@ function journalChanges(writes: JournalWrites): JournalChanges {
         .map(function ([ cell, current ]) {
             return { cell, value: current.value };
         });
-    const isAddition = function (change: ChangedEntry | ChangedSlot): boolean {
-        return change.added;
-    };
     return {
         altersExistingState: !slots.every(isAddition) || !entries.every(isAddition),
         cellChanges,

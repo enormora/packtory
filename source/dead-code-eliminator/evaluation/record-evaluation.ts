@@ -22,12 +22,12 @@ function spreadObjectShape(members: readonly MemberEntry[]): AbstractValue | und
     const safe = members.every(function (entry) {
         return entry.kind !== 'spread' || isSpreadSafeObjectResult(entry.value);
     });
-    const hasAccessors = members.some(function isAccessorEntry(entry) {
-        return entry.kind === 'getter' || entry.kind === 'setter';
-    });
     if (!safe) {
         return undefined;
     }
+    const hasAccessors = members.some(function isAccessorEntry(entry) {
+        return entry.kind === 'getter' || entry.kind === 'setter';
+    });
     return opaqueResult(hasAccessors ? 'value' : 'object');
 }
 

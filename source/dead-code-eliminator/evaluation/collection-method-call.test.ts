@@ -118,10 +118,10 @@ suite('collection methods', function () {
 
     suite('collections behind a read-only journal', function () {
         for (
-            const [ method, key ] of [ [ 'Set.prototype.add', 'added' ], [
-                'Set.prototype.delete',
-                'present'
-            ] ] as const
+            const [ method, key ] of [
+                [ 'Set.prototype.add', 'added' ],
+                [ 'Set.prototype.delete', 'present' ]
+            ] as const
         ) {
             test(`refuses ${method}`, function () {
                 const collection = createCollectionRecord(persistent, 'Set');

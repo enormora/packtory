@@ -17,16 +17,38 @@ const formatter = [
 ]
     .join('\n');
 
+function reexportChain(hops: number): PackageFiles {
+    const links = Array.from(Array.from({ length: hops }).keys(), function (index) {
+        const content = index + 1 < hops ? `export * from "./hop-${String(index + 2)}.js";` : formatter;
+        return [ `hop-${String(index + 1)}.js`, content ] as const;
+    });
+    return Object.fromEntries([ [ 'index.js', 'export * from "./hop-1.js";' ], ...links ]);
+}
+
+function chainedPackage(length: number): PackageFiles {
+    const links = Array.from(Array.from({ length: length - 1 }).keys(), function (index) {
+        const next = index + 2 < length ? `import "./link-${String(index + 2)}.js";` : '';
+        return [ `link-${String(index + 1)}.js`, next ] as const;
+    });
+    return Object.fromEntries([ [ 'index.js', `import "./link-1.js";\n${formatter}` ], ...links ]);
+}
+
+function layeredPackage(layers: number): PackageFiles {
+    const nodes = Array.from(Array.from({ length: layers }).keys(), function (index) {
+        const layer = index + 1;
+        const next = layer < layers
+            ? `import "./a-${String(layer + 1)}.js";import "./b-${String(layer + 1)}.js";`
+            : '';
+        return [ [ `a-${String(layer)}.js`, next ], [ `b-${String(layer)}.js`, next ] ] as const;
+    });
+    return Object.fromEntries([
+        [ 'index.js', `import "./a-1.js";import "./b-1.js";\n${formatter}` ],
+        ...nodes.flat()
+    ]);
+}
+
 suite('package evaluation', function () {
     suite('re-export depth', function () {
-        function reexportChain(hops: number): PackageFiles {
-            const links = Array.from(Array.from({ length: hops }).keys(), function (index) {
-                const content = index + 1 < hops ? `export * from "./hop-${String(index + 2)}.js";` : formatter;
-                return [ `hop-${String(index + 1)}.js`, content ] as const;
-            });
-            return Object.fromEntries([ [ 'index.js', 'export * from "./hop-1.js";' ], ...links ]);
-        }
-
         for (
             const [ hops, expected ] of [
                 [ 64, evaluated('[a]') ],
@@ -460,28 +482,6 @@ suite('package evaluation', function () {
     });
 
     suite('module graph limits', function () {
-        function chainedPackage(length: number): PackageFiles {
-            const links = Array.from(Array.from({ length: length - 1 }).keys(), function (index) {
-                const next = index + 2 < length ? `import "./link-${String(index + 2)}.js";` : '';
-                return [ `link-${String(index + 1)}.js`, next ] as const;
-            });
-            return Object.fromEntries([ [ 'index.js', `import "./link-1.js";\n${formatter}` ], ...links ]);
-        }
-
-        function layeredPackage(layers: number): PackageFiles {
-            const nodes = Array.from(Array.from({ length: layers }).keys(), function (index) {
-                const layer = index + 1;
-                const next = layer < layers
-                    ? `import "./a-${String(layer + 1)}.js";import "./b-${String(layer + 1)}.js";`
-                    : '';
-                return [ [ `a-${String(layer)}.js`, next ], [ `b-${String(layer)}.js`, next ] ] as const;
-            });
-            return Object.fromEntries([
-                [ 'index.js', `import "./a-1.js";import "./b-1.js";\n${formatter}` ],
-                ...nodes.flat()
-            ]);
-        }
-
         for (
             const [ name, files, expected ] of [
                 [ 'a chain at the expansion limit', chainedPackage(256), evaluated('[a]') ],

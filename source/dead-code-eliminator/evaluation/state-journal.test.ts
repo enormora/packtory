@@ -310,10 +310,10 @@ suite('state journal', function () {
         test('tests the presence of a slot without reading it', function () {
             const record = recordWith({ kept: dataSlot({ value: 1 }) });
             const journal = createStateJournal();
-            assert.deepStrictEqual([ journal.hasOwnSlot(record, 'added'), journal.hasOwnSlot(record, 'kept') ], [
-                false,
-                true
-            ]);
+            assert.deepStrictEqual(
+                [ journal.hasOwnSlot(record, 'added'), journal.hasOwnSlot(record, 'kept') ],
+                [ false, true ]
+            );
             journal.defineSlot(record, 'added', dataSlot({ value: 2 }));
             assert.deepStrictEqual(
                 [ journal.hasOwnSlot(record, 'added'), record.ownSlot('added'), journal.changes().slotAdditions ],

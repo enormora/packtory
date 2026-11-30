@@ -34,6 +34,10 @@ function builderExpression(content: string): Expression {
     return schemaExpression([ content ], pureBuilderPackage());
 }
 
+function builderIsPure(lines: readonly string[]): boolean {
+    return isPureExpression(builderExpression(lines.join('\n')));
+}
+
 suite('pure-expression builder facts', function () {
     suite('accepted builders', function () {
         test('proves local constants initialized from external builder chains', function () {
@@ -127,14 +131,11 @@ suite('pure-expression builder facts', function () {
         });
 
         test('proves object spreads from trusted pure import calls', function () {
-            assert.strictEqual(
-                isPureExpression(
-                    schemaExpression(
-                        [ 'import { makeSchema } from "schema-lib";', 'const schema = { ...makeSchema() };' ],
-                        schemaPackageFile('export function makeSchema() { return {}; }')
-                    )),
-                true
+            const expression = schemaExpression(
+                [ 'import { makeSchema } from "schema-lib";', 'const schema = { ...makeSchema() };' ],
+                schemaPackageFile('export function makeSchema() { return {}; }')
             );
+            assert.strictEqual(isPureExpression(expression), true);
         });
     });
 
@@ -223,13 +224,11 @@ suite('pure-expression builder facts', function () {
 
         test('rejects cyclic local builder aliases', function () {
             assert.strictEqual(
-                isPureExpression(
-                    builderExpression([
-                        'const first = second;',
-                        'const second = first;',
-                        'const schema = first();'
-                    ]
-                        .join('\n'))),
+                builderIsPure([
+                    'const first = second;',
+                    'const second = first;',
+                    'const schema = first();'
+                ]),
                 false
             );
         });
@@ -244,8 +243,7 @@ suite('pure-expression builder facts', function () {
                 false
             );
             assert.strictEqual(
-                isPureExpression(
-                    builderExpression('import { z } from "schema-lib";\nconst schema = z["object"]({});')),
+                builderIsPure([ 'import { z } from "schema-lib";\nconst schema = z["object"]({});' ]),
                 false
             );
         });
@@ -271,69 +269,57 @@ suite('pure-expression builder facts', function () {
 
         test('rejects mutated local builder aliases', function () {
             assert.strictEqual(
-                isPureExpression(
-                    builderExpression([
-                        'import { z } from "schema-lib";',
-                        'const builder = z;',
-                        'builder.string = compute;',
-                        'const schema = builder.string();'
-                    ]
-                        .join('\n'))),
+                builderIsPure([
+                    'import { z } from "schema-lib";',
+                    'const builder = z;',
+                    'builder.string = compute;',
+                    'const schema = builder.string();'
+                ]),
                 false
             );
             assert.strictEqual(
-                isPureExpression(
-                    builderExpression([
-                        'import { z } from "schema-lib";',
-                        'let builder = z;',
-                        'builder = otherBuilder;',
-                        'const schema = builder.string();'
-                    ]
-                        .join('\n'))),
+                builderIsPure([
+                    'import { z } from "schema-lib";',
+                    'let builder = z;',
+                    'builder = otherBuilder;',
+                    'const schema = builder.string();'
+                ]),
                 false
             );
             assert.strictEqual(
-                isPureExpression(
-                    builderExpression([
-                        'import { z } from "schema-lib";',
-                        'const builder = z;',
-                        '++builder;',
-                        'const schema = builder.string();'
-                    ]
-                        .join('\n'))),
+                builderIsPure([
+                    'import { z } from "schema-lib";',
+                    'const builder = z;',
+                    '++builder;',
+                    'const schema = builder.string();'
+                ]),
                 false
             );
             assert.strictEqual(
-                isPureExpression(
-                    builderExpression([
-                        'import { z } from "schema-lib";',
-                        'const builder = z;',
-                        'builder--;',
-                        'const schema = builder.string();'
-                    ]
-                        .join('\n'))),
+                builderIsPure([
+                    'import { z } from "schema-lib";',
+                    'const builder = z;',
+                    'builder--;',
+                    'const schema = builder.string();'
+                ]),
                 false
             );
             assert.strictEqual(
-                isPureExpression(
-                    builderExpression([
-                        'import { make } from "schema-lib";',
-                        'const builder = make;',
-                        'builder.extra = compute;',
-                        'const schema = builder();'
-                    ]
-                        .join('\n'))),
+                builderIsPure([
+                    'import { make } from "schema-lib";',
+                    'const builder = make;',
+                    'builder.extra = compute;',
+                    'const schema = builder();'
+                ]),
                 false
             );
             assert.strictEqual(
-                isPureExpression(
-                    builderExpression([
-                        'import { z } from "schema-lib";',
-                        'const value = compute();',
-                        'value.x = 1;',
-                        'const schema = value.string();'
-                    ]
-                        .join('\n'))),
+                builderIsPure([
+                    'import { z } from "schema-lib";',
+                    'const value = compute();',
+                    'value.x = 1;',
+                    'const schema = value.string();'
+                ]),
                 false
             );
         });
