@@ -40,7 +40,6 @@ export function releasePackage(overrides: ReleasePlanPackageOverrides = {}): Rel
     return {
         name: 'package-a',
         nextVersion: '1.0.1',
-        releaseClassification: 'substantive',
         currentGitHead: 'release-head',
         artifactFiles: [ 'index.js' ],
         sourceFiles: [ 'source/package-a/index.ts' ],
@@ -56,7 +55,8 @@ export function releasePackage(overrides: ReleasePlanPackageOverrides = {}): Rel
 }
 
 export function currentHeadPublishedPackage(
-    overrides: Except<ReleasePlanPackageOverrides, 'artifactState' | 'changedArtifactFiles'> = {}
+    overrides: Except<ReleasePlanPackageOverrides, 'artifactState' | 'changedArtifactFiles' | 'releaseClassification'> =
+        {}
 ): ReleasePlanPackage {
     return releasePackage({
         ...overrides,

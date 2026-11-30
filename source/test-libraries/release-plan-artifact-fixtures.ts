@@ -1,5 +1,6 @@
 import type { Except } from 'type-fest';
 import type {
+    ChangedReleaseClassification,
     ReleasePlanArtifacts,
     ReleasePlanPackage,
     ReleasePlanRegistryMetadata
@@ -8,15 +9,18 @@ import type {
 type ReleasePlanArtifactOverrides = {
     readonly artifactState: 'first-publish';
     readonly latestRegistryMetadata?: never;
+    readonly releaseClassification?: never;
     readonly changedArtifactFiles?: readonly string[];
 } | {
     readonly artifactState: 'unchanged';
     readonly latestRegistryMetadata?: ReleasePlanRegistryMetadata;
     readonly changedArtifactFiles?: never;
+    readonly releaseClassification?: never;
 } | {
     readonly artifactState?: 'changed';
     readonly latestRegistryMetadata?: ReleasePlanRegistryMetadata;
     readonly changedArtifactFiles?: readonly string[];
+    readonly releaseClassification?: ChangedReleaseClassification;
 };
 
 type ReleasePlanMetadataOverrides = Partial<Except<ReleasePlanPackage, keyof ReleasePlanArtifacts>>;
@@ -28,14 +32,16 @@ export function releasePlanArtifactsFixture(
     overrides: ReleasePlanArtifactOverrides,
     defaults: Pick<ChangedReleasePlanArtifacts, 'changedArtifactFiles' | 'latestRegistryMetadata'>
 ): ReleasePlanArtifacts {
+    const changedArtifactFiles = overrides.changedArtifactFiles ?? defaults.changedArtifactFiles;
     if (overrides.artifactState === 'first-publish') {
         return {
             artifactState: 'first-publish',
             changed: true,
+            releaseClassification: 'first-publish',
             previousVersion: undefined,
             previousGitHead: undefined,
             latestRegistryMetadata: undefined,
-            changedArtifactFiles: overrides.changedArtifactFiles ?? defaults.changedArtifactFiles
+            changedArtifactFiles
         };
     }
     const latestRegistryMetadata = overrides.latestRegistryMetadata ?? defaults.latestRegistryMetadata;
@@ -45,11 +51,18 @@ export function releasePlanArtifactsFixture(
         latestRegistryMetadata
     };
     return overrides.artifactState === 'unchanged'
-        ? { ...previous, artifactState: 'unchanged', changed: false, changedArtifactFiles: [] }
+        ? {
+            ...previous,
+            artifactState: 'unchanged',
+            changed: false,
+            releaseClassification: 'unchanged',
+            changedArtifactFiles: []
+        }
         : {
             ...previous,
             artifactState: 'changed',
             changed: true,
-            changedArtifactFiles: overrides.changedArtifactFiles ?? defaults.changedArtifactFiles
+            releaseClassification: overrides.releaseClassification ?? 'substantive',
+            changedArtifactFiles
         };
 }

@@ -205,12 +205,19 @@ export function createReleaseDiffAllOutcome(
 export type PackageReleaseAnalysisClassification =
     typeof releaseAnalysisClassification[keyof typeof releaseAnalysisClassification];
 
-export type PackageReleaseAnalysis = {
-    readonly classification: PackageReleaseAnalysisClassification;
-    readonly latestPublishedAt?: Date | undefined;
-    readonly latestPublishedVersion?: string | undefined;
-    readonly name: string;
-};
+export type ChangedReleaseClassification = 'dependency-only' | 'substantive';
+
+export type PackageReleaseAnalysis =
+    { readonly name: string; } &
+    ({
+        readonly classification: 'first-publish';
+        readonly latestPublishedAt?: undefined;
+        readonly latestPublishedVersion?: undefined;
+    } | {
+        readonly classification: ChangedReleaseClassification | 'unchanged';
+        readonly latestPublishedAt: Date | undefined;
+        readonly latestPublishedVersion: string;
+    });
 
 export type ReleaseAnalysis = {
     readonly classification: PackageReleaseAnalysisClassification;
@@ -250,11 +257,13 @@ type PreviousReleasePlanArtifacts = {
 type ChangedReleasePlanArtifacts = {
     readonly artifactState: 'changed';
     readonly changed: true;
+    readonly releaseClassification: ChangedReleaseClassification;
     readonly changedArtifactFiles: readonly string[];
 };
 type UnchangedReleasePlanArtifacts = {
     readonly artifactState: 'unchanged';
     readonly changed: false;
+    readonly releaseClassification: 'unchanged';
     readonly changedArtifactFiles: readonly [];
 };
 type ComparedReleasePlanArtifacts = ChangedReleasePlanArtifacts | UnchangedReleasePlanArtifacts;
@@ -262,6 +271,7 @@ type ExistingReleasePlanArtifacts = ComparedReleasePlanArtifacts & PreviousRelea
 type FirstReleasePlanArtifacts = {
     readonly artifactState: 'first-publish';
     readonly changed: true;
+    readonly releaseClassification: 'first-publish';
     readonly previousVersion: undefined;
     readonly previousGitHead: undefined;
     readonly latestRegistryMetadata: undefined;
@@ -272,7 +282,6 @@ export type ReleasePlanArtifacts = ExistingReleasePlanArtifacts | FirstReleasePl
 export type ReleasePlanPackage = ReleasePlanArtifacts & {
     readonly name: string;
     readonly nextVersion: string;
-    readonly releaseClassification: PackageReleaseAnalysisClassification;
     readonly currentGitHead: string | undefined;
     readonly artifactFiles: readonly string[];
     readonly sourceFiles: readonly string[];

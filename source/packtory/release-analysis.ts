@@ -10,6 +10,7 @@ import { publishedReleaseStatus } from '../bundle-emitter/publication-outcome.ts
 import type { BuildAndPublishResult } from './package-publication.ts';
 import {
     releaseAnalysisClassification,
+    type ChangedReleaseClassification,
     type PackageReleaseAnalysis,
     type PackageReleaseAnalysisClassification,
     type ReleaseAnalysis
@@ -168,6 +169,15 @@ function isDependencyOnlyPublishedChange(
     return packageManifestChangeIsDependencyOnly(previousIndex, newIndex);
 }
 
+export function classifyChangedRelease(
+    previousFiles: readonly FileDescription[],
+    newFiles: readonly FileDescription[]
+): ChangedReleaseClassification {
+    return isDependencyOnlyPublishedChange(previousFiles, newFiles)
+        ? releaseAnalysisClassification.dependencyOnly
+        : releaseAnalysisClassification.substantive;
+}
+
 export function classifyPackageRelease(
     buildResult: BuildAndPublishResult,
     newFiles: readonly FileDescription[]
@@ -188,16 +198,8 @@ export function classifyPackageRelease(
         };
     }
 
-    const isDependencyOnly = isDependencyOnlyPublishedChange(
-        buildResult.previousReleaseArtifacts.value.files,
-        newFiles
-    );
-    const classification: PackageReleaseAnalysisClassification = isDependencyOnly
-        ? releaseAnalysisClassification.dependencyOnly
-        : releaseAnalysisClassification.substantive;
-
     return {
-        classification,
+        classification: classifyChangedRelease(buildResult.previousReleaseArtifacts.value.files, newFiles),
         latestPublishedAt: buildResult.previousReleaseArtifacts.value.publishedAt,
         latestPublishedVersion: buildResult.previousReleaseArtifacts.value.version,
         name: buildResult.bundle.name

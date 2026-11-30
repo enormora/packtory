@@ -24,7 +24,6 @@ export function releasePackage(overrides: ReleasePlanPackageOverrides = {}): Rel
     return {
         name: 'package-a',
         nextVersion: '1.0.1',
-        releaseClassification: 'substantive',
         currentGitHead: 'new-head',
         artifactFiles: [ 'index.js' ],
         sourceFiles: [ 'source/package-a.ts' ],

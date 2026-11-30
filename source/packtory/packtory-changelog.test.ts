@@ -29,7 +29,6 @@ function releasePackage(overrides: ReleasePlanPackageOverrides): ReleasePlanPack
     return {
         name: 'package-a',
         nextVersion: '1.0.1',
-        releaseClassification: 'substantive',
         currentGitHead: 'current-head',
         artifactFiles: [ 'dist/index.js' ],
         sourceFiles: [ 'source/package-a.ts' ],

@@ -73,8 +73,7 @@ async function releasePlanFor(input: ReleasePlanFixture): ReturnType<typeof crea
                 mainPackageManifest: input.mainPackageManifest ?? {}
             },
             currentGitHead: undefined,
-            releaseArtifactFiles: input.currentArtifactFiles,
-            releaseClassification: 'substantive'
+            releaseArtifactFiles: input.currentArtifactFiles
         }
     );
 }

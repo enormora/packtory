@@ -13,7 +13,6 @@ import {
     type ReleasePlanMapperDependencies
 } from './release-plan.ts';
 import type { ResolvedPackage } from './resolved-package.ts';
-import { classifyPackageRelease } from './release-analysis.ts';
 import type { PublishStageDependencies } from './stages/publish-stage.ts';
 
 type ReleasePlanArtifactDependencies = {
@@ -44,8 +43,7 @@ async function createPackagePlan(input: CreatePackagePlanInput): Promise<Release
     return createReleasePlanPackage(input, resolvedPackage.analyzedBundle, input.buildResult, {
         changelogSourceOptions: resolvedPackage.resolveOptions,
         currentGitHead: input.currentGitHead,
-        releaseArtifactFiles,
-        releaseClassification: classifyPackageRelease(input.buildResult, releaseArtifactFiles).classification
+        releaseArtifactFiles
     });
 }
 

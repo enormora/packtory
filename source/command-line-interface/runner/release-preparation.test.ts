@@ -300,6 +300,7 @@ suite('release-preparation', function () {
                 ...createReleasePackage(),
                 artifactState: 'unchanged',
                 changed: false,
+                releaseClassification: 'unchanged',
                 changedArtifactFiles: []
             } ]),
             false

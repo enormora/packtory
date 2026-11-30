@@ -5,11 +5,11 @@ import {
     type PullRequestChangedFileShape
 } from '../test-libraries/pull-request-log-fixtures.ts';
 import { expandChangelogSourceFilesForHistory } from './changelog-source-file-history.ts';
-import type { ReleasePlanPackage } from './packtory-results.ts';
+import type { ChangedReleaseClassification, ReleasePlanPackage } from './packtory-results.ts';
 
 function packagePlan(
     changelogSourceFiles: readonly string[],
-    releaseClassification: ReleasePlanPackage['releaseClassification'] = 'substantive'
+    releaseClassification: ChangedReleaseClassification = 'substantive'
 ): ReleasePlanPackage {
     return {
         name: 'package-a',

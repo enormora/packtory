@@ -4,6 +4,7 @@ import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts'
 import type { FileDescription } from '../file-manager/file-description.ts';
 import { buildFileSetDiff } from '../report/release-diff/file-set-diff.ts';
 import { canonicalizeReleaseArtifactFiles } from '../bundle-emitter/release-artifact-canonicalizer.ts';
+import { classifyChangedRelease } from './release-analysis.ts';
 import {
     releaseAnalysisClassification,
     type ReleasePlanArtifacts,
@@ -40,15 +41,13 @@ type ChangelogSourceInputOptions = {
 type ReleasePlanPackageInput = {
     readonly changelogSourceOptions: ChangelogSourceInputOptions;
     readonly currentGitHead: string | undefined;
-    readonly releaseClassification: ReleasePlanPackage['releaseClassification'];
     readonly releaseArtifactFiles: readonly FileDescription[];
 };
 type AttributedChangelogSourceFilesInput = {
     readonly analyzedBundle: AnalyzedBundle;
+    readonly artifacts: ReleasePlanArtifacts;
     readonly changelogSourceFiles: readonly string[];
-    readonly changedArtifactFiles: readonly string[];
     readonly dependencies: ReleasePlanMapperDependencies;
-    readonly releaseClassification: ReleasePlanPackage['releaseClassification'];
 };
 
 export type ReleasePlanMapperDependencies = ChangelogSourceAttributionDependencies;
@@ -121,6 +120,7 @@ function releasePlanArtifactsFrom(
         return {
             artifactState: comparison.state,
             changed: true,
+            releaseClassification: releaseAnalysisClassification.firstPublish,
             previousVersion: undefined,
             previousGitHead: undefined,
             latestRegistryMetadata: undefined,
@@ -134,11 +134,18 @@ function releasePlanArtifactsFrom(
         latestRegistryMetadata: { version, gitHead, publishedAt }
     };
     return comparison.state === 'unchanged'
-        ? { ...previousRelease, artifactState: comparison.state, changed: false, changedArtifactFiles: [] }
+        ? {
+            ...previousRelease,
+            artifactState: comparison.state,
+            changed: false,
+            releaseClassification: releaseAnalysisClassification.unchanged,
+            changedArtifactFiles: []
+        }
         : {
             ...previousRelease,
             artifactState: comparison.state,
             changed: true,
+            releaseClassification: classifyChangedRelease(comparison.previous.files, newFiles),
             changedArtifactFiles: diffArtifactFiles(comparison.previous.files, newFiles)
         };
 }
@@ -151,12 +158,8 @@ function previousManifestContent(files: readonly FileDescription[] | undefined):
         ?.content;
 }
 
-function shouldAttributeAllBundleSources(releaseClassification: ReleasePlanPackage['releaseClassification']): boolean {
-    return releaseClassification === releaseAnalysisClassification.unchanged;
-}
-
 async function attributedChangelogSourceFiles(input: AttributedChangelogSourceFilesInput): Promise<readonly string[]> {
-    if (shouldAttributeAllBundleSources(input.releaseClassification)) {
+    if (input.artifacts.releaseClassification === releaseAnalysisClassification.unchanged) {
         return attributeChangelogSourceFiles(input.dependencies, input.analyzedBundle, input.changelogSourceFiles);
     }
 
@@ -164,7 +167,7 @@ async function attributedChangelogSourceFiles(input: AttributedChangelogSourceFi
         input.dependencies,
         input.analyzedBundle,
         input.changelogSourceFiles,
-        new Set(input.changedArtifactFiles)
+        new Set(input.artifacts.changedArtifactFiles)
     );
 }
 
@@ -186,7 +189,6 @@ export async function createReleasePlanPackage(
     return {
         name: buildResult.bundle.name,
         nextVersion: buildResult.bundle.version,
-        releaseClassification: input.releaseClassification,
         currentGitHead: input.currentGitHead,
         ...artifacts,
         artifactFiles: packageRelativeFiles(input.releaseArtifactFiles),
@@ -195,10 +197,9 @@ export async function createReleasePlanPackage(
         changelogDependencyUpdates,
         changelogSourceFiles: await attributedChangelogSourceFiles({
             analyzedBundle,
-            changedArtifactFiles: artifacts.changedArtifactFiles,
+            artifacts,
             changelogSourceFiles,
-            dependencies,
-            releaseClassification: input.releaseClassification
+            dependencies
         })
     };
 }

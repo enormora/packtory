@@ -7,6 +7,7 @@ import type {
     ResultFailureType
 } from '../../test-libraries/public-package-api-expectations.ts';
 import type {
+    PackageReleaseAnalysis,
     ReleasePlan,
     ReleasePlanPackage,
     ReleasePlanRegistryMetadata,
@@ -57,6 +58,24 @@ describe('ReleasePlanResult', function () {
         expect<Changed['changed']>().type.toBe<true>();
         expect<Unchanged['changed']>().type.toBe<false>();
         expect<Unchanged['changedArtifactFiles']>().type.toBe<readonly []>();
+    });
+
+    test('the artifact state fixes the possible release classifications', function () {
+        type First = Extract<ReleasePlanPackage, { readonly artifactState: 'first-publish'; }>;
+        type Changed = Extract<ReleasePlanPackage, { readonly artifactState: 'changed'; }>;
+        type Unchanged = Extract<ReleasePlanPackage, { readonly artifactState: 'unchanged'; }>;
+
+        expect<First['releaseClassification']>().type.toBe<'first-publish'>();
+        expect<Changed['releaseClassification']>().type.toBe<'dependency-only' | 'substantive'>();
+        expect<Unchanged['releaseClassification']>().type.toBe<'unchanged'>();
+    });
+
+    test('only an existing release has a published version', function () {
+        type First = Extract<PackageReleaseAnalysis, { readonly classification: 'first-publish'; }>;
+        type Existing = Exclude<PackageReleaseAnalysis, First>;
+
+        expect<First['latestPublishedVersion']>().type.toBe<undefined>();
+        expect<Existing['latestPublishedVersion']>().type.toBe<string>();
     });
 
     test('registry metadata exposes the latest version, publish date, and git head', function () {

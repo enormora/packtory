@@ -7,7 +7,7 @@ import {
 import { suite, test } from 'mocha';
 import { createPullRequestLogEngineFactory } from '../../source/changelog/pull-request-log.ts';
 import { generateChangelogOutputs } from '../../source/packtory/packtory-changelog.ts';
-import type { ReleasePlanPackage } from '../../source/packtory/packtory-results.ts';
+import type { ChangedReleaseClassification, ReleasePlanPackage } from '../../source/packtory/packtory-results.ts';
 import { createChangelogGitRepository } from './changelog-git-repository.ts';
 import type {
     DeterministicGitHubApplicationProgrammingInterfaceScenario,
@@ -43,7 +43,7 @@ type PackagePlanInput = {
     readonly changelogDependencyNames: readonly string[];
     readonly changelogDependencyUpdates: ReleasePlanPackage['changelogDependencyUpdates'];
     readonly changelogSourceFiles: readonly string[];
-    readonly releaseClassification: ReleasePlanPackage['releaseClassification'];
+    readonly releaseClassification: ChangedReleaseClassification;
 };
 type ChangelogScenarioInput = {
     readonly includeReadmeContentChange: boolean;
