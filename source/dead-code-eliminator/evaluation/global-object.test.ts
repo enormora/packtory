@@ -26,6 +26,18 @@ function methodValue(bundle: string, methodBody: string): unknown {
     });
 }
 
+const writingPackage = {
+    'index.js': 'globalThis.__colorConfig ?? (globalThis.__colorConfig = { mode: 1 });\n' +
+        'export const make = { method() { return globalThis.__colorConfig.mode; }, ' +
+        'reset() { globalThis.__colorConfig = { mode: 2 }; } };'
+};
+const evaluatingPackage = {
+    'index.js': 'import { run } from "./helper.js";\n' +
+        'globalThis.__colorConfig ?? (globalThis.__colorConfig = { mode: 1 });\n' +
+        'export const make = { method() { return globalThis.__colorConfig.mode; }, run };',
+    'helper.js': 'export function run(code) { return eval(code); }'
+};
+
 suite('global object', function () {
     for (
         const [ methodBody, expected ] of [
@@ -46,10 +58,6 @@ suite('global object', function () {
         const [ bundle, methodBody ] of [
             [
                 `${importMake}\nglobalThis["__colorConfig"] = { mode: 2 };\nconst value = make.method();`,
-                'return globalThis.__colorConfig.mode;'
-            ],
-            [
-                `${importMake}\nundeclaredSetup();\nconst value = make.method();`,
                 'return globalThis.__colorConfig.mode;'
             ],
             [
@@ -90,4 +98,44 @@ suite('global object', function () {
     test('does not assume a missing global for bundle code', function () {
         assert.strictEqual(valueWithPackage('all', 'const value = globalThis.anything;', {}), undefined);
     });
+
+    test('assumes that a host function does not define global properties', function () {
+        assert.deepStrictEqual(
+            methodValue(
+                `${importMake}\nundeclaredSetup();\nconst value = make.method();`,
+                'return globalThis.__colorConfig.mode;'
+            ),
+            evaluated(1)
+        );
+    });
+
+    for (
+        const [ name, setup, dependency, expected ] of [
+            [ 'trusts it while no load-time code calls a writing function', '', writingPackage, evaluated(1) ],
+            [
+                'distrusts it after load-time code calls a writing function',
+                'make.reset();\n',
+                writingPackage,
+                undefined
+            ],
+            [ 'trusts it while no load-time code calls an evaluating function', '', evaluatingPackage, evaluated(1) ],
+            [
+                'distrusts it after load-time code calls an evaluating function',
+                'make.run("1");\n',
+                evaluatingPackage,
+                undefined
+            ]
+        ] as const
+    ) {
+        test(`${name} of a package`, function () {
+            const value = valueInBundle({
+                analyzed: 'bundle',
+                bundle: { 'index.js': `${importMake}\n${setup}const value = make.method();` },
+                dependency,
+                entry: 'index.js',
+                select: topLevelValue
+            });
+            assert.deepStrictEqual(value, expected);
+        });
+    }
 });

@@ -113,6 +113,10 @@ export function intrinsicPrototypeMember(owners: readonly string[], key: string)
     return member;
 }
 
+export function isIntrinsicGlobalName(name: string | undefined): boolean {
+    return intrinsicTable().has(String(name));
+}
+
 export function intrinsicHasMember(owner: string, key: string): boolean {
     return intrinsicTable().has(`${owner}.${key}`);
 }

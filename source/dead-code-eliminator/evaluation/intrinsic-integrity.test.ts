@@ -152,6 +152,15 @@ suite('intrinsic-integrity', function () {
         }
     });
 
+    test('keeps intrinsics intact when a declared global object name receives an unknown write', function () {
+        const project = createProject({
+            withFiles: [ { filePath: '/globals.d.ts', content: 'declare var self: any;' } ]
+        });
+        const source = project.createSourceFile('/module.js', 'self["flag"] = 1;\nexport {};');
+        establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
+        assert.strictEqual(intrinsicIntegrityOf(source).isIntact(symbolConstructor), true);
+    });
+
     suite('bundle scope', function () {
         test('treats intrinsics as untrusted when no bundle integrity was established', function () {
             const reader = createProject().createSourceFile('/reader.js', 'export const key = Symbol("x");');

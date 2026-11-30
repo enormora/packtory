@@ -10,7 +10,7 @@ import { bindingShapeIsStable } from '../binding-stability.ts';
 import { breadthFirstClosure } from '../../directed-graph/breadth-first-closure.ts';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { isPackageSource } from './package-export.ts';
-import type { StateRoot } from './global-object.ts';
+import type { GlobalObjectWriters, StateRoot } from './global-object.ts';
 import { packageRootOf, resolvedDependencies } from './package-module-graph.ts';
 import { createReachability, createRecursionSafeMemo, type Memo } from './state-root-reachability.ts';
 import { resolveModuleOnce } from './package-resolution.ts';
@@ -85,6 +85,17 @@ function createImporters(
     };
 }
 
+type Importers = (module: SourceFile) => ReadonlySet<SourceFile>;
+
+function mayRunBefore(importersOf: Importers, earlier: Statement, later: Statement): boolean {
+    const earlierSource = earlier.getSourceFile();
+    const laterSource = later.getSourceFile();
+    if (earlierSource === laterSource) {
+        return earlier.getPos() <= later.getPos();
+    }
+    return !importersOf(laterSource).has(earlierSource) || importersOf(earlierSource).has(laterSource);
+}
+
 function topLevelStatements(sources: readonly SourceFile[]): readonly Statement[] {
     return sources.flatMap(function (source) {
         return source.getStatements();
@@ -94,33 +105,25 @@ function topLevelStatements(sources: readonly SourceFile[]): readonly Statement[
 export function createPackageStateTrust(
     bundleSources: readonly SourceFile[],
     resolve: RuntimeModuleResolver,
-    isClean: StatementCleanliness
+    isClean: StatementCleanliness,
+    globalObjectWriters: () => GlobalObjectWriters
 ): PackageStateTrust {
     const sources = bundleSources.filter(function (source) {
         return !isPackageSource(source) && !source.isDeclarationFile();
     });
     const importersOf = createImporters(sources, resolve);
     const stableRoots = createMemo<StateRoot, boolean>();
-    const reachingStatements = createMemo<StateRoot, readonly Statement[]>();
+    const reachingStatements = createMemo<string, readonly Statement[]>();
     const cleanStatements = createRecursionSafeMemo<Statement>();
-    const trustedStatements = createMemo<StateRoot, Memo<Statement, boolean>>();
+    const trustedStatements = createMemo<string, Memo<Statement, boolean>>();
 
-    function mayRunBefore(earlier: Statement, later: Statement): boolean {
-        const earlierSource = earlier.getSourceFile();
-        const laterSource = later.getSourceFile();
-        if (earlierSource === laterSource) {
-            return earlier.getPos() <= later.getPos();
-        }
-        return !importersOf(laterSource).has(earlierSource) || importersOf(earlierSource).has(laterSource);
-    }
-
-    function statementsBefore(root: StateRoot, statement: Statement): readonly Statement[] {
+    function statementsBefore(root: string, statement: Statement): readonly Statement[] {
         const candidates = reachingStatements(root, function () {
             return topLevelStatements(sources).filter(createReachability(root));
         });
         function earlierThan(current: Statement): readonly Statement[] {
             return candidates.filter(function (candidate) {
-                return !candidate.wasForgotten() && mayRunBefore(candidate, current);
+                return !candidate.wasForgotten() && mayRunBefore(importersOf, candidate, current);
             });
         }
         return Array.from(closureOf(earlierThan(statement), earlierThan));
@@ -134,17 +137,27 @@ export function createPackageStateTrust(
         });
     }
 
+    function trustsPackageAt(root: string, statement: Statement): boolean {
+        const trusted = trustedStatements(root, createMemo<Statement, boolean>);
+        return trusted(statement, function () {
+            return consumersKeepShape(root) && statementsBefore(root, statement).every(function (earlier) {
+                return cleanStatements(earlier, function () {
+                    return isClean(earlier);
+                });
+            });
+        });
+    }
+
     return {
         consumersKeepShape,
         trustsAt(root, statement) {
-            const trusted = trustedStatements(root, createMemo<Statement, boolean>);
-            return trusted(statement, function () {
-                return consumersKeepShape(root) && statementsBefore(root, statement).every(function (earlier) {
-                    return cleanStatements(earlier, function () {
-                        return isClean(earlier);
-                    });
+            if (typeof root !== 'string') {
+                const writers = globalObjectWriters();
+                return !writers.bundleWritesGlobals && writers.packageRoots.every(function (writer) {
+                    return trustsPackageAt(writer, statement);
                 });
-            });
+            }
+            return trustsPackageAt(root, statement);
         }
     };
 }

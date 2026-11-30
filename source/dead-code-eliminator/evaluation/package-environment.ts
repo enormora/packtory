@@ -7,6 +7,7 @@ import { createPackageState } from './package-initialization.ts';
 import { createPackageModules } from './package-module.ts';
 import { createPackageStateTrust } from './package-state-trust.ts';
 import { createStatementCleanliness } from './statement-cleanliness.ts';
+import { globalObjectWriters } from './global-object-trust.ts';
 
 export type PackageEnvironment = Pick<
     EvaluationEnvironment,
@@ -18,7 +19,9 @@ export function createPackageEnvironment(
     resolveModule: RuntimeModuleResolver
 ): PackageEnvironment {
     const packages = createPackageModules(createPackageState(sources, resolveModule));
-    const trust = createPackageStateTrust(sources, resolveModule, createStatementCleanliness());
+    const trust = createPackageStateTrust(sources, resolveModule, createStatementCleanliness(), function () {
+        return globalObjectWriters(sources);
+    });
     return {
         packageModule: packages.moduleOf,
         globalObject: { value: packages.globalObject },

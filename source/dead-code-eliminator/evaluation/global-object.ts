@@ -1,6 +1,6 @@
 import { ts, type Identifier, type Node as TypeScriptMorphNode } from 'ts-morph';
 import type { AbstractValue } from './abstract-value.ts';
-import { evaluationEnvironmentOf, intrinsicIntegrityOf } from './evaluation-environment.ts';
+import { evaluationEnvironmentOf } from './evaluation-environment.ts';
 import { resolvesToGlobal } from './global-reference.ts';
 import { intrinsicGlobalValue, intrinsicNamedValue } from './intrinsic-value.ts';
 import { evaluated } from './primitive-value.ts';
@@ -9,6 +9,11 @@ import { isPackageSource } from './package-export.ts';
 export type GlobalObjectRoot = Readonly<Record<string, never>>;
 
 export const globalObjectRoot: GlobalObjectRoot = {};
+
+export type GlobalObjectWriters = {
+    readonly bundleWritesGlobals: boolean;
+    readonly packageRoots: readonly string[];
+};
 
 export type StateRoot = GlobalObjectRoot | string;
 
@@ -22,8 +27,7 @@ export function globalMemberValue(key: string, site: TypeScriptMorphNode): Abstr
     if (intrinsic !== undefined || !isPackageSource(site.getSourceFile())) {
         return intrinsic;
     }
-    const intact = intrinsicIntegrityOf(site.getSourceFile()).isIntact([ key ]);
-    return intact && !isDeclaredGlobal(key, site) ? evaluated(undefined) : undefined;
+    return isDeclaredGlobal(key, site) ? undefined : evaluated(undefined);
 }
 
 function globalObjectValue(identifier: Identifier): AbstractValue | undefined {

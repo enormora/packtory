@@ -1,5 +1,4 @@
 import { SyntaxKind, type Identifier, type Node as TypeScriptMorphNodeType } from 'ts-morph';
-import { globalObjectRoot, type StateRoot } from './global-object.ts';
 import { isPackageSource } from './package-export.ts';
 import { packageRootOf } from './package-module-graph.ts';
 
@@ -25,20 +24,12 @@ function referencedDeclarations(identifier: Identifier): readonly TypeScriptMorp
     return target?.getDeclarations() ?? [];
 }
 
-function globalObjectNames(): ReadonlySet<string> {
-    return new Set([ 'global', 'self', 'window' ]);
-}
-
-export function createReachability(root: StateRoot): (node: TypeScriptMorphNodeType) => boolean {
+export function createReachability(root: string): (node: TypeScriptMorphNodeType) => boolean {
     const memo = createRecursionSafeMemo<TypeScriptMorphNodeType>();
     return function reaches(node: TypeScriptMorphNodeType): boolean {
         return memo(node, function () {
             return node.getDescendantsOfKind(SyntaxKind.Identifier).some(function (identifier) {
-                const declarations = referencedDeclarations(identifier);
-                if (declarations.length === 0 || globalObjectNames().has(identifier.getText())) {
-                    return root === globalObjectRoot;
-                }
-                return declarations.some(function (declaration) {
+                return referencedDeclarations(identifier).some(function (declaration) {
                     const source = declaration.getSourceFile();
                     if (isPackageSource(source)) {
                         return packageRootOf(source) === root;
