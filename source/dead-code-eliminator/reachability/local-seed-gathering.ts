@@ -94,23 +94,30 @@ type SeedRecording = {
     readonly exportGraph: ExportGraph;
 };
 
-type GatheredSeeds = Readonly<Pick<Set<string>, 'add' | 'has'>>;
+type LocatedSeed = { readonly file: ClassifiedFileBindings; readonly seed: LocalSeed; };
+type SeedRegistration = Readonly<Pick<Map<string, LocatedSeed>, 'get' | 'set'>>;
 
-function addSeed(seeds: GatheredSeeds, file: ClassifiedFileBindings, seed: LocalSeed, recording: SeedRecording): void {
+function addSeed(seeds: SeedRegistration, file: ClassifiedFileBindings, seed: LocalSeed): void {
+    const located = seeds.get(seed.bindingIdentifier) ?? { file, seed };
+    seeds.set(seed.bindingIdentifier, located);
+}
+
+function recordSeeds(seeds: ReadonlyMap<string, LocatedSeed>, recording: SeedRecording): void {
     const { bundleName, exportGraph, trace } = recording;
-    if (seeds.has(seed.bindingIdentifier)) {
+    if (trace === undefined) {
         return;
     }
-    seeds.add(seed.bindingIdentifier);
-    if (trace !== undefined && !exportGraph.nodes.has(seed.bindingIdentifier)) {
-        emitRetentionSeed(trace, {
-            type: 'local-seed-added',
-            bundleName,
-            bindingIdentifier: seed.bindingIdentifier,
-            inputFilePath: file.inputFilePath,
-            line: file.originalLineFor(seed.statement),
-            reason: seed.reason
-        });
+    for (const { file, seed } of seeds.values()) {
+        if (!exportGraph.nodes.has(seed.bindingIdentifier)) {
+            emitRetentionSeed(trace, {
+                type: 'local-seed-added',
+                bundleName,
+                bindingIdentifier: seed.bindingIdentifier,
+                inputFilePath: file.inputFilePath,
+                line: file.originalLineFor(seed.statement),
+                reason: seed.reason
+            });
+        }
     }
 }
 
@@ -130,20 +137,20 @@ export function gatherLocalSeeds(
     input: LocalSeedGatheringInput,
     exportGraph: ExportGraph
 ): Set<string> {
-    const seeds = new Set<string>();
+    const seeds = new Map<string, LocatedSeed>();
     const context = { exportGraph, declarationIndex: input.declarationIndex };
-    const recording = { bundleName: input.bundleName, trace: input.trace, exportGraph };
     for (const file of input.files) {
         const isEntry = input.entryPointFilePaths.has(file.targetFilePath);
         seedsForFile(file, isEntry, context).forEach(function (seed) {
-            addSeed(seeds, file, seed, recording);
+            addSeed(seeds, file, seed);
         });
     }
     const evaluationBindings = new Set(exportGraph.roots().flatMap(exportGraph.bindingDependencies));
     for (const file of input.files) {
         moduleEvaluationSeeds(file, evaluationBindings).forEach(function (seed) {
-            addSeed(seeds, file, seed, recording);
+            addSeed(seeds, file, seed);
         });
     }
-    return seeds;
+    recordSeeds(seeds, { bundleName: input.bundleName, trace: input.trace, exportGraph });
+    return new Set(seeds.keys());
 }
