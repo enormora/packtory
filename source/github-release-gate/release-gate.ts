@@ -158,14 +158,12 @@ function getElapsedFlags(
     };
 }
 
-type BranchActivityEvent = 'committed' | 'head_ref_deleted' | 'head_ref_force_pushed' | 'head_ref_restored';
-
-const branchActivityEvents: ReadonlySet<string | undefined> = new Set<BranchActivityEvent>([
-    'committed',
-    'head_ref_deleted',
-    'head_ref_force_pushed',
-    'head_ref_restored'
-]);
+function isBranchActivityEvent(event: PullRequestTimelineEvent['event']): boolean {
+    return event === 'committed' ||
+        event === 'head_ref_deleted' ||
+        event === 'head_ref_force_pushed' ||
+        event === 'head_ref_restored';
+}
 
 function lastRelevantActivityAtFor(input: GitHubReleaseGateInput, mainHeadContinuousIntegrationSuccessAt: Date): Date {
     const otherActivityDates: Date[] = Array.from(
@@ -184,7 +182,7 @@ export function selectPullRequestActivityAt(
 ): Date {
     const branchActivityDates: Date[] = [];
     for (const event of timelineEvents) {
-        if (branchActivityEvents.has(event.event)) {
+        if (isBranchActivityEvent(event.event)) {
             branchActivityDates.push(event.createdAt);
         }
     }
