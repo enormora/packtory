@@ -29,7 +29,7 @@ import {
 } from './evaluation-context.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
 import {
-    arrayLengthOf,
+    knownArrayLength,
     prototypeChain,
     readProperty,
     slotStore,
@@ -88,19 +88,12 @@ function iterate(
     return normalCompletion;
 }
 
-function arrayLength(array: AllocatedRecord, context: EvaluationContext): number | undefined {
-    const store = slotStore(array, context);
-    const length = store === undefined ? undefined : arrayLengthOf(store);
-    return array.prototype === 'array' ? length : undefined;
-}
-
 function arrayElements(
     statement: ForOfStatement,
     iterated: AbstractValue,
     context: EvaluationContext
 ): readonly IterationValue[] | undefined {
-    const array = objectOfResult(iterated);
-    const length = array === undefined ? undefined : arrayLength(array, context);
+    const length = knownArrayLength(iterated, context);
     const iteratorIsIntact = intrinsicIntegrityOf(statement.getSourceFile())
         .isIntact([ 'Array', 'prototype', '@@iterator' ]);
     if (length === undefined || !iteratorIsIntact) {

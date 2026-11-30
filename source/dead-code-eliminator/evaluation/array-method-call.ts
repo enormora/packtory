@@ -5,6 +5,7 @@ import {
     arrayLengthOf,
     createArrayRecord,
     dataSlot,
+    knownArrayLength,
     propertyPresence,
     readProperty,
     slotStore,
@@ -23,13 +24,6 @@ function pushedLength(invocation: Invocation, context: EvaluationContext): Abstr
         return store.defineSlot(String(arrayLengthOf(store)), dataSlot(value));
     });
     return pushed ? evaluated(arrayLengthOf(store)) : undefined;
-}
-
-function arrayLength(array: AbstractValue, context: EvaluationContext): number | undefined {
-    const record = objectOfResult(array);
-    const store = record === undefined ? undefined : slotStore(record, context);
-    const length = store === undefined ? undefined : arrayLengthOf(store);
-    return record?.prototype === 'array' ? length : undefined;
 }
 
 type MapCall = {
@@ -66,7 +60,7 @@ function mapCall(invocation: Invocation, array: AbstractValue): MapCall | undefi
 
 function mappedArray(invocation: Invocation, context: EvaluationContext): AbstractValue | undefined {
     const array = invocation.thisValue ?? evaluated(undefined);
-    const length = arrayLength(array, context);
+    const length = knownArrayLength(array, context);
     const call = mapCall(invocation, array);
     if (length === undefined || call === undefined) {
         return undefined;

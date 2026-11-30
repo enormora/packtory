@@ -509,3 +509,10 @@ export function arrayLengthOf(store: SlotStore): number | undefined {
     const length = store.ownSlot('length')?.value;
     return length !== undefined && isPrimitiveResult(length) ? Number(length.value) : undefined;
 }
+
+export function knownArrayLength(array: AbstractValue, context: EvaluationContext): number | undefined {
+    const record = objectOfResult(array);
+    const store = record === undefined ? undefined : slotStore(record, context);
+    const length = store === undefined ? undefined : arrayLengthOf(store);
+    return record?.prototype === 'array' ? length : undefined;
+}
