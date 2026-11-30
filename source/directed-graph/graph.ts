@@ -144,25 +144,36 @@ function nextTopologicalGeneration<TNode>(
 
 type TopologicalLayers<TNode> = {
     readonly generations: DependencyGenerations<TNode>;
-    readonly hasUnscheduledNodes: boolean;
+    readonly unscheduledNodes: ReadonlySet<TNode>;
 };
 
 function collectTopologicalLayers<TNode>(
     candidates: readonly TopologyCandidate<TNode>[]
 ): TopologicalLayers<TNode> {
-    const generations: NonEmptyGeneration<TNode>[] = [];
     const unscheduled = new Set(candidates);
     let generation: readonly TopologyCandidate<TNode>[] = candidates.filter(function (candidate) {
         return candidate.isReady();
     });
-    for (let remaining = candidates.length; remaining > 0 && hasAtLeast(generation, 1); remaining -= 1) {
-        generations.push(map(generation, function (candidate) {
+    const generations = candidates.reduce<NonEmptyGeneration<TNode>[]>(function (layers) {
+        if (!hasAtLeast(generation, 1)) {
+            return layers;
+        }
+
+        layers.push(map(generation, function (candidate) {
             unscheduled.delete(candidate);
             return candidate.node;
         }));
         generation = nextTopologicalGeneration(generation);
-    }
-    return { generations, hasUnscheduledNodes: unscheduled.size > 0 };
+        return layers;
+    }, []);
+    return {
+        generations,
+        unscheduledNodes: new Set(
+            unscheduled.values().map(function ({ node }) {
+                return node;
+            })
+        )
+    };
 }
 
 export function dependencyTopologyOf<TNode>(
@@ -171,7 +182,12 @@ export function dependencyTopologyOf<TNode>(
     nameOf: (node: TNode) => string
 ): Result<DependencyGenerations<TNode>, DependencyTopologyIssues> {
     const layers = collectTopologicalLayers(topologyCandidates(nodes, prerequisitesFor));
-    const cycles = layers.hasUnscheduledNodes ? detectGraphCycles(nodes, prerequisitesFor) : [];
+    const cycles = detectGraphCycles(
+        nodes.filter(function (node) {
+            return layers.unscheduledNodes.has(node);
+        }),
+        prerequisitesFor
+    );
     if (hasAtLeast(cycles, 1)) {
         return Result.err(map(cycles, function (cycle) {
             return `Unexpected cyclic dependency path: [${cycle.map(nameOf).join('→')}]`;
