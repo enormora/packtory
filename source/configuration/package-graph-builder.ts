@@ -59,11 +59,21 @@ function dependencyClosure(entry: PackageNode): readonly PackageDependencySource
 
 function schedulePackage(entry: PackageNode): PackageWithPlan {
     const { configuration, source } = entry;
+    const bundleDependencies = entry.bundleDependencies.map(function (dependency) {
+        return dependency.source;
+    });
+    const bundlePeerDependencies = entry.bundlePeerDependencies.map(function (dependency) {
+        return dependency.source;
+    });
     const bundleDependencyClosureNames = dependencyClosure(entry);
     const packageConfiguration = {
         ...configuration,
-        bundleDependencies: configuration.bundleDependencies ?? [],
-        bundlePeerDependencies: configuration.bundlePeerDependencies ?? [],
+        bundleDependencies: bundleDependencies.map(function ({ packageName }) {
+            return packageName;
+        }),
+        bundlePeerDependencies: bundlePeerDependencies.map(function ({ packageName }) {
+            return packageName;
+        }),
         bundleDependencyClosureNames: bundleDependencyClosureNames.map(function ({ packageName }) {
             return packageName;
         })
@@ -73,12 +83,8 @@ function schedulePackage(entry: PackageNode): PackageWithPlan {
             [boundPackagePlan]: true,
             packageConfiguration,
             source,
-            bundleDependencies: entry.bundleDependencies.map(function (dependency) {
-                return dependency.source;
-            }),
-            bundlePeerDependencies: entry.bundlePeerDependencies.map(function (dependency) {
-                return dependency.source;
-            }),
+            bundleDependencies,
+            bundlePeerDependencies,
             bundleDependencyClosureNames
         }
     };
