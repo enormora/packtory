@@ -113,7 +113,5 @@ export function removeUnreachableStatements(preparation: SourcePreparation): voi
             return sourceReplacement(statement, replacement);
         });
     });
-    if (edits.length > 0) {
-        preparation.applyEdits(edits);
-    }
+    preparation.applyEdits(edits);
 }
