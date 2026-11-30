@@ -25,10 +25,11 @@ export function findMatchingImportEntry(specifier: string, importsField: Imports
         if (key === specifier) {
             return entry;
         }
-        if (key.length > longestMatchLength && matchesImportPattern(specifier, key)) {
-            longestMatch = entry;
-            longestMatchLength = key.length;
+        if (key.length <= longestMatchLength || !matchesImportPattern(specifier, key)) {
+            continue;
         }
+        longestMatch = entry;
+        longestMatchLength = key.length;
     }
     return longestMatch ?? undefined;
 }
