@@ -7,7 +7,7 @@ import {
 import { suite, test } from 'mocha';
 import { createPullRequestLogEngineFactory } from '../../source/changelog/pull-request-log.ts';
 import { generateChangelogOutputs } from '../../source/packtory/packtory-changelog.ts';
-import type { ReleasePlanPackage } from '../../source/packtory/packtory.ts';
+import type { ReleasePlanPackage } from '../../source/packtory/packtory-results.ts';
 import { createChangelogGitRepository } from './changelog-git-repository.ts';
 import type {
     DeterministicGitHubApplicationProgrammingInterfaceScenario,

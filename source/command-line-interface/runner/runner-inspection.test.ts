@@ -3,8 +3,11 @@ import { stripVTControlCharacters } from 'node:util';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import { Result } from 'true-myth';
-import type { PackageFileInspection, PackageSymbolInspection } from '../../packtory/packtory.ts';
-import type { PackageInspectionFailure } from '../../packtory/packtory-results.ts';
+import type {
+    PackageFileInspection,
+    PackageSymbolInspection,
+    PackageInspectionFailure
+} from '../../packtory/packtory-results.ts';
 import { createRunner, expectSubcommandHelp } from '../../test-libraries/runner-test-support.ts';
 
 type InspectionScenario = {

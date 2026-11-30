@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { fake } from 'sinon';
 import { Result } from 'true-myth';
-import type { Packtory, ReleasePlanPackage } from '../packtory/packtory.ts';
+import type { Packtory, ReleasePlanPackage } from '../packtory/packtory-results.ts';
 import {
     runReleasePullRequestHandler,
     type ReleasePullRequestHandlerDependencies

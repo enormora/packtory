@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { Result } from 'true-myth';
-import type { BuildReport, Packtory } from '../../packtory/packtory.ts';
+import type { Packtory, BuildReport } from '../../packtory/packtory-results.ts';
 import { createFakeFileManager } from '../../test-libraries/fake-file-manager.ts';
 import { createEmptyReport, writeReports } from './report-persistence.ts';
 

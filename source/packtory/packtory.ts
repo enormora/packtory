@@ -49,90 +49,28 @@ import {
     createPublishAllOutcome,
     createReleaseDiffAllOutcome,
     createResolveAndLinkAllOutcome,
-    type BuildAndPublishAllOptions as BuildAndPublishAllOptionsBase,
-    type BuildReport as BuildReportBase,
-    type PackageReleaseAnalysis as PackageReleaseAnalysisBase,
-    type PackageReleaseAnalysisClassification as PackageReleaseAnalysisClassificationBase,
-    type PackageDependencyInspection as PackageDependencyInspectionBase,
-    type PackageDependencyInspectionOutcome as PackageDependencyInspectionOutcomeBase,
-    type PackageDependencyInspectionResult as PackageDependencyInspectionResultBase,
-    type PackageFileInspection as PackageFileInspectionBase,
-    type PackageSymbolInspection as PackageSymbolInspectionBase,
-    type PackageSymbolInspectionOutcome as PackageSymbolInspectionOutcomeBase,
-    type PackageSymbolInspectionResult as PackageSymbolInspectionResultBase,
-    type PackageFileInspectionOutcome as PackageFileInspectionOutcomeBase,
-    type PackageFileInspectionResult as PackageFileInspectionResultBase,
-    type PackageSideEffectsInspection as PackageSideEffectsInspectionBase,
-    type PackageSideEffectsInspectionOutcome as PackageSideEffectsInspectionOutcomeBase,
-    type PackageSideEffectsInspectionResult as PackageSideEffectsInspectionResultBase,
+    type BuildAndPublishAllOptions,
+    type PackageDependencyInspectionOutcome,
+    type PackageSideEffectsInspectionOutcome,
     type PackageTreeOutcome,
-    type PackAllOutcome as PackAllOutcomeBase,
-    type PackAllPublicOptions as PackAllPublicOptionsBase,
-    type PackAllResult as PackAllResultBase,
-    type PackOutcome as PackOutcomeBase,
-    type PackPublicOptions as PackPublicOptionsBase,
-    type PackResult as PackResultBase,
+    type PackAllOutcome,
+    type PackAllPublicOptions,
+    type PackOutcome,
+    type PackPublicOptions,
     type Packtory as PacktoryBase,
     type ProgressBroadcaster,
-    type PublishAllOutcome as PublishAllOutcomeBase,
-    type PublishAllResult as PublishAllResultBase,
-    type ReleaseAnalysis as ReleaseAnalysisBase,
-    type ReleaseAnalysisOutcome as ReleaseAnalysisOutcomeBase,
-    type ReleaseAnalysisResult as ReleaseAnalysisResultBase,
-    type ReleaseDiffAllOutcome as ReleaseDiffAllOutcomeBase,
-    type ReleaseDiffAllResult as ReleaseDiffAllResultBase,
-    type ReleasePlan as ReleasePlanBase,
-    type ReleasePlanOutcome as ReleasePlanOutcomeBase,
-    type ReleasePlanPackage as ReleasePlanPackageBase,
-    type ReleasePlanRegistryMetadata as ReleasePlanRegistryMetadataBase,
-    type ReleasePlanResult as ReleasePlanResultBase,
-    type ResolveAndLinkFailure as ResolveAndLinkFailureBase,
-    type ResolveAndLinkAllOptions as ResolveAndLinkAllOptionsBase,
-    type ResolveAndLinkAllOutcome as ResolveAndLinkAllOutcomeBase,
-    type ResolveAndLinkAllResult as ResolveAndLinkAllResultBase
+    type PublishAllOutcome,
+    type PublishAllResult,
+    type ReleaseAnalysisOutcome,
+    type ReleaseDiffAllOutcome,
+    type ReleasePlanOutcome,
+    type ResolveAndLinkAllOptions,
+    type ResolveAndLinkAllOutcome
 } from './packtory-results.ts';
 import type { PackageProcessor } from './package-processor.ts';
 import type { Scheduler as PacktoryScheduler } from './scheduler.ts';
 import type { VersionSourceResolver } from './map-configuration.ts';
 
-export type BuildAndPublishAllOptions = BuildAndPublishAllOptionsBase;
-export type ResolveAndLinkAllOptions = ResolveAndLinkAllOptionsBase;
-export type BuildReport = BuildReportBase;
-export type PublishAllOutcome = PublishAllOutcomeBase;
-export type ResolveAndLinkAllOutcome = ResolveAndLinkAllOutcomeBase;
-export type ReleaseDiffAllOutcome = ReleaseDiffAllOutcomeBase;
-export type ReleaseAnalysisOutcome = ReleaseAnalysisOutcomeBase;
-export type ReleasePlanOutcome = ReleasePlanOutcomeBase;
-export type PackAllOutcome = PackAllOutcomeBase;
-export type PackAllResult = PackAllResultBase;
-export type PackAllPublicOptions = PackAllPublicOptionsBase;
-export type PackOutcome = PackOutcomeBase;
-export type PackResult = PackResultBase;
-export type PackPublicOptions = PackPublicOptionsBase;
-export type PublishAllResult = PublishAllResultBase;
-export type ResolveAndLinkAllResult = ResolveAndLinkAllResultBase;
-export type ReleaseDiffAllResult = ReleaseDiffAllResultBase;
-export type ReleaseAnalysisResult = ReleaseAnalysisResultBase;
-export type ReleasePlanResult = ReleasePlanResultBase;
-export type ReleaseAnalysis = ReleaseAnalysisBase;
-export type ReleasePlan = ReleasePlanBase;
-export type ReleasePlanPackage = ReleasePlanPackageBase;
-export type ReleasePlanRegistryMetadata = ReleasePlanRegistryMetadataBase;
-export type PackageReleaseAnalysis = PackageReleaseAnalysisBase;
-export type PackageReleaseAnalysisClassification = PackageReleaseAnalysisClassificationBase;
-export type PackageDependencyInspection = PackageDependencyInspectionBase;
-export type PackageDependencyInspectionOutcome = PackageDependencyInspectionOutcomeBase;
-export type PackageDependencyInspectionResult = PackageDependencyInspectionResultBase;
-export type PackageFileInspection = PackageFileInspectionBase;
-export type PackageSymbolInspection = PackageSymbolInspectionBase;
-export type PackageSymbolInspectionOutcome = PackageSymbolInspectionOutcomeBase;
-export type PackageSymbolInspectionResult = PackageSymbolInspectionResultBase;
-export type PackageFileInspectionOutcome = PackageFileInspectionOutcomeBase;
-export type PackageFileInspectionResult = PackageFileInspectionResultBase;
-export type PackageSideEffectsInspection = PackageSideEffectsInspectionBase;
-export type PackageSideEffectsInspectionOutcome = PackageSideEffectsInspectionOutcomeBase;
-export type PackageSideEffectsInspectionResult = PackageSideEffectsInspectionResultBase;
-export type ResolveAndLinkFailure = ResolveAndLinkFailureBase;
 export type Packtory = PacktoryBase;
 
 export type PacktoryDependencies = {

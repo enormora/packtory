@@ -4,7 +4,7 @@ import type {
     PullRequestLogEngineOptions
 } from '../../changelog/pull-request-log.ts';
 import type { FileManager } from '../../file-manager/file-manager.ts';
-import type { Packtory, ReleasePlanPackage, ReleasePlanResult } from '../../packtory/packtory.ts';
+import type { Packtory, ReleasePlanPackage, ReleasePlanResult } from '../../packtory/packtory-results.ts';
 import { generateChangelogOutputs } from '../../packtory/packtory-changelog.ts';
 import type { ConfigurationLoader } from '../configuration-loader.ts';
 import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';

@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { Result } from 'true-myth';
 import type { BuildReport, PackageReport } from '../aggregator/report-types.ts';
-import type { ReleaseDiffAllResult } from '../../packtory/packtory.ts';
+import type { ReleaseDiffAllResult } from '../../packtory/packtory-results.ts';
 import { createPackageReleaseDiff as releaseDiffPackage } from '../../test-libraries/release-diff-fixtures.ts';
 import { buildReleaseDiffDocument } from './release-diff-document.ts';
 

@@ -1,4 +1,4 @@
-import type { Packtory, ReleasePlanPackage } from '../../packtory/packtory.ts';
+import type { Packtory, ReleasePlanPackage } from '../../packtory/packtory-results.ts';
 import { printPublishFailure } from './failure-printing.ts';
 import type { GitHubReleaseClient } from './github-release-client.ts';
 import { collectGitHubReleaseNotes } from './github-release-notes.ts';

@@ -1,5 +1,5 @@
 import type { FileManager } from '../../file-manager/file-manager.ts';
-import type { BuildReport, Packtory } from '../../packtory/packtory.ts';
+import type { Packtory, BuildReport } from '../../packtory/packtory-results.ts';
 import { buildPreviewDocument } from '../../report/preview/preview-document.ts';
 import {
     renderHypertextMarkupLanguageReport

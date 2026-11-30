@@ -1,7 +1,12 @@
 import { match } from 'ts-pattern';
-import type { PackOutcome, Packtory } from '../../packtory/packtory.ts';
+import {
+    type Packtory,
+    type PackOutcome,
+    type PackFailure,
+    checksErrorType,
+    packPackageFailureType
+} from '../../packtory/packtory-results.ts';
 import { configurationErrorType, partialFailureType } from '../../packtory/operation-failures.ts';
-import { checksErrorType, packPackageFailureType, type PackFailure } from '../../packtory/packtory-results.ts';
 import type { ConfigurationLoader } from '../configuration-loader.ts';
 import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';
 import { getErrorSymbol, getSuccessSymbol } from './runner-symbols.ts';

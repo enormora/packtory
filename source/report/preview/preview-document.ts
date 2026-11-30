@@ -1,5 +1,5 @@
 import type { FileManager } from '../../file-manager/file-manager.ts';
-import type { PublishAllResult } from '../../packtory/packtory.ts';
+import type { PublishAllResult } from '../../packtory/packtory-results.ts';
 import { succeededResultsFrom } from '../../packtory/partial-result.ts';
 import type { ArtifactBadge, ArtifactStatus } from '../../progress/progress-broadcaster.ts';
 import type { BuildReport } from '../aggregator/report-types.ts';

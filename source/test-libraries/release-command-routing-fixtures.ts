@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { fake } from 'sinon';
 import { Result } from 'true-myth';
-import type { BuildReport } from '../packtory/packtory.ts';
+import type { BuildReport } from '../packtory/packtory-results.ts';
 import { createBuildReportFixture } from './preview-fixtures.ts';
 import {
     createRunner

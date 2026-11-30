@@ -8,7 +8,7 @@ import type {
     PullRequest,
     PullRequestWithLabel
 } from '../../changelog/pull-request-log.ts';
-import type { Packtory, ReleasePlanPackage, ReleasePlanResult } from '../../packtory/packtory.ts';
+import type { Packtory, ReleasePlanPackage, ReleasePlanResult } from '../../packtory/packtory-results.ts';
 import { createFakeFileManager, type FakeFileManager } from '../../test-libraries/fake-file-manager.ts';
 import { createBuildReportFixture } from '../../test-libraries/preview-fixtures.ts';
 import { pullRequestChangedFileFactory } from '../../test-libraries/pull-request-log-fixtures.ts';

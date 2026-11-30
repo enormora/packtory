@@ -13,7 +13,7 @@ import type {
     ReleasePlanOutcome,
     ReleasePlanPackage,
     ReleasePlanResult
-} from '../packtory/packtory.ts';
+} from '../packtory/packtory-results.ts';
 import { createBuildReportFixture, createBuildResultFixture } from './preview-fixtures.ts';
 import { createGitHubReleaseClientFixture } from './runner-test-support.ts';
 import {

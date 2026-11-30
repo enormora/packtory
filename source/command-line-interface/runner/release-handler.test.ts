@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import { rejectWithNonError } from '../../test-libraries/non-error-failures.ts';
-import type { ReleasePlanPackage } from '../../packtory/packtory.ts';
+import type { ReleasePlanPackage } from '../../packtory/packtory-results.ts';
 import {
     assertAnnotatedTagCreated,
     assertNoReleaseWork,
