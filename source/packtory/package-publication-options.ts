@@ -24,7 +24,7 @@ export type PublishDependencies = {
 
 export type CurrentVersion = Awaited<ReturnType<BundleEmitter['determineCurrentVersion']>>;
 export type CurrentHeadPublishedVersion = Awaited<ReturnType<BundleEmitter['findCurrentHeadPublishedVersion']>>;
-export type SiblingPackage = Parameters<SoftwareBillOfMaterialsFileBuilder['generate']>[1][number];
+type SiblingPackage = Parameters<SoftwareBillOfMaterialsFileBuilder['generate']>[1][number];
 export type AnalyzedBundle = SourceAnalyzedBundle;
 export type VersionedBundleWithManifest = VersionedPackage;
 
@@ -34,3 +34,7 @@ export type DetermineVersionAndPublishOptions = {
     readonly stage: boolean;
     readonly substitutionPublicModuleSourcePaths?: ReadonlySet<string> | undefined;
 };
+
+export function siblingsFromOptions(buildOptions: BuildAndPublishOptions): readonly SiblingPackage[] {
+    return [ ...buildOptions.bundleDependencies, ...buildOptions.bundlePeerDependencies ];
+}

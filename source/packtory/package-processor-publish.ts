@@ -9,14 +9,14 @@ import {
     inferVersionTriggerWithoutBump,
     shouldIncreaseVersion
 } from './options/version-trigger.ts';
-import type {
-    AnalyzedBundle,
-    PublishDependencies,
-    CurrentHeadPublishedVersion,
-    CurrentVersion,
-    DetermineVersionAndPublishOptions,
-    SiblingPackage,
-    VersionedBundleWithManifest
+import {
+    siblingsFromOptions,
+    type AnalyzedBundle,
+    type PublishDependencies,
+    type CurrentHeadPublishedVersion,
+    type CurrentVersion,
+    type DetermineVersionAndPublishOptions,
+    type VersionedBundleWithManifest
 } from './package-publication-options.ts';
 import {
     type ExtraFiles,
@@ -63,10 +63,6 @@ type ConfirmedPublishInput = PendingPublishInput & {
 };
 const unconfirmedPublishRecovery = Symbol('unconfirmedPublishRecovery');
 type PublishRecoveryAttempt = FinalizedBuildResult | typeof unconfirmedPublishRecovery;
-function siblingsFromOptions(buildOptions: BuildAndPublishOptions): readonly SiblingPackage[] {
-    return [ ...buildOptions.bundleDependencies, ...buildOptions.bundlePeerDependencies ];
-}
-
 function publishDependencyBundlesFromOptions(
     buildOptions: BuildAndPublishOptions
 ): readonly PublishedPackageWithManifest[] {
