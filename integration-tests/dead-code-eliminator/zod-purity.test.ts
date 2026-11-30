@@ -63,13 +63,34 @@ suite('Zod purity integration', function () {
         assert.strictEqual(createExpressionPurityChecker()(expression), true);
     });
 
-    test('classifies trusted Zod mini fluent builder calls as pure', function () {
-        const classifySideEffects = createSideEffectClassifier();
-        const sourceFile = sourceFileWithInstalledPackages(
-            'import { z } from "zod/mini"; const schema = z.string().check(z.minLength(1));',
-            { enabled: true, pureImports: [ { from: 'zod/mini' } ] }
-        );
+    for (
+        const statement of [
+            'const schema = z.string().check(z.minLength(1));',
+            'const schema = z.number().check(z.int(), z.nonnegative());',
+            'const schema = z.strictObject({ value: z.string() }).check(z.refine(function (value) { return true; }));',
+            'const schema = z.readonly(z.record(z.string(), z.string())).check(z.refine(function (value) { return true; }));'
+        ]
+    ) {
+        test(`classifies Zod mini fluent builder calls as pure without trust settings: ${statement}`, function () {
+            const sourceFile = sourceFileWithInstalledPackages(`import { z } from "zod/mini";\n${statement}`, {
+                enabled: true
+            });
+            assert.deepStrictEqual(createSideEffectClassifier()(sourceFile), []);
+        });
+    }
 
-        assert.deepStrictEqual(classifySideEffects(sourceFile), []);
-    });
+    for (
+        const statement of [
+            'z.config({ localeError: undefined });',
+            'const schema = z.string().register(z.globalRegistry, { id: "value" });',
+            'z.globalRegistry.add(z.string(), { id: "value" });'
+        ]
+    ) {
+        test(`keeps Zod configuration as a side effect: ${statement}`, function () {
+            const sourceFile = sourceFileWithInstalledPackages(`import { z } from "zod/mini";\n${statement}`, {
+                enabled: true
+            });
+            assert.notDeepStrictEqual(createSideEffectClassifier()(sourceFile), []);
+        });
+    }
 });
