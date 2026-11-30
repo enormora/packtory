@@ -184,7 +184,7 @@ export function createStateJournal(): StateJournal {
         defineSlot(record, key, slot) {
             const defined = copies.writable(record).defineSlot(key, slot);
             if (defined) {
-                order.write(record, key);
+                order.write(record, key, slot.enumerable);
                 writtenSlots(record).set(key, slot);
             }
             return defined;

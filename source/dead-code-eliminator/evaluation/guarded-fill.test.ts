@@ -79,6 +79,10 @@ suite('guarded fills', function () {
                 { ...standardFill, extra: 'import "./types.js";' }
             ],
             [
+                'an enumeration of the prototype before a non-enumerable fill',
+                { ...standardFill, guard: `for (const key in Object.getPrototypeOf(inst)) {}\n${standardFill.guard}` }
+            ],
+            [
                 'a truthiness test of the guard collection',
                 { ...standardFill, guard: `if (initialized) {}\n${standardFill.guard}` }
             ]
@@ -148,8 +152,12 @@ suite('guarded fills', function () {
                 }
             ],
             [
-                'an enumeration of the prototype before the fill',
-                { ...standardFill, guard: `for (const key in Object.getPrototypeOf(inst)) {}\n${standardFill.guard}` }
+                'an enumeration of the prototype before an enumerable fill',
+                {
+                    ...standardFill,
+                    guard: `for (const key in Object.getPrototypeOf(inst)) {}\n${standardFill.guard}`,
+                    fill: standardFill.fill.replace('{ value()', '{ enumerable: true, value()')
+                }
             ],
             [
                 'a guard collection whose size is read',
