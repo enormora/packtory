@@ -1,5 +1,6 @@
 import { hasAtLeast } from 'remeda';
 import { Result } from 'true-myth';
+import type { NonEmptyTuple } from 'type-fest';
 import { bundledDependencyGroups } from '../common/bundled-dependency-groups.ts';
 import { packageListToRecord, type PackageConfiguration } from './configuration.ts';
 import type { ConfigurationIssues } from './configuration-issues.ts';
@@ -19,9 +20,13 @@ export type BoundPackageDependencies<TPackage> = {
 
 const boundPackageRoster = Symbol('bound package roster');
 
-export type PackageDependencyRoster<TPackage> = {
+type BoundPackageRoster<TPackage> = {
     readonly [boundPackageRoster]: true;
     readonly packages: readonly BoundPackageDependencies<TPackage>[];
+};
+
+export type PackageDependencyRoster<TPackage> = BoundPackageRoster<TPackage> & {
+    readonly packages: NonEmptyTuple<BoundPackageDependencies<TPackage>>;
 };
 
 type PackageRegistration<TPackage> = {
@@ -69,8 +74,14 @@ function recordPackageDependencies<TPackage extends PackageDependencies>(
 }
 
 export function bindPackageDependencies<TPackage extends PackageDependencies>(
+    packageConfigurations: NonEmptyTuple<TPackage>
+): Result<PackageDependencyRoster<TPackage>, ConfigurationIssues>;
+export function bindPackageDependencies<TPackage extends PackageDependencies>(
     packageConfigurations: readonly TPackage[]
-): Result<PackageDependencyRoster<TPackage>, ConfigurationIssues> {
+): Result<BoundPackageRoster<TPackage>, ConfigurationIssues>;
+export function bindPackageDependencies<TPackage extends PackageDependencies>(
+    packageConfigurations: readonly TPackage[]
+): Result<BoundPackageRoster<TPackage>, ConfigurationIssues> {
     const packagesByName = packageListToRecord(packageConfigurations);
     const registry = new Map(
         Object.entries(packagesByName).map(function ([ name, configuration ]) {

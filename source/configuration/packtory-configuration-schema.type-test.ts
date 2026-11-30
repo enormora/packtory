@@ -69,4 +69,5 @@ test('scheduling requires packages whose dependency names are bound', function (
     type SchedulingInput = PackageDependencyRoster<PackageBeforeScheduling>;
     expect<SchedulingInput>().type.not.toBeAssignableFrom<readonly PackageBeforeScheduling[]>();
     expect<SchedulingInput>().type.not.toBeAssignableFrom<Pick<SchedulingInput, 'packages'>>();
+    expect<SchedulingInput['packages']>().type.not.toBeAssignableFrom<readonly []>();
 });

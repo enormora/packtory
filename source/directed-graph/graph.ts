@@ -183,6 +183,16 @@ function collectTopologicalLayers<TNode>(
 }
 
 export function dependencyTopologyOf<TNode>(
+    nodes: NonEmptyGeneration<TNode>,
+    prerequisitesFor: PrerequisitesFor<TNode>,
+    nameOf: (node: TNode) => string
+): Result<NonEmptyDependencyGenerations<TNode>, DependencyTopologyIssues>;
+export function dependencyTopologyOf<TNode>(
+    nodes: readonly TNode[],
+    prerequisitesFor: PrerequisitesFor<TNode>,
+    nameOf: (node: TNode) => string
+): Result<DependencyGenerations<TNode>, DependencyTopologyIssues>;
+export function dependencyTopologyOf<TNode>(
     nodes: readonly TNode[],
     prerequisitesFor: PrerequisitesFor<TNode>,
     nameOf: (node: TNode) => string

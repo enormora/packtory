@@ -18,13 +18,6 @@ function packageWith(name: string, bundleDependencies: readonly string[]): Packa
 }
 
 suite('package-graph-builder', function () {
-    test('rejects an empty package roster', function () {
-        const result = bindPackageDependencies<PackageBeforeScheduling>([]).andThen(schedulePackageGenerations);
-
-        assert.ok(result.isErr);
-        assert.deepStrictEqual(result.error, [ 'A package schedule requires at least one package' ]);
-    });
-
     test('schedules independent packages together and dependency consumers later', function () {
         const result = bindPackageDependencies([
             packageWith('consumer', [ 'dependency' ]),

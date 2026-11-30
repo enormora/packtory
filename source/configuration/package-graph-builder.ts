@@ -1,5 +1,4 @@
-import { hasAtLeast } from 'remeda';
-import { Result } from 'true-myth';
+import type { Result } from 'true-myth';
 import {
     dependencyTopologyOf,
     mapDependencyGenerations,
@@ -101,16 +100,13 @@ export function schedulePackageGenerations(
     const topology = dependencyTopologyOf(roster.packages, declaredPrerequisites, function ({ source }) {
         return source.packageName;
     });
-    return topology.andThen(function (dependencies): Result<ScheduledPackageGraph, ConfigurationIssues> {
-        if (!hasAtLeast(dependencies, 1)) {
-            return Result.err([ 'A package schedule requires at least one package' ]);
-        }
+    return topology.map(function (dependencies): ScheduledPackageGraph {
         const generations = mapDependencyGenerations(dependencies, schedulePackage);
-        return Result.ok({
+        return {
             packageGenerations: mapDependencyGenerations(generations, function ({ packagePlan }) {
                 return packagePlan.packageConfiguration;
             }),
             dependencyTopology: { [validatedDependencyTopology]: true, generations }
-        });
+        };
     });
 }
