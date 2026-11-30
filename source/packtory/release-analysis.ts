@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import type { ArtifactsBuilder } from '../artifacts/artifacts-builder.ts';
 import { maximumDate } from '../common/maximum-date.ts';
 import {
     bundleRelativePath,
@@ -6,8 +7,7 @@ import {
     softwareBillOfMaterialsArtifactFilePath
 } from '../common/package-layout.ts';
 import type { FileDescription } from '../file-manager/file-description.ts';
-import { publishedReleaseStatus } from '../bundle-emitter/publication-outcome.ts';
-import type { BuildAndPublishResult } from './package-publication.ts';
+import { type BuildAndPublishResult, wasAlreadyPublished } from './package-publication.ts';
 import {
     releaseAnalysisClassification,
     type ChangedReleaseClassification,
@@ -180,9 +180,9 @@ export function classifyChangedRelease(
 
 export function classifyPackageRelease(
     buildResult: BuildAndPublishResult,
-    newFiles: readonly FileDescription[]
+    artifactsBuilder: Pick<ArtifactsBuilder, 'collectContents'>
 ): PackageReleaseAnalysis {
-    if (buildResult.status === publishedReleaseStatus.alreadyPublished) {
+    if (wasAlreadyPublished(buildResult)) {
         return {
             classification: releaseAnalysisClassification.unchanged,
             latestPublishedAt: buildResult.previousReleaseArtifacts.value.publishedAt,
@@ -191,6 +191,7 @@ export function classifyPackageRelease(
         };
     }
 
+    const newFiles = artifactsBuilder.collectContents(buildResult.bundle, 'package', buildResult.extraFiles);
     if (buildResult.previousReleaseArtifacts.isNothing) {
         return {
             classification: releaseAnalysisClassification.firstPublish,

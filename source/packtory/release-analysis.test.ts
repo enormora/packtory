@@ -3,6 +3,7 @@ import { suite, test } from 'mocha';
 import type { FileDescription } from '../file-manager/file-description.ts';
 import { publishedReleaseArtifactsFixture } from '../test-libraries/published-release-artifact-fixtures.ts';
 import { createBuildResultFixture } from '../test-libraries/preview-fixtures.ts';
+import type { PackageReleaseAnalysis } from './packtory-results.ts';
 import type { BuildAndPublishResult } from './package-publication.ts';
 import { classifyPackageRelease, summarizeReleaseAnalysis } from './release-analysis.ts';
 
@@ -36,11 +37,22 @@ function buildResultWithPublishedFiles(
     });
 }
 
+function classifyWithArtifacts(
+    buildResult: BuildAndPublishResult,
+    files: readonly FileDescription[]
+): PackageReleaseAnalysis {
+    return classifyPackageRelease(buildResult, {
+        collectContents() {
+            return files;
+        }
+    });
+}
+
 function assertSubstantiveClassification(
     previousFiles: readonly FileDescription[],
     newFiles: readonly FileDescription[]
 ): void {
-    const result = classifyPackageRelease(buildResultWithPublishedFiles(previousFiles), newFiles);
+    const result = classifyWithArtifacts(buildResultWithPublishedFiles(previousFiles), newFiles);
     assert.strictEqual(result.classification, 'substantive');
 }
 
@@ -51,7 +63,7 @@ function registerDependencyOnlyClassificationTests(): void {
                 file('package.json', `{"name":"package-a","version":"1.0.0","${packageManifestField}":{"a":"1.0.0"}}`)
             ]);
 
-            const result = classifyPackageRelease(buildResult, [
+            const result = classifyWithArtifacts(buildResult, [
                 file('package.json', `{"name":"package-a","version":"1.0.1","${packageManifestField}":{"a":"1.1.0"}}`)
             ]);
 
@@ -64,7 +76,7 @@ function registerDependencyOnlyClassificationTests(): void {
             file('package.json', '{"name":"package-a","version":"1.0.0","dependencies":{"a":"1.0.0"}}')
         ]);
 
-        const result = classifyPackageRelease(buildResult, [
+        const result = classifyWithArtifacts(buildResult, [
             file('package.json', '{"name":"package-a","version":"1.0.1","dependencies":{"a":"1.1.0"}}')
         ]);
 
@@ -84,7 +96,7 @@ function registerDependencyOnlyClassificationTests(): void {
             )
         ]);
 
-        const result = classifyPackageRelease(buildResult, [
+        const result = classifyWithArtifacts(buildResult, [
             file(
                 'package.json',
                 '{"name":"package-a","version":"1.0.1","dependencies":{"a":"1.1.0"},"stable":[{"path":"./index.js"}]}'
@@ -99,7 +111,7 @@ function registerDependencyOnlyClassificationTests(): void {
             file('package.json', '{"name":"package-a","version":"1.0.0","stable":[{"dependencies":{"a":"1.0.0"}}]}')
         ]);
 
-        const result = classifyPackageRelease(buildResult, [
+        const result = classifyWithArtifacts(buildResult, [
             file('package.json', '{"name":"package-a","version":"1.0.1","stable":[{"dependencies":{"a":"1.1.0"}}]}')
         ]);
 
@@ -165,7 +177,7 @@ function registerArtifactClassificationTests(): void {
             file('software-bill-of-materials.cyclonedx.json', '{"components":[{"name":"a","version":"1.0.0"}]}')
         ]);
 
-        const result = classifyPackageRelease(buildResult, [
+        const result = classifyWithArtifacts(buildResult, [
             file('package.json', '{"name":"package-a","version":"1.0.1","dependencies":{"a":"1.1.0"}}'),
             file('software-bill-of-materials.cyclonedx.json', '{"components":[{"name":"a","version":"1.1.0"}]}')
         ]);
@@ -183,7 +195,7 @@ function registerArtifactClassificationTests(): void {
             file('package/index.js', 'export const value = 1;\n')
         ]);
 
-        const result = classifyPackageRelease(buildResult, [
+        const result = classifyWithArtifacts(buildResult, [
             file('package/package.json', '{"name":"package-a","version":"1.0.1","dependencies":{"a":"1.1.0"}}'),
             file(
                 'package/software-bill-of-materials.cyclonedx.json',
@@ -263,7 +275,7 @@ function registerArtifactClassificationTests(): void {
             'already-published'
         );
 
-        const result = classifyPackageRelease(buildResult, [
+        const result = classifyWithArtifacts(buildResult, [
             file('package.json', '{"name":"package-a","version":"1.0.0"}')
         ]);
 
@@ -271,7 +283,7 @@ function registerArtifactClassificationTests(): void {
     });
 
     test('classifyPackageRelease marks unpublished packages as first-publish', function () {
-        const result = classifyPackageRelease(createBuildResultFixture({ packageName: 'package-a' }), [
+        const result = classifyWithArtifacts(createBuildResultFixture({ packageName: 'package-a' }), [
             file('package.json', '{"name":"package-a","version":"1.0.0"}')
         ]);
 
