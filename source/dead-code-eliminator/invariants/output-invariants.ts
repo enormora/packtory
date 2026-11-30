@@ -4,9 +4,9 @@ import {
     type Project,
     type ExportDeclaration,
     type ImportDeclaration,
-    type SourceFile,
-    type StringLiteral
+    type SourceFile
 } from 'ts-morph';
+import type { ModuleReferenceLiteral } from '../../dependency-scanner/module-reference-literals.ts';
 import { getModuleReferenceLiterals } from '../../dependency-scanner/source-file-references.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../analyzed-bundle.ts';
 import type { CreateProject } from '../load-bundle.ts';
@@ -308,14 +308,14 @@ function checkExportDeclaration(context: ModuleCheck, declaration: ExportDeclara
     }
 }
 
-function checkModuleReferenceLiteral(context: ModuleCheck, literal: StringLiteral): void {
+function checkModuleReferenceLiteral(context: ModuleCheck, literal: ModuleReferenceLiteral): void {
     const specifier = literal.getLiteralValue();
     if (!isPackageLikeSpecifier(specifier)) {
         checkTargetExists(context, specifier);
     }
 }
 
-function isStaticModuleSpecifier(literal: StringLiteral): boolean {
+function isStaticModuleSpecifier(literal: ModuleReferenceLiteral): boolean {
     return literal.getFirstAncestor(function (node) {
         return TypeScriptMorphNode.isImportDeclaration(node) || TypeScriptMorphNode.isExportDeclaration(node);
     }) !== undefined;
