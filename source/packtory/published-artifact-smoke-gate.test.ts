@@ -320,4 +320,9 @@ suite('published artifact smoke gate', function () {
     test('ignores null and numeric runtime export values', function () {
         assert.deepStrictEqual(runtimeExportsFromExportsField('package-a', { './null': null, './number': 42 }), []);
     });
+
+    test('ignores runtime export values with a non-plain prototype', function () {
+        const conditionalExport = Object.assign(new URL('https://example.com'), { import: './index.js' });
+        assert.deepStrictEqual(runtimeExportsFromExportsField('package-a', { '.': conditionalExport }), []);
+    });
 });
