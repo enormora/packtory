@@ -41,7 +41,7 @@ type PackageRetention = SymbolRetentionTrace & {
     readonly pathsForPackage: (bundleName: string) => ReadonlyMap<string, SymbolRetentionChain>;
 };
 
-type RetentionPaths = Readonly<Pick<Map<string, SymbolRetentionChain>, 'entries' | 'set'>>;
+type RetentionPaths = Readonly<Pick<Map<string, SymbolRetentionChain>, 'get' | 'set'>>;
 type ProvenBinding = readonly [binding: string, chain: SymbolRetentionChain];
 
 function accumulatePaths(
@@ -50,8 +50,9 @@ function accumulatePaths(
     references: ReadonlyMap<string, readonly string[]>
 ): void {
     const pending = createWorklist<ProvenBinding>(
-        paths.entries().filter(function ([ binding ]) {
-            return seeds.has(binding);
+        seeds.values().flatMap(function (binding) {
+            const chain = paths.get(binding);
+            return chain === undefined ? [] : [ [ binding, chain ] as const ];
         })
     );
     for (const [ source, path ] of pending) {
