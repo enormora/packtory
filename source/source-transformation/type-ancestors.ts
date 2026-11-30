@@ -16,15 +16,11 @@ function* ancestorChain(node: TypeScriptMorphNode, parentFor: ReadParent): Itera
 function readTypeAncestry(node: TypeScriptMorphNode, parentFor: ReadParent, results: TypeAncestry): AncestryResult {
     const pending = [ node ];
     for (const parent of ancestorChain(node, parentFor)) {
-        if (TypeScriptMorphNode.isTypeNode(parent)) {
-            return { pending, result: true };
+        const ancestry = TypeScriptMorphNode.isTypeNode(parent) || results.get(parent.compilerNode);
+        if (ancestry !== undefined) {
+            return { pending, result: ancestry };
         }
-        const cached = results.get(parent.compilerNode);
-        if (cached === undefined) {
-            pending.push(parent);
-            continue;
-        }
-        return { pending, result: cached };
+        pending.push(parent);
     }
     return { pending, result: false };
 }
