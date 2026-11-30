@@ -118,7 +118,6 @@ function createTreePacktory(): TreePacktoryFixture {
             repositoryFolder: '/',
             versionManager: {
                 addVersion,
-                addVersionWithSurface: fake.throws(new Error('unused check package build')),
                 increaseVersion: fake.throws(new Error('unused increaseVersion'))
             },
             runChecks: fakeCheckRunner(),

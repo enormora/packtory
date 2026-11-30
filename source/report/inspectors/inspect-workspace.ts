@@ -1,10 +1,10 @@
 import type { Project } from 'ts-morph';
 import { isCodeFile } from '../../common/code-files.ts';
-import type { ResolvedBundle, RootFileDescription } from '../../resource-resolver/resolved-bundle.ts';
-import { indexBoundPublicModules } from '../../package-surface/package-surface-index.ts';
+import type { ResolvedBundle } from '../../resource-resolver/resolved-bundle.ts';
+import { indexPublicModules } from '../../package-surface/package-surface-index.ts';
 import { buildExecutableField } from '../../package-surface/executable-field.ts';
 import { buildExportsField } from '../../package-surface/export-map.ts';
-import { packageRoots, type PublicModuleSurface } from '../../package-surface/manifest-surface.ts';
+import { packageRoots } from '../../package-surface/manifest-surface.ts';
 import {
     declarationCompanionCandidates,
     isDeclarationCompanionFilePath
@@ -12,12 +12,8 @@ import {
 import { inspectWorkspaceImports, type WorkspaceBundle, type WorkspaceImport } from './workspace-imports.ts';
 import { inspectModuleSymbols } from './workspace-symbols.ts';
 
-type SnapshotBundle = Pick<ResolvedBundle, 'name'> & WorkspaceBundle & {
-    readonly roots: Readonly<Record<string, RootFileDescription>>;
-};
-export type ResolvedWorkspaceBundle =
-    Pick<ResolvedBundle, 'exportPackageManifest' | 'name' | 'rootLayout'> &
-    WorkspaceBundle;
+type SnapshotBundle = Pick<ResolvedBundle, 'name' | 'rootLayout'> & WorkspaceBundle;
+export type ResolvedWorkspaceBundle = Pick<ResolvedBundle, 'exportPackageManifest'> & SnapshotBundle;
 type Dependencies = Readonly<Record<string, string>>;
 export type WorkspaceSnapshot = {
     readonly imports: readonly WorkspaceImport[];
@@ -39,9 +35,7 @@ export type WorkspaceDependencies = {
     readonly peerDependencies: Dependencies | undefined;
 };
 
-type WorkspaceManifest = Pick<WorkspaceSnapshot, 'executables' | 'exports'> & WorkspaceDependencies & {
-    readonly surface: PublicModuleSurface;
-};
+type WorkspaceManifest = Pick<WorkspaceSnapshot, 'executables' | 'exports'> & WorkspaceDependencies;
 
 export type WorkspaceInspector = (bundle: SnapshotBundle, manifest: WorkspaceManifest) => WorkspaceSnapshot;
 type CreateProject = () => Project;
@@ -54,7 +48,6 @@ export function resolveWorkspaceManifest(
     const entryBundle = { ...bundle, roots };
     return {
         ...dependencies,
-        surface,
         exports: JSON.stringify(buildExportsField(entryBundle, surface, new Set())),
         executables: JSON.stringify(buildExecutableField(entryBundle, surface) ?? {})
     };
@@ -73,13 +66,12 @@ function projectForBundle(bundle: SnapshotBundle, declarations: boolean, createP
 
 function inspectModules(
     bundle: SnapshotBundle,
-    surface: PublicModuleSurface,
     createProject: CreateProject
 ): WorkspaceSnapshot['modules'] {
     const runtime = projectForBundle(bundle, false, createProject);
     const declarations = projectForBundle(bundle, true, createProject);
     return Array.from(
-        indexBoundPublicModules(bundle, surface).inputFilePathBySpecifier,
+        indexPublicModules(bundle).inputFilePathBySpecifier,
         function ([ specifier, inputPath ]) {
             const resource = bundle.contents.find(function (entry) {
                 return entry.fileDescription.inputFilePath === inputPath;
@@ -119,7 +111,7 @@ export function createWorkspaceInspector(createProject: CreateProject): Workspac
                         sizeBytes: Buffer.byteLength(file.content)
                     };
                 }),
-            modules: inspectModules(bundle, manifest.surface, createProject),
+            modules: inspectModules(bundle, createProject),
             imports: inspectWorkspaceImports(bundle),
             dependencies: manifest.dependencies ?? {},
             peerDependencies: manifest.peerDependencies ?? {},

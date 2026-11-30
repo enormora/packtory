@@ -24,9 +24,9 @@ function happyDependencies(): CheckDependencies {
             return [];
         },
         versionManager: {
-            addVersionWithSurface() {
+            addVersion() {
                 throw new Error(
-                    'versionManager.addVersionWithSurface should not run when no generated package check is configured'
+                    'versionManager.addVersion should not run when no generated package check is configured'
                 );
             }
         }

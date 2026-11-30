@@ -74,8 +74,8 @@ export function createTypeScriptIntegrityRule(
         publishedPackages: ReadonlyMap<string, PublishedPackageWithManifest>,
         declarationMode: DeclarationMode
     ): Promise<readonly string[]> {
-        const { bundle: { name, rootLayout }, manifestSurface, publishedPackage } = entry;
-        const { roots } = packageRoots(rootLayout);
+        const { bundle: { name, rootLayout }, publishedPackage } = entry;
+        const { roots, manifestSurface } = packageRoots(rootLayout);
         if (
             Object.values(roots).every(function (root) {
                 return root.javaScript === undefined;

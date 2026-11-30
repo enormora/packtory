@@ -6,9 +6,11 @@ import { tmpdir as temporaryDirectory } from 'node:os';
 import { pathToFileURL as pathToFileAddress } from 'node:url';
 import type { AnalyzedBundle } from '../../source/dead-code-eliminator/analyzed-bundle.ts';
 import { createFileManager } from '../../source/file-manager/file-manager.ts';
-import type { ResolvedPackage } from '../../source/packtory/resolved-package.ts';
 
-async function writeAnalyzedPackage(analyzedBundle: AnalyzedBundle): Promise<string> {
+type EmittedPackageFiles = Pick<AnalyzedBundle, 'contents'>;
+type EmittedPackage = { readonly analyzedBundle: EmittedPackageFiles; };
+
+async function writeAnalyzedPackage(analyzedBundle: EmittedPackageFiles): Promise<string> {
     const fileManager = createFileManager({ hostFileSystem: fileSystem.promises });
     const packageFolder = await mkdtemp(
         path.join(temporaryDirectory(), 'packtory-dead-code-elimination-import-repair-')
@@ -68,7 +70,7 @@ async function linkProjectDependencies(packageFolder: string): Promise<void> {
 }
 
 export async function runEmittedPackageApplicationProgrammingInterface(
-    resolvedPackage: ResolvedPackage,
+    resolvedPackage: EmittedPackage,
     targetFilePath: string
 ): Promise<unknown> {
     const packageFolder = await writeAnalyzedPackage(resolvedPackage.analyzedBundle);
@@ -81,7 +83,7 @@ export async function runEmittedPackageApplicationProgrammingInterface(
 }
 
 export async function importEmittedPackageEntry(
-    analyzedBundle: AnalyzedBundle,
+    analyzedBundle: EmittedPackageFiles,
     targetFilePath: string
 ): Promise<void> {
     const packageFolder = await writeAnalyzedPackage(analyzedBundle);
@@ -94,7 +96,7 @@ export async function importEmittedPackageEntry(
 }
 
 export async function observeEmittedPackageExports(
-    analyzedBundle: AnalyzedBundle,
+    analyzedBundle: EmittedPackageFiles,
     targetFilePath: string
 ): Promise<unknown> {
     const packageFolder = await writeAnalyzedPackage(analyzedBundle);
@@ -110,7 +112,7 @@ export async function observeEmittedPackageExports(
 }
 
 export async function importEmittedPackageEntryWithProjectDependencies(
-    analyzedBundle: AnalyzedBundle,
+    analyzedBundle: EmittedPackageFiles,
     targetFilePath: string
 ): Promise<void> {
     const packageFolder = await writeAnalyzedPackage(analyzedBundle);

@@ -1,7 +1,6 @@
 import path from 'node:path';
 import type { PublishedCheckPackage } from '../checks/rule.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
-import { packageRoots } from '../package-surface/manifest-surface.ts';
 import type { InstalledPackageFileManager } from '../common/package-layout.ts';
 import type { NodeEngineCompatibilityRule } from '../checks/rules/node-engine-compatibility.ts';
 import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
@@ -30,7 +29,6 @@ export function enginePackage(
 ): PublishedCheckPackage {
     return {
         bundle,
-        manifestSurface: packageRoots(bundle.rootLayout).manifestSurface,
         publishedPackage: enginePublishedPackage(bundle.name, fields),
         sourceFolder
     };

@@ -1,7 +1,6 @@
 import { z, type ZodMiniType } from 'zod/mini';
 import { nonEmptyStringSchema } from '../configuration/base-validations.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
-import type { ManifestSurface } from '../package-surface/manifest-surface.ts';
 import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
 
 export const enabledOnlyGlobalSchema = z.strictObject({ enabled: z.boolean() });
@@ -58,7 +57,6 @@ export type CheckRuleDefinition<TName extends string, TGlobal extends RuleGlobal
 
 export type PublishedCheckPackage = {
     readonly bundle: AnalyzedBundle;
-    readonly manifestSurface: ManifestSurface;
     readonly publishedPackage: PublishedPackageWithManifest;
     readonly sourceFolder: string;
 };

@@ -4,7 +4,6 @@ import type { ResourceResolveOptions } from '../resource-resolver/resource-resol
 import type { ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
 import type { LinkedBundle } from '../linker/linked-bundle.ts';
 import type { MainPackageManifest } from '../configuration/package-manifest.ts';
-import { packageRoots } from '../package-surface/manifest-surface.ts';
 import {
     resolveWorkspaceManifest,
     type ResolvedWorkspaceBundle,
@@ -23,7 +22,7 @@ export function reportResolvedBundle(
 ): void {
     if (provider.hasSubscribers('workspaceCaptured')) {
         const snapshot = inspectWorkspace(
-            { ...bundle, roots: packageRoots(bundle.rootLayout).roots },
+            bundle,
             resolveWorkspaceManifest(bundle, {
                 dependencies: manifest.dependencies,
                 peerDependencies: manifest.peerDependencies

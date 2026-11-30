@@ -1,5 +1,7 @@
 import { pick } from 'remeda';
+import type { DistributedOmit } from 'type-fest';
 import type { FileDescription } from '../file-manager/file-description.ts';
+import { exposeDeclaredRoots, type BundleWithDeclaredRoots } from '../package-surface/declared-package-roots.ts';
 import type { PackagePublicationProgress } from '../progress/progress-broadcaster.ts';
 import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
 import {
@@ -36,6 +38,14 @@ export type PreparedBuildResult = AlreadyPublishedBuildResult | PublishableBuild
 type SentBuildResult = NewBuildResult & { readonly publication: RegistryPublicationOutcome; };
 export type FinalizedBuildResult = AlreadyPublishedBuildResult | SentBuildResult;
 export type BuildAndPublishResult = AlreadyPublishedBuildResult | NewBuildResult;
+
+export type PublicBuildAndPublishResult = DistributedOmit<BuildAndPublishResult, 'bundle'> & {
+    readonly bundle: BundleWithDeclaredRoots<VersionedBundleWithManifest>;
+};
+
+export function publicBuildAndPublishResult(result: BuildAndPublishResult): PublicBuildAndPublishResult {
+    return { ...result, bundle: exposeDeclaredRoots(result.bundle) };
+}
 
 export type ReleaseArtifactComparison = {
     readonly state: 'changed' | 'unchanged';

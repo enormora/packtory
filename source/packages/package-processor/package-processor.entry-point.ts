@@ -1,8 +1,8 @@
 import type { DistributedOmit, Except } from 'type-fest';
 import { readContinuousIntegrationEnvironment } from '../../bundle-emitter/repository-coherence.ts';
 import type { PackageProcessor } from '../../packtory/package-processor.ts';
-import { bindPackageRootLayout, packageRoots, type BoundPackageRoots } from '../../package-surface/manifest-surface.ts';
-import type { RootFileDescription } from '../../resource-resolver/resolved-bundle.ts';
+import { bindPackageRootLayout } from '../../package-surface/manifest-surface.ts';
+import { exposeDeclaredRoots, type BundleWithDeclaredRoots } from '../../package-surface/declared-package-roots.ts';
 import type { PackageSurface } from '../../package-surface/surface.ts';
 import {
     resolvePackageSurface,
@@ -23,11 +23,7 @@ type SurfaceInput = PackageSurfaceRequest & {
 type SurfaceOverrides = Pick<SurfaceInput, 'mainPackageManifest' | 'surface'>;
 type LinkedPackage = Awaited<ReturnType<PackageProcessor['resolveAndLink']>>;
 type RootedBundle = { readonly rootLayout: LinkedPackage['rootLayout']; };
-type NamedRoots = {
-    readonly roots: BoundPackageRoots<RootFileDescription>['roots'];
-    readonly surface: PackageSurface;
-};
-type NamedDependency<TBundle extends RootedBundle> = Except<TBundle, 'rootLayout'> & NamedRoots;
+type NamedDependency<TBundle extends RootedBundle> = BundleWithDeclaredRoots<TBundle>;
 type DependencyOptions<TBundle = RootedBundle> = {
     readonly bundleDependencies: readonly TBundle[];
     readonly bundlePeerDependencies: readonly TBundle[];
@@ -52,25 +48,16 @@ type PublicationRequest = Except<PublicationOptions, 'buildOptions'> & {
     readonly buildOptions: PublicationBuildRequest;
 };
 type DeclarationPromotions = Parameters<PackageProcessor['resolveAndLinkWithPromotedDeclarationCompanions']>[1];
-type LinkedPackageWithRoots = Except<LinkedPackage, 'rootLayout'> & NamedRoots;
+type LinkedPackageWithRoots = BundleWithDeclaredRoots<LinkedPackage>;
 type BuiltPackage = Awaited<ReturnType<PackageProcessor['build']>>;
-type PublicBuiltPackage = Except<BuiltPackage, 'rootLayout'>;
+type PublicBuiltPackage = BundleWithDeclaredRoots<BuiltPackage>;
 type PublicPublicationResult<T> = DistributedOmit<T, 'bundle'> & { readonly bundle: PublicBuiltPackage; };
 type PreparedPublication = Awaited<ReturnType<PackageProcessor['tryBuildAndPublish']>>;
 type FinalizedPublication = Awaited<ReturnType<PackageProcessor['publishPreparedPackage']>>;
 type PublicPreparedPublication = PublicPublicationResult<PreparedPublication>;
 type PublicFinalizedPublication = PublicPublicationResult<FinalizedPublication>;
 
-function withPublicRoots(linked: LinkedPackage): LinkedPackageWithRoots {
-    const { rootLayout, ...bundle } = linked;
-    const { roots, declaredSurface } = packageRoots(rootLayout);
-    return { ...bundle, roots, surface: declaredSurface };
-}
-
-function publicBuiltPackage(built: BuiltPackage): PublicBuiltPackage {
-    const { rootLayout: _layout, ...bundle } = built;
-    return bundle;
-}
+type NamedRoots = Pick<PublicBuiltPackage, 'roots' | 'surface'>;
 
 function bindDependency<TBundle extends NamedRoots & { readonly name: string; }>(
     bundle: TBundle
@@ -116,11 +103,11 @@ function preparePublicationBuild(options: PublicationBuildRequest): PublishBuild
 export const packageProcessor = {
     async build(options: BuildRequest): Promise<PublicBuiltPackage> {
         const built = await operations.build({ ...prepareSurface(options), ...bindDependencies(options) });
-        return publicBuiltPackage(built);
+        return exposeDeclaredRoots(built);
     },
     async resolveAndLink(options: LinkRequest): Promise<LinkedPackageWithRoots> {
         const linked = await operations.resolveAndLink({ ...prepareSurface(options), ...bindDependencies(options) });
-        return withPublicRoots(linked);
+        return exposeDeclaredRoots(linked);
     },
     async resolveAndLinkWithPromotedDeclarationCompanions(
         options: LinkRequest,
@@ -130,7 +117,7 @@ export const packageProcessor = {
             { ...prepareSurface(options), ...bindDependencies(options) },
             promotions
         );
-        return withPublicRoots(linked);
+        return exposeDeclaredRoots(linked);
     },
     async tryBuildAndPublish(
         { buildOptions, ...request }: PublicationRequest
@@ -139,7 +126,7 @@ export const packageProcessor = {
             ...request,
             buildOptions: preparePublicationBuild(buildOptions)
         });
-        return { ...result, bundle: publicBuiltPackage(result.bundle) };
+        return { ...result, bundle: exposeDeclaredRoots(result.bundle) };
     },
     async buildAndPublish(
         { buildOptions, ...request }: PublicationRequest
@@ -148,7 +135,7 @@ export const packageProcessor = {
             ...request,
             buildOptions: preparePublicationBuild(buildOptions)
         });
-        return { ...result, bundle: publicBuiltPackage(result.bundle) };
+        return { ...result, bundle: exposeDeclaredRoots(result.bundle) };
     },
     async publishPreparedPackage(
         options: Parameters<PackageProcessor['publishPreparedPackage']>[0],
@@ -158,6 +145,6 @@ export const packageProcessor = {
             ...prepared,
             bundle: bindDependency(prepared.bundle)
         });
-        return { ...result, bundle: publicBuiltPackage(result.bundle) };
+        return { ...result, bundle: exposeDeclaredRoots(result.bundle) };
     }
 };

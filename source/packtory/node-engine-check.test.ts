@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createCheckRunner } from '../checks/check-runner.ts';
 import { createAllRules } from '../checks/rules/registry.ts';
-import { fakeCheckRuleDependencies, publishedCheckPackage } from '../test-libraries/check-fixtures.ts';
+import { fakeCheckRuleDependencies } from '../test-libraries/check-fixtures.ts';
 import { analyzedBundle, versionedBundleWithManifest } from '../test-libraries/bundle-fixtures.ts';
 import { validConfigurationWithoutRegistryFixture } from '../test-libraries/configuration-fixtures.ts';
 import { engineFileManager } from '../test-libraries/node-engine-fixtures.ts';
@@ -25,8 +25,8 @@ suite('Node engine check preparation', function () {
             {
                 runChecks: createCheckRunner({ rules }),
                 versionManager: {
-                    addVersionWithSurface(options) {
-                        const bundle = {
+                    addVersion(options) {
+                        return {
                             ...versionedBundleWithManifest({ name: options.bundle.name }),
                             packageManifest: {
                                 name: options.bundle.name,
@@ -34,10 +34,6 @@ suite('Node engine check preparation', function () {
                                 engines: { node: '>=22' },
                                 dependencies: { direct: '*' }
                             }
-                        };
-                        return {
-                            bundle,
-                            manifestSurface: publishedCheckPackage(options.bundle, bundle).manifestSurface
                         };
                     }
                 }

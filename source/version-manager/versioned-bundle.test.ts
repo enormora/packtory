@@ -66,7 +66,7 @@ function assertCommandLineInterfaceMainFile(result: VersionedBundle): void {
 suite('versioned-bundle', function () {
     test('buildVersionedBundle() preserves JSON content without a main or types file', function () {
         const contents = [ analyzedBundleResource('/source/base.json', { targetFilePath: 'base.json' }) ];
-        const { bundle: result } = buildVersionedBundle(buildOptions({
+        const result = buildVersionedBundle(buildOptions({
             bundle: createAnalyzedBundle({ roots: {}, surface: { mode: 'files' }, contents })
         }));
         assert.partialDeepStrictEqual(result, {
@@ -81,7 +81,7 @@ suite('versioned-bundle', function () {
     });
 
     test('buildVersionedBundle() uses the representative root as the main and types files', function () {
-        const { bundle: result } = buildVersionedBundle(
+        const result = buildVersionedBundle(
             buildOptions({ additionalPackageManifestAttributes: { custom: true } })
         );
 
@@ -94,7 +94,7 @@ suite('versioned-bundle', function () {
             [ 'peer-dependency', createReferencedDependency('peer-dependency') ]
         ]);
         const bundle = createAnalyzedBundle({ linkedBundleDependencies });
-        const { bundle: result } = buildVersionedBundle(
+        const result = buildVersionedBundle(
             buildOptions({
                 bundle,
                 bundleDependencies: [
@@ -121,13 +121,13 @@ suite('versioned-bundle', function () {
     });
 
     test('buildVersionedBundle() omits the importsField when no #imports survive', function () {
-        const { bundle: result } = buildVersionedBundle(buildOptions());
+        const result = buildVersionedBundle(buildOptions());
 
         assert.strictEqual(result.importsField, undefined);
     });
 
     test('buildVersionedBundle() exposes the bin field and omits typesMainFile for an explicit bin-only surface', function () {
-        const { bundle: result } = buildVersionedBundle(
+        const result = buildVersionedBundle(
             buildOptions({
                 bundle: explicitCommandLineInterfaceBundle({
                     executables: [ { root: 'commandLineInterface', name: 'package-a' } ]
@@ -159,7 +159,7 @@ suite('versioned-bundle', function () {
                 }
             }
         });
-        const { bundle: result } = buildVersionedBundle(buildOptions({ bundle: { ...bundle, rootLayout } }));
+        const result = buildVersionedBundle(buildOptions({ bundle: { ...bundle, rootLayout } }));
 
         assert.strictEqual(rootReads, 1);
         assertCommandLineInterfaceMainFile(result);
@@ -174,7 +174,7 @@ suite('versioned-bundle', function () {
         const contents = [ analyzedBundleResource('/source/index.js', {
             content: 'export { foo } from "#foo";\n'
         }) ];
-        const { bundle: result } = buildVersionedBundle(
+        const result = buildVersionedBundle(
             buildOptions({
                 bundle: createAnalyzedBundle({ contents }),
                 mainPackageManifest: { type: 'module', imports: { '#foo': './source/foo.js' } }

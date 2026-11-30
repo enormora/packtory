@@ -126,7 +126,6 @@ function createPacktoryForPackAll(packEmitterPack: SinonSpy = fake.resolves(unde
             runChecks: fakeCheckRunner(),
             versionManager: {
                 ...packDependencies.versionManager,
-                addVersionWithSurface: fake.throws(new Error('unused check package build')),
                 increaseVersion: fake.throws(new Error('unused version increase'))
             },
             async readCurrentGitHead() {

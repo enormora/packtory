@@ -2,6 +2,8 @@ import type { Except } from 'type-fest';
 import type { PackageWithPlan } from '../configuration/package-graph-builder.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { ExternalDependency } from '../dependency-scanner/external-dependencies.ts';
+import type { BundleSubstitutionSource } from '../linker/linked-bundle.ts';
+import { exposeDeclaredRoots, type BundleWithDeclaredRoots } from '../package-surface/declared-package-roots.ts';
 import type { BuildVersionedBundleOptions } from '../version-manager/versioned-bundle.ts';
 import type { ResolveAndLinkOptions } from './map-configuration.ts';
 
@@ -19,9 +21,17 @@ type PublicDependencyMaps = {
     readonly linkedBundleDependencies: ReadonlyMap<string, PublicDependency>;
 };
 
-export type PublicResolvedPackage = Pick<ResolvedPackage, 'resolveOptions'> & {
+type PublicResolveOptions = Except<ResolveAndLinkOptions, 'bundleDependencies' | 'bundlePeerDependencies'> & {
+    readonly bundleDependencies: readonly BundleWithDeclaredRoots<BundleSubstitutionSource>[];
+    readonly bundlePeerDependencies: readonly BundleWithDeclaredRoots<BundleSubstitutionSource>[];
+};
+
+export type PublicResolvedPackage = {
     readonly name: string;
-    readonly analyzedBundle: Except<AnalyzedBundle, keyof PublicDependencyMaps> & PublicDependencyMaps;
+    readonly resolveOptions: PublicResolveOptions;
+    readonly analyzedBundle:
+        BundleWithDeclaredRoots<Except<AnalyzedBundle, keyof PublicDependencyMaps>> &
+        PublicDependencyMaps;
 };
 
 export type ResolvedPackageForBuild = PackageWithPlan & ResolvedPackage;
@@ -82,9 +92,13 @@ export function publicResolvedPackages(packages: readonly ResolvedPackage[]): re
     return packages.map(function ({ analyzedBundle, resolveOptions }) {
         return {
             name: resolveOptions.name,
-            resolveOptions,
+            resolveOptions: {
+                ...resolveOptions,
+                bundleDependencies: resolveOptions.bundleDependencies.map(exposeDeclaredRoots),
+                bundlePeerDependencies: resolveOptions.bundlePeerDependencies.map(exposeDeclaredRoots)
+            },
             analyzedBundle: {
-                ...analyzedBundle,
+                ...exposeDeclaredRoots(analyzedBundle),
                 externalDependencies: publicDependencies(analyzedBundle.externalDependencies),
                 linkedBundleDependencies: publicDependencies(analyzedBundle.linkedBundleDependencies)
             }

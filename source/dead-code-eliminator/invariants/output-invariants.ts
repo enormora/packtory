@@ -41,8 +41,13 @@ type ResolvedExportTarget = {
     readonly target: ResolvedTarget;
 };
 
+export type BundleForOutputValidation = Pick<
+    AnalyzedBundle,
+    'contents' | 'externalDependencies' | 'linkedBundleDependencies' | 'name' | 'substitutedInputFilePathsByPackageName'
+>;
+
 type BundleIndex = {
-    readonly bundle: AnalyzedBundle;
+    readonly bundle: BundleForOutputValidation;
     readonly resourcesByTargetPath: ReadonlyMap<string, IndexedResource>;
     readonly targetPaths: ReadonlySet<string>;
 };
@@ -56,7 +61,7 @@ type ModuleCheck = {
 
 type IndexBuild = {
     readonly issues: IssueRecorder;
-    readonly bundle: AnalyzedBundle;
+    readonly bundle: BundleForOutputValidation;
     readonly project: Project;
     readonly addTargetPath: (targetFilePath: string) => void;
     readonly hasTargetPath: (targetPath: string) => boolean;
@@ -442,7 +447,7 @@ function indexResource(build: IndexBuild, resource: AnalyzedBundleResource): voi
     });
 }
 
-function createBundleIndex(issues: IssueRecorder, bundle: AnalyzedBundle, project: Project): BundleIndex {
+function createBundleIndex(issues: IssueRecorder, bundle: BundleForOutputValidation, project: Project): BundleIndex {
     const resourcesByTargetPath = new Map<string, IndexedResource>();
     const targetPaths = new Set<string>();
     const build: IndexBuild = {
@@ -469,7 +474,7 @@ function createBundleIndex(issues: IssueRecorder, bundle: AnalyzedBundle, projec
     };
 }
 
-function checkBundle(issues: IssueRecorder, bundle: AnalyzedBundle, createProject: CreateProject): void {
+function checkBundle(issues: IssueRecorder, bundle: BundleForOutputValidation, createProject: CreateProject): void {
     const index = createBundleIndex(issues, bundle, createProject());
     for (const [ targetPath, resource ] of index.resourcesByTargetPath) {
         const { sourceFile } = resource;
@@ -481,7 +486,7 @@ function checkBundle(issues: IssueRecorder, bundle: AnalyzedBundle, createProjec
 }
 
 export function collectDeadCodeEliminationOutputIssues(
-    bundles: readonly AnalyzedBundle[],
+    bundles: readonly BundleForOutputValidation[],
     createProject: CreateProject
 ): readonly string[] {
     const issues: string[] = [];

@@ -9,7 +9,7 @@ import type { VersionManager } from '../version-manager/manager.ts';
 import { versionOptionsForResolvedPackage, type CheckError, type ResolvedPackage } from './resolved-package.ts';
 
 export type CheckEvaluationDependencies = {
-    readonly versionManager: Pick<VersionManager, 'addVersionWithSurface'>;
+    readonly versionManager: Pick<VersionManager, 'addVersion'>;
     readonly runChecks: CheckRunner;
 };
 
@@ -30,7 +30,7 @@ function buildPublishedPackagesForChecks(
         resolvedPackages.map(function (resolvedPackage) {
             const { analyzedBundle, resolveOptions } = resolvedPackage;
             const substitutionPublicModuleSourcePaths = publicModuleUsageByName.get(resolveOptions.name);
-            const { bundle: publishedPackage, manifestSurface } = dependencies.versionManager.addVersionWithSurface({
+            const publishedPackage = dependencies.versionManager.addVersion({
                 ...versionOptionsForResolvedPackage(resolvedPackage, checkManifestVersion),
                 ...substitutionPublicModuleSourcePaths === undefined
                     ? {}
@@ -38,7 +38,6 @@ function buildPublishedPackagesForChecks(
             });
             const entry = {
                 bundle: analyzedBundle,
-                manifestSurface,
                 publishedPackage,
                 sourceFolder: resolveOptions.sourcesFolder
             };

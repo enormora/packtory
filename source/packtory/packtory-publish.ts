@@ -2,6 +2,7 @@ import { Result } from 'true-myth';
 import type { ValidConfigurationResult } from '../configuration/validation.ts';
 import { determineVersionAndPublishAll, type PublishStageDependencies } from './stages/publish-stage.ts';
 import { mapResolveFailureToPublishFailure } from './publish-failure-mapping.ts';
+import { publicBuildAndPublishResult } from './package-publication.ts';
 import {
     publishPartialFailure,
     type BuildAndPublishAllOptions,
@@ -37,6 +38,6 @@ export function createRunBuildAndPublishValidated(
         if (publishResult.isErr) {
             return Result.err(publishPartialFailure(publishResult.error));
         }
-        return Result.ok(publishResult.value);
+        return Result.ok(publishResult.value.map(publicBuildAndPublishResult));
     };
 }

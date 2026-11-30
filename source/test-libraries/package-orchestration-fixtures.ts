@@ -210,9 +210,6 @@ export function createPacktoryUnderTest(overrides: PacktoryFactoryOverrides = {}
                 addVersion() {
                     throw new Error('versionManager.addVersion not implemented in tests');
                 },
-                addVersionWithSurface() {
-                    throw new Error('versionManager.addVersionWithSurface not implemented in tests');
-                },
                 increaseVersion() {
                     throw new Error('versionManager.increaseVersion not implemented in tests');
                 }

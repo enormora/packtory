@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { PackageConfiguration, PacktoryConfigurationWithoutRegistry } from '../configuration/configuration.ts';
-import { checkBundle, fakeCheckRunner, publishedCheckPackage } from '../test-libraries/check-fixtures.ts';
+import { checkBundle, fakeCheckRunner } from '../test-libraries/check-fixtures.ts';
 import {
     analyzedBundleResource,
     versionedBundleWithManifest,
@@ -17,9 +17,9 @@ function createUnusedCheckDependencies(): CheckEvaluationDependencies {
     return {
         runChecks: fakeCheckRunner(),
         versionManager: {
-            addVersionWithSurface() {
+            addVersion() {
                 throw new Error(
-                    'versionManager.addVersionWithSurface should not run for checks that do not need generated packages'
+                    'versionManager.addVersion should not run for checks that do not need generated packages'
                 );
             }
         }
@@ -120,13 +120,9 @@ function recordPublishedPackageInputs(): RecordedPublishedPackageInputs {
         dependencies: {
             runChecks: fakeCheckRunner(),
             versionManager: {
-                addVersionWithSurface(options: BuildVersionedBundleOptions) {
+                addVersion(options: BuildVersionedBundleOptions) {
                     addVersionCalls.push(options);
-                    const bundle = createPublishedPackageWithManifest('package-a');
-                    return {
-                        bundle,
-                        manifestSurface: publishedCheckPackage(options.bundle, bundle).manifestSurface
-                    };
+                    return createPublishedPackageWithManifest('package-a');
                 }
             }
         }
@@ -210,6 +206,28 @@ suite('resolved-package', function () {
             assert.strictEqual(published?.name, 'package-a');
             assert.deepStrictEqual(published.analyzedBundle.externalDependencies.get('dep'), expected);
             assert.deepStrictEqual(published.analyzedBundle.linkedBundleDependencies.get('dep'), expected);
+        });
+
+        test('projects declared roots on the package and its bundled dependencies', function () {
+            const resolved = resolvedPackage('package-a', checkBundle('package-a', []));
+            const [ published ] = publicResolvedPackages([ {
+                ...resolved,
+                resolveOptions: {
+                    ...resolved.resolveOptions,
+                    bundleDependencies: [ createLinkedBundle('dep') ],
+                    bundlePeerDependencies: [ createLinkedBundle('peer') ]
+                }
+            } ]);
+            assert.strictEqual(published?.name, 'package-a');
+            assert.strictEqual(Object.hasOwn(published.analyzedBundle, 'rootLayout'), false);
+            assert.deepStrictEqual(published.analyzedBundle.surface, { mode: 'implicit', defaultModuleRoot: 'main' });
+            for (const dependency of [
+                ...published.resolveOptions.bundleDependencies,
+                ...published.resolveOptions.bundlePeerDependencies
+            ]) {
+                assert.strictEqual(Object.hasOwn(dependency, 'rootLayout'), false);
+                assert.deepStrictEqual(Object.keys(dependency.roots), [ 'main' ]);
+            }
         });
     });
 
@@ -391,7 +409,7 @@ suite('resolved-package', function () {
                 {
                     runChecks: fakeCheckRunner(),
                     versionManager: {
-                        addVersionWithSurface() {
+                        addVersion() {
                             throw new Error('Package "package-a" exposes substituted module "./internal.js"');
                         }
                     }

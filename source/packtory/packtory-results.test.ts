@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { Result } from 'true-myth';
-import type { BuildAndPublishResult } from './package-publication.ts';
+import { createBuildResultFixture } from '../test-libraries/preview-fixtures.ts';
 import { configurationError } from './operation-failures.ts';
 import {
     createPublishAllOutcome,
@@ -9,21 +9,12 @@ import {
     createReleasePlanOutcome,
     createResolveAndLinkAllOutcome,
     publishPartialFailure,
-    type PublishFailure,
     resolvePartialFailure,
     type BuildReport
 } from './packtory-results.ts';
 
 function createFailureStub(): readonly [Error, ...Error[]] {
     return [ new Error('boom') ];
-}
-
-function assertTaggedPartialFailure(failure: PublishFailure): void {
-    assert.strictEqual(failure.type, 'partial');
-    if (!Object.hasOwn(failure, 'failures')) {
-        assert.fail('Expected a partial failure with direct failures');
-    }
-    assert.deepStrictEqual(failure.failures, createFailureStub());
 }
 
 function buildReport(): BuildReport {
@@ -40,14 +31,14 @@ suite('packtory-results', function () {
         assert.deepStrictEqual(configurationError([ 'a', 'b' ]), { type: 'configuration', issues: [ 'a', 'b' ] });
     });
 
-    test('publishPartialFailure tags a PartialError as a publish-partial failure', function () {
-        assertTaggedPartialFailure(
-            publishPartialFailure({
-                skipped: [],
-                succeeded: [] as readonly BuildAndPublishResult[],
-                failures: createFailureStub()
-            })
-        );
+    test('publishPartialFailure includes completed packages with their declared roots', function () {
+        const completed = createBuildResultFixture({ packageName: 'completed' });
+        const failure = publishPartialFailure({ skipped: [], succeeded: [ completed ], failures: createFailureStub() });
+        assert.partialDeepStrictEqual(failure, { type: 'partial', failures: createFailureStub() });
+        const [ succeeded ] = failure.succeeded;
+        assert.strictEqual(succeeded?.bundle.name, 'completed');
+        assert.strictEqual(Object.hasOwn(succeeded.bundle, 'rootLayout'), false);
+        assert.deepStrictEqual(succeeded.bundle.roots, completed.bundle.roots);
     });
 
     test('resolvePartialFailure wraps a PartialError under the partial discriminator', function () {

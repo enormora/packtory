@@ -3,8 +3,7 @@ import path from 'node:path';
 import { suite, test } from 'mocha';
 import { z } from 'zod/mini';
 import { withCompilerWorkspace, type CompilerWorkspace } from '../../source/test-libraries/compiler-workspace.ts';
-import type { ResolvedPackage } from '../../source/packtory/resolved-package.ts';
-import { resolveAndLinkAll } from '../../source/packages/packtory/packtory.entry-point.ts';
+import { resolveAndLinkAll, type ResolvedPackage } from '../../source/packages/packtory/packtory.entry-point.ts';
 import { assertDefined } from '../../source/test-libraries/deep-subset-assertion.ts';
 import { loadPackageManifest } from '../load-package-manifest.ts';
 

@@ -1,5 +1,5 @@
 import { packageManifestFilePath } from '../../common/package-layout.ts';
-import type { BuildAndPublishResult } from '../../packtory/package-publication.ts';
+import type { PublicBuildAndPublishResult } from '../../packtory/package-publication.ts';
 
 type FinalArtifactContent = {
     readonly content: string;
@@ -8,7 +8,7 @@ type FinalArtifactContent = {
 
 export type BundleArtifactIndex = ReadonlyMap<string, ReadonlyMap<string, FinalArtifactContent>>;
 
-type BuiltBundle = BuildAndPublishResult['bundle'];
+type BuiltBundle = PublicBuildAndPublishResult['bundle'];
 type ArtifactPath = Pick<
     BuiltBundle['contents'][number]['fileDescription'],
     'content' | 'inputFilePath' | 'targetFilePath'

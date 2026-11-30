@@ -14,7 +14,11 @@ import {
     type PartialError
 } from './operation-failures.ts';
 import type { PackageInspectedFile } from './package-file-discovery.ts';
-import type { BuildAndPublishResult } from './package-publication.ts';
+import {
+    publicBuildAndPublishResult,
+    type BuildAndPublishResult,
+    type PublicBuildAndPublishResult
+} from './package-publication.ts';
 import {
     publicResolvedPackages,
     type CheckError,
@@ -157,18 +161,18 @@ export function createResolveAndLinkAllOutcome(
     return { result, getReport };
 }
 
-type ReportedOperationFailure<TCompleted> =
-    CheckError |
-    ConfigurationError |
+type ReportedPartialFailure<TCompleted> = PartialError<TCompleted> & { readonly type: typeof partialFailureType; };
 
-    PartialError<TCompleted> & { readonly type: typeof partialFailureType; };
+type ReportedOperationFailure<TCompleted> = CheckError | ConfigurationError | ReportedPartialFailure<TCompleted>;
 
-export type PublishFailure = ReportedOperationFailure<BuildAndPublishResult>;
+export type PublishFailure = ReportedOperationFailure<PublicBuildAndPublishResult>;
 
-export type PublishAllResult = Result<readonly BuildAndPublishResult[], PublishFailure>;
+export type PublishAllResult = Result<readonly PublicBuildAndPublishResult[], PublishFailure>;
 
-export function publishPartialFailure(error: PartialError<BuildAndPublishResult>): PublishFailure {
-    return { type: partialFailureType, ...error };
+export function publishPartialFailure(
+    error: PartialError<BuildAndPublishResult>
+): ReportedPartialFailure<PublicBuildAndPublishResult> {
+    return { type: partialFailureType, ...error, succeeded: error.succeeded.map(publicBuildAndPublishResult) };
 }
 
 export type PartialErrorResult = {

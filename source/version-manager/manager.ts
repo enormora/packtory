@@ -2,7 +2,6 @@ import semver from 'semver';
 import type { WorkspaceInspector } from '../report/inspectors/inspect-workspace.ts';
 import { packageManifestFilePath } from '../common/package-layout.ts';
 import type { ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
-import { packageRoots, type ManifestSurface } from '../package-surface/manifest-surface.ts';
 import { inspectPackageManifestProvenance } from '../report/inspectors/inspect-package-manifest-provenance.ts';
 import { buildPackageManifest } from './manifest/builder.ts';
 import { serializePackageManifest } from './manifest/serialize.ts';
@@ -20,13 +19,7 @@ export type VersionManagerDependencies = {
 
 export type VersionManager = {
     addVersion: (options: BuildVersionedBundleOptions) => VersionedBundleWithManifest;
-    addVersionWithSurface: (options: BuildVersionedBundleOptions) => VersionedPackageWithSurface;
     increaseVersion: (bundle: VersionedBundle) => VersionedBundleWithManifest;
-};
-
-type VersionedPackageWithSurface = {
-    readonly bundle: VersionedBundleWithManifest;
-    readonly manifestSurface: ManifestSurface;
 };
 
 function toVersionedBundleWithManifest(versionedBundle: VersionedBundle): VersionedBundleWithManifest {
@@ -49,22 +42,17 @@ export function createVersionManager(dependencies: VersionManagerDependencies): 
 
     function capturePackage(bundle: VersionedBundleWithManifest): void {
         if (progressBroadcaster.hasSubscribers('packageCaptured')) {
-            const { roots, manifestSurface } = packageRoots(bundle.rootLayout);
-            const snapshot = dependencies.inspectWorkspace(
-                { ...bundle, roots },
-                {
-                    surface: manifestSurface,
-                    dependencies: bundle.dependencies,
-                    peerDependencies: bundle.peerDependencies,
-                    exports: JSON.stringify(bundle.exportsField),
-                    executables: JSON.stringify(bundle.packageManifest.bin ?? {})
-                }
-            );
+            const snapshot = dependencies.inspectWorkspace(bundle, {
+                dependencies: bundle.dependencies,
+                peerDependencies: bundle.peerDependencies,
+                exports: JSON.stringify(bundle.exportsField),
+                executables: JSON.stringify(bundle.packageManifest.bin ?? {})
+            });
             progressBroadcaster.emit('packageCaptured', { packageName: bundle.name, snapshot });
         }
     }
-    function addVersionWithSurface(options: BuildVersionedBundleOptions): VersionedPackageWithSurface {
-        const { bundle, manifestSurface } = buildVersionedBundle(options);
+    function addVersion(options: BuildVersionedBundleOptions): VersionedBundleWithManifest {
+        const bundle = buildVersionedBundle(options);
         const materializedBundle = toVersionedBundleWithManifest(bundle);
 
         if (progressBroadcaster.hasSubscribers('packageManifestAssembled')) {
@@ -79,13 +67,10 @@ export function createVersionManager(dependencies: VersionManagerDependencies): 
         }
 
         capturePackage(materializedBundle);
-        return { bundle: materializedBundle, manifestSurface };
+        return materializedBundle;
     }
     return {
-        addVersion(options) {
-            return addVersionWithSurface(options).bundle;
-        },
-        addVersionWithSurface,
+        addVersion,
 
         increaseVersion(versionedBundle) {
             const newVersion = semver.inc(versionedBundle.version, 'patch');
