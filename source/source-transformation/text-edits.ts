@@ -57,12 +57,11 @@ export function buildTextTransformMap(originalCode: string, transformedCode: str
     let originalOffset = 0;
     const edits = diffChars(originalCode, transformedCode).flatMap(function (change): readonly SourceTextEdit[] {
         const start = originalOffset;
-        if (!change.added) {
-            originalOffset += change.value.length;
+        if (change.added) {
+            return [ { start, end: start, content: change.value } ];
         }
-        return change.added || change.removed
-            ? [ { start, end: originalOffset, content: change.added ? change.value : '' } ]
-            : [];
+        originalOffset += change.value.length;
+        return change.removed ? [ { start, end: originalOffset, content: '' } ] : [];
     });
     return { originalCode, transformedCode, atoms: retainedTextRanges(originalCode.length, edits) };
 }
