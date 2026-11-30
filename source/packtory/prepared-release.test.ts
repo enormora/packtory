@@ -10,9 +10,27 @@ import {
     validatedReleaseConfigurationFor
 } from '../test-libraries/release-orchestrator-fixtures.ts';
 import { resolvePartialFailure } from './packtory-results.ts';
-import { prepareRelease } from './prepared-release.ts';
+import { prepareRelease, type PreparedRelease } from './prepared-release.ts';
 import { completedPackageAnalysis } from './stages/package-analysis-stage.ts';
 import { createScheduler } from './scheduler.ts';
+
+async function preparePackagesForProjection(names: readonly string[]): Promise<PreparedRelease> {
+    const dependencies = createReleaseTestDependencies({
+        packageNames: names,
+        buildResults: names.map(function (packageName) {
+            return buildResultFor({ packageName });
+        })
+    });
+    const prepared = await prepareRelease(
+        dependencies,
+        validatedReleaseConfigurationFor(names),
+        async function (configuration) {
+            return Result.ok(await resolvedPackagesFor(configuration));
+        }
+    );
+    assert.ok(prepared.isOk, 'expected preparation to succeed');
+    return prepared.value;
+}
 
 suite('prepared release', function () {
     test('emits public completion events when release packages have been prepared', async function () {
@@ -42,25 +60,10 @@ suite('prepared release', function () {
 
     test('projects prepared packages in order and keeps successful projections when another fails', async function () {
         const names = [ 'package-a', 'package-b', 'package-c' ];
-        const dependencies = createReleaseTestDependencies({
-            packageNames: names,
-            buildResults: names.map(function (packageName) {
-                return buildResultFor({ packageName });
-            })
-        });
-        const prepared = await prepareRelease(
-            dependencies,
-            validatedReleaseConfigurationFor(names),
-            async function (configuration) {
-                return Result.ok(await resolvedPackagesFor(configuration));
-            }
-        );
-        if (prepared.isErr) {
-            assert.fail('expected preparation to succeed');
-        }
+        const prepared = await preparePackagesForProjection(names);
         const failure = new Error('cannot project package-b');
         const visited: string[] = [];
-        const projection = await prepared.value.project(async function (entry) {
+        const projection = await prepared.project(async function (entry) {
             visited.push(entry.bundle.name);
             if (entry.bundle.name === 'package-b') {
                 throw failure;
@@ -82,25 +85,10 @@ suite('prepared release', function () {
 
     test('keeps processing packages and preserves failure order after the first projection fails', async function () {
         const names = [ 'package-a', 'package-b', 'package-c' ];
-        const dependencies = createReleaseTestDependencies({
-            packageNames: names,
-            buildResults: names.map(function (packageName) {
-                return buildResultFor({ packageName });
-            })
-        });
-        const prepared = await prepareRelease(
-            dependencies,
-            validatedReleaseConfigurationFor(names),
-            async function (configuration) {
-                return Result.ok(await resolvedPackagesFor(configuration));
-            }
-        );
-        if (prepared.isErr) {
-            assert.fail('expected preparation to succeed');
-        }
+        const prepared = await preparePackagesForProjection(names);
         const firstFailure = new Error('cannot project package-a');
         const lastFailure = new Error('cannot project package-c');
-        const result = await prepared.value.project(function ({ bundle }) {
+        const result = await prepared.project(function ({ bundle }) {
             if (bundle.name !== 'package-b') {
                 throw bundle.name === 'package-a' ? firstFailure : lastFailure;
             }

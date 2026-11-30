@@ -16,6 +16,10 @@ import type {
     ReleasePlanResult
 } from './packtory.entry-point.ts';
 
+type FirstReleasePlan = Extract<ReleasePlanPackage, { readonly artifactState: 'first-publish'; }>;
+type ChangedReleasePlan = Extract<ReleasePlanPackage, { readonly artifactState: 'changed'; }>;
+type UnchangedReleasePlan = Extract<ReleasePlanPackage, { readonly artifactState: 'unchanged'; }>;
+
 describe('ReleasePlanResult', function () {
     test('is a Result of a release plan with a discriminated failure union', function () {
         expect<ReleasePlanResult>().type.toBe<Result<ReleasePlan, ReleasePlanError>>();
@@ -53,27 +57,19 @@ describe('ReleasePlanResult', function () {
     });
 
     test('release plan artifact status determines the change flag and previous release data', function () {
-        type First = Extract<ReleasePlanPackage, { readonly artifactState: 'first-publish'; }>;
-        type Changed = Extract<ReleasePlanPackage, { readonly artifactState: 'changed'; }>;
-        type Unchanged = Extract<ReleasePlanPackage, { readonly artifactState: 'unchanged'; }>;
-
-        expect<First['previousGitHead']>().type.toBe<undefined>();
-        expect<First['previousVersion']>().type.toBe<undefined>();
-        expect<First['latestRegistryMetadata']>().type.toBe<undefined>();
-        expect<Changed['latestRegistryMetadata']>().type.toBe<ReleasePlanRegistryMetadata>();
-        expect<Changed['changed']>().type.toBe<true>();
-        expect<Unchanged['changed']>().type.toBe<false>();
-        expect<Unchanged['changedArtifactFiles']>().type.toBe<readonly []>();
+        expect<FirstReleasePlan['previousGitHead']>().type.toBe<undefined>();
+        expect<FirstReleasePlan['previousVersion']>().type.toBe<undefined>();
+        expect<FirstReleasePlan['latestRegistryMetadata']>().type.toBe<undefined>();
+        expect<ChangedReleasePlan['latestRegistryMetadata']>().type.toBe<ReleasePlanRegistryMetadata>();
+        expect<ChangedReleasePlan['changed']>().type.toBe<true>();
+        expect<UnchangedReleasePlan['changed']>().type.toBe<false>();
+        expect<UnchangedReleasePlan['changedArtifactFiles']>().type.toBe<readonly []>();
     });
 
     test('the artifact state fixes the possible release classifications', function () {
-        type First = Extract<ReleasePlanPackage, { readonly artifactState: 'first-publish'; }>;
-        type Changed = Extract<ReleasePlanPackage, { readonly artifactState: 'changed'; }>;
-        type Unchanged = Extract<ReleasePlanPackage, { readonly artifactState: 'unchanged'; }>;
-
-        expect<First['releaseClassification']>().type.toBe<'first-publish'>();
-        expect<Changed['releaseClassification']>().type.toBe<'dependency-only' | 'substantive'>();
-        expect<Unchanged['releaseClassification']>().type.toBe<'unchanged'>();
+        expect<FirstReleasePlan['releaseClassification']>().type.toBe<'first-publish'>();
+        expect<ChangedReleasePlan['releaseClassification']>().type.toBe<'dependency-only' | 'substantive'>();
+        expect<UnchangedReleasePlan['releaseClassification']>().type.toBe<'unchanged'>();
     });
 
     test('only an existing release has a published version', function () {
