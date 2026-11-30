@@ -11,8 +11,9 @@ export type ModuleReferenceLiteral = NoSubstitutionTemplateLiteral | StringLiter
 
 function isTypeImportLiteral(literal: ModuleReferenceLiteral): boolean {
     const parent = literal.getParent();
+    const container = parent.getParent();
     return TypeScriptMorphNode.isStringLiteral(literal) && TypeScriptMorphNode.isLiteralTypeNode(parent) &&
-        TypeScriptMorphNode.isImportTypeNode(parent.getParent());
+        TypeScriptMorphNode.isImportTypeNode(container) && container.getArgument() === parent;
 }
 
 function isDynamicImportLiteral(literal: ModuleReferenceLiteral): boolean {

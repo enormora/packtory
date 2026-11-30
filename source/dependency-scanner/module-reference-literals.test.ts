@@ -30,7 +30,7 @@ suite('module reference literals', function () {
                 'import {value} from "./value";',
                 'export * from "./exports";',
                 'import legacy = require("./legacy");',
-                'type Value = import("./types").Value;',
+                'type Value = import("./types").Value<"not-a-module">;',
                 'const load = () => import(`./dynamic`);',
                 'const ignored = require("./not-a-typescript-import");'
             ]
