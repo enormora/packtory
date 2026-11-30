@@ -113,7 +113,7 @@ describe('PackAllOutcome', function () {
 
     test('returns the packed package names on success', function () {
         expect<Extract<PackAllResult, { readonly isOk: true; }>['value']>().type.toBe<{
-            readonly packageNames: readonly string[];
+            readonly packageNames: readonly [string, ...(readonly string[])];
         }>();
     });
 
