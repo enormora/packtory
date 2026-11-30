@@ -94,8 +94,8 @@ function speculativeReturn(branch: Statement | undefined, context: EvaluationCon
     if (branch === undefined) {
         return undefined;
     }
-    const speculative = speculativeContext(branch, context);
-    const completion = speculative?.execute(branch, speculative);
+    const speculative = speculativeContext(context);
+    const completion = speculative.execute(branch, speculative);
     return completion?.type === 'return' ? completion.value : undefined;
 }
 

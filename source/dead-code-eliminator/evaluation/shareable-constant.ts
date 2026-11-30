@@ -1,7 +1,6 @@
 import { Node as TypeScriptMorphNode, type Expression, type Identifier, type VariableDeclaration } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { isRecordResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
-import { bindingIsMutated } from './binding-mutation.ts';
 import { constantArrayStaysIterable, constantObjectStaysSpreadSafe } from './constant-shape.ts';
 
 function objectLiteralIsSpreadSafe(initializer: Expression): boolean {
@@ -28,9 +27,6 @@ export function shareableConstantValue(
     const name = declaration.getNameNode();
     if (value === undefined || !TypeScriptMorphNode.isIdentifier(name)) {
         return value;
-    }
-    if (bindingIsMutated(name)) {
-        return opaqueResult('value');
     }
     return isRecordResult(value) && value.value.mutable
         ? recordShape(name, unwrapExpression(initializer))

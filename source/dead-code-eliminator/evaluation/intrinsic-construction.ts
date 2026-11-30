@@ -21,10 +21,6 @@ type IntrinsicConstruction = {
     readonly acceptsArgument: (argument: ConstructionArgument, intrinsics: IntrinsicIntegrity) => boolean;
 };
 
-function isNullish(argument: ConstructionArgument): boolean {
-    return isPrimitiveResult(argument.value) && (argument.value.value === undefined || argument.value.value === null);
-}
-
 function isUndefined(argument: ConstructionArgument): boolean {
     return isPrimitiveResult(argument.value) && argument.value.value === undefined;
 }
@@ -35,31 +31,25 @@ function isIterableArray(argument: ConstructionArgument, intrinsics: IntrinsicIn
     return isArray && intrinsics.isIntact([ 'Array', 'prototype', '@@iterator' ]);
 }
 
-function acceptsNullishOrArray(argument: ConstructionArgument, intrinsics: IntrinsicIntegrity): boolean {
-    return isNullish(argument) || isIterableArray(argument, intrinsics);
-}
-
-function acceptsNullishOrEntryLiterals(argument: ConstructionArgument, intrinsics: IntrinsicIntegrity): boolean {
+function acceptsEntryLiterals(argument: ConstructionArgument, intrinsics: IntrinsicIntegrity): boolean {
     const { expression } = argument;
     const entriesAreLiterals = TypeScriptMorphNode.isArrayLiteralExpression(expression) &&
         expression.getElements().every(function (element) {
             return TypeScriptMorphNode.isArrayLiteralExpression(unwrapExpression(element));
         });
-    return isNullish(argument) || entriesAreLiterals && isIterableArray(argument, intrinsics);
+    return entriesAreLiterals && isIterableArray(argument, intrinsics);
 }
 
 function intrinsicConstructionTable(): ReadonlyMap<string, IntrinsicConstruction> {
     return new Map([
         [ 'Set', {
             intactPath: [ 'Set', 'prototype', 'add' ],
-            acceptsArgument: acceptsNullishOrArray
+            acceptsArgument: isIterableArray
         } ],
         [ 'Map', {
             intactPath: [ 'Map', 'prototype', 'set' ],
-            acceptsArgument: acceptsNullishOrEntryLiterals
+            acceptsArgument: acceptsEntryLiterals
         } ],
-        [ 'WeakSet', { intactPath: [ 'WeakSet' ], acceptsArgument: isNullish } ],
-        [ 'WeakMap', { intactPath: [ 'WeakMap' ], acceptsArgument: isNullish } ],
         [ 'TextEncoder', { intactPath: [ 'TextEncoder' ], acceptsArgument: isUndefined } ],
         [ 'TextDecoder', { intactPath: [ 'TextDecoder' ], acceptsArgument: isUndefined } ]
     ]);
