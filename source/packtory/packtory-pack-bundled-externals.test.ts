@@ -7,14 +7,14 @@ import {
     baseOptions,
     createDependencies,
     makeResolvedPackage,
-    validatedConfiguration
+    validatedConfiguration,
+    type ResolvedPackageOverrides
 } from '../test-libraries/packtory-pack-test-support.ts';
-import type { ResolvedPackage } from './resolved-package.ts';
 import { createRunPackValidated } from './packtory-pack.ts';
 
 type VendorClosureScenario = {
     readonly description: string;
-    readonly packages: readonly ResolvedPackage[];
+    readonly packages: readonly ResolvedPackageOverrides[];
     readonly dependencySources: readonly ExternalDependencySource[];
 };
 
@@ -22,30 +22,30 @@ const scenarios: readonly VendorClosureScenario[] = [
     {
         description: 'vendors deduplicated externals from the complete bundled dependency tree',
         packages: [
-            makeResolvedPackage({ bundleDependencyNames: [ 'package-b' ], externalDependencyNames: [ 'direct' ] }),
-            makeResolvedPackage({
+            { bundleDependencyNames: [ 'package-b' ], externalDependencyNames: [ 'direct' ] },
+            {
                 name: 'package-b',
                 bundleDependencyNames: [ 'package-d' ],
                 externalDependencyNames: [ 'direct', 'middle' ]
-            }),
-            makeResolvedPackage({
+            },
+            {
                 name: 'package-d',
                 bundleDependencyNames: [ 'package-b' ],
                 externalDependencyNames: [ 'leaf' ]
-            }),
-            makeResolvedPackage({ name: 'unbundled', externalDependencyNames: [ 'unused' ] })
+            },
+            { name: 'unbundled', externalDependencyNames: [ 'unused' ] }
         ],
         dependencySources: [ { initialDependencyNames: [ 'direct', 'middle', 'leaf' ], projectFolder: '/repo' } ]
     },
     {
         description: 'preserves each bundled package source folder for installed dependency resolution',
         packages: [
-            makeResolvedPackage({
+            {
                 bundleDependencyNames: [ 'package-b' ],
                 externalDependencyNames: [ 'direct' ],
                 sourcesFolder: '/repo/a'
-            }),
-            makeResolvedPackage({ name: 'package-b', externalDependencyNames: [ 'leaf' ], sourcesFolder: '/repo/b' })
+            },
+            { name: 'package-b', externalDependencyNames: [ 'leaf' ], sourcesFolder: '/repo/b' }
         ],
         dependencySources: [
             { initialDependencyNames: [ 'direct' ], projectFolder: '/repo/a' },
@@ -62,7 +62,7 @@ suite('packtory-pack bundled externals', function () {
             );
             const { dependencies, fakes } = createDependencies({
                 materializerSpy: materializer,
-                resolveResult: Result.ok(scenario.packages)
+                resolveResult: Result.ok(scenario.packages.map(makeResolvedPackage))
             });
             const result = await createRunPackValidated(dependencies)(
                 validatedConfiguration,

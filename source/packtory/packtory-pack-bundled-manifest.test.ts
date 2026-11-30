@@ -18,14 +18,13 @@ type VersionInput = {
     };
 };
 
-const versionedTarget = packBundle({ name: 'package-a', version: '0.0.0' });
-const versionedDependency = packBundle({ name: 'dep', version: '0.0.0' }, [
-    analyzedGeneratedManifest('/package.json', '{"name":"dep"}'),
-    analyzedBundleResource('/index.js', { content: 'export {};' })
-]);
-
 suite('packtory-pack bundled dependency manifests', function () {
     test('does not duplicate a bundled dependency generated package.json when contents include it', async function () {
+        const versionedTarget = packBundle({ name: 'package-a', version: '0.0.0' });
+        const versionedDependency = packBundle({ name: 'dep', version: '0.0.0' }, [
+            analyzedGeneratedManifest('/package.json', '{"name":"dep"}'),
+            analyzedBundleResource('/index.js', { content: 'export {};' })
+        ]);
         const addVersion = fake(function (options: VersionInput) {
             return options.bundle.name === 'dep' ? versionedDependency : versionedTarget;
         });

@@ -67,7 +67,7 @@ export function packBundle(
 
 type NamedBundle = Pick<BundleFixtureLinkedBundle, 'name'>;
 
-type ResolvedPackageOverrides = {
+export type ResolvedPackageOverrides = {
     readonly name?: string;
     readonly bundleDependencies?: readonly NamedBundle[];
     readonly bundlePeerDependencies?: readonly NamedBundle[];
