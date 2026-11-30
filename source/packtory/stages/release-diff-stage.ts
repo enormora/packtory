@@ -2,7 +2,11 @@ import type { Result } from 'true-myth';
 import type { ArtifactsBuilder } from '../../artifacts/artifacts-builder.ts';
 import type { PackageReleaseDiff } from '../../report/release-diff/file-set-diff.ts';
 import type { PartialError } from '../operation-failures.ts';
-import { flattenScheduledResult, type PackageGenerations, type Scheduler as PacktoryScheduler } from '../scheduler.ts';
+import {
+    flattenScheduledResult,
+    type NonEmptyPackageGenerations,
+    type Scheduler as PacktoryScheduler
+} from '../scheduler.ts';
 import { comparePreparedRelease } from './package-release-diff.ts';
 import type { PreparedReleasePackage } from './publish-stage.ts';
 
@@ -15,7 +19,7 @@ export type ReleaseDiffStageResult = Result<readonly PackageReleaseDiff[], Parti
 
 export async function runReleaseDiffStage(
     dependencies: ReleaseDiffStageDependencies,
-    preparedGenerations: PackageGenerations<PreparedReleasePackage>
+    preparedGenerations: NonEmptyPackageGenerations<PreparedReleasePackage>
 ): Promise<ReleaseDiffStageResult> {
     const scheduled = await dependencies.scheduler.runIndependentSchedule({
         packageGenerations: preparedGenerations,

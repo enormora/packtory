@@ -11,7 +11,6 @@ import { optionsForScheduledEntry, type DependentOperation } from '../packtory/s
 import type {
     CompletedScheduleResult,
     PackageGenerations,
-    ScheduledResult,
     Scheduler as PackageScheduler
 } from '../packtory/scheduler.ts';
 import { assertDefined } from './deep-subset-assertion.ts';
@@ -69,6 +68,17 @@ function scheduledEntryNamed<TEntry>(
     return { entry, generationIndex };
 }
 
+function completeIteration<TResult>(
+    generations: PackageGenerations<TResult>,
+    failures: readonly Error[]
+): CompletedScheduleResult<TResult> {
+    if (hasAtLeast(failures, 1)) {
+        return Result.err({ skipped: [], succeededGenerations: generations, failures });
+    }
+    assert.ok(hasAtLeast(generations, 1), 'Expected at least one scheduled package');
+    return Result.ok(generations);
+}
+
 export function createIteratingScheduler(
     packageNames: readonly string[],
     capture?: IteratingSchedulerCapture
@@ -77,7 +87,7 @@ export function createIteratingScheduler(
         packageGenerations: PackageGenerations<TEntry>,
         nameOf: (entry: TEntry) => string,
         execute: (entry: TEntry) => Promise<TResult>
-    ): Promise<ScheduledResult<TResult>> {
+    ): Promise<CompletedScheduleResult<TResult>> {
         const failures: Error[] = [];
         const results: { readonly generationIndex: number; readonly result: TResult; }[] = [];
         for (const packageName of packageNames) {
@@ -96,9 +106,7 @@ export function createIteratingScheduler(
                 return result;
             });
         });
-        return hasAtLeast(failures, 1)
-            ? Result.err({ skipped: [], succeededGenerations: generations, failures })
-            : Result.ok(generations);
+        return completeIteration(generations, failures);
     }
 
     async function iterateDependent<
@@ -116,7 +124,7 @@ export function createIteratingScheduler(
             Object.assign(capture, { emitScheduledEvents: input.emitScheduledEvents });
         }
         const generations = bindSchedule();
-        const outcome = await iterate(generations, function ({ packagePlan: { packageConfiguration } }) {
+        return iterate(generations, function ({ packagePlan: { packageConfiguration } }) {
             return packageConfiguration.name;
         }, async function (scheduled) {
             const packageName = scheduled.packagePlan.packageConfiguration.name;
@@ -129,11 +137,6 @@ export function createIteratingScheduler(
             recordCapturedEvent(capture, event);
             return result;
         });
-        if (outcome.isErr) {
-            return Result.err(outcome.error);
-        }
-        assert.ok(hasAtLeast(outcome.value, 1), 'Expected at least one scheduled package');
-        return Result.ok(outcome.value);
     }
 
     return {

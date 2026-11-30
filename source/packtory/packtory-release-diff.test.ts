@@ -152,7 +152,12 @@ suite('packtory-release-diff', function () {
 
     test('returns the preparation failure when no packages reach release diffing', async function () {
         const publishError = new Error('publish failed');
-        const diff = createDiff(createScheduler({ progressBroadcastProvider: stubProgressBroadcaster.provider }), {
+        const diff = createDiff({
+            ...createScheduler({ progressBroadcastProvider: stubProgressBroadcaster.provider }),
+            runIndependentSchedule() {
+                assert.fail('No packages should reach the diff scheduler');
+            }
+        }, {
             ...stubPackageProcessor,
             async tryBuildAndPublish() {
                 throw publishError;

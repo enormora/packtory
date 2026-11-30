@@ -5,7 +5,7 @@ import type { ValidConfigurationResult } from '../configuration/validation.ts';
 import type { ResolveAndLinkFailure } from './packtory-results.ts';
 import { mapResolvePartialFailure } from './partial-result.ts';
 import type { PartialError } from './operation-failures.ts';
-import type { PackageGenerations } from './scheduler.ts';
+import type { NonEmptyPackageGenerations } from './scheduler.ts';
 import type { ResolvedPackageSchedule } from './stages/package-analysis-stage.ts';
 import {
     prepareReleasePackages,
@@ -23,11 +23,14 @@ export type ResolveReleasePackages = (
     configuration: ValidConfigurationResult
 ) => Promise<Result<ResolvedPackageSchedule, ResolveAndLinkFailure>>;
 
+type PreparedReleaseOperation<T> = (
+    generations: NonEmptyPackageGenerations<PreparedReleasePackage>
+) => Promise<Result<readonly T[], PartialError<T>>>;
+
 export type PreparedRelease = {
-    readonly packageGenerations: PackageGenerations<PreparedReleasePackage>;
-    readonly finish: <T>(
-        result: Result<readonly T[], PartialError<T>>
-    ) => Result<readonly T[], ReleaseProjectionFailure<T>>;
+    readonly run: <T>(
+        operation: PreparedReleaseOperation<T>
+    ) => Promise<Result<readonly T[], ReleaseProjectionFailure<T>>>;
     readonly project: <T>(
         projectPackage: (
             buildResult: PreparedPackageResult,
@@ -55,27 +58,31 @@ async function projectPackages<T>(
 function createPreparedRelease(
     preparation: Readonly<Awaited<ReturnType<typeof prepareReleasePackages>>>
 ): PreparedRelease {
-    const packageGenerations = preparation.isOk ? preparation.value : preparation.error.succeededGenerations;
-    function finish<T>(
-        result: Result<readonly T[], PartialError<T>>
-    ): Result<readonly T[], ReleaseProjectionFailure<T>> {
-        if (preparation.isErr) {
-            return Result.err({
-                type: 'partial',
-                succeeded: result.isOk ? result.value : result.error.succeeded,
-                skipped: preparation.error.skipped,
-                failures: preparation.error.failures
+    async function run<T>(
+        operation: PreparedReleaseOperation<T>
+    ): Promise<Result<readonly T[], ReleaseProjectionFailure<T>>> {
+        if (preparation.isOk) {
+            const result = await operation(preparation.value);
+            return result.mapErr(function (error) {
+                return { type: 'partial', ...error } as const;
             });
         }
-        return result.mapErr(function (error) {
-            return { type: 'partial', ...error } as const;
-        });
+
+        const { succeededGenerations, skipped, failures } = preparation.error;
+        if (!hasAtLeast(succeededGenerations, 1)) {
+            return Result.err({ type: 'partial', succeeded: [], skipped, failures });
+        }
+        const result = await operation(succeededGenerations);
+        const succeeded = result.isOk ? result.value : result.error.succeeded;
+        return Result.err({ type: 'partial', succeeded, skipped, failures });
     }
+
     return {
-        packageGenerations,
-        finish,
+        run,
         async project(projectPackage) {
-            return finish(await projectPackages(packageGenerations.flat(), projectPackage));
+            return run(async function (generations) {
+                return projectPackages(generations.flat(), projectPackage);
+            });
         }
     };
 }

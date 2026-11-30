@@ -28,11 +28,10 @@ type FailedGeneration<TResult> = {
     readonly failures: PartialError<TResult>['failures'];
 };
 
-export type ScheduledResult<T> = Result<PackageGenerations<T>, ScheduledFailure<T>>;
 export type CompletedScheduleResult<T> = Result<NonEmptyDependencyGenerations<T>, ScheduledFailure<T>>;
 export type FlattenedScheduledResult<T> = Result<readonly T[], PartialError<T>>;
 
-export function flattenScheduledResult<T>(scheduled: ScheduledResult<T>): FlattenedScheduledResult<T> {
+export function flattenScheduledResult<T>(scheduled: CompletedScheduleResult<T>): FlattenedScheduledResult<T> {
     return scheduled
         .map(function (generations) {
             return generations.flat();
@@ -54,7 +53,7 @@ export type Scheduler = {
     ) => Promise<CompletedScheduleResult<TResult>>;
     readonly runIndependentSchedule: <TResult, TPackage>(
         input: IndependentOperation<TResult, TPackage>
-    ) => Promise<ScheduledResult<TResult>>;
+    ) => Promise<CompletedScheduleResult<TResult>>;
 };
 
 type SchedulerDependencies = {
@@ -116,10 +115,6 @@ type PackageSuccess<TResult, TOptions, TSelection> = {
 
 type GenerationFailure<TResult> = Result<never, ScheduledFailure<TResult>>;
 
-type ScheduledOperation<TResult, TOptions, TPackage> = PackageExecution<TResult, TOptions> & {
-    readonly packageGenerations: PackageGenerations<TPackage>;
-};
-
 type DirectSchedule = { readonly dependencyScope: 'direct'; };
 
 type DirectDependencyOperation<
@@ -158,7 +153,8 @@ type ClosureDependencyOperation<
     ClosureSchedule<TPackage>
 >;
 
-type IndependentOperation<TResult, TPackage> = ScheduledOperation<TResult, NoInfer<TPackage>, TPackage> & {
+type IndependentOperation<TResult, TPackage> = PackageExecution<TResult, NoInfer<TPackage>> & {
+    readonly packageGenerations: NonEmptyPackageGenerations<TPackage>;
     readonly packageName: (entry: NoInfer<TPackage>) => string;
 };
 
@@ -319,11 +315,7 @@ export function createScheduler(dependencies: SchedulerDependencies): Scheduler 
 
     return {
         async runIndependentSchedule(input) {
-            const { packageGenerations } = input;
-            if (!hasAtLeast(packageGenerations, 1)) {
-                return Result.ok([]);
-            }
-            return runExecutionPlan(packageGenerations, input, {
+            return runExecutionPlan(input.packageGenerations, input, {
                 selectPackage: input.packageName,
                 packageName: identity(),
                 createOptions: identity(),

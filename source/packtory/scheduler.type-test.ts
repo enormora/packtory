@@ -3,7 +3,7 @@ import type { ValidConfigurationWithoutRegistryResult } from '../configuration/v
 import type { PartialError } from './operation-failures.ts';
 import type { createResolveAndLinkAllValidated } from './packtory-resolve.ts';
 import type { AnalyzedSchedule } from './stages/package-analysis-stage.ts';
-import type { CompletedScheduleResult, ScheduledResult, Scheduler as PackageScheduler } from './scheduler.ts';
+import type { CompletedScheduleResult, Scheduler as PackageScheduler } from './scheduler.ts';
 
 type IndependentSchedule = Parameters<PackageScheduler['runIndependentSchedule']>[0];
 type DependentSchedule = Parameters<PackageScheduler['runDependencySchedule']>[0];
@@ -23,15 +23,14 @@ describe('scheduler invariants', function () {
     });
 
     test('scheduler results preserve generation boundaries on success and failure', function () {
-        type Success = Extract<ScheduledResult<string>, { readonly isOk: true; }>;
-        type Completed = Extract<CompletedScheduleResult<string>, { readonly isOk: true; }>;
-        type Failure = Extract<ScheduledResult<string>, { readonly isErr: true; }>;
-        expect<Completed['value']>().type.not.toBeAssignableFrom<readonly []>();
-        expect<Failure['error']['succeededGenerations']>().type.toBeAssignableFrom<readonly []>();
-        expect<Success['value']>().type.toBe<readonly (readonly [string, ...string[]])[]>();
+        type Success = Extract<CompletedScheduleResult<string>, { readonly isOk: true; }>;
+        type Failure = Extract<CompletedScheduleResult<string>, { readonly isErr: true; }>;
+        expect<Success['value']>().type.not.toBeAssignableFrom<readonly []>();
         expect<Success['value']>().type.not.toBeAssignableFrom<readonly [readonly []]>();
+        expect<Failure['error']['succeededGenerations']>().type.toBe<readonly (readonly [string, ...string[]])[]>();
+        expect<Failure['error']['succeededGenerations']>().type.toBeAssignableFrom<readonly []>();
+        expect<IndependentSchedule['packageGenerations']>().type.not.toBeAssignableFrom<readonly []>();
         expect<IndependentSchedule['packageGenerations']>().type.not.toBeAssignableFrom<readonly [readonly []]>();
-        expect<Failure['error']['succeededGenerations']>().type.toBe<Success['value']>();
         expect<Success['value']>().type.not.toBeAssignableFrom<readonly string[]>();
     });
 

@@ -47,6 +47,7 @@ async function runReleaseDiffStage(
         }
     );
     assert.strictEqual(generations.flat().length, results.length);
+    assert.ok(hasAtLeast(generations, 1));
     return runPreparedReleaseDiff(dependencies, generations);
 }
 
