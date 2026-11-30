@@ -9,7 +9,8 @@ import {
     annotatedPackageClosureValue,
     applyIntrinsicCallee,
     callsLocalBinding,
-    receivedCallee
+    receivedCallee,
+    shortCircuitsOptionalCall
 } from './closure-context.ts';
 import {
     distributedArguments,
@@ -209,6 +210,9 @@ function evaluateCall(
 ): AbstractValue | undefined {
     if (context.depth >= maximumEvaluationDepth) {
         return undefined;
+    }
+    if (shortCircuitsOptionalCall(call, context)) {
+        return evaluated(undefined);
     }
     const values = call.getArguments().map(function (argument) {
         return context.evaluate(argument, context);

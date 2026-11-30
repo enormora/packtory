@@ -1,7 +1,7 @@
 import { Node as TypeScriptMorphNode, type CallExpression, type Expression } from 'ts-morph';
 import { builderCallIsPure } from '../liveness/builder-return.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { isIntrinsicResult, opaqueResult, type AbstractValue, type Closure } from './abstract-value.ts';
+import { isIntrinsicResult, nullishOf, opaqueResult, type AbstractValue, type Closure } from './abstract-value.ts';
 import { applyIntrinsicFunction } from './intrinsic-function-call.ts';
 import { isPackageSource } from './package-export.ts';
 import { readProperty } from './object-model.ts';
@@ -36,6 +36,22 @@ export function receivedCallee(expression: Expression, context: EvaluationContex
     }
     const callee = context.evaluate(unwrapped, context);
     return callee === undefined ? undefined : { callee, thisValue: undefined };
+}
+
+function optionalCallBase(call: CallExpression): Expression | undefined {
+    const callee = unwrapExpression(call.getExpression());
+    if (call.hasQuestionDotToken()) {
+        return callee;
+    }
+    const isOptionalMember = (TypeScriptMorphNode.isPropertyAccessExpression(callee) ||
+        TypeScriptMorphNode.isElementAccessExpression(callee)) && callee.hasQuestionDotToken();
+    return isOptionalMember ? unwrapExpression(callee.getExpression()) : undefined;
+}
+
+export function shortCircuitsOptionalCall(call: CallExpression, context: EvaluationContext): boolean {
+    const base = optionalCallBase(call);
+    const value = TypeScriptMorphNode.isIdentifier(base) ? context.evaluate(base, context) : undefined;
+    return value !== undefined && nullishOf(value) === true;
 }
 
 export function callsLocalBinding(call: CallExpression, context: EvaluationContext): boolean {
