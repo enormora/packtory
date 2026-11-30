@@ -49,16 +49,12 @@ jobs:
             - name: Publish dry run
               run: npx just publish-dry-run
 
-    mutation-testing-shards:
+    mutation-testing:
         runs-on: ubuntu-latest
-        name: Mutation testing shard ${{ matrix.shard }}
+        name: Mutation testing
         timeout-minutes: 90
         permissions:
             contents: read # required for actions/checkout to read the workflow source
-        strategy:
-            fail-fast: false
-            matrix:
-                shard: [0, 1, 2, 3]
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -71,29 +67,13 @@ jobs:
             - name: Install dependencies
               run: npm clean-install --ignore-scripts
             - name: Run mutation tests
-              env:
-                  MUTATION_SHARD: ${{ matrix.shard }}
-                  MUTATION_SHARD_COUNT: "4"
-              run: |
-                  mutation_files=$(node --experimental-strip-types ./source/build-support/mutation-timeout/mutation-shard.entry-point.ts "$MUTATION_SHARD" "$MUTATION_SHARD_COUNT")
-                  npx just test-mutation --mutate "$mutation_files"
+              run: npx just test-mutation
             - name: Save mutation report
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: mutation-report-${{ matrix.shard }}
+                  name: mutation-report
                   path: target/stryker/mutation-report.json
-
-    mutation-testing:
-        runs-on: ubuntu-latest
-        name: Mutation testing
-        needs: mutation-testing-shards
-        if: ${{ always() }}
-        steps:
-            - name: Require every mutation shard to pass
-              env:
-                  MUTATION_RESULT: ${{ needs.mutation-testing-shards.result }}
-              run: test "$MUTATION_RESULT" = success
 
     benchmarks:
         runs-on: ubuntu-latest
