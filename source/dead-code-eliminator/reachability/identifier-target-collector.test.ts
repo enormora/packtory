@@ -164,6 +164,41 @@ function registerRelativeImportTests(): void {
 }
 
 suite('identifier-target-collector', function () {
+    test('collects dynamic import exports from the referenced file in a multi-file project', function () {
+        const importerPath = '/source/index.js';
+        const targetPath = '/source/value.js';
+        const project = createProject({
+            withFiles: [
+                { filePath: importerPath, content: 'export const api = import("./value.js");' },
+                { filePath: targetPath, content: 'export const value = 1;' }
+            ]
+        });
+        const importer = project.getSourceFileOrThrow(importerPath);
+        const target = project.getSourceFileOrThrow(targetPath);
+        const declaration = target.getVariableDeclarationOrThrow('value');
+        const targets = collectIdentifierTargets(importer, {
+            ...emptyIndex(),
+            identifiersByNode: new Map([ [ declaration, [ 'value.js::value' ] ] ]),
+            boundFileByParsedPath: new Map([
+                [ importerPath, {
+                    targetFilePath: 'index.js',
+                    referencesBySpecifier: indexArtifactReferences([ {
+                        type: 'local-code',
+                        sourceSpecifier: './value.js',
+                        emittedSpecifier: './value.js',
+                        targetFilePath: 'value.js'
+                    } ])
+                } ],
+                [ targetPath, {
+                    targetFilePath: 'value.js',
+                    referencesBySpecifier: indexArtifactReferences([])
+                } ]
+            ])
+        }, undefined);
+
+        assert.deepStrictEqual(targets, new Set([ 'value.js::value' ]));
+    });
+
     test('collectIdentifierTargets returns an empty set when the root has no identifiers', function () {
         assert.deepStrictEqual(
             collectIdentifierTargets(rootSourceFile(''), emptyIndex(), undefined),
