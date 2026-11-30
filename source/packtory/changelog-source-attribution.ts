@@ -1,9 +1,11 @@
 import path from 'node:path';
 import { TraceMap } from '@jridgewell/trace-mapping';
+import { isPlainObject } from 'remeda';
 import { bundleRelativePath, isPackageManifestPath, packageManifestFilePath } from '../common/package-layout.ts';
 import { compareValues } from '../common/sort-values.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { FileManager } from '../file-manager/file-manager.ts';
+import type { PublishedPackageManifest } from '../published-package/published-package.ts';
 
 export type ChangelogSourceAttributionDependencies = {
     readonly fileManager: Pick<FileManager, 'checkReadability' | 'readFile'>;
@@ -18,6 +20,9 @@ export type ManifestChangelogInputs = {
 };
 
 const dependencyFieldNames = [ 'dependencies', 'optionalDependencies', 'peerDependencies' ] as const;
+type DependencyFieldName = (typeof dependencyFieldNames)[number];
+type CurrentManifestDependencies = Pick<PublishedPackageManifest, DependencyFieldName>;
+type ManifestDependencyFields = Readonly<Partial<Record<DependencyFieldName, unknown>>>;
 
 type ReferencedMap = {
     readonly content: string;
@@ -45,30 +50,28 @@ function hasGeneratedManifestInputs(mainPackageManifest: ManifestChangelogInputs
     );
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function parseJavaScriptObjectNotationRecord(content: string): Readonly<Record<string, unknown>> | undefined {
     const parsed = JSON.parse(content) as unknown;
-    return isRecord(parsed) ? parsed : undefined;
+    return isPlainObject(parsed) ? parsed : undefined;
 }
 
 function dependencyFieldFrom(
-    manifest: Readonly<Record<string, unknown>>,
-    fieldName: typeof dependencyFieldNames[number]
+    manifest: ManifestDependencyFields,
+    fieldName: DependencyFieldName
 ): Readonly<Record<string, unknown>> {
     const field = manifest[fieldName];
-    return isRecord(field) ? field : {};
+    return isPlainObject(field) ? field : {};
 }
 
 function changedDependencyNamesFor(
     previousManifest: Readonly<Record<string, unknown>>,
-    currentManifest: Readonly<Record<string, unknown>>,
-    fieldName: typeof dependencyFieldNames[number]
+    currentManifest: CurrentManifestDependencies,
+    fieldName: DependencyFieldName
 ): readonly string[] {
     const previousDependencies = dependencyFieldFrom(previousManifest, fieldName);
-    const currentDependencies = dependencyFieldFrom(currentManifest, fieldName);
+    const currentDependencies = fieldName === 'optionalDependencies'
+        ? dependencyFieldFrom(currentManifest, fieldName)
+        : currentManifest[fieldName] ?? {};
     const names = new Set([ ...Object.keys(previousDependencies), ...Object.keys(currentDependencies) ]);
     return Array
         .from(names)
@@ -78,17 +81,25 @@ function changedDependencyNamesFor(
         .toSorted(compareValues);
 }
 
-function dependencyVersionFrom(
-    manifest: Readonly<Record<string, unknown>>,
+function generatedDependencyVersion(
+    versions: Readonly<Record<string, string>> | undefined,
     dependencyName: string
 ): string | undefined {
-    for (const fieldName of dependencyFieldNames) {
-        const version = dependencyFieldFrom(manifest, fieldName)[dependencyName];
-        if (typeof version === 'string') {
+    return versions !== undefined && Object.hasOwn(versions, dependencyName) ? versions[dependencyName] : undefined;
+}
+
+function dependencyVersionFrom(
+    manifest: CurrentManifestDependencies,
+    dependencyName: string
+): string | undefined {
+    const version = generatedDependencyVersion(manifest.dependencies, dependencyName);
+    if (version !== undefined) {
             return version;
         }
-    }
-    return undefined;
+    const optionalVersion = dependencyFieldFrom(manifest, 'optionalDependencies')[dependencyName];
+    return typeof optionalVersion === 'string'
+        ? optionalVersion
+        : generatedDependencyVersion(manifest.peerDependencies, dependencyName);
 }
 
 export function collectManifestChangelogSourceFiles(
@@ -109,11 +120,10 @@ export function isPackageManifestInputPath(filePath: string): boolean {
 
 export function changedPackageManifestDependencyNames(
     previousManifestContent: string,
-    currentManifestContent: string
+    currentManifest: CurrentManifestDependencies
 ): readonly string[] {
     const previousManifest = parseJavaScriptObjectNotationRecord(previousManifestContent);
-    const currentManifest = parseJavaScriptObjectNotationRecord(currentManifestContent);
-    if (previousManifest === undefined || currentManifest === undefined) {
+    if (previousManifest === undefined) {
         return [];
     }
 
@@ -129,14 +139,9 @@ export function changedPackageManifestDependencyNames(
 }
 
 export function packageManifestDependencyVersions(
-    manifestContent: string,
+    manifest: CurrentManifestDependencies,
     dependencyNames: readonly string[]
 ): readonly { readonly name: string; readonly version: string; }[] {
-    const manifest = parseJavaScriptObjectNotationRecord(manifestContent);
-    if (manifest === undefined) {
-        return [];
-    }
-
     return dependencyNames
         .flatMap(function (name) {
             const version = dependencyVersionFrom(manifest, name);

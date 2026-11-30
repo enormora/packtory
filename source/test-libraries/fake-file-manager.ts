@@ -1,4 +1,3 @@
-import type { TransferableFileDescription } from '../file-manager/file-description.ts';
 import type { FileManager } from '../file-manager/file-manager.ts';
 
 type DirectoryEntry = Awaited<ReturnType<FileManager['listDirectoryEntries']>>[number];
@@ -66,23 +65,11 @@ type CheckDirectoryCall = {
     readonly fileOrFolderPath: string;
 };
 
-type TransferableFileDescriptionCall = {
-    readonly inputFilePath: string;
-    readonly targetFilePath: string;
-};
-
-type TransferableFileDescriptionResponder = (
-    inputFilePath: string,
-    targetFilePath: string
-) => SimulatedResponse<TransferableFileDescription>;
-
 type FakeFileManagerOptions = {
     readonly simulatedReadFileResponses?: readonly SimulatedResponse<string>[];
     readonly simulatedReadFileBytesResponses?: readonly SimulatedResponse<Buffer>[];
     readonly simulatedCheckReadabilityResponses?: readonly SimulatedResponse<ReadabilityResult>[];
     readonly simulatedCheckDirectoryResponses?: readonly SimulatedResponse<DirectoryStatus>[];
-    readonly simulatedTransferableFileDescriptionResponses?: readonly SimulatedResponse<TransferableFileDescription>[];
-    readonly transferableFileDescriptionResponder?: TransferableFileDescriptionResponder;
     readonly simulatedWriteFileResponses?: readonly SimulatedVoidResponse[];
     readonly simulatedWriteBinaryFileResponses?: readonly SimulatedVoidResponse[];
     readonly simulatedCopyFileResponses?: readonly SimulatedVoidResponse[];
@@ -96,8 +83,6 @@ type ResolvedFakeFileManagerOptions = {
     readonly simulatedReadFileBytesResponses: readonly SimulatedResponse<Buffer>[];
     readonly simulatedCheckReadabilityResponses: readonly SimulatedResponse<ReadabilityResult>[];
     readonly simulatedCheckDirectoryResponses: readonly SimulatedResponse<DirectoryStatus>[];
-    readonly simulatedTransferableFileDescriptionResponses: readonly SimulatedResponse<TransferableFileDescription>[];
-    readonly transferableFileDescriptionResponder: TransferableFileDescriptionResponder | undefined;
     readonly simulatedWriteFileResponses: readonly SimulatedVoidResponse[];
     readonly simulatedWriteBinaryFileResponses: readonly SimulatedVoidResponse[];
     readonly simulatedCopyFileResponses: readonly SimulatedVoidResponse[];
@@ -121,7 +106,6 @@ type FileManagerCallLog = {
     readonly realPath: CallList<RealPathCall>;
     readonly checkReadability: CallList<CheckReadabilityCall>;
     readonly checkDirectory: CallList<CheckDirectoryCall>;
-    readonly transferableFileDescription: CallList<TransferableFileDescriptionCall>;
 };
 
 export type FakeFileManager = FileManager & {
@@ -164,10 +148,6 @@ export type FakeFileManager = FileManager & {
     readonly getCheckDirectoryCallCount: () => number;
     readonly getCheckDirectoryCall: (index: number) => CheckDirectoryCall;
     readonly getAllCheckDirectoryCalls: () => readonly CheckDirectoryCall[];
-
-    readonly getTransferableFileDescriptionCallCount: () => number;
-    readonly getTransferableFileDescriptionCall: (index: number) => TransferableFileDescriptionCall;
-    readonly getAllTransferableFileDescriptionCalls: () => readonly TransferableFileDescriptionCall[];
 };
 
 const defaultReadFileResponse: SimulatedResponse<string> = { value: '' };
@@ -180,8 +160,6 @@ const defaultFakeFileManagerOptions: ResolvedFakeFileManagerOptions = {
     simulatedReadFileBytesResponses: [],
     simulatedCheckReadabilityResponses: [],
     simulatedCheckDirectoryResponses: [],
-    simulatedTransferableFileDescriptionResponses: [],
-    transferableFileDescriptionResponder: undefined,
     simulatedWriteFileResponses: [],
     simulatedWriteBinaryFileResponses: [],
     simulatedCopyFileResponses: [],
@@ -231,8 +209,7 @@ function createFileManagerCallLog(): FileManagerCallLog {
         listDirectory: [] as ListDirectoryCall[],
         realPath: [] as RealPathCall[],
         checkReadability: [] as CheckReadabilityCall[],
-        checkDirectory: [] as CheckDirectoryCall[],
-        transferableFileDescription: [] as TransferableFileDescriptionCall[]
+        checkDirectory: [] as CheckDirectoryCall[]
     };
 }
 
@@ -321,23 +298,6 @@ export function createFakeFileManager(options: FakeFileManagerOptions = {}): Fak
             const response = resolvedOptions.simulatedCheckDirectoryResponses[calls.checkDirectory.length] ??
                 defaultCheckDirectoryResponse;
             calls.checkDirectory.push({ fileOrFolderPath });
-            return resolveValueResponse(response);
-        },
-
-        async getTransferableFileDescriptionFromPath(inputFilePath, targetFilePath) {
-            const fallbackResponse: SimulatedResponse<TransferableFileDescription> = {
-                value: { inputFilePath, targetFilePath, content: '', isExecutable: false }
-            };
-            const responderResponse = resolvedOptions.transferableFileDescriptionResponder?.(
-                inputFilePath,
-                targetFilePath
-            );
-            const response = responderResponse ??
-                resolvedOptions.simulatedTransferableFileDescriptionResponses[
-                    calls.transferableFileDescription.length
-                ] ??
-                fallbackResponse;
-            calls.transferableFileDescription.push({ inputFilePath, targetFilePath });
             return resolveValueResponse(response);
         },
 
@@ -439,20 +399,6 @@ export function createFakeFileManager(options: FakeFileManagerOptions = {}): Fak
         },
         getAllCheckDirectoryCalls() {
             return calls.checkDirectory;
-        },
-
-        getTransferableFileDescriptionCallCount() {
-            return calls.transferableFileDescription.length;
-        },
-        getTransferableFileDescriptionCall(index) {
-            return getCallAtIndex(
-                calls.transferableFileDescription,
-                'getTransferableFileDescriptionFromPath',
-                index
-            );
-        },
-        getAllTransferableFileDescriptionCalls() {
-            return calls.transferableFileDescription;
         }
     };
 }

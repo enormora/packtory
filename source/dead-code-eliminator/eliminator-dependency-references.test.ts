@@ -3,9 +3,9 @@ import { suite, test } from 'mocha';
 import { bundleResource, externalDependency, linkedBundle } from '../test-libraries/bundle-fixtures.ts';
 import { createTestEliminator } from '../test-libraries/eliminator-fixtures.ts';
 import { inputs } from '../test-libraries/eliminator-test-support.ts';
-import type { BundleResource } from '../resource-resolver/resolved-bundle.ts';
+import type { LinkedDiscoveredResource } from '../linker/linked-bundle.ts';
 
-function transformedResource(content: string): BundleResource & { readonly isSubstituted: false; } {
+function transformedResource(content: string): LinkedDiscoveredResource {
     return {
         ...bundleResource('/source/index.js', { content, targetFilePath: 'index.js' }),
         isSubstituted: false
@@ -37,7 +37,7 @@ suite('eliminator dependency references', function () {
                 'dep',
                 {
                     name: 'dep',
-                    referencedFrom: [ 'index.js' ],
+
                     references: [
                         {
                             targetFilePath: 'index.js',
@@ -67,7 +67,7 @@ suite('eliminator dependency references', function () {
                 'dep',
                 {
                     name: 'dep',
-                    referencedFrom: [ 'index.js' ],
+
                     references: [
                         { targetFilePath: 'index.js', sourceSpecifier: 'live-a', emittedSpecifier: 'dep/live' },
                         { targetFilePath: 'index.js', sourceSpecifier: 'live-b', emittedSpecifier: 'dep/live' },

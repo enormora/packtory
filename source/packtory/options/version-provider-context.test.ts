@@ -1,8 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { BuildAndPublishOptions } from '../map-configuration.ts';
 import { analyzedBundle, analyzedBundleResource } from '../../test-libraries/bundle-fixtures.ts';
-import { createVersionProviderContext } from './version-provider-context.ts';
+import { createVersionProviderContext, type VersionProviderOptions } from './version-provider-context.ts';
 
 const readableAttributionDependencies = {
     fileManager: {
@@ -16,7 +15,7 @@ const readableAttributionDependencies = {
     repositoryFolder: '/'
 };
 
-function providerVersioningOptions(overrides: Partial<BuildAndPublishOptions>): BuildAndPublishOptions {
+function providerVersioningOptions(overrides: Partial<VersionProviderOptions>): VersionProviderOptions {
     return {
         additionalChangelogSourceFiles: { packageFiles: [], sharedFiles: [] },
         additionalPackageManifestAttributes: {},
@@ -30,7 +29,7 @@ function providerVersioningOptions(overrides: Partial<BuildAndPublishOptions>): 
             }
         },
         ...overrides
-    } as unknown as BuildAndPublishOptions;
+    };
 }
 
 suite('version-provider-context', function () {
@@ -48,11 +47,10 @@ suite('version-provider-context', function () {
                 repositoryFolder: '/'
             },
             analyzedBundle({ contents: [ analyzedBundleResource('/source/index.js') ] }),
-            {
+            providerVersioningOptions({
                 ignoredAttributionPaths: [ 'CHANGELOG.md' ],
-                registrySettings: {},
                 versioning: { automatic: true }
-            } as unknown as BuildAndPublishOptions,
+            }),
             false
         );
 

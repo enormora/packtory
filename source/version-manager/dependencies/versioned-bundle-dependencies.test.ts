@@ -1,10 +1,11 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { externalDependencyAtPaths } from '../../test-libraries/bundle-fixtures.ts';
 import type { ExternalDependency } from '../../dependency-scanner/external-dependencies.ts';
 import { distributeDependencies } from './versioned-bundle-dependencies.ts';
 
 function externalDependency(name: string): ExternalDependency {
-    return { name, referencedFrom: [ '/source/a.ts' ] };
+    return externalDependencyAtPaths(name, [ '/source/a.ts' ]);
 }
 
 suite('versioned-bundle-dependencies', function () {

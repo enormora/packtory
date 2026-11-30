@@ -2,10 +2,10 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { identity } from 'remeda';
 import type { ExternalDependency } from '../dependency-scanner/external-dependencies.ts';
-import type { ArtifactModuleReference } from '../resource-resolver/resolved-bundle.ts';
 import { analyzedBundleResource, linkedBundle } from '../test-libraries/bundle-fixtures.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import { indexSourceFiles, recomputeDependencyMetadata, type SourceFileByPath } from './dependency-metadata.ts';
+import { prepareEliminationInput } from './elimination-input.ts';
 import { loadBundle } from './load-bundle.ts';
 import type { AnalyzedBundleResource } from './analyzed-bundle.ts';
 
@@ -44,8 +44,7 @@ function dependencyWithReferences(
     name: string,
     references: ExternalDependency['references']
 ): ExternalDependency {
-    assert.notStrictEqual(references, undefined);
-    return { name, referencedFrom: [ 'index.js' ], references };
+    return { name, references };
 }
 
 suite('dependency metadata', function () {
@@ -59,7 +58,7 @@ suite('dependency metadata', function () {
         });
         const dependency: ExternalDependency = {
             name: 'dep',
-            referencedFrom: [ 'index.js', 'unused.js', 'unused.d.ts' ],
+
             references: [
                 { targetFilePath: 'index.js', sourceSpecifier: 'dep', emittedSpecifier: 'dep' },
                 { targetFilePath: 'unused.js', sourceSpecifier: 'dep', emittedSpecifier: 'dep' },
@@ -85,7 +84,7 @@ suite('dependency metadata', function () {
         );
         assert.deepStrictEqual(result.externalDependencies.get('dep'), {
             name: 'dep',
-            referencedFrom: [ 'index.js' ],
+
             references: [ { targetFilePath: 'index.js', sourceSpecifier: 'dep', emittedSpecifier: 'dep' } ]
         });
     });
@@ -146,12 +145,12 @@ suite('dependency metadata', function () {
                     targetFilePath: 'package.json'
                 },
                 {
-                    type: 'external-package',
+                    type: 'linked-code',
                     packageName: 'dep',
                     sourceSpecifier: 'dep',
                     emittedSpecifier: 'dep',
                     targetFilePath: 'dependency-target'
-                } as unknown as ArtifactModuleReference
+                }
             ]
         });
 
@@ -224,19 +223,7 @@ suite('dependency metadata', function () {
 
         const result = recomputeDependencyMetadata(
             {
-                externalDependencies: new Map([
-                    [ 'dep', dependencyWithReferences('dep', references) ],
-                    [
-                        undefined as unknown as string,
-                        dependencyWithReferences(undefined as unknown as string, [
-                            {
-                                targetFilePath: 'index.js',
-                                sourceSpecifier: 'local-source',
-                                emittedSpecifier: './local.js'
-                            }
-                        ])
-                    ]
-                ]),
+                externalDependencies: new Map([ [ 'dep', dependencyWithReferences('dep', references) ] ]),
                 linkedBundleDependencies: new Map([
                     [
                         'linked',
@@ -270,7 +257,7 @@ suite('dependency metadata', function () {
         );
 
         assert.deepStrictEqual(result.externalDependencies.get('dep')?.references, references.slice(0, 2));
-        assert.strictEqual(result.externalDependencies.has(undefined as unknown as string), false);
+        assert.deepStrictEqual(Array.from(result.externalDependencies.keys()), [ 'dep' ]);
         assert.deepStrictEqual(result.linkedBundleDependencies.get('linked')?.references, [
             { targetFilePath: 'index.js', sourceSpecifier: 'linked-source', emittedSpecifier: 'linked/entry' }
         ]);
@@ -291,26 +278,8 @@ suite('dependency metadata', function () {
 
         assert.deepStrictEqual(result, {
             name: 'dep',
-            referencedFrom: [ 'index.js', 'other.js' ],
+
             references
-        });
-    });
-
-    test('recomputeDependencyMetadata resolves legacy package references across multiple files', function () {
-        const index = analyzedBundleResource('/source/index.js', { content: 'import "dep/live";' });
-        const other = analyzedBundleResource('/source/other.js', { content: 'import "dep/other";' });
-        const result = recomputePackageDependency({ name: 'dep', referencedFrom: [ 'index.js', 'other.js' ] }, [
-            index,
-            other
-        ]);
-
-        assert.deepStrictEqual(result, {
-            name: 'dep',
-            referencedFrom: [ 'index.js', 'other.js' ],
-            references: [
-                { targetFilePath: 'index.js', sourceSpecifier: 'dep', emittedSpecifier: 'dep' },
-                { targetFilePath: 'other.js', sourceSpecifier: 'dep', emittedSpecifier: 'dep' }
-            ]
         });
     });
 
@@ -324,20 +293,21 @@ suite('dependency metadata', function () {
         ]);
         const result = recomputePackageDependency(dependency, [ declaration ]);
 
-        assert.deepStrictEqual(result?.references, dependency.references?.slice(0, 1));
+        assert.deepStrictEqual(result?.references, dependency.references.slice(0, 1));
     });
 
     test('indexSourceFiles indexes every loaded source by its emitted path', function () {
         const index = analyzedBundleResource('/source/index.js', { content: 'export const first = 1;' });
         const other = analyzedBundleResource('/source/other.js', { content: 'export const second = 2;' });
-        const loaded = loadBundle(createProject, {
-            bundle: linkedBundle({
-                roots: { main: { javaScript: index.fileDescription } },
-                contents: [ index, other ]
-            }),
-            transformationsEnabled: false,
-            substitutionPublicModuleInputFilePaths: new Set()
-        }, undefined);
+        const bundle = linkedBundle({
+            roots: { main: { javaScript: index.fileDescription } },
+            contents: [ index, other ]
+        });
+        const loaded = loadBundle(
+            createProject,
+            prepareEliminationInput(bundle, new Set(), { enabled: false }),
+            undefined
+        );
         const sources = indexSourceFiles(loaded);
 
         assert.deepStrictEqual(sources.keys().toArray(), [ 'index.js', 'other.js' ]);

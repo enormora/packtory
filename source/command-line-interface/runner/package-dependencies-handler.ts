@@ -13,8 +13,8 @@ type PackageDependenciesFlags = {
 
 export type PackageDependenciesHandlerDependencies = {
     readonly log: (message: string) => void;
-    readonly packtory: Packtory;
-    readonly spinnerRenderer: TerminalSpinnerRenderer;
+    readonly packtory: Pick<Packtory, 'inspectPackageDependencies'>;
+    readonly spinnerRenderer: Pick<TerminalSpinnerRenderer, 'stopAll'>;
     readonly configurationLoader: ConfigurationLoader;
     readonly flags: PackageDependenciesFlags;
 };

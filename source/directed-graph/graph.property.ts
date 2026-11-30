@@ -1,12 +1,12 @@
 import assert from 'node:assert';
 import fastCheck from 'fast-check';
 import { suite, test } from 'mocha';
-import { createDirectedGraph, type DirectedGraph } from './graph.ts';
+import { scheduleGraph, type GraphSchedule } from '../test-libraries/graph-test-support.ts';
 
-type GraphEdge<TIdentifier extends number | string> = Parameters<DirectedGraph<TIdentifier, unknown>['connect']>[0];
+type GraphEdge = { readonly from: string; readonly to: string; };
 type GraphShape = {
     readonly nodeIdentifiers: readonly string[];
-    readonly edges: readonly GraphEdge<string>[];
+    readonly edges: readonly GraphEdge[];
 };
 function nodeIdentifierAt(nodeIdentifiers: readonly string[], index: number): string {
     const nodeIdentifier = nodeIdentifiers[index];
@@ -22,30 +22,20 @@ function positionOf(positions: ReadonlyMap<string, number>, nodeIdentifier: stri
     }
     return position;
 }
-function createGraph(shape: GraphShape): DirectedGraph<string, undefined> {
-    const graph = createDirectedGraph<string, undefined>();
-    shape.nodeIdentifiers.forEach(function (nodeIdentifier) {
-        graph.addNode(nodeIdentifier, undefined);
-    });
-    shape.edges.forEach(function (edge) {
-        graph.connect(edge);
-    });
-    return graph;
-}
-function getSortedEdges(
-    graph: DirectedGraph<string, undefined>,
-    nodeIdentifiers: readonly string[]
-): readonly string[] {
-    return nodeIdentifiers
-        .flatMap(function (nodeIdentifier) {
-            return Array.from(graph.getAdjacentIdentifiers(nodeIdentifier), function (adjacentIdentifier) {
-                return `${nodeIdentifier}->${adjacentIdentifier}`;
+function topologyOf(shape: GraphShape): GraphSchedule {
+    return scheduleGraph(Object.fromEntries(shape.nodeIdentifiers.map(function (name) {
+        const dependencies = shape
+            .edges
+            .filter(function ({ from }) {
+                return from === name;
+            })
+            .map(function ({ to }) {
+                return to;
             });
-        })
-        .toSorted(function (left, right) {
-            return left.localeCompare(right);
-        });
+        return [ name, dependencies ];
+    })));
 }
+
 function createDirectedAcyclicGraphArbitrary(): fastCheck.Arbitrary<GraphShape> {
     return fastCheck
         .integer({
@@ -106,132 +96,37 @@ function createCyclicGraphArbitrary(): fastCheck.Arbitrary<GraphShape> {
         });
 }
 
-suite('graph', function () {
-    test('reverse() preserves the edge set when applied twice and reverses all original edges', function () {
+suite('dependency graph topology', function () {
+    test('schedules every declared node exactly once after all of its prerequisites', function () {
         fastCheck.assert(
             fastCheck.property(createDirectedAcyclicGraphArbitrary(), function (shape) {
-                const graph = createGraph(shape);
-                const reversedGraph = graph.reverse();
-                const reversedTwice = reversedGraph.reverse();
-                assert.deepStrictEqual(
-                    getSortedEdges(reversedTwice, shape.nodeIdentifiers),
-                    getSortedEdges(graph, shape.nodeIdentifiers)
-                );
-                shape.edges.forEach(function (edge) {
-                    assert.strictEqual(
-                        reversedGraph.hasConnection({
-                            from: edge.to,
-                            to: edge.from
-                        }),
-                        true
-                    );
-                });
-            }),
-            {
-                numRuns: 8
-            }
+                const result = topologyOf(shape);
+                assert.ok(result.isOk);
+                const positions = new Map<string, number>();
+                for (const [ index, generation ] of result.value.entries()) {
+                    for (const identifier of generation) {
+                        positions.set(identifier, index);
+                    }
+                }
+                assert.strictEqual(result.value.flat().length, shape.nodeIdentifiers.length);
+                assert.deepStrictEqual(new Set(positions.keys()), new Set(shape.nodeIdentifiers));
+                for (const { from, to } of shape.edges) {
+                    assert.ok(positionOf(positions, to) < positionOf(positions, from));
+                }
+            })
         );
     });
 
-    test('getTopologicalGenerations() contains every node exactly once and respects edge order for DAGs', function () {
-        fastCheck.assert(
-            fastCheck.property(createDirectedAcyclicGraphArbitrary(), function (shape) {
-                const graph = createGraph(shape);
-                const generations = graph.getTopologicalGenerations();
-                const flattened = generations.flat();
-                assert.deepStrictEqual(
-                    Array.from(flattened).toSorted(function (left, right) {
-                        return left.localeCompare(right);
-                    }),
-                    Array.from(shape.nodeIdentifiers).toSorted(function (left, right) {
-                        return left.localeCompare(right);
-                    })
-                );
-                const positions = new Map(flattened.map(function (nodeIdentifier, index) {
-                    return [ nodeIdentifier, index ];
-                }));
-                shape.edges.forEach(function (edge) {
-                    assert.ok(positionOf(positions, edge.from) < positionOf(positions, edge.to));
-                });
-            }),
-            {
-                numRuns: 8
-            }
-        );
-    });
-
-    test('detectCycles() reports no cycles for generated DAGs', function () {
-        fastCheck.assert(
-            fastCheck.property(createDirectedAcyclicGraphArbitrary(), function (shape) {
-                const graph = createGraph(shape);
-                assert.deepStrictEqual(graph.detectCycles(), []);
-                assert.strictEqual(graph.isCyclic(), false);
-            }),
-            {
-                numRuns: 8
-            }
-        );
-    });
-
-    test('detectCycles() reports at least one cycle for generated cyclic graphs', function () {
+    test('reports every generated cycle with its closing node', function () {
         fastCheck.assert(
             fastCheck.property(createCyclicGraphArbitrary(), function (shape) {
-                const graph = createGraph(shape);
-                const cycles = graph.detectCycles();
-                assert.ok(cycles.length > 0);
-                cycles.flat().forEach(function (nodeIdentifier) {
-                    assert.ok(shape.nodeIdentifiers.includes(nodeIdentifier));
-                });
-                assert.strictEqual(graph.isCyclic(), true);
-            }),
-            {
-                numRuns: 8
-            }
+                const result = topologyOf(shape);
+                assert.ok(result.isErr);
+                const [ first ] = shape.nodeIdentifiers;
+                assert.deepStrictEqual(result.error, [
+                    `Unexpected cyclic dependency path: [${[ ...shape.nodeIdentifiers, first ].join('→')}]`
+                ]);
+            })
         );
-    });
-
-    suite('cyclic and acyclic examples', function () {
-        test('detectCycles() returns a self-referential cycle', function () {
-            const graph = createDirectedGraph<string, string>();
-            graph.addNode('a', 'value');
-            graph.connect({
-                from: 'a',
-                to: 'a'
-            });
-            const result = graph.detectCycles();
-            assert.deepStrictEqual(result, [ [ 'a', 'a' ] ]);
-        });
-
-        test('visitBreadthFirstSearch() visits cyclic nodes once', function () {
-            const graph = createDirectedGraph<string, string>();
-            graph.addNode('a', 'first');
-            graph.addNode('b', 'second');
-            graph.connect({
-                from: 'a',
-                to: 'b'
-            });
-            graph.connect({
-                from: 'b',
-                to: 'a'
-            });
-            const visited: string[] = [];
-            graph.visitBreadthFirstSearch('a', function (node) {
-                visited.push(node.identifier);
-            });
-            const result = visited;
-            assert.deepStrictEqual(result, [ 'a', 'b' ]);
-        });
-
-        test('getTopologicalGenerations() orders acyclic nodes', function () {
-            const graph = createDirectedGraph<string, string>();
-            graph.addNode('a', 'first');
-            graph.addNode('b', 'second');
-            graph.connect({
-                from: 'a',
-                to: 'b'
-            });
-            const result = graph.getTopologicalGenerations();
-            assert.deepStrictEqual(result, [ [ 'a' ], [ 'b' ] ]);
-        });
     });
 });

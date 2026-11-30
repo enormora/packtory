@@ -39,7 +39,7 @@ function evaluateSourceConstants(
         values: createConstantBindingValues(
             sourceFile.getDescendantsOfKind(SyntaxKind.VariableDeclaration),
             function (expression, declaration) {
-                return shareableConstantValue(declaration, evaluation.evaluate(expression));
+                return shareableConstantValue(declaration, expression, evaluation.evaluate(expression));
             }
         ),
         get evaluate() {

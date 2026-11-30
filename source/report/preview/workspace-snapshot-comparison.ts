@@ -1,5 +1,5 @@
 import type { WorkspaceSnapshot } from '../inspectors/inspect-workspace.ts';
-import { compareWorkspaceImports, type ComparisonRow } from './workspace-import-comparison.ts';
+import { compareWorkspaceImports, compareWorkspaceValues, type ComparisonRow } from './workspace-import-comparison.ts';
 
 type Module = WorkspaceSnapshot['modules'][number];
 type Namespace = 'types' | 'values';
@@ -19,7 +19,7 @@ function moduleNames(module: Module | undefined, namespace: Namespace): readonly
     return module === undefined ? [] : module[namespace];
 }
 
-function resolutionState(module: Module | undefined): string {
+function resolutionState(module: Module | undefined): 'resolved' | 'unknown exports' {
     return module?.complete === false ? 'unknown exports' : 'resolved';
 }
 
@@ -32,16 +32,21 @@ function compareNames(
     const names = new Set([ ...moduleNames(original, namespace), ...moduleNames(emitted, namespace) ]);
     const label = `${specifier} ${namespace}`;
     const rows = Array.from(names).toSorted(alphabetical).map(function (name) {
-        return {
-            label: `${label}: ${name}`,
-            before: exportState(original, namespace, name),
-            after: exportState(emitted, namespace, name)
-        };
+        return compareWorkspaceValues(
+            `${label}: ${name}`,
+            exportState(original, namespace, name),
+            exportState(emitted, namespace, name)
+        );
     });
-    if (resolutionState(original) === resolutionState(emitted) && resolutionState(original) === 'resolved') {
-        return rows;
+    const before = resolutionState(original);
+    const after = resolutionState(emitted);
+    if (before !== after) {
+        return [ ...rows, { label, before, after, status: 'changed' } ];
     }
-    return [ ...rows, { label, before: resolutionState(original), after: resolutionState(emitted) } ];
+    if (before === 'unknown exports') {
+        return [ ...rows, { label, before, after: before, status: 'unresolved' } ];
+    }
+    return rows;
 }
 
 function compareModules(before: WorkspaceSnapshot, after: WorkspaceSnapshot): readonly ComparisonRow[] {
@@ -64,11 +69,11 @@ function compareDependencies(before: WorkspaceSnapshot, after: WorkspaceSnapshot
     return ([ 'dependencies', 'peerDependencies' ] as const).flatMap(function (group) {
         const names = new Set([ ...Object.keys(before[group]), ...Object.keys(after[group]) ]);
         return Array.from(names).toSorted(alphabetical).map(function (name) {
-            return {
-                label: `${group}: ${name}`,
-                before: before[group][name] ?? 'absent',
-                after: after[group][name] ?? 'absent'
-            };
+            return compareWorkspaceValues(
+                `${group}: ${name}`,
+                before[group][name] ?? 'absent',
+                after[group][name] ?? 'absent'
+            );
         });
     });
 }
@@ -79,7 +84,7 @@ export function compareWorkspace(before: WorkspaceSnapshot, after: WorkspaceSnap
             return before[field] !== after[field];
         })
         .map(function (field) {
-            return { label: field, before: before[field], after: after[field] };
+            return { label: field, before: before[field], after: after[field], status: 'changed' } as const;
         });
     return [
         ...surface,

@@ -1,10 +1,10 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { classifySideEffects } from '../../test-libraries/side-effect-classifier-test-support.ts';
-import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import {
     assertLocalValueExportIsReachable,
     assertReExportTargetIsReachable,
+    externalSeedsStartingWith,
     fileBindingsFor,
     multiFileBindingsFor,
     reachabilityForLocalValueExport,
@@ -38,7 +38,7 @@ suite('reachability', function () {
             }
         });
         assert.deepStrictEqual(index.localReachable, new Set([ 'entry.ts::publicValue' ]));
-        const expanded = index.resolveWith(new Set([ 'entry.ts::privateValue' ]));
+        const expanded = index.resolveWith(externalSeedsStartingWith('entry.ts::privateValue'));
         assert.deepStrictEqual(expanded.bindings, new Set([ 'entry.ts::publicValue', 'entry.ts::privateValue' ]));
         assert.deepStrictEqual(expanded.exports.get('entry.ts'), new Set([ 'publicValue' ]));
         assert.strictEqual(classifications, 1);
@@ -209,10 +209,12 @@ suite('reachability', function () {
             assert.ok(index.localReachable.has(bindingIdentifier('entry.ts', 'middle')));
         });
 
-        test('expandWith honours external seeds passed in by callers', function () {
+        test('resolveWith honours external seeds passed in by callers', function () {
             const files = [ fileBindingsFor('lib.ts', 'export function used() {}\nexport function unused() {}') ];
             const index = buildReachabilityIndex(reachabilityInput(files, new Set<string>()));
-            const reachable = index.expandWith(new Set([ bindingIdentifier('lib.ts', 'used') ]));
+            const reachable = index
+                .resolveWith(externalSeedsStartingWith(bindingIdentifier('lib.ts', 'used')))
+                .bindings;
 
             assert.ok(reachable.has(bindingIdentifier('lib.ts', 'used')));
             assert.strictEqual(reachable.has(bindingIdentifier('lib.ts', 'unused')), false);
@@ -227,24 +229,25 @@ suite('reachability', function () {
             assert.strictEqual(index.localReachable.size, 0);
         });
 
-        test('expandWith tolerates external seeds that do not exist in the bundle edge map', function () {
+        test('resolveWith tolerates external seeds that do not exist in the bundle edge map', function () {
             const files = [ fileBindingsFor('lib.ts', 'export function used() {}') ];
             const index = buildReachabilityIndex(reachabilityInput(files, new Set<string>()));
-            const reachable = index.expandWith(new Set([ bindingIdentifier('not-in-bundle.ts', 'mystery') ]));
+            const reachable = index
+                .resolveWith(externalSeedsStartingWith(bindingIdentifier('not-in-bundle.ts', 'mystery')))
+                .bindings;
 
             assert.ok(reachable.has(bindingIdentifier('not-in-bundle.ts', 'mystery')));
             assert.strictEqual(reachable.size, 1);
         });
 
-        test('expandWith returns the localReachable set unchanged when given no external seeds', function () {
+        test('resolveWith returns the localReachable set unchanged when given no external seeds', function () {
             const files = [ fileBindingsFor('entry.ts', 'export function pub() { return 1; }') ];
             const index = buildReachabilityIndex(reachabilityInput(files, new Set([ 'entry.ts' ])));
 
-            assert.strictEqual(index.expandWith(undefined), index.localReachable);
-            assert.strictEqual(index.expandWith(new Set<string>()), index.localReachable);
+            assert.strictEqual(index.resolveWith(undefined).bindings, index.localReachable);
         });
 
-        test('expandWith preserves localReachable bindings that the external seeds do not transitively reach', function () {
+        test('resolveWith preserves localReachable bindings that the external seeds do not transitively reach', function () {
             const files = [
                 fileBindingsFor(
                     'entry.ts',
@@ -252,56 +255,12 @@ suite('reachability', function () {
                 )
             ];
             const index = buildReachabilityIndex(reachabilityInput(files, new Set([ 'entry.ts' ])));
-            const reachable = index.expandWith(new Set([ bindingIdentifier('entry.ts', 'pub') ]));
+            const reachable = index
+                .resolveWith(externalSeedsStartingWith(bindingIdentifier('entry.ts', 'pub')))
+                .bindings;
 
             assert.ok(reachable.has(bindingIdentifier('entry.ts', 'pub')));
             assert.ok(reachable.has(bindingIdentifier('entry.ts', 'other')));
-        });
-
-        test('expandWith reuses the injected visitedHas dependency', function () {
-            const files = [
-                fileBindingsFor(
-                    'entry.ts',
-                    'function helper() { return pub(); }\nexport function pub() { return helper(); }'
-                )
-            ];
-            let bindingChecks = 0;
-            const index = buildReachabilityIndex(
-                reachabilityInput(files, new Set<string>()),
-                {
-                    visitedHas(visited, value) {
-                        if (typeof value === 'string' && value.includes('::')) {
-                            assert.ok(bindingChecks < 100, 'Binding traversal must remain bounded');
-                            bindingChecks += 1;
-                            return false;
-                        }
-                        return visited.has(value);
-                    }
-                }
-            );
-
-            assert.throws(function () {
-                index.expandWith(new Set([ bindingIdentifier('entry.ts', 'pub') ]));
-            }, /^Error: Reachability traversal exceeded 17 attempts$/u);
-        });
-
-        test('passes newly added edges to the injected traversal dependency', function () {
-            const files = [
-                fileBindingsFor(
-                    'entry.ts',
-                    'function helper() { return 1; }\nexport function pub() { return helper(); }'
-                )
-            ];
-            const addedEdges: string[][] = [];
-            buildReachabilityIndex(reachabilityInput(files, new Set([ 'entry.ts' ])), {
-                neighborAdded(fromBindingIdentifier, toBindingIdentifier) {
-                    addedEdges.push([ fromBindingIdentifier, toBindingIdentifier ]);
-                }
-            });
-
-            assert.deepStrictEqual(addedEdges, [
-                [ bindingIdentifier('entry.ts', 'pub'), bindingIdentifier('entry.ts', 'helper') ]
-            ]);
         });
 
         test('does not record any unresolved binding ids when a function references its own parameters', function () {
@@ -312,15 +271,6 @@ suite('reachability', function () {
             assert.ok(index.localReachable.has(bindingIdentifier('entry.ts', 'pub')));
         });
 
-        test('includes every file in bindingIdentifiersByFile, even unreachable ones', function () {
-            const files = [ fileBindingsFor('isolated.ts', 'export function never() {}') ];
-            const index = buildReachabilityIndex(reachabilityInput(files, new Set<string>()));
-
-            const isolatedIdentifiers = index.bindingIdentifiersByFile.get('isolated.ts');
-            assertDefined(isolatedIdentifiers);
-            assert.ok(isolatedIdentifiers.has(bindingIdentifier('isolated.ts', 'never')));
-        });
-
         test('buildReachabilityIndex completes a cyclic binding graph with bounded traversal', function () {
             const files = [
                 fileBindingsFor(
@@ -328,14 +278,7 @@ suite('reachability', function () {
                     'function helper() { return pub(); }\nexport function pub() { return helper(); }'
                 )
             ];
-            let checks = 0;
-            const index = buildReachabilityIndex(reachabilityInput(files, new Set([ 'entry.ts' ])), {
-                visitedHas(visited, value) {
-                    checks += 1;
-                    assert.ok(checks <= 10, 'Cyclic binding traversal must remain bounded');
-                    return visited.has(value);
-                }
-            });
+            const index = buildReachabilityIndex(reachabilityInput(files, new Set([ 'entry.ts' ])));
 
             assert.deepStrictEqual(
                 Array.from(index.localReachable).toSorted(function (left, right) {
@@ -346,31 +289,6 @@ suite('reachability', function () {
                     'entry.ts::pub'
                 ]
             );
-            assert.ok(checks > 0);
-        });
-    });
-
-    suite('traversal safeguards', function () {
-        test('buildReachabilityIndex throws when traversal exceeds the iteration budget', function () {
-            const files = [
-                fileBindingsFor(
-                    'entry.ts',
-                    'function helper() { return pub(); }\nexport function pub() { return helper(); }'
-                )
-            ];
-            let bindingChecks = 0;
-            const visitedHas = function <T>(visited: ReadonlySet<T>, value: T): boolean {
-                if (typeof value === 'string' && value.includes('::')) {
-                    assert.ok(bindingChecks < 100, 'Binding traversal must remain bounded');
-                    bindingChecks += 1;
-                    return false;
-                }
-                return visited.has(value);
-            };
-
-            assert.throws(function () {
-                buildReachabilityIndex(reachabilityInput(files, new Set([ 'entry.ts' ])), { visitedHas });
-            }, /^Error: Reachability traversal exceeded 19 attempts$/u);
         });
     });
 });

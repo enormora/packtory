@@ -20,7 +20,7 @@ function packagePlan(
         changed: true,
         previousGitHead: undefined,
         currentGitHead: 'head',
-        latestRegistryMetadata: undefined,
+        latestRegistryMetadata: { version: '1.0.0', publishedAt: undefined, gitHead: undefined },
         artifactFiles: [],
         changedArtifactFiles: [],
         sourceFiles: [],

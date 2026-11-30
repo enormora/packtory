@@ -5,26 +5,21 @@ import { mapResolveFailureToPublishFailure } from './publish-failure-mapping.ts'
 import {
     publishPartialFailure,
     type BuildAndPublishAllOptions,
-    type PublishAllResult,
-    type ResolveAndLinkFailure
+    type PublishAllResult
 } from './packtory-results.ts';
-import type { ResolvedPackage } from './resolved-package.ts';
-
-type ResolveAndLinkAllValidated = (
-    configuration: ValidConfigurationResult
-) => Promise<Result<readonly ResolvedPackage[], ResolveAndLinkFailure>>;
+import type { ResolveReleasePackages } from './prepared-release.ts';
 
 export function createRunBuildAndPublishValidated(
     dependencies: PublishStageDependencies
 ): (
     validated: ValidConfigurationResult,
     options: BuildAndPublishAllOptions,
-    resolveAndLinkAllValidated: ResolveAndLinkAllValidated
+    resolveAndLinkAllValidated: ResolveReleasePackages
 ) => Promise<PublishAllResult> {
     return async function runBuildAndPublishValidated(
         validated: ValidConfigurationResult,
         options: BuildAndPublishAllOptions,
-        resolveAndLinkAllValidated: ResolveAndLinkAllValidated
+        resolveAndLinkAllValidated: ResolveReleasePackages
     ): Promise<PublishAllResult> {
         const resolvedBundlesResult = await resolveAndLinkAllValidated(validated);
         if (resolvedBundlesResult.isErr) {
@@ -36,7 +31,6 @@ export function createRunBuildAndPublishValidated(
 
         const publishResult = await determineVersionAndPublishAll(
             dependencies,
-            validated,
             resolvedBundlesResult.value,
             options
         );

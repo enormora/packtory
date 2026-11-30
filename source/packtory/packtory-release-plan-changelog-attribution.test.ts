@@ -1,6 +1,10 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { analyzedBundle, analyzedBundleResource } from '../test-libraries/bundle-fixtures.ts';
+import {
+    analyzedBundle,
+    analyzedBundleResource,
+    analyzedGeneratedManifest
+} from '../test-libraries/bundle-fixtures.ts';
 import {
     buildResultFor,
     previousReleaseArtifactsFor
@@ -128,10 +132,7 @@ suite('packtory-release-plan changelog attribution', function () {
     });
 
     test('attributes additional package manifest sources when generated package manifests change', async function () {
-        const generatedManifest = {
-            ...analyzedBundleResource('/source/generated-package-json.js', { targetFilePath: 'package/package.json' }),
-            isGeneratedManifest: true as const
-        };
+        const generatedManifest = analyzedGeneratedManifest('/source/generated-package-json.js', '{}');
 
         const result = await releasePlanFor({
             additionalChangelogSourceFiles: [
@@ -150,10 +151,7 @@ suite('packtory-release-plan changelog attribution', function () {
     });
 
     test('attributes generated package manifest metadata fields to shared manifest inputs', async function () {
-        const generatedManifest = {
-            ...analyzedBundleResource('/source/generated-package-json.js', { targetFilePath: 'package/package.json' }),
-            isGeneratedManifest: true as const
-        };
+        const generatedManifest = analyzedGeneratedManifest('/source/generated-package-json.js', '{}');
 
         const result = await releasePlanFor({
             additionalChangelogSourceFiles: [],
@@ -182,10 +180,7 @@ suite('packtory-release-plan changelog attribution', function () {
     });
 
     test('attributes shared generated package manifest metadata inputs to multiple changed packages', async function () {
-        const generatedManifest = {
-            ...analyzedBundleResource('/source/generated-package-json.js', { targetFilePath: 'package/package.json' }),
-            isGeneratedManifest: true as const
-        };
+        const generatedManifest = analyzedGeneratedManifest('/source/generated-package-json.js', '{}');
         const packagePlans = await Promise.all(
             [ 'pr-log', '@pr-log/core' ].map(async function (packageName) {
                 return releasePlanFor({
@@ -234,10 +229,7 @@ suite('packtory-release-plan changelog attribution', function () {
     });
 
     test('ignores additional package manifest sources when generated package manifests are unchanged', async function () {
-        const generatedManifest = {
-            ...analyzedBundleResource('/source/generated-package-json.js', { targetFilePath: 'package/package.json' }),
-            isGeneratedManifest: true as const
-        };
+        const generatedManifest = analyzedGeneratedManifest('/source/generated-package-json.js', '{}');
 
         const result = await releasePlanFor({
             additionalChangelogSourceFiles: [ 'source/packages/package-a/package.json' ],

@@ -2,7 +2,15 @@ import type { LinkedBundle } from '../linker/linked-bundle.ts';
 import type { FileDecision, ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
 import type { AnalyzedBundle } from './analyzed-bundle.ts';
 
-function buildFileDecisions(original: LinkedBundle, analyzed: AnalyzedBundle): readonly FileDecision[] {
+type EliminationReportInput = readonly [
+    original: Pick<LinkedBundle, 'contents'>,
+    analyzed: Pick<AnalyzedBundle, 'contents' | 'name'>
+];
+
+function buildFileDecisions(
+    original: EliminationReportInput[0],
+    analyzed: EliminationReportInput[1]
+): readonly FileDecision[] {
     const analyzedBySourcePath = new Map(
         analyzed.contents.map(function (entry) {
             return [ entry.fileDescription.inputFilePath, entry ] as const;
@@ -19,14 +27,13 @@ function buildFileDecisions(original: LinkedBundle, analyzed: AnalyzedBundle): r
                 sourceBytes
             };
         }
-        const outputBytes = Buffer.byteLength(emitted.fileDescription.content);
         if (entry.fileDescription.content !== emitted.fileDescription.content) {
             return {
                 path: entry.fileDescription.inputFilePath,
                 decision: 'transformed',
                 reason: 'rewritten-after-analysis',
                 sourceBytes,
-                outputBytes
+                outputBytes: Buffer.byteLength(emitted.fileDescription.content)
             };
         }
         return {
@@ -40,21 +47,16 @@ function buildFileDecisions(original: LinkedBundle, analyzed: AnalyzedBundle): r
 
 export function maybeEmitElimination(
     broadcaster: ProgressBroadcastProvider,
-    originalBundles: readonly LinkedBundle[],
-    analyzed: readonly AnalyzedBundle[]
+    eliminations: readonly EliminationReportInput[]
 ): void {
     if (!broadcaster.hasSubscribers('eliminationCompleted')) {
         return;
     }
     broadcaster.emit('eliminationCompleted', {
-        perBundle: analyzed.map(function (bundle, index) {
-            const originalBundle = originalBundles[index];
-            if (originalBundle === undefined) {
-                throw new Error(`Original bundle missing for analyzed bundle "${bundle.name}"`);
-            }
+        perBundle: eliminations.map(function ([ original, analyzed ]) {
             return {
-                packageName: bundle.name,
-                files: buildFileDecisions(originalBundle, bundle),
+                packageName: analyzed.name,
+                files: buildFileDecisions(original, analyzed),
                 droppedSymbols: [],
                 seeds: []
             };

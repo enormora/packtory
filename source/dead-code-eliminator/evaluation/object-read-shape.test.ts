@@ -4,7 +4,9 @@ import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
-import { objectReadShape, propertyIsDefined, type ObjectPropertyRead } from './object-read-shape.ts';
+import { objectReadShape, propertyIsDefined, type ObjectReadShape } from './object-read-shape.ts';
+
+type ObjectPropertyRead = NonNullable<ReturnType<ObjectReadShape['propertyRead']>>;
 
 suite('object property reads', function () {
     for (

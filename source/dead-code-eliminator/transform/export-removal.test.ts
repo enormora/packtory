@@ -101,7 +101,7 @@ suite('export removal', function () {
             targetFilePath: 'index.js',
             survivingNames: new Set<string>(),
             survivingExportNames: new Set<string>(),
-            trace: { collector: trace.collector }
+            trace: { collector: trace.collector, retention: undefined }
         });
         assert.deepStrictEqual(trace.events, [ {
             type: 'binding-removed',

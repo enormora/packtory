@@ -11,7 +11,7 @@ function baseConfiguration(overrides: Partial<PacktoryConfiguration> = {}): Pack
         },
         packages: [],
         ...overrides
-    } as unknown as PacktoryConfiguration;
+    };
 }
 
 function registerPublishSettingTests(): void {
@@ -56,7 +56,7 @@ function registerPublishSettingTests(): void {
                         publishSettings: { access: 'restricted', allowScripts: true }
                     }
                 ]
-            } as unknown as Partial<PacktoryConfiguration>),
+            }),
             'package-a'
         );
 
@@ -68,7 +68,7 @@ function registerPublishSettingTests(): void {
             baseConfiguration({
                 commonPackageSettings: { publishSettings: { access: 'public' } },
                 packages: [ { name: 'package-a', roots: { main: { javaScript: 'package-a/index.js' } } } ]
-            } as unknown as Partial<PacktoryConfiguration>),
+            }),
             'package-a'
         );
 
@@ -86,7 +86,7 @@ function registerPublishSettingTests(): void {
                         publishSettings: { access: 'restricted' }
                     }
                 ]
-            } as unknown as Partial<PacktoryConfiguration>),
+            }),
             'package-a'
         );
 
@@ -145,7 +145,7 @@ function registerSourceAndRegistryTests(): void {
                         sourcesFolder: '/package-a/source'
                     }
                 ]
-            } as unknown as Partial<PacktoryConfiguration>),
+            }),
             'package-missing'
         );
 
@@ -171,7 +171,7 @@ function registerSourceAndRegistryTests(): void {
                     sourcesFolder: '/common/source'
                 },
                 packages: []
-            } as unknown as Partial<PacktoryConfiguration>),
+            }),
             'package-missing'
         );
 

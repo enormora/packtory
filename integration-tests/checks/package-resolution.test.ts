@@ -9,7 +9,8 @@ import {
 import { createPackageResolutionAnalyzer } from '../../source/checks/rules/type-script-package-resolution.ts';
 import { summarizeResolutionReport } from '../../source/checks/rules/type-script-resolution-summary.ts';
 import type { PublishedPackageWithManifest } from '../../source/published-package/published-package.ts';
-import { manifest, publishedPackage } from './published-package-fixtures.ts';
+import { checkPublishedPackage as publishedPackage } from '../../source/test-libraries/check-fixtures.ts';
+import { manifest } from './published-package-fixtures.ts';
 
 const checkedResolutionKinds: readonly ResolutionKind[] = [ 'node16-esm', 'bundler' ];
 

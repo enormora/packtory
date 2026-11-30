@@ -1,47 +1,52 @@
-import type { LinkedBundle, LinkedBundleResource } from '../linker/linked-bundle.ts';
+import type { Except } from 'type-fest';
+import type { LinkedBundle, LinkedBundleResource, LinkedDiscoveredResource } from '../linker/linked-bundle.ts';
 import type { AnalyzedBundle, EliminationInput } from '../dead-code-eliminator/analyzed-bundle.ts';
+import { prepareEliminationInput } from '../dead-code-eliminator/elimination-input.ts';
 import { assertDefined } from './deep-subset-assertion.ts';
 import { createTestEliminator } from './eliminator-fixtures.ts';
 import { bundleResource, linkedBundle } from './bundle-fixtures.ts';
 
+export function inputForBundle(bundle: LinkedBundle): EliminationInput {
+    return prepareEliminationInput(bundle, new Set(), undefined);
+}
+
 export function inputs(
     ...bundles: readonly LinkedBundle[]
 ): readonly EliminationInput[] {
-    return bundles.map(function (bundle) {
-        return { bundle, transformationsEnabled: true, substitutionPublicModuleInputFilePaths: new Set<string>() };
-    });
+    return bundles.map(inputForBundle);
 }
 
 export function inputWithSubstitutionPublicModules(
     bundle: LinkedBundle,
     substitutionPublicModuleInputFilePaths: ReadonlySet<string>
 ): readonly EliminationInput[] {
-    return [ { bundle, transformationsEnabled: true, substitutionPublicModuleInputFilePaths } ];
+    return [ prepareEliminationInput(bundle, substitutionPublicModuleInputFilePaths, undefined) ];
 }
 
 export function inputWithoutTransformations(bundle: LinkedBundle): readonly EliminationInput[] {
-    return [
-        {
-            bundle,
-            transformationsEnabled: false,
-            substitutionPublicModuleInputFilePaths: new Set<string>()
-        }
-    ];
+    return [ prepareEliminationInput(bundle, new Set(), { enabled: false }) ];
 }
 
-type CodeFileSpecification = {
+type CodeFileSpecification<TExtra extends LinkedBundleResource> = {
     readonly name: string;
     readonly inputFilePath: string;
     readonly targetFilePath: string;
     readonly content: string;
-    readonly extraResources?: readonly LinkedBundleResource[];
+    readonly extraResources?: readonly TExtra[];
+};
+
+export type CodeFileBundle<TExtra = never> = Except<LinkedBundle, 'contents'> & {
+    readonly contents: readonly [LinkedDiscoveredResource, ...(readonly TExtra[])];
 };
 
 function producerTargetFilePath(specifier: string): string {
     return specifier === 'producer' ? 'index.js' : specifier.replace(/^producer\//u, '');
 }
 
-function withLinkedProducerReferences(bundleName: string, resource: LinkedBundleResource): LinkedBundleResource {
+function withLinkedProducerReferences(
+    bundleName: string,
+    resource: LinkedDiscoveredResource
+): LinkedDiscoveredResource {
     if (bundleName !== 'consumer') {
         return resource;
     }
@@ -61,7 +66,9 @@ function withLinkedProducerReferences(bundleName: string, resource: LinkedBundle
     };
 }
 
-export function bundleForCodeFile(input: CodeFileSpecification): LinkedBundle {
+export function bundleForCodeFile<TExtra extends LinkedBundleResource = never>(
+    input: CodeFileSpecification<TExtra>
+): CodeFileBundle<TExtra> {
     const root = {
         javaScript: {
             content: input.content,
@@ -74,12 +81,14 @@ export function bundleForCodeFile(input: CodeFileSpecification): LinkedBundle {
         ...bundleResource(input.inputFilePath, { content: input.content, targetFilePath: input.targetFilePath }),
         isSubstituted: false
     });
-    return linkedBundle({
-        name: input.name,
-        contents: [ codeResource, ...input.extraResources ?? [] ],
-        roots: { main: root },
-        surface: { mode: 'implicit', defaultModuleRoot: 'main' }
-    });
+    return {
+        ...linkedBundle({
+            name: input.name,
+            roots: { main: root },
+            surface: { mode: 'implicit', defaultModuleRoot: 'main' }
+        }),
+        contents: [ codeResource, ...input.extraResources ?? [] ]
+    };
 }
 
 export function collectTargetPaths(analyzed: AnalyzedBundle | undefined): readonly string[] {

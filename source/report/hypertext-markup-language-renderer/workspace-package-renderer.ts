@@ -1,3 +1,4 @@
+import type { ComparisonRow } from '../preview/workspace-import-comparison.ts';
 import type { PreviewPackage } from '../preview/preview-package.ts';
 import type { PreviewArtifactNode } from '../preview/artifact-tree-builder.ts';
 import { hiddenArtifactCount, visibleArtifactTree } from '../preview/artifact-visibility.ts';
@@ -8,45 +9,40 @@ function renderTree(tree: readonly PreviewArtifactNode[], allFiles: boolean): st
     return `<ul class="tree">${visibleArtifactTree(tree, allFiles).map(renderArtifactNode).join('')}</ul>`;
 }
 
-function renderTreeChoices(tree: readonly PreviewArtifactNode[] | undefined): string {
-    if (tree === undefined) {
-        return '<p>Comparison unavailable</p>';
-    }
+function renderTreeChoices(tree: readonly PreviewArtifactNode[]): string {
     return `<div class="tree-changes">${renderTree(tree, false)}<p>${
         hiddenArtifactCount(tree, false)
     } unchanged files hidden</p></div><div class="tree-all">${renderTree(tree, true)}</div>`;
 }
 
-function renderComparison(previewPackage: PreviewPackage): string {
-    if (previewPackage.comparisonRows === undefined) {
-        return '<p>Comparison unavailable</p>';
+function renderComparison(comparisonRows: readonly ComparisonRow[]): string {
+    let rows = '';
+    let hidden = 0;
+    for (const row of comparisonRows) {
+        const unchanged = row.status === 'unchanged';
+        if (unchanged) {
+            hidden += 1;
+        }
+        rows += `<tr class="${unchanged ? 'unchanged-row' : 'changed-row'}"><th scope="row">${
+            escapeMarkup(row.label)
+        }</th><td>${escapeMarkup(row.before)}</td><td>${escapeMarkup(row.after)}</td></tr>`;
     }
-    const rows = previewPackage
-        .comparisonRows
-        .map(function (row) {
-            const unchanged = row.before === row.after && !row.before.includes('unknown');
-            return `<tr class="${unchanged ? 'unchanged-row' : 'changed-row'}"><th scope="row">${
-                escapeMarkup(row.label)
-            }</th><td>${escapeMarkup(row.before)}</td><td>${escapeMarkup(row.after)}</td></tr>`;
-        })
-        .join('');
-    const hidden = previewPackage
-        .comparisonRows
-        .filter(function (row) {
-            return row.before === row.after && !row.before.includes('unknown');
-        })
-        .length;
     return `<p class="tree-changes">${hidden} unchanged comparison rows hidden</p>` +
         '<table><thead><tr><th scope="col">API or dependency</th><th scope="col">Workspace</th>' +
         `<th scope="col">Package</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 export function renderWorkspaceComparison(previewPackage: PreviewPackage): string {
-    return `<div class="paired-trees"><section class="package-block"><h3>Workspace sources</h3>${
-        renderTreeChoices(previewPackage.sourceTree)
-    }</section><section class="package-block"><h3>Artifacts</h3>${
-        renderTreeChoices(previewPackage.tree)
-    }</section></div><section class="package-block"><h3>API and dependencies</h3>${
-        renderComparison(previewPackage)
-    }</section>`;
+    const { sourceTree, comparisonRows, tree } = previewPackage;
+    const unavailable = '<p>Comparison unavailable</p>';
+    const [ sources, comparison ] = sourceTree === undefined
+        ? [ unavailable, unavailable ]
+        : [
+            renderTreeChoices(sourceTree),
+            comparisonRows === undefined ? unavailable : renderComparison(comparisonRows)
+        ];
+    const workspace = `<section class="package-block"><h3>Workspace sources</h3>${sources}</section>`;
+    const artifacts = `<section class="package-block"><h3>Artifacts</h3>${renderTreeChoices(tree)}</section>`;
+    const dependencyComparison = `<section class="package-block"><h3>API and dependencies</h3>${comparison}</section>`;
+    return `<div class="paired-trees">${workspace}${artifacts}</div>${dependencyComparison}`;
 }

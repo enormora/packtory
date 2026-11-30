@@ -2,6 +2,7 @@ import { isPlainObject } from 'remeda';
 import { tryOr } from 'true-myth/result';
 import { bundleRelativePath, packageManifestFilePath } from '../common/package-layout.ts';
 import { serializeStableJavaScriptObjectNotation } from '../common/stable-structured-data.ts';
+import { compareFileDescriptions, fileDescriptionComparisonStatus } from '../file-manager/compare.ts';
 import type { FileDescription } from '../file-manager/file-description.ts';
 import {
     canonicalizeSoftwareBillOfMaterialsInFileSet
@@ -35,4 +36,15 @@ function canonicalizePackageManifestInFileSet(files: readonly FileDescription[])
 
 export function canonicalizeReleaseArtifactFiles(files: readonly FileDescription[]): readonly FileDescription[] {
     return canonicalizePackageManifestInFileSet(canonicalizeSoftwareBillOfMaterialsInFileSet(files));
+}
+
+export function releaseArtifactsMatch(
+    currentArtifacts: readonly FileDescription[],
+    publishedArtifacts: readonly FileDescription[]
+): boolean {
+    const comparison = compareFileDescriptions(
+        canonicalizeReleaseArtifactFiles(currentArtifacts),
+        canonicalizeReleaseArtifactFiles(publishedArtifacts)
+    );
+    return comparison.status === fileDescriptionComparisonStatus.equal;
 }

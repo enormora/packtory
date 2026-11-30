@@ -28,7 +28,7 @@ function sourceFileWithInstalledPackages(
         path.join(process.cwd(), 'target/dead-code-elimination-zod-entry.ts'),
         content
     );
-    establishEvaluationEnvironment([ sourceFile ], settings, resolveRuntimeModule);
+    establishEvaluationEnvironment([ sourceFile ], settings?.pureImports ?? [], resolveRuntimeModule);
     return sourceFile;
 }
 

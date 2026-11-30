@@ -1,26 +1,28 @@
 import type {
-    PackageConfigurationsByName,
+    PackageForBuild,
+    PackageRootLayout,
     PacktoryConfiguration,
     PacktoryConfigurationWithoutRegistry
 } from '../configuration/configuration.ts';
+import type { ValidConfigurationResult } from '../configuration/validation.ts';
 import type { SourceManualVersioningSettings, VersionProvider } from '../configuration/manual-versioning-settings.ts';
-import { hasVersionSource } from '../configuration/versioning-settings.ts';
+import type { PublishVersioningSettings } from '../configuration/versioning-settings.ts';
 import type { BundleSubstitutionSource } from '../linker/linked-bundle.ts';
 import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
+import { collectGeneratedAttributionPaths } from './generated-attribution-paths.ts';
 import {
     preparePackageOptions,
     type SharedPackageOptions,
     type VersioningSettings
 } from './options/prepare-package-options.ts';
-import { resolveBundleDependencyClosure } from './options/bundle-dependency-resolution.ts';
-import { collectGeneratedAttributionPaths } from './generated-attribution-paths.ts';
-import {
-    resolvePublishSettings,
-    type AdditionalChangelogSourceFiles,
-    type PublishSettings
+import type {
+    CompletedBundleDependencies,
+    ResolvedBundleDependencies
+} from './options/bundle-dependency-resolution.ts';
+import type {
+    AdditionalChangelogSourceFiles,
+    PublishSettings
 } from './options/setting-resolvers.ts';
-
-type PublishVersioningSettings = Exclude<VersioningSettings, SourceManualVersioningSettings>;
 
 export type BuildOptions = SharedPackageOptions<PublishedPackageWithManifest> & {
     readonly version: string;
@@ -42,9 +44,9 @@ export type BuildAndPublishOptions = BuildAndPublishSharedOptions & {
 
 export type ResolveAndLinkOptions = PackageAttributionOptions & SharedPackageOptions<BundleSubstitutionSource>;
 
-export type BuildAndPublishMappingContext = {
-    readonly existingBundles: readonly PublishedPackageWithManifest[];
-    readonly repositoryFolder?: string | undefined;
+type BuildAndPublishMappingContext = {
+    readonly completedDependencies: CompletedBundleDependencies<PublishedPackageWithManifest>;
+    readonly ignoredAttributionPaths: readonly string[];
     readonly resolveVersionSource?: VersionSourceResolver | undefined;
 };
 
@@ -62,7 +64,7 @@ function resolveVersioning(
     packtoryConfiguration: PacktoryConfiguration,
     resolveVersionSource: VersionSourceResolver | undefined
 ): PublishVersioningSettings {
-    if (!hasVersionSource(versioning)) {
+    if (versioning.source === undefined) {
         return versioning;
     }
     if (resolveVersionSource === undefined) {
@@ -74,49 +76,70 @@ function resolveVersioning(
     };
 }
 
-export function configurationToBuildAndPublishOptions(
-    packageName: string,
-    packageConfigurations: PackageConfigurationsByName,
+function configurationToBuildAndPublishOptions(
+    packageConfiguration: PackageForBuild,
     packtoryConfiguration: PacktoryConfiguration,
     context: BuildAndPublishMappingContext
-): BuildAndPublishOptions {
-    const { additionalChangelogSourceFiles, packageConfiguration, sharedOptions, versioning } = preparePackageOptions(
-        packageName,
-        packageConfigurations,
+): BuildAndPublishOptions & PackageRootLayout {
+    const { additionalChangelogSourceFiles, sharedOptions, versioning } = preparePackageOptions(
+        packageConfiguration,
         packtoryConfiguration,
-        context.existingBundles
+        context.completedDependencies
     );
-    const publishSettings = resolvePublishSettings(packageConfiguration, packtoryConfiguration);
-
     return {
         ...sharedOptions,
         additionalChangelogSourceFiles,
-        bundleDependencyClosure: resolveBundleDependencyClosure(
-            packageConfiguration,
-            packageConfigurations,
-            context.existingBundles
+        bundleDependencyClosure: context.completedDependencies.bundleDependencyClosure,
+        versioning: resolveVersioning(
+            packageConfiguration.name,
+            versioning,
+            packtoryConfiguration,
+            context.resolveVersionSource
         ),
-        versioning: resolveVersioning(packageName, versioning, packtoryConfiguration, context.resolveVersionSource),
         registrySettings: packtoryConfiguration.registrySettings ?? {},
-        publishSettings,
-        ignoredAttributionPaths: collectGeneratedAttributionPaths(
-            context.repositoryFolder ?? '/',
-            packtoryConfiguration
-        )
+        publishSettings: packageConfiguration.publishSettings,
+        ignoredAttributionPaths: context.ignoredAttributionPaths
+    };
+}
+
+export type BuildOptionsForPackage = (
+    packageConfiguration: PackageForBuild,
+    completedDependencies: CompletedBundleDependencies<PublishedPackageWithManifest>
+) => BuildAndPublishOptions & PackageRootLayout;
+
+export function createBuildOptionsForPackage(
+    configuration: ValidConfigurationResult,
+    repositoryFolder: string,
+    resolveVersionSource: VersionSourceResolver | undefined
+): BuildOptionsForPackage {
+    const { packtoryConfiguration, packageSourceFolders } = configuration;
+    const ignoredAttributionPaths = collectGeneratedAttributionPaths(
+        repositoryFolder,
+        packtoryConfiguration.changelog?.outputs ?? [],
+        packageSourceFolders
+    );
+    return function (packageConfiguration, completedDependencies) {
+        return configurationToBuildAndPublishOptions(
+            packageConfiguration,
+            packtoryConfiguration,
+            {
+                completedDependencies,
+                ignoredAttributionPaths,
+                resolveVersionSource
+            }
+        );
     };
 }
 
 export function configurationToResolveAndLinkOptions(
-    packageName: string,
-    packageConfigurations: PackageConfigurationsByName,
+    packageConfiguration: PackageForBuild,
     packtoryConfiguration: PacktoryConfigurationWithoutRegistry,
-    existingBundles: readonly BundleSubstitutionSource[]
-): ResolveAndLinkOptions {
+    dependencies: ResolvedBundleDependencies<BundleSubstitutionSource>
+): PackageRootLayout & ResolveAndLinkOptions {
     const { additionalChangelogSourceFiles, sharedOptions } = preparePackageOptions(
-        packageName,
-        packageConfigurations,
+        packageConfiguration,
         packtoryConfiguration,
-        existingBundles
+        dependencies
     );
 
     return {

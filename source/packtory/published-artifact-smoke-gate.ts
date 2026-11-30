@@ -10,6 +10,7 @@ import {
     collectDeadCodeEliminationOutputIssues
 } from '../dead-code-eliminator/invariants/output-invariants.ts';
 import type { FileDescription } from '../file-manager/file-description.ts';
+import type { ExecutableField } from '../package-surface/package-shape.ts';
 import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
 
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
@@ -136,25 +137,31 @@ export function runtimeExportsFromExportsField(
         : runtimeExportsFromRootConditions(packageName, exportsField);
 }
 
+function executableTargets(
+    executableField: Exclude<ExecutableField, string> | undefined
+): readonly ExecutableTarget[] {
+    if (executableField === undefined) {
+        return [];
+    }
+    return Object.entries(executableField).map(function ([ name, target ]) {
+        return { name, targetFilePath: normalizeArtifactPath(target) };
+    });
+}
+
 export function executableTargetsFromExecutableField(
     packageName: string,
-    executableField: unknown
+    executableField: ExecutableField | undefined
 ): readonly ExecutableTarget[] {
     if (typeof executableField === 'string') {
         return [ { name: packageName, targetFilePath: normalizeArtifactPath(executableField) } ];
     }
-    if (!isRecord(executableField)) {
-        return [];
-    }
-    return Object.entries(executableField).flatMap(function ([ name, target ]): readonly ExecutableTarget[] {
-        return typeof target === 'string' ? [ { name, targetFilePath: normalizeArtifactPath(target) } ] : [];
-    });
+    return executableTargets(executableField);
 }
 
 function smokeTargets(bundle: PublishedPackageWithManifest): SmokeTargets {
     return {
         runtimeExports: runtimeExportsFromExportsField(bundle.name, bundle.exportsField),
-        executables: executableTargetsFromExecutableField(bundle.name, bundle.executableField)
+        executables: executableTargets(bundle.executableField)
     };
 }
 

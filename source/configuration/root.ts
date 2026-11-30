@@ -1,16 +1,22 @@
 import { z } from 'zod/mini';
-import type { PackageRoot } from '../common/package-root.ts';
-import { isDeclarationCompanionFilePath } from '../common/declaration-companion-paths.ts';
+import {
+    isDeclarationCompanionFilePath,
+    type DeclarationCompanionPath
+} from '../common/declaration-companion-paths.ts';
+import type { DeclarationRoot, JsonRoot, ScriptRoot } from '../common/package-root.ts';
 import { nonEmptyStringSchema } from './base-validations.ts';
 
-const rootFields = { javaScript: nonEmptyStringSchema, declarationFile: z.optional(nonEmptyStringSchema) };
-const jsonRootPathSchema = z.string().check(z.endsWith('.json'));
-const declarationRootPathSchema = z.string().check(z.refine(isDeclarationCompanionFilePath));
-const rootVariants = z.union([
-    z.strictObject(rootFields),
-    z.strictObject({ json: jsonRootPathSchema }),
-    z.strictObject({ declarationFile: declarationRootPathSchema })
-]);
-export const rootSchema: z.ZodMiniType<Root> = z.readonly(rootVariants);
+export type JsonRootPath = `${string}.json`;
 
-export type Root = PackageRoot<string>;
+const declarationRootPathSchema = z.pipe(
+    z.string(),
+    z.custom<DeclarationCompanionPath>(isDeclarationCompanionFilePath, { abort: false })
+);
+
+export const rootSchema: z.ZodMiniType<Root> = z.readonly(z.union([
+    z.strictObject({ javaScript: nonEmptyStringSchema, declarationFile: z.optional(nonEmptyStringSchema) }),
+    z.strictObject({ json: z.templateLiteral([ z.string(), '.json' ]) }),
+    z.strictObject({ declarationFile: declarationRootPathSchema })
+]));
+
+export type Root = DeclarationRoot<DeclarationCompanionPath> | JsonRoot<JsonRootPath> | ScriptRoot<string, string>;

@@ -70,17 +70,6 @@ suite('publish-settings.report', function () {
         assert.strictEqual(Object.hasOwn(redacted, 'provenance'), false);
     });
 
-    test('does not emit provenance for restricted access even when carried alongside', function () {
-        const settings = {
-            access: 'restricted',
-            provenance: { type: 'automatic' }
-        } as unknown as PublishSettings;
-
-        const redacted = redactPublishSettings(settings);
-
-        assert.strictEqual(Object.hasOwn(redacted, 'provenance'), false);
-    });
-
     test('preserves access verbatim', function () {
         const publicRedacted = redactPublishSettings({ access: 'public' });
         const restrictedRedacted = redactPublishSettings({ access: 'restricted' });

@@ -1,3 +1,4 @@
+import type { Except } from 'type-fest';
 import { z } from 'zod/mini';
 import { nonEmptyStringSchema } from './base-validations.ts';
 
@@ -44,15 +45,16 @@ const metadataAuthenticationModeSchema = z.union([
     metadataAuthenticationStrategySchema
 ]);
 
-const publishAndMetadataAuthenticationFields = {
-    publish: publishAuthenticationStrategySchema,
-    metadata: z.optional(metadataAuthenticationModeSchema)
-};
+const expandedAuthenticationSchema = z.readonly(
+    z.strictObject({
+        publish: publishAuthenticationStrategySchema,
+        metadata: z.optional(metadataAuthenticationModeSchema)
+    })
+);
+
 const authenticationConfigurationSchema = z.union([
     z.readonly(publishAuthenticationStrategySchema),
-    z.readonly(
-        z.strictObject(publishAndMetadataAuthenticationFields)
-    )
+    expandedAuthenticationSchema
 ]);
 
 export const registrySettingsSchema = z.readonly(
@@ -69,4 +71,15 @@ export type NpmOpenIdentityConnectPublishAuthentication = Extract<
 >;
 export type MetadataAuthenticationStrategy = z.infer<typeof metadataAuthenticationStrategySchema>;
 export type MetadataAuthenticationMode = z.infer<typeof metadataAuthenticationModeSchema>;
-export type RegistrySettings = z.infer<typeof registrySettingsSchema>;
+type DirectRegistryAuthentication = PublishAuthenticationStrategy & {
+    readonly publish?: never;
+    readonly metadata?: never;
+};
+
+type ExpandedRegistryAuthentication = z.infer<typeof expandedAuthenticationSchema> & { readonly type?: never; };
+
+type RegistryAuthentication = DirectRegistryAuthentication | ExpandedRegistryAuthentication;
+
+export type RegistrySettings = Except<z.infer<typeof registrySettingsSchema>, 'authentication'> & {
+    readonly authentication?: RegistryAuthentication | undefined;
+};

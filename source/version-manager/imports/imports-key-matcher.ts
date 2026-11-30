@@ -15,16 +15,18 @@ function matchesImportPattern(specifier: string, key: string): boolean {
         specifier.endsWith(suffix);
 }
 
-export function findMatchingImportEntryKey(specifier: string, importsField: ImportsField): string | undefined {
-    if (Object.hasOwn(importsField, specifier)) {
-        return specifier;
+type ImportEntry = readonly [string, ImportsField[string]];
+
+export function findMatchingImportEntry(specifier: string, importsField: ImportsField): ImportEntry | undefined {
+    let longestMatch: ImportEntry | undefined;
+    for (const entry of Object.entries(importsField)) {
+        const [ key ] = entry;
+        if (key === specifier) {
+            return entry;
+        }
+        if (matchesImportPattern(specifier, key) && (longestMatch === undefined || key.length > longestMatch[0].length)) {
+            longestMatch = entry;
+        }
     }
-    return Object
-        .keys(importsField)
-        .toSorted(function (left, right) {
-            return right.length - left.length;
-        })
-        .find(function (key) {
-            return matchesImportPattern(specifier, key);
-        });
+    return longestMatch;
 }

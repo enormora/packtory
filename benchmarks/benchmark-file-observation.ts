@@ -99,24 +99,19 @@ export function observeBenchmarkFiles(inputs: BenchmarkFileInputs): BenchmarkFil
         fileManager: {
             ...inputs.fileManager,
             async readFile(filePath) {
-                if (path.basename(filePath) === 'package.json') {
+                const isManifest = path.basename(filePath) === 'package.json';
+                if (isManifest) {
                     manifestReads.record(filePath);
                 }
-                return inputs.fileManager.readFile(filePath);
+                const contents = await inputs.fileManager.readFile(filePath);
+                if (!isManifest) {
+                    inventoryPayloadBytes += inputs.inventoryFiles.get(filePath)?.byteLength ?? 0;
+                }
+                return contents;
             },
             async listDirectoryEntries(directoryPath) {
                 directoryReads.record(directoryPath);
                 return inputs.fileManager.listDirectoryEntries(directoryPath);
-            },
-            async getTransferableFileDescriptionFromPath(inputFilePath, targetFilePath) {
-                const description = await inputs.fileManager.getTransferableFileDescriptionFromPath(
-                    inputFilePath,
-                    targetFilePath
-                );
-                if (path.basename(inputFilePath) !== 'package.json' && inputs.inventoryFiles.has(inputFilePath)) {
-                    inventoryPayloadBytes += inputs.inventoryFiles.get(inputFilePath)?.byteLength ?? 0;
-                }
-                return description;
             }
         },
         reset() {

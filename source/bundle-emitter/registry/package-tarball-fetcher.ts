@@ -39,7 +39,7 @@ type TarballRequest = {
 
 type TarballFetchDependencies = {
     readonly fetch: typeof globalThis.fetch;
-    readonly clock: Pick<Clock, 'clearTimeout' | 'setTimeout'>;
+    readonly clock: Pick<Clock, 'setTimeout'>;
 };
 
 async function redirectedTarballAddress(response: Response, address: string): Promise<string> {
@@ -97,7 +97,6 @@ export async function fetchPackageTarball(
     }, tarballRequestTimeoutMilliseconds);
     try {
         const response = await retryWithFallbackAuthentication(
-            registrySettings,
             resolveMetadataAuthenticationOptions(registrySettings),
             async function (authentication) {
                 return requestTarball(dependencies.fetch, {
@@ -112,6 +111,6 @@ export async function fetchPackageTarball(
         assertTarballIntegrity(tarball, tarballIntegrity);
         return tarball;
     } finally {
-        dependencies.clock.clearTimeout(timeout);
+        timeout[Symbol.dispose]();
     }
 }

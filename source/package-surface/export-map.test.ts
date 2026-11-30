@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { linkedBundle } from '../test-libraries/bundle-fixtures.ts';
+import { bindManifestSurface } from './manifest-surface.ts';
 import { buildExportsField } from './export-map.ts';
 import { explicitPackageSurface, implicitPackageSurface } from './surface.ts';
 
@@ -23,17 +24,20 @@ suite('export-map', function () {
                 { fileDescription: { inputFilePath: '/source/readme.md', targetFilePath: 'readme.md' } }
             ]
         };
-        assert.deepStrictEqual(buildExportsField(bundle, new Set()), {
+        assert.deepStrictEqual(buildExportsField(bundle, bindManifestSurface(bundle), new Set()), {
             './tsconfig.json': './tsconfig.json',
             './presets/node.json': './presets/node.json',
             './readme.md': './readme.md'
         });
-        assert.deepStrictEqual(buildExportsField({ ...bundle, exportPackageManifest: true }, new Set()), {
-            './tsconfig.json': './tsconfig.json',
-            './presets/node.json': './presets/node.json',
-            './readme.md': './readme.md',
-            './package.json': './package.json'
-        });
+        assert.deepStrictEqual(
+            buildExportsField({ ...bundle, exportPackageManifest: true }, bindManifestSurface(bundle), new Set()),
+            {
+                './tsconfig.json': './tsconfig.json',
+                './presets/node.json': './presets/node.json',
+                './readme.md': './readme.md',
+                './package.json': './package.json'
+            }
+        );
     });
 
     test('buildExportsField uses the explicit-mode builder when the bundle surface is explicit', function () {
@@ -41,7 +45,7 @@ suite('export-map', function () {
             surface: explicitPackageSurface({ modules: [ { root: 'main', export: '.' } ] })
         });
 
-        const exportsField = buildExportsField(bundle, new Set());
+        const exportsField = buildExportsField(bundle, bindManifestSurface(bundle), new Set());
 
         assertExportsEntryExists(exportsField);
     });
@@ -49,7 +53,7 @@ suite('export-map', function () {
     test('buildExportsField uses the implicit-mode builder when the bundle surface is implicit', function () {
         const bundle = linkedBundle({ surface: implicitPackageSurface('main') });
 
-        const exportsField = buildExportsField(bundle, new Set());
+        const exportsField = buildExportsField(bundle, bindManifestSurface(bundle), new Set());
 
         assertExportsEntryExists(exportsField);
     });

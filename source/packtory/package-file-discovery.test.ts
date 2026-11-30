@@ -1,10 +1,15 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { AnalyzedBundleResource } from '../dead-code-eliminator/analyzed-bundle.ts';
-import { analyzedBundleResource, linkedBundle } from '../test-libraries/bundle-fixtures.ts';
+import { analyzedBundleResource, analyzedGeneratedManifest, linkedBundle } from '../test-libraries/bundle-fixtures.ts';
 import { inspectFileDiscovery } from './package-file-discovery.ts';
 
-function resource(name: string, dependencies: readonly string[]): AnalyzedBundleResource {
+type DiscoveredResource = Extract<
+    AnalyzedBundleResource,
+    { readonly isExplicitlyIncluded: false; readonly isGeneratedManifest?: never; }
+>;
+
+function resource(name: string, dependencies: readonly string[]): DiscoveredResource {
     return analyzedBundleResource(`/repo/${name}`, {
         targetFilePath: name,
         directDependencies: new Set(dependencies)
@@ -96,8 +101,9 @@ suite('package-file-discovery', function () {
         });
     });
 
-    test('seeds all roots and declaration roots, with stable ties and root precedence', function () {
-        const firstBranch = { ...resource('a.js', [ 'leaf.js' ]), isExplicitlyIncluded: true };
+    suite('discovery seeds', function () {
+        test('seeds all roots and declaration roots, with stable ties', function () {
+            const firstBranch = resource('a.js', [ 'leaf.js' ]);
         const lastBranch = resource('z.js', [ 'leaf.js' ]);
         const declaration = resource('a.d.ts', []);
         const leaf = resource('leaf.js', []);
@@ -130,15 +136,31 @@ suite('package-file-discovery', function () {
         );
     });
 
-    test('starts additional files at explicit inclusions and follows their dependencies', function () {
-        const extra = { ...resource('LICENSE', [ 'asset.json' ]), isExplicitlyIncluded: true };
-        const asset = resource('asset.json', []);
-        assert.deepStrictEqual(inspect([ extra, asset ], [ asset ])[0]?.discovery, {
+        test('starts explicitly included files at their inclusion', function () {
+            const extra = analyzedBundleResource('/repo/LICENSE', {
+                isExplicitlyIncluded: true,
+                targetFilePath: 'LICENSE'
+            });
+            assert.deepStrictEqual(inspect([ extra ], [ extra ])[0]?.discovery, {
             type: 'discovered',
-            chain: [
-                { packagePath: './LICENSE', sourcePath: 'LICENSE', via: 'additional-file' },
-                { packagePath: './asset.json', sourcePath: 'asset.json', via: 'import' }
-            ]
+                chain: [ { packagePath: './LICENSE', sourcePath: 'LICENSE', via: 'additional-file' } ]
+            });
+        });
+
+        test('prefers the root when a copied asset uses the same target', function () {
+            const original = resource('data.json', []);
+            const copy = analyzedBundleResource('/repo/assets/data.json', {
+                isExplicitlyIncluded: true,
+                targetFilePath: 'data.json'
+            });
+            const bundle = linkedBundle({
+                contents: [ original, copy ],
+                roots: { main: { json: original.fileDescription } }
+            });
+            assert.deepStrictEqual(inspectFileDiscovery(bundle, [ copy ], '/repo')[0]?.discovery, {
+                type: 'discovered',
+                chain: [ { packagePath: './data.json', sourcePath: 'assets/data.json', via: 'root' } ]
+            });
         });
     });
 
@@ -205,7 +227,7 @@ suite('package-file-discovery', function () {
 
     test('marks generated manifest references without a source path', function () {
         const entry = resource('index.js', [ 'package.json' ]);
-        const manifest = { ...resource('package.json', []), isGeneratedManifest: true as const };
+        const manifest = analyzedGeneratedManifest('/repo/package.json', '{}');
         assert.deepStrictEqual(inspect([ entry, manifest ], [ manifest ])[0], {
             packagePath: './package.json',
             sourcePath: undefined,

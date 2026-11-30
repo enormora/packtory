@@ -1,6 +1,7 @@
 import { bold, dim, green, red, yellow } from 'yoctocolors';
 import { previewResultType } from '../../packtory/packtory-results.ts';
 import { previewDiffLineType, type PreviewDiffLine } from '../preview/preview-document-diff.ts';
+import type { FailedPreview } from '../preview/preview-result-inspectors.ts';
 
 export type Colors = {
     readonly bold: (value: string) => string;
@@ -58,33 +59,24 @@ export function renderDiffLine(line: PreviewDiffLine, colors: Colors): string {
     return line.text;
 }
 
-export type FailureDocumentHeader = {
+type FailureDocumentHeader = Pick<FailedPreview, 'issues' | 'resultType'> & {
     readonly title: string;
     readonly modeLabel: string;
-    readonly resultType: typeof previewResultType[keyof typeof previewResultType];
-    readonly issues: readonly string[];
 };
 
-function resultTypeHeading(resultType: FailureDocumentHeader['resultType']): string {
-    if (resultType === previewResultType.configuration) {
-        return 'Configuration issues';
-    }
-    if (resultType === previewResultType.checks) {
-        return 'Check failures';
-    }
-    return 'Package failures';
-}
+const failureHeadings: Record<FailureDocumentHeader['resultType'], string> = {
+    [previewResultType.configuration]: 'Configuration issues',
+    [previewResultType.checks]: 'Check failures',
+    [previewResultType.partial]: 'Package failures'
+};
 
 export function renderFailureDocumentHeader(document: FailureDocumentHeader, colors: Colors): readonly string[] {
     const chip = `[${document.modeLabel}]`;
-    const lines = [ `${colors.bold(document.title)} ${colors.yellow(chip)}` ];
-    if (document.resultType !== previewResultType.success) {
-        lines.push(colors.red(resultTypeHeading(document.resultType)));
-    }
-    lines.push(
+    return [
+        `${colors.bold(document.title)} ${colors.yellow(chip)}`,
+        colors.red(failureHeadings[document.resultType]),
         ...document.issues.map(function (issue) {
             return `- ${issue}`;
         })
-    );
-    return lines;
+    ];
 }

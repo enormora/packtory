@@ -1,5 +1,4 @@
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
-import { hasVersionProvider } from '../../configuration/versioning-settings.ts';
 import {
     attributeChangelogSourceFiles,
     collectManifestChangelogSourceFiles,
@@ -8,7 +7,12 @@ import {
 import type { BuildAndPublishOptions } from '../map-configuration.ts';
 import type { VersionProviderContext } from './version-trigger.ts';
 
-function allConfiguredChangelogSourceFiles(options: BuildAndPublishOptions): readonly string[] {
+type AttributionKey = 'additionalChangelogSourceFiles' | 'additionalPackageManifestAttributes' | 'mainPackageManifest';
+type VersionProviderOptionKey = AttributionKey | 'ignoredAttributionPaths' | 'registrySettings' | 'versioning';
+
+export type VersionProviderOptions = Pick<BuildAndPublishOptions, VersionProviderOptionKey>;
+
+function allConfiguredChangelogSourceFiles(options: VersionProviderOptions): readonly string[] {
     return [
         ...options.additionalChangelogSourceFiles.sharedFiles,
         ...options.additionalChangelogSourceFiles.packageFiles
@@ -18,11 +22,11 @@ function allConfiguredChangelogSourceFiles(options: BuildAndPublishOptions): rea
 export async function createVersionProviderContext(
     dependencies: ChangelogSourceAttributionDependencies,
     analyzedBundle: AnalyzedBundle,
-    options: BuildAndPublishOptions,
+    options: VersionProviderOptions,
     stage: boolean
 ): Promise<VersionProviderContext> {
     let targetSourceFiles: readonly string[] = [];
-    if (hasVersionProvider(options.versioning)) {
+    if (options.versioning.provideVersion !== undefined) {
         const manifestChangelogSourceFiles = collectManifestChangelogSourceFiles(
             {
                 ...options.mainPackageManifest,

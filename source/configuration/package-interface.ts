@@ -1,8 +1,11 @@
 import { z } from 'zod/mini';
 import { nonEmptyStringSchema } from './base-validations.ts';
 
-const exportKeySchema = z.string().check(
-    z.refine(function (value) {
+export type PackageExportKey = '.' | `./${string}`;
+
+const exportKeySchema = z.pipe(
+    z.string(),
+    z.custom<PackageExportKey, string>(function (value: string) {
         return value === '.' || value.startsWith('./');
     })
 );
@@ -25,18 +28,29 @@ const nonEmptyModuleExposuresSchema = z.readonly(z.tuple([ moduleExposureSchema 
 const nonEmptyExecutableExposuresSchema = z.readonly(z.tuple([ executableExposureSchema ], executableExposureSchema));
 const nonEmptyPrivateRootsSchema = z.readonly(z.tuple([ nonEmptyStringSchema ], nonEmptyStringSchema));
 
-export const packageInterfaceSchema = z.readonly(
-    z
-        .strictObject({
-            modules: z.optional(nonEmptyModuleExposuresSchema),
-            executables: z.optional(nonEmptyExecutableExposuresSchema),
-            privateRoots: z.optional(nonEmptyPrivateRootsSchema)
-        })
-        .check(
-            z.refine(function (value) {
-                return value.modules !== undefined || value.executables !== undefined;
-            })
-        )
-);
+const exposuresSchema = z.strictObject({
+    modules: z.optional(nonEmptyModuleExposuresSchema),
+    executables: z.optional(nonEmptyExecutableExposuresSchema),
+    privateRoots: z.optional(nonEmptyPrivateRootsSchema)
+});
 
-export type PackageInterface = z.infer<typeof packageInterfaceSchema>;
+type Exposures = Readonly<z.infer<typeof exposuresSchema>>;
+type ModuleExposures = {
+    readonly modules: NonNullable<Exposures['modules']>;
+    readonly executables?: Exposures['executables'];
+};
+
+type ExecutableExposures = {
+    readonly modules?: undefined;
+    readonly executables: NonNullable<Exposures['executables']>;
+};
+
+type PublicExposures = ExecutableExposures | ModuleExposures;
+export type PackageInterface = Pick<Exposures, 'privateRoots'> & PublicExposures;
+
+export const packageInterfaceSchema = z.readonly(z.pipe(
+    exposuresSchema,
+    z.custom<PackageInterface, Exposures>(function (value: Exposures) {
+        return value.modules !== undefined || value.executables !== undefined;
+    })
+));

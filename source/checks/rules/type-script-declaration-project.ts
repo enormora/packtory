@@ -7,9 +7,10 @@ import {
     ScriptTarget,
     ts as typescript,
     type Diagnostic,
+    type ExportDeclaration,
     type FileSystemHost,
-    type Project as TypeScriptMorphProject,
-    type SourceFile
+    type ImportDeclaration,
+    type ProjectOptions
 } from 'ts-morph';
 import { isPackageManifestRecord, parsePackageManifest } from './type-script-declaration-roots.ts';
 
@@ -43,8 +44,38 @@ export type DeclarationProjectsFactory = (
     resolutionPackages: readonly ResolutionPackageFiles[]
 ) => readonly DeclarationProject[];
 
+type DeclarationSourceFile = {
+    readonly getImportDeclarations: () => readonly Readonly<Pick<ImportDeclaration, 'getModuleSpecifierValue'>>[];
+    readonly getExportDeclarations: () => readonly Readonly<Pick<ExportDeclaration, 'getModuleSpecifierValue'>>[];
+};
+
+type DiagnosticLine = { readonly line: number; };
+
+type DiagnosticLocation = {
+    readonly getFilePath: () => string;
+    readonly getLineAndColumnAtPos: (position: number) => DiagnosticLine;
+};
+
+type CompilerDiagnostic = Readonly<Pick<Diagnostic, 'getCode' | 'getStart'>> & {
+    readonly compilerObject: Readonly<Pick<Diagnostic['compilerObject'], 'messageText'>>;
+    readonly getSourceFile: () => DiagnosticLocation | undefined;
+};
+
+type DeclarationScriptKind = { readonly scriptKind: ScriptKind; };
+type CreateDeclarationSourceFile = (
+    filePath: string,
+    content: string,
+    options: DeclarationScriptKind | undefined
+) => unknown;
+
+type DeclarationCompiler = {
+    readonly createSourceFile: CreateDeclarationSourceFile;
+    readonly getSourceFileOrThrow: (filePath: string) => DeclarationSourceFile;
+    readonly getPreEmitDiagnostics: () => readonly CompilerDiagnostic[];
+};
+
 export type DeclarationProjectDependencies = {
-    readonly Project: typeof TypeScriptMorphProject;
+    readonly createProject: (options: Readonly<ProjectOptions>) => DeclarationCompiler;
     readonly fileSystemHost: FileSystemHost;
     readonly packageResolutionBaseFolder: string;
 };
@@ -163,17 +194,17 @@ function javaScriptPackageImportSource(packageFiles: readonly PackageFile[]): st
     return importSource(specifiers);
 }
 
-function moduleSpecifiersIn(sourceFile: Readonly<SourceFile>): readonly string[] {
-    return [
-        ...sourceFile.getImportDeclarations(),
-        ...sourceFile.getExportDeclarations()
-    ]
-        .map(function (declaration) {
+function moduleSpecifiersIn(sourceFile: DeclarationSourceFile): readonly string[] {
+    const specifiers = sourceFile.getImportDeclarations().map(function (declaration) {
             return declaration.getModuleSpecifierValue();
-        })
-        .filter(function (specifier): specifier is string {
-            return specifier !== undefined;
         });
+    for (const declaration of sourceFile.getExportDeclarations()) {
+        const specifier = declaration.getModuleSpecifierValue();
+        if (specifier !== undefined) {
+            specifiers.push(specifier);
+        }
+    }
+    return specifiers;
 }
 
 function declarationProjectPackageFolder(baseFolder: string, packageName: string): string {
@@ -189,7 +220,7 @@ function declarationProjectPackageRelativeFilePath(packageFolder: string, filePa
 }
 
 function toDeclarationDiagnostic(
-    diagnostic: Readonly<Diagnostic>
+    diagnostic: CompilerDiagnostic
 ): DeclarationDiagnostic | undefined {
     const sourceFile = diagnostic.getSourceFile();
     const start = diagnostic.getStart();
@@ -257,10 +288,10 @@ function generatedPackageFiles(packageName: string, packageFiles: readonly Packa
 export function createDeclarationProjectFactory(
     dependencies: DeclarationProjectDependencies
 ): DeclarationProjectsFactory {
-    const { Project, fileSystemHost, packageResolutionBaseFolder } = dependencies;
+    const { createProject, fileSystemHost, packageResolutionBaseFolder } = dependencies;
 
     function addPackageFiles(
-        project: TypeScriptMorphProject,
+        project: DeclarationCompiler,
         packageName: string,
         packageFiles: readonly PackageFile[]
     ): void {
@@ -278,16 +309,13 @@ export function createDeclarationProjectFactory(
         );
         for (const packageFile of sourceFiles) {
             const { filePath } = packageFile;
-            if (path.basename(filePath) === 'package.json') {
-                project.createSourceFile(filePath, packageFile.content, { scriptKind: ScriptKind.JSON });
-            } else {
-                project.createSourceFile(filePath, packageFile.content);
-            }
+            const script = path.basename(filePath) === 'package.json' ? { scriptKind: ScriptKind.JSON } : undefined;
+            project.createSourceFile(filePath, packageFile.content, script);
         }
     }
 
-    function createCompilerProject(compilerMode: DeclarationCompilerMode): TypeScriptMorphProject {
-        return new Project({
+    function createCompilerProject(compilerMode: DeclarationCompilerMode): DeclarationCompiler {
+        return createProject({
             fileSystem: fileSystemHost,
             skipAddingFilesFromTsConfig: true,
             compilerOptions: {
@@ -313,7 +341,8 @@ export function createDeclarationProjectFactory(
             for (const generated of generatedPackageFiles(packageName, packageFiles)) {
                 project.createSourceFile(
                     declarationProjectPackageFilePath(packageFolder, generated.filePath),
-                    generated.content
+                    generated.content,
+                    undefined
                 );
             }
         }

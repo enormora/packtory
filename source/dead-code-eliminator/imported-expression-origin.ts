@@ -1,15 +1,19 @@
 import { Node as TypeScriptMorphNode, SyntaxKind, type Expression, type Identifier, type SourceFile } from 'ts-morph';
-import type { DeadCodeEliminationSettings } from '../configuration/dead-code-elimination-settings.ts';
+import type { PureImportTrust } from '../configuration/dead-code-elimination-settings.ts';
 import { createSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-transformation/syntax-analysis.ts';
 import { unwrapExpression } from './expression-unwrapping.ts';
 import { referencedSymbol } from './evaluation/global-reference.ts';
 
+type CallResult = { readonly type: 'call-result'; };
+
 export type ImportedExpressionOrigin = {
     readonly from: string;
-    readonly path: readonly (string | { readonly type: 'call-result'; })[];
+    readonly path: readonly (CallResult | string)[];
 };
 
-export function callResultPath(path: ImportedExpressionOrigin['path']): ImportedExpressionOrigin['path'] {
+export function callResultPath<TPath extends ImportedExpressionOrigin['path']>(
+    path: TPath
+): readonly [...TPath, CallResult] {
     return [ ...path, { type: 'call-result' } ];
 }
 
@@ -18,11 +22,6 @@ export function callResultOrigin(origin: ImportedExpressionOrigin): ImportedExpr
 }
 
 export type ExpressionPurityChecker = (expression: Expression) => boolean;
-
-type TrustedImport = {
-    readonly from: string;
-    readonly imports?: readonly string[] | undefined;
-};
 
 function importedOriginForDeclaration(declaration: TypeScriptMorphNode): ImportedExpressionOrigin | undefined {
     if (TypeScriptMorphNode.isImportSpecifier(declaration)) {
@@ -92,7 +91,7 @@ function importedOriginForIdentifier(identifier: Identifier): ImportedExpression
 
 function originMatchesTrustedImport(
     origin: ImportedExpressionOrigin,
-    trustedImport: TrustedImport
+    trustedImport: PureImportTrust
 ): boolean {
     if (trustedImport.from !== origin.from) {
         return false;
@@ -107,13 +106,9 @@ function originMatchesTrustedImport(
 
 export function originIsTrustedPureImport(
     origin: ImportedExpressionOrigin | undefined,
-    settings: DeadCodeEliminationSettings | undefined
+    pureImports: readonly PureImportTrust[]
 ): boolean {
-    const pureImports = settings?.pureImports;
-    if (origin === undefined || pureImports === undefined) {
-        return false;
-    }
-    return pureImports.some(function (trustedImport) {
+    return origin !== undefined && pureImports.some(function (trustedImport) {
         return originMatchesTrustedImport(origin, trustedImport);
     });
 }

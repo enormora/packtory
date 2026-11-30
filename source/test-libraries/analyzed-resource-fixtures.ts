@@ -10,7 +10,7 @@ export function codeResource(targetFilePath: string, content: string): AnalyzedB
         },
         directDependencies: new Set<string>(),
         moduleReferences: [],
-        isExplicitlyIncluded: true,
+        isExplicitlyIncluded: false,
         isSubstituted: false,
         analysis: createEmptyFileAnalysis()
     };

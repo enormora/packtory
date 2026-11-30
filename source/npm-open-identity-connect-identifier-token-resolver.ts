@@ -1,3 +1,5 @@
+import { z } from 'zod/mini';
+import { nonEmptyStringSchema } from './configuration/base-validations.ts';
 import type { NpmOpenIdentityConnectPublishAuthentication } from './configuration/registry-settings.ts';
 
 export type NpmOpenIdentityConnectIdentifierTokenResolver = (
@@ -13,10 +15,6 @@ type GitHubActionsRequestConfiguration = {
     readonly requestAddress: URL;
 };
 type EnvironmentVariableReader = (variableName: string) => string | undefined;
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-    return value instanceof Object && !Array.isArray(value);
-}
 
 function githubActionsAudience(): string {
     return 'npm:registry.npmjs.org';
@@ -69,17 +67,15 @@ function getGitHubActionsRequestConfiguration(
     return { requestAddress: assertTrustedOpenIdentityConnectRequestAddress(requestAddress), requestToken };
 }
 
+const gitHubActionsIdentifierTokenResponseSchema = z.object({ value: nonEmptyStringSchema });
+
 function parseGitHubActionsIdentifierTokenResponse(body: unknown): string {
-    if (!isRecord(body)) {
+    const parsed = z.safeParse(gitHubActionsIdentifierTokenResponseSchema, body);
+    if (!parsed.success) {
         throw new Error('GitHub Actions OIDC token response did not contain a usable id_token');
     }
 
-    const { value } = body;
-    if (typeof value !== 'string' || value.length === 0) {
-        throw new Error('GitHub Actions OIDC token response did not contain a usable id_token');
-    }
-
-    return value;
+    return parsed.data.value;
 }
 
 function usesGitHubActionsProvider(

@@ -4,7 +4,7 @@ import { analyzedBundle, analyzedBundleResource, externalDependency } from '../.
 import {
     engineCheckInput,
     engineFileManager,
-    enginePublishedPackage
+    enginePackage
 } from '../../test-libraries/node-engine-fixtures.ts';
 import { createNodeEngineCompatibilityRule } from './node-engine-compatibility.ts';
 
@@ -94,7 +94,6 @@ suite('node-engine dependency tree', function () {
     });
 
     test('resolves retained external references from each originating source directory', async function () {
-        const input = engineCheckInput({ engines: { node: '>=22' }, dependencies: { direct: '*' } });
         const reads: string[] = [];
         const bundle = analyzedBundle({
             name: 'root',
@@ -115,7 +114,9 @@ suite('node-engine dependency tree', function () {
                 reads
             )
         });
-        const issues = await rule.run({ ...input, bundles: [ bundle ] });
+        const issues = await rule.run(
+            engineCheckInput({ engines: { node: '>=22' }, dependencies: { direct: '*' } }, bundle)
+        );
         assert.deepStrictEqual(issues, [
             'Package "root" failed Node engine compatibility via root -> direct: ' +
             'engines.node ">=22" is not a subset of ">=24"'
@@ -147,14 +148,16 @@ suite('node-engine dependency tree', function () {
         });
         const issues = await rule.run({
             ...input,
-            bundles: [ root, sibling ],
-            sourceFolders: new Map([ [ 'root', '/repo/source' ], [ 'sibling', '/sibling/source' ] ]),
-            publishedPackages: new Map([
+            packages: new Map([
                 [
                     'root',
-                    enginePublishedPackage('root', { engines: { node: '>=22' }, peerDependencies: { sibling: '*' } })
+                    enginePackage(
+                        root,
+                        { engines: { node: '>=22' }, peerDependencies: { sibling: '*' } },
+                        '/repo/source'
+                    )
                 ],
-                [ 'sibling', enginePublishedPackage('sibling', { dependencies: { leaf: '*' } }) ]
+                [ 'sibling', enginePackage(sibling, { dependencies: { leaf: '*' } }, '/sibling/source') ]
             ])
         });
         assert.deepStrictEqual(issues, [
@@ -176,13 +179,9 @@ suite('node-engine dependency tree', function () {
         });
         const issues = await rule.run({
             ...input,
-            bundles: [ ...input.bundles, analyzedBundle({ name: 'sibling' }) ],
-            publishedPackages: new Map([
-                [
-                    'root',
-                    enginePublishedPackage('root', { engines: { node: '>=22' }, dependencies: { sibling: '*' } })
-                ],
-                [ 'sibling', enginePublishedPackage('sibling', {}) ]
+            packages: new Map([
+                ...input.packages,
+                [ 'sibling', enginePackage(analyzedBundle({ name: 'sibling' }), {}, '/sibling/source') ]
             ])
         });
         assert.deepStrictEqual(issues, [
@@ -192,7 +191,6 @@ suite('node-engine dependency tree', function () {
     });
 
     test('reports a missing sibling and continues checking other dependencies', async function () {
-        const input = engineCheckInput({ engines: { node: '>=22' }, dependencies: { sibling: '*', missing: '*' } });
         const root = analyzedBundle({
             name: 'root',
             linkedBundleDependencies: new Map([
@@ -200,7 +198,9 @@ suite('node-engine dependency tree', function () {
             ])
         });
         const rule = createNodeEngineCompatibilityRule({ fileManager: engineFileManager({}, {}, Array.of<string>()) });
-        const issues = await rule.run({ ...input, bundles: [ root ] });
+        const issues = await rule.run(
+            engineCheckInput({ engines: { node: '>=22' }, dependencies: { sibling: '*', missing: '*' } }, root)
+        );
         assert.strictEqual(issues.length, 2);
         assert.ok(issues.some(function (issue) {
             return issue.includes('Published package missing for "sibling"');
@@ -210,16 +210,25 @@ suite('node-engine dependency tree', function () {
         }));
     });
 
-    test('reports missing source context instead of passing an incomplete check', async function () {
-        const rule = createNodeEngineCompatibilityRule({ fileManager: engineFileManager({}, {}, Array.of<string>()) });
-        const issues = await rule.run({
-            ...engineCheckInput({ engines: { node: '>=22' } }),
-            sourceFolders: new Map()
+    test('preserves the reported origins of a missing published dependency', async function () {
+        const reference = externalDependency('sibling', [ 'a.js', 'b.js' ]);
+        const root = analyzedBundle({
+            name: 'root',
+            contents: [
+                analyzedBundleResource('/workspace/a/index.js', { targetFilePath: 'a.js' }),
+                analyzedBundleResource('/workspace/b/index.js', { targetFilePath: 'b.js' })
+            ],
+            externalDependencies: new Map([ [ 'sibling', reference ] ]),
+            linkedBundleDependencies: new Map([ [ 'sibling', reference ] ])
         });
-        assert.deepStrictEqual(issues, [
-            'Package "root" failed Node engine compatibility via root: ' +
-            'Error: Source folder missing for "root"'
-        ]);
+        const rule = createNodeEngineCompatibilityRule({ fileManager: engineFileManager({}, {}, Array.of<string>()) });
+        const issues = await rule.run(
+            engineCheckInput({ engines: { node: '>=22' }, dependencies: { sibling: '*' } }, root)
+        );
+
+        const issue = 'Package "root" failed Node engine compatibility via root -> sibling: ' +
+            'Error: Published package missing for "sibling"';
+        assert.deepStrictEqual(issues, [ issue, issue ]);
     });
 
     test('uses deterministic output regardless of input manifest ordering', async function () {

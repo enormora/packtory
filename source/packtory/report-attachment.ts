@@ -1,7 +1,7 @@
 import type { PacktoryConfiguration } from '../configuration/configuration.ts';
 import type { ProgressBroadcaster } from '../progress/progress-broadcaster.ts';
 import { redactConfigurationForPackage } from '../report/configuration-redactor.ts';
-import { createReportAggregator } from '../report/aggregator/report-aggregator.ts';
+import { createReportAggregator, type ReportAggregator } from '../report/aggregator/report-aggregator.ts';
 import type { BuildReport } from '../report/aggregator/report-types.ts';
 
 export type ReportAttachment = {
@@ -11,12 +11,14 @@ export type ReportAttachment = {
 
 export type RequiredReportAttachment = {
     readonly getReport: () => BuildReport;
+    readonly decoratePackageArtifacts: ReportAggregator['decoratePackageArtifacts'];
     readonly run: <T>(operation: () => Promise<T> | T) => Promise<T>;
 };
 
 export function attachAggregator(progressBroadcaster: ProgressBroadcaster): RequiredReportAttachment {
     const aggregator = createReportAggregator();
     return {
+        decoratePackageArtifacts: aggregator.decoratePackageArtifacts,
         getReport() {
             return aggregator.build();
         },

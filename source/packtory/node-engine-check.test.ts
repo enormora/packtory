@@ -1,15 +1,18 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { createNodeEngineCompatibilityRule } from '../checks/rules/node-engine-compatibility.ts';
+import { createCheckRunner } from '../checks/check-runner.ts';
+import { createAllRules } from '../checks/rules/registry.ts';
+import { fakeCheckRuleDependencies } from '../test-libraries/check-fixtures.ts';
 import { analyzedBundle, versionedBundleWithManifest } from '../test-libraries/bundle-fixtures.ts';
 import { validConfigurationWithoutRegistryFixture } from '../test-libraries/configuration-fixtures.ts';
 import { engineFileManager } from '../test-libraries/node-engine-fixtures.ts';
 import { createResolveOptions } from '../test-libraries/package-processor-test-support.ts';
-import { buildChecksResult } from './resolved-package.ts';
+import { buildChecksResult } from './resolved-package-checks.ts';
 
 suite('Node engine check preparation', function () {
     test('builds the manifest and supplies the effective source folder when only the engine check is enabled', async function () {
-        const rule = createNodeEngineCompatibilityRule({
+        const rules = createAllRules({
+            ...fakeCheckRuleDependencies(),
             fileManager: engineFileManager(
                 {
                     '/workspace/node_modules/direct': { version: '1.0.0', engines: { node: '>=24' } }
@@ -20,16 +23,20 @@ suite('Node engine check preparation', function () {
         });
         const result = await buildChecksResult(
             {
-                runChecks: rule.run,
+                runChecks: createCheckRunner({ rules }),
                 versionManager: {
-                    addVersion(options) {
+                    addVersionWithSurface(options) {
+                        const root = options.bundle.roots.main ?? assert.fail('Expected a configured root');
                         return {
-                            ...versionedBundleWithManifest({ name: options.bundle.name }),
-                            packageManifest: {
-                                name: options.bundle.name,
-                                version: options.version,
-                                engines: { node: '>=22' },
-                                dependencies: { direct: '*' }
+                            manifestSurface: { mode: 'implicit', defaultRootIdentifier: 'main', defaultRoot: root },
+                            bundle: {
+                                ...versionedBundleWithManifest({ name: options.bundle.name }),
+                                packageManifest: {
+                                    name: options.bundle.name,
+                                    version: options.version,
+                                    engines: { node: '>=22' },
+                                    dependencies: { direct: '*' }
+                                }
                             }
                         };
                     }
@@ -40,9 +47,8 @@ suite('Node engine check preparation', function () {
                 packages: [ { name: 'root', roots: {} } ]
             }),
             [ {
-                name: 'root',
                 analyzedBundle: analyzedBundle({ name: 'root' }),
-                resolveOptions: { ...createResolveOptions(), sourcesFolder: '/workspace/source' }
+                resolveOptions: { ...createResolveOptions(), name: 'root', sourcesFolder: '/workspace/source' }
             } ]
         );
         if (result.isOk) {

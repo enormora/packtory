@@ -1,35 +1,24 @@
-import { createDirectedGraph, type DirectedGraph } from '../directed-graph/graph.ts';
+import type { Result } from 'true-myth';
+import type { ConfigurationIssues } from '../configuration/configuration-issues.ts';
+import { bindPackageDependencies } from '../configuration/dependency-existence-validation.ts';
+import { dependencyTopologyOf, mapDependencyGenerations, type DependencyGenerations } from '../directed-graph/graph.ts';
 
-export type GraphEdge<TIdentifier extends number | string> = Parameters<
-    DirectedGraph<TIdentifier, unknown>['connect']
->[0];
+export type GraphSchedule = Result<DependencyGenerations<string>, ConfigurationIssues>;
 
-export type GraphWithNodesOptions = {
-    readonly nodes: readonly (readonly [identifier: string, data: string])[];
-    readonly connections: readonly GraphEdge<string>[];
-};
-
-export function createGraphWithNodes(options: GraphWithNodesOptions): DirectedGraph<string, string> {
-    const { nodes, connections } = options;
-    const graph = createDirectedGraph<string, string>();
-
-    nodes.forEach(function ([ identifier, data ]) {
-        graph.addNode(identifier, data);
+export function scheduleGraph(dependencies: Readonly<Record<string, readonly string[]>>): GraphSchedule {
+    const entries = Object.entries(dependencies).map(function ([ name, bundleDependencies ]) {
+        return { name, bundleDependencies };
     });
-
-    connections.forEach(function (edge) {
-        graph.connect(edge);
+    return bindPackageDependencies(entries).andThen(function ({ packages }) {
+        return dependencyTopologyOf(packages, function (entry) {
+            return entry.dependencies;
+        }, function ({ source }) {
+            return source.packageName;
+        })
+            .map(function (generations) {
+                return mapDependencyGenerations(generations, function ({ source }) {
+                    return source.packageName;
+                });
+            });
     });
-
-    return graph;
-}
-
-export function collectFromGraph(graph: DirectedGraph<string, string>, startIdentifier: string): readonly string[] {
-    const collected: string[] = [];
-
-    graph.visitBreadthFirstSearch(startIdentifier, function (node) {
-        collected.push(node.identifier);
-    });
-
-    return collected;
 }

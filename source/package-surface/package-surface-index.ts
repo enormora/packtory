@@ -1,45 +1,24 @@
-import { rootEntryFile, rootFiles } from '../common/package-root.ts';
 import {
     declarationCompanionCandidates
 } from '../common/declaration-companion-paths.ts';
-import type { BundleLike, ExplicitSurface, ImplicitSurface, RootFileDescription } from './package-shape.ts';
-import { getEntryRootIdentifiers, getRoot } from './root-registry.ts';
+import { bindPublicModuleSurface, type BoundImplicitSurface, type PublicModuleSurface } from './manifest-surface.ts';
+import type { BundleLike } from './package-shape.ts';
+import { publicModulesFor, type BoundModuleExports } from './public-root-modules.ts';
+import { type RootInputFilePaths, rootInputFilePaths } from './root-registry.ts';
 import { toPackageSpecifier, toRootPackageSpecifier } from './specifier-syntax.ts';
-
-type SummaryBundle = Pick<BundleLike, 'name' | 'roots' | 'surface'>;
-type ExplicitSummaryBundle = Pick<BundleLike, 'name' | 'roots'> & {
-    readonly surface: ExplicitSurface;
-};
-type ImplicitSummaryBundle = Pick<BundleLike, 'name' | 'roots'> & {
-    readonly surface: ImplicitSurface;
-};
-type ExplicitModuleBundle = Pick<BundleLike, 'contents' | 'name' | 'roots'> & {
-    readonly surface: ExplicitSurface;
-};
-type ImplicitModuleBundle = Pick<BundleLike, 'contents' | 'name' | 'roots'> & {
-    readonly surface: ImplicitSurface;
-};
-type PublicModuleBundle = BundleLike;
-
-export type PackageSurfaceSummary = {
-    readonly publicRootIdentifiers: ReadonlySet<string>;
-    readonly representativeRootIdentifier: string | undefined;
-};
 
 export type PublicModuleIndex = {
     readonly inputFilePathBySpecifier: ReadonlyMap<string, string>;
     readonly specifierByInputFilePath: ReadonlyMap<string, string>;
 };
 
-type IndexedSpecifierWrite = {
-    readonly publicInputFilePath: string | undefined;
-    readonly inputFilePaths: readonly string[];
-    readonly specifier: string;
-};
+type ModuleIndexPackage = Pick<BundleLike, 'contents' | 'name' | 'roots'>;
+
 type PublicModuleIndexBuilder = {
     readonly build: () => PublicModuleIndex;
-    readonly recordFirstIndexedPublicSpecifier: (write: IndexedSpecifierWrite) => void;
-    readonly recordShortestIndexedPublicSpecifier: (write: IndexedSpecifierWrite) => void;
+    readonly recordFirstIndexedPublicSpecifier: (specifier: string, inputFilePaths: RootInputFilePaths) => void;
+    readonly recordShortestIndexedPublicSpecifier: (specifier: string, inputFilePaths: RootInputFilePaths) => void;
+    readonly recordCompanionSpecifier: (inputFilePath: string, specifier: string) => void;
 };
 
 function createPublicModuleIndexBuilder(): PublicModuleIndexBuilder {
@@ -60,10 +39,9 @@ function createPublicModuleIndexBuilder(): PublicModuleIndexBuilder {
         }
     }
 
-    function recordPublicInputFilePath(write: IndexedSpecifierWrite): void {
-        const hasPublicSpecifier = inputFilePathBySpecifier.has(write.specifier);
-        if (!hasPublicSpecifier && write.publicInputFilePath !== undefined) {
-            inputFilePathBySpecifier.set(write.specifier, write.publicInputFilePath);
+    function recordPublicInputFilePath(specifier: string, [ inputFilePath ]: RootInputFilePaths): void {
+        if (!inputFilePathBySpecifier.has(specifier)) {
+            inputFilePathBySpecifier.set(specifier, inputFilePath);
         }
     }
 
@@ -71,102 +49,35 @@ function createPublicModuleIndexBuilder(): PublicModuleIndexBuilder {
         build() {
             return { inputFilePathBySpecifier, specifierByInputFilePath };
         },
-        recordFirstIndexedPublicSpecifier(write) {
-            for (const inputFilePath of write.inputFilePaths) {
-                recordSourceFileSpecifier(inputFilePath, write.specifier);
+        recordFirstIndexedPublicSpecifier(specifier, inputFilePaths) {
+            for (const inputFilePath of inputFilePaths) {
+                recordSourceFileSpecifier(inputFilePath, specifier);
             }
-            recordPublicInputFilePath(write);
+            recordPublicInputFilePath(specifier, inputFilePaths);
         },
-        recordShortestIndexedPublicSpecifier(write) {
-            for (const inputFilePath of write.inputFilePaths) {
-                recordShortestSourceFileSpecifier(inputFilePath, write.specifier);
+        recordShortestIndexedPublicSpecifier(specifier, inputFilePaths) {
+            for (const inputFilePath of inputFilePaths) {
+                recordShortestSourceFileSpecifier(inputFilePath, specifier);
             }
-            recordPublicInputFilePath(write);
-        }
+            recordPublicInputFilePath(specifier, inputFilePaths);
+        },
+        recordCompanionSpecifier: recordSourceFileSpecifier
     };
 }
 
-export function rootInputFilePaths(root: RootFileDescription): readonly string[] {
-    return rootFiles(root).map(function (file) {
-        return file.inputFilePath;
-    });
-}
-
-function isExplicitSummaryBundle(bundle: SummaryBundle): bundle is ExplicitSummaryBundle {
-    return bundle.surface.mode === 'explicit';
-}
-
-function isImplicitSummaryBundle(bundle: SummaryBundle): bundle is ImplicitSummaryBundle {
-    return bundle.surface.mode === 'implicit';
-}
-
-function isExplicitModuleBundle(bundle: PublicModuleBundle): bundle is ExplicitModuleBundle {
-    return bundle.surface.mode === 'explicit';
-}
-
-function isImplicitModuleBundle(bundle: PublicModuleBundle): bundle is ImplicitModuleBundle {
-    return bundle.surface.mode === 'implicit';
-}
-
-function firstExplicitRootIdentifier(surface: ExplicitSurface): string | undefined {
-    return surface.packageInterface.modules?.[0]?.root ?? surface.packageInterface.executables?.[0]?.root;
-}
-
-function summarizeImplicitPackageSurface(bundle: ImplicitSummaryBundle): PackageSurfaceSummary {
-    return {
-        publicRootIdentifiers: getEntryRootIdentifiers(bundle),
-        representativeRootIdentifier: bundle.surface.defaultModuleRoot
-    };
-}
-
-function summarizeExplicitPackageSurface(bundle: ExplicitSummaryBundle): PackageSurfaceSummary {
-    const representativeRootIdentifier = firstExplicitRootIdentifier(bundle.surface);
-    if (representativeRootIdentifier === undefined) {
-        throw new Error(`Package "${bundle.name}" explicit surface declares neither modules nor executables`);
-    }
-
-    return {
-        publicRootIdentifiers: getEntryRootIdentifiers(bundle),
-        representativeRootIdentifier
-    };
-}
-
-export function summarizePackageSurface(bundle: SummaryBundle): PackageSurfaceSummary {
-    if (bundle.surface.mode === 'files') {
-        return { publicRootIdentifiers: new Set(), representativeRootIdentifier: undefined };
-    }
-    if (isExplicitSummaryBundle(bundle)) {
-        return summarizeExplicitPackageSurface(bundle);
-    }
-
-    if (isImplicitSummaryBundle(bundle)) {
-        return summarizeImplicitPackageSurface(bundle);
-    }
-
-    throw new Error(`Unsupported package surface mode: ${bundle.surface.mode}`);
-}
-
-function indexExplicitPublicModules(bundle: ExplicitModuleBundle): PublicModuleIndex {
+function indexExplicitPublicModules(
+    packageName: string,
+    modules: BoundModuleExports<BundleLike['roots'][string]> | undefined
+): PublicModuleIndex {
     const publicModuleIndex = createPublicModuleIndexBuilder();
-    const { modules } = bundle.surface.packageInterface;
-
-    if (modules === undefined) {
-        return publicModuleIndex.build();
-    }
-
-    for (const entry of modules) {
-        const root = getRoot(bundle, entry.root);
-        publicModuleIndex.recordShortestIndexedPublicSpecifier({
-            publicInputFilePath: rootEntryFile(root).inputFilePath,
-            inputFilePaths: rootInputFilePaths(root),
-            specifier: toPackageSpecifier(bundle.name, entry.export)
-        });
+    for (const { root, specifier } of publicModulesFor(packageName, modules)) {
+        publicModuleIndex.recordShortestIndexedPublicSpecifier(specifier, rootInputFilePaths(root));
     }
 
     return publicModuleIndex.build();
 }
 
-function declarationCompanionSpecifiers(bundle: ImplicitModuleBundle): ReadonlyMap<string, string> {
+function declarationCompanionSpecifiers(bundle: ModuleIndexPackage): ReadonlyMap<string, string> {
     const specifiers = new Map<string, string>();
     for (const entry of bundle.contents) {
         const { targetFilePath } = entry.fileDescription;
@@ -179,50 +90,45 @@ function declarationCompanionSpecifiers(bundle: ImplicitModuleBundle): ReadonlyM
     return specifiers;
 }
 
-function recordImplicitRootModules(bundle: ImplicitModuleBundle, publicModuleIndex: PublicModuleIndexBuilder): void {
-    const defaultRoot = getRoot(bundle, bundle.surface.defaultModuleRoot);
-    publicModuleIndex.recordFirstIndexedPublicSpecifier({
-        publicInputFilePath: rootEntryFile(defaultRoot).inputFilePath,
-        inputFilePaths: rootInputFilePaths(defaultRoot),
-        specifier: bundle.name
-    });
+function recordImplicitRootModules(
+    bundle: ModuleIndexPackage,
+    surface: BoundImplicitSurface,
+    publicModuleIndex: PublicModuleIndexBuilder
+): void {
+    const { defaultRoot } = surface;
+    publicModuleIndex.recordFirstIndexedPublicSpecifier(bundle.name, rootInputFilePaths(defaultRoot));
     for (const root of Object.values(bundle.roots)) {
         if (root !== defaultRoot) {
-            publicModuleIndex.recordFirstIndexedPublicSpecifier({
-                publicInputFilePath: rootEntryFile(root).inputFilePath,
-                inputFilePaths: rootInputFilePaths(root),
-                specifier: toRootPackageSpecifier(bundle.name, root)
-            });
+            publicModuleIndex.recordFirstIndexedPublicSpecifier(
+                toRootPackageSpecifier(bundle.name, root),
+                rootInputFilePaths(root)
+            );
         }
     }
 }
 
 function recordImplicitContentModule(
-    bundle: ImplicitModuleBundle,
+    bundle: ModuleIndexPackage,
     publicModuleIndex: PublicModuleIndexBuilder,
     companionSpecifiers: ReadonlyMap<string, string>,
-    entry: ImplicitModuleBundle['contents'][number]
+    entry: ModuleIndexPackage['contents'][number]
 ): void {
-    const companionSpecifier = companionSpecifiers.get(entry.fileDescription.targetFilePath);
+    const { inputFilePath, targetFilePath } = entry.fileDescription;
+    const companionSpecifier = companionSpecifiers.get(targetFilePath);
     if (companionSpecifier === undefined) {
-        publicModuleIndex.recordFirstIndexedPublicSpecifier({
-            publicInputFilePath: entry.fileDescription.inputFilePath,
-            inputFilePaths: [ entry.fileDescription.inputFilePath ],
-            specifier: toPackageSpecifier(bundle.name, `./${entry.fileDescription.targetFilePath}`)
-        });
+        publicModuleIndex.recordFirstIndexedPublicSpecifier(
+            toPackageSpecifier(bundle.name, `./${targetFilePath}`),
+            [ inputFilePath ]
+        );
     } else {
-        publicModuleIndex.recordFirstIndexedPublicSpecifier({
-            publicInputFilePath: undefined,
-            inputFilePaths: [ entry.fileDescription.inputFilePath ],
-            specifier: companionSpecifier
-        });
+        publicModuleIndex.recordCompanionSpecifier(inputFilePath, companionSpecifier);
     }
 }
 
-function indexImplicitPublicModules(bundle: ImplicitModuleBundle): PublicModuleIndex {
+function indexImplicitPublicModules(bundle: ModuleIndexPackage, surface: BoundImplicitSurface): PublicModuleIndex {
     const publicModuleIndex = createPublicModuleIndexBuilder();
 
-    recordImplicitRootModules(bundle, publicModuleIndex);
+    recordImplicitRootModules(bundle, surface, publicModuleIndex);
     const companionSpecifiers = declarationCompanionSpecifiers(bundle);
     for (const entry of bundle.contents) {
         recordImplicitContentModule(bundle, publicModuleIndex, companionSpecifiers, entry);
@@ -231,25 +137,24 @@ function indexImplicitPublicModules(bundle: ImplicitModuleBundle): PublicModuleI
     return publicModuleIndex.build();
 }
 
-export function indexPublicModules(bundle: PublicModuleBundle): PublicModuleIndex {
-    if (bundle.surface.mode === 'files') {
+export function indexBoundPublicModules(bundle: ModuleIndexPackage, surface: PublicModuleSurface): PublicModuleIndex {
+    if (surface.mode === 'files') {
         const index = createPublicModuleIndexBuilder();
         for (const { fileDescription } of bundle.contents) {
-            index.recordFirstIndexedPublicSpecifier({
-                publicInputFilePath: fileDescription.inputFilePath,
-                inputFilePaths: [ fileDescription.inputFilePath ],
-                specifier: toPackageSpecifier(bundle.name, `./${fileDescription.targetFilePath}`)
-            });
+            index.recordFirstIndexedPublicSpecifier(
+                toPackageSpecifier(bundle.name, `./${fileDescription.targetFilePath}`),
+                [ fileDescription.inputFilePath ]
+            );
         }
         return index.build();
     }
-    if (isExplicitModuleBundle(bundle)) {
-        return indexExplicitPublicModules(bundle);
+    if (surface.mode === 'implicit') {
+        return indexImplicitPublicModules(bundle, surface);
     }
 
-    if (isImplicitModuleBundle(bundle)) {
-        return indexImplicitPublicModules(bundle);
-    }
+    return indexExplicitPublicModules(bundle.name, surface.modules);
+}
 
-    throw new Error(`Unsupported package surface mode: ${bundle.surface.mode}`);
+export function indexPublicModules(bundle: BundleLike): PublicModuleIndex {
+    return indexBoundPublicModules(bundle, bindPublicModuleSurface(bundle));
 }

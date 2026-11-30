@@ -1,4 +1,4 @@
-import type { ResolvedBundle } from '../../resource-resolver/resolved-bundle.ts';
+import type { BundleResource } from '../../resource-resolver/resolved-bundle.ts';
 
 export type WorkspaceImport = {
     readonly packageName: string;
@@ -7,7 +7,11 @@ export type WorkspaceImport = {
     readonly emittedSpecifier: string;
 };
 
-export function inspectWorkspaceImports(bundle: Pick<ResolvedBundle, 'contents'>): readonly WorkspaceImport[] {
+export type WorkspaceBundle = {
+    readonly contents: readonly BundleResource[];
+};
+
+export function inspectWorkspaceImports(bundle: WorkspaceBundle): readonly WorkspaceImport[] {
     return bundle.contents.flatMap(function (resource) {
         return resource.moduleReferences.flatMap(function (reference): readonly WorkspaceImport[] {
             if (reference.type !== 'external-package' && reference.type !== 'linked-code') {

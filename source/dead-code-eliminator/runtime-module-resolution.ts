@@ -2,9 +2,12 @@ import path from 'node:path';
 import type { SourceFile } from 'ts-morph';
 import {
     packageTypeForResolvedFilePath,
-    resolveTypescriptModuleFilePath
+    resolveRuntimeModuleFilePath
 } from '../dependency-scanner/typescript-module-resolution.ts';
-import type { ArtifactModuleReference } from '../resource-resolver/resolved-bundle.ts';
+import {
+    indexArtifactReferences,
+    type ArtifactModuleReference
+} from '../dependency-scanner/artifact-module-reference.ts';
 
 export type RuntimeModuleResolver = (
     moduleSpecifier: string,
@@ -31,11 +34,10 @@ function resolveRuntimeModuleFrom(
     containingSourceFile: SourceFile,
     containingFilePath: string
 ): SourceFile | undefined {
-    const filePath = resolveTypescriptModuleFilePath({
+    const filePath = resolveRuntimeModuleFilePath({
         moduleSpecifier,
         containingSourceFile,
-        containingFilePath,
-        resolutionMode: 'runtime'
+        containingFilePath
     });
     if (filePath === undefined || !isRuntimeModule(filePath, containingSourceFile)) {
         return undefined;
@@ -53,16 +55,17 @@ export function resolveRuntimeModule(
 
 export function createRuntimeModuleResolver(files: readonly RuntimeModuleOrigin[]): RuntimeModuleResolver {
     const origins = new Map(files.map(function (file) {
-        return [ file.sourceFile, file ] as const;
+        return [ file.sourceFile, {
+            inputFilePath: file.inputFilePath,
+            referencesBySpecifier: indexArtifactReferences(file.moduleReferences)
+        } ] as const;
     }));
     return function (moduleSpecifier, containingSourceFile) {
         const origin = origins.get(containingSourceFile);
         if (origin === undefined) {
             return resolveRuntimeModule(moduleSpecifier, containingSourceFile);
         }
-        const reference = origin.moduleReferences.find(function (candidate) {
-            return candidate.emittedSpecifier === moduleSpecifier;
-        });
+        const reference = origin.referencesBySpecifier.get(moduleSpecifier);
         return reference?.type === 'external-package'
             ? resolveRuntimeModuleFrom(reference.sourceSpecifier, containingSourceFile, origin.inputFilePath)
             : undefined;

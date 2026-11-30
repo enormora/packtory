@@ -20,6 +20,7 @@ const controlShutdownValue = 1;
 const controlIdleValue = 0;
 const maximumReadSlotAttempts = 1024;
 const maximumRenderedMutationWaitAttempts = 256;
+const slotReadAttempts = Array.from({ length: maximumReadSlotAttempts });
 
 const slotStateEmpty = 0;
 const slotStateRunning = 1;
@@ -141,16 +142,6 @@ type Views = {
     readonly slotBytes: (slotIndex: number) => Uint8Array;
     readonly slotData: (slotIndex: number) => DataView;
 };
-type PendingStableSlotRead = {
-    readonly type: 'pending';
-    readonly generation: number;
-};
-type FinishedStableSlotRead = {
-    readonly type: 'finished';
-    readonly slot: SpinnerSlotSnapshot;
-};
-type StableSlotRead = FinishedStableSlotRead | PendingStableSlotRead;
-
 type RenderedMutationWaitStep = {
     readonly current: number;
     readonly remainingMilliseconds: number;
@@ -164,29 +155,6 @@ type RenderedMutationWaitStepArguments = {
     readonly expectedMutation: number;
     readonly timeoutMilliseconds: number;
 };
-
-type PendingRenderedMutationWaitIteration = {
-    readonly nextCurrent: number;
-    readonly nextRemainingMilliseconds: number;
-};
-
-type FinishedRenderedMutationWaitIteration = {
-    readonly result: boolean;
-};
-
-type RenderedMutationWaitIteration = FinishedRenderedMutationWaitIteration | PendingRenderedMutationWaitIteration;
-
-function isPendingRenderedMutationWaitIteration(
-    iteration: Readonly<Record<string, unknown>> | RenderedMutationWaitIteration
-): iteration is PendingRenderedMutationWaitIteration {
-    return Object.hasOwn(iteration, 'nextCurrent');
-}
-
-function renderedMutationWaitIterationResult(
-    iteration: Readonly<Record<string, unknown>> | RenderedMutationWaitIteration
-): boolean {
-    return Object.hasOwn(iteration, 'result') && Reflect.get(iteration, 'result') === true;
-}
 
 function getRenderedMutationWaitAttemptBudget(timeoutMilliseconds: number): number {
     return Math.min(maximumRenderedMutationWaitAttempts, Math.max(Math.ceil(timeoutMilliseconds), 1));
@@ -252,8 +220,6 @@ type AdvanceRenderedMutationWaitArguments = {
     readonly now: () => number;
     readonly deadline: number;
     readonly mutation: number;
-    readonly current: number;
-    readonly remainingMilliseconds: number;
     readonly timeoutMilliseconds: number;
 };
 
@@ -264,7 +230,10 @@ type WaitForRenderedMutationWithinBudgetArguments = {
     readonly now: () => number;
     readonly timeoutMilliseconds: number;
 };
-type RenderedMutationWaitState = Float64Array;
+type RenderedMutationWaitState = {
+    readonly current: number;
+    readonly remainingMilliseconds: number;
+};
 type PendingRenderedMutationBudget = {
     readonly type: 'pending';
     readonly state: RenderedMutationWaitState;
@@ -275,74 +244,65 @@ type FinishedRenderedMutationBudget = {
 };
 type RenderedMutationBudget = FinishedRenderedMutationBudget | PendingRenderedMutationBudget;
 
-function initialRenderedMutationWaitState(
-    input: WaitForRenderedMutationWithinBudgetArguments,
-    deadline: number
-): RenderedMutationWaitState {
-    return Float64Array.of(
-        input.atomics.load(input.headerInt32, headerRenderedMutationIndex),
-        deadline - input.now()
-    );
+function renderedMutationBudget(state: RenderedMutationWaitState, mutation: number): RenderedMutationBudget {
+    const result = getRenderedMutationWaitResult(state.current, state.remainingMilliseconds, mutation);
+    return result === undefined ? { type: 'pending', state } : { type: 'finished', result };
 }
 
-function advanceRenderedMutationWait(input: AdvanceRenderedMutationWaitArguments): RenderedMutationWaitIteration {
-    const currentResult = getRenderedMutationWaitResult(input.current, input.remainingMilliseconds, input.mutation);
-    if (currentResult !== undefined) {
-        return { result: currentResult };
-    }
-
+function advanceRenderedMutationWait(
+    input: AdvanceRenderedMutationWaitArguments,
+    pending: PendingRenderedMutationBudget
+): RenderedMutationBudget {
+    const { current, remainingMilliseconds } = pending.state;
     const step = waitForRenderedMutationStep({
         atomics: input.atomics,
         headerInt32: input.headerInt32,
         now: input.now,
         deadline: input.deadline,
-        expectedMutation: input.current,
-        timeoutMilliseconds: Math.min(input.remainingMilliseconds, input.timeoutMilliseconds)
+        expectedMutation: current,
+        timeoutMilliseconds: Math.min(remainingMilliseconds, input.timeoutMilliseconds)
     });
     const stepResult = getRenderedMutationWaitStepResult(
-        input.current,
-        input.remainingMilliseconds,
+        current,
+        remainingMilliseconds,
         step,
         input.mutation
     );
     if (stepResult !== undefined) {
-        return { result: stepResult };
+        return { type: 'finished', result: stepResult };
     }
 
-    return {
-        nextCurrent: input.atomics.load(input.headerInt32, headerRenderedMutationIndex),
-        nextRemainingMilliseconds: step.remainingMilliseconds
-    };
+    return renderedMutationBudget({
+        current: input.atomics.load(input.headerInt32, headerRenderedMutationIndex),
+        remainingMilliseconds: step.remainingMilliseconds
+    }, input.mutation);
 }
 
 function waitForRenderedMutationWithinBudget(input: WaitForRenderedMutationWithinBudgetArguments): boolean {
     const deadline = input.now() + input.timeoutMilliseconds;
-    const maximumAttempts = getRenderedMutationWaitAttemptBudget(input.timeoutMilliseconds);
-
-    const budget = Array.from({ length: maximumAttempts }).reduce<RenderedMutationBudget>(function (currentBudget) {
-        if (currentBudget.type !== 'pending') {
-            return currentBudget;
-        }
-        const iteration = advanceRenderedMutationWait({
-            atomics: input.atomics,
-            headerInt32: input.headerInt32,
-            now: input.now,
-            deadline,
-            mutation: input.mutation,
-            current: Number(currentBudget.state[0]),
-            remainingMilliseconds: Number(currentBudget.state[1]),
-            timeoutMilliseconds: input.timeoutMilliseconds
-        });
-        if (!isPendingRenderedMutationWaitIteration(iteration)) {
-            return { type: 'finished', result: renderedMutationWaitIterationResult(iteration) };
-        }
-        return { type: 'pending', state: Float64Array.of(iteration.nextCurrent, iteration.nextRemainingMilliseconds) };
-    }, { type: 'pending', state: initialRenderedMutationWaitState(input, deadline) });
-
-    if (budget.type === 'finished') {
-        return budget.result;
+    const initial = renderedMutationBudget({
+        current: input.atomics.load(input.headerInt32, headerRenderedMutationIndex),
+        remainingMilliseconds: deadline - input.now()
+    }, input.mutation);
+    if (initial.type === 'finished') {
+        return initial.result;
     }
-    return getRenderedMutationWaitResult(Number(budget.state[0]), Number(budget.state[1]), input.mutation) ?? false;
+    const attempts = Array.from({ length: getRenderedMutationWaitAttemptBudget(input.timeoutMilliseconds) });
+    const context = { ...input, deadline };
+    let pending = initial;
+    const finished = attempts
+        .values()
+        .map(function () {
+            const iteration = advanceRenderedMutationWait(context, pending);
+            if (iteration.type === 'pending') {
+                pending = iteration;
+            }
+            return iteration;
+        })
+        .find(function (iteration) {
+            return iteration.type === 'finished';
+        });
+    return finished?.result ?? false;
 }
 
 function writeStringIntoSlot(views: Views, slotIndex: number, slice: SlotStringSlice, value: string): void {
@@ -394,19 +354,23 @@ export function createSpinnerSharedAccessors(
     }
 
     function readStableSlotAfterGeneration(slotIndex: number, generationBefore: number): SpinnerSlotSnapshot {
-        const read = Array.from({ length: maximumReadSlotAttempts }).reduce<StableSlotRead>(function (currentRead) {
-            if (currentRead.type !== 'pending') {
-                return currentRead;
-            }
-            const slot = readSlotSnapshot(slotIndex);
-            const nextGeneration = atomics.load(views.slotInt32(slotIndex), slotGenerationIndex);
-            if (nextGeneration === currentRead.generation) {
-                return { type: 'finished', slot };
-            }
-            return { type: 'pending', generation: nextGeneration };
-        }, { type: 'pending', generation: generationBefore });
-        if (read.type === 'finished') {
-            return read.slot;
+        let expectedGeneration = generationBefore;
+        const read = slotReadAttempts
+            .values()
+            .map(function () {
+                const slot = readSlotSnapshot(slotIndex);
+                const nextGeneration = atomics.load(views.slotInt32(slotIndex), slotGenerationIndex);
+                if (nextGeneration === expectedGeneration) {
+                    return slot;
+                }
+                expectedGeneration = nextGeneration;
+                return undefined;
+            })
+            .find(function (slot) {
+                return slot !== undefined;
+            });
+        if (read !== undefined) {
+            return read;
         }
         throw new Error(`Failed to read a stable spinner slot snapshot after ${maximumReadSlotAttempts} attempts`);
     }

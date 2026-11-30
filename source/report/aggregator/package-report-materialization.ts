@@ -1,20 +1,20 @@
 import { isDefined, pickBy } from 'remeda';
+import type { ArtifactEntry } from '../../progress/progress-broadcaster.ts';
 import { mergeArtifactEntry } from './artifact-entry-merger.ts';
 import type { PackageReport } from './report-types.ts';
 
-function buildOutputs(entry: PackageReport): PackageReport['outputs'] {
-    if (entry.outputs === undefined) {
-        return undefined;
-    }
+export function decorateArtifactEntries(
+    entries: readonly ArtifactEntry[],
+    decisions: PackageReport['decisions'] | undefined
+): readonly ArtifactEntry[] {
     const rewrittenSourcePaths = new Set(
-        entry.decisions.linker?.rewrites.map(function (rewrite) {
+        decisions?.linker?.rewrites.map(function (rewrite) {
             return rewrite.file;
         })
     );
     const transformedSourcePaths = new Set(
-        entry
-            .decisions
-            .deadCodeElimination
+        decisions
+            ?.deadCodeElimination
             ?.files
             .filter(function (file) {
                 return file.decision === 'transformed';
@@ -23,12 +23,19 @@ function buildOutputs(entry: PackageReport): PackageReport['outputs'] {
                 return file.path;
             })
     );
+    return entries.map(function (artifact) {
+        return mergeArtifactEntry(artifact, rewrittenSourcePaths, transformedSourcePaths);
+    });
+}
+
+function buildOutputs(entry: PackageReport): PackageReport['outputs'] {
+    if (entry.outputs === undefined) {
+        return undefined;
+    }
     return {
         tarball: {
             totalBytes: entry.outputs.tarball.totalBytes,
-            entries: entry.outputs.tarball.entries.map(function (artifact) {
-                return mergeArtifactEntry(artifact, rewrittenSourcePaths, transformedSourcePaths);
-            })
+            entries: decorateArtifactEntries(entry.outputs.tarball.entries, entry.decisions)
         }
     };
 }

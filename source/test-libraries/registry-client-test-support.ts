@@ -9,28 +9,7 @@ import {
 } from '../bundle-emitter/registry/registry-client.ts';
 import { createFakeClock, type FakeClock } from './fake-clock.ts';
 
-type NpmFetchOverrides = {
-    readonly buffer?: Readonly<SinonSpy>;
-    readonly javaScriptObjectNotation?: Readonly<SinonSpy>;
-};
-
-type FetchSpyAssertions = Readonly<Pick<SinonSpy, 'callCount' | 'firstCall' | 'secondCall'>>;
-
-type FakeNpmFetch = FetchSpyAssertions & {
-    (address: string, options?: unknown): Promise<{ readonly buffer: Readonly<SinonSpy>; }>;
-    readonly javaScriptObjectNotation: Readonly<SinonSpy> & { readonly stream: Readonly<SinonSpy>; };
-    readonly pickRegistry: Readonly<SinonSpy>;
-};
-
-function createFakeNpmFetch(overrides: NpmFetchOverrides = {}): FakeNpmFetch {
-    const buffer = overrides.buffer ?? fake();
-    const javaScriptObjectNotation = overrides.javaScriptObjectNotation ?? fake();
-    const javaScriptObjectNotationWithStream = Object.assign(javaScriptObjectNotation, { stream: fake() });
-    return Object.assign(fake.resolves({ buffer }), {
-        javaScriptObjectNotation: javaScriptObjectNotationWithStream,
-        pickRegistry: fake()
-    });
-}
+type NpmFetch = RegistryClientDependencies['npmFetch'];
 
 type ResolveIdentifierToken = (
     authentication: Extract<PublishAuthenticationStrategy, { readonly type: 'npm-open-identity-connect'; }>
@@ -38,61 +17,12 @@ type ResolveIdentifierToken = (
 
 export type RegistryClientOverrides = {
     readonly publish?: SinonSpy;
-    readonly npmFetchJavaScriptObjectNotation?: Readonly<SinonSpy>;
-    readonly npmFetch?: FakeNpmFetch;
+    readonly npmFetchJavaScriptObjectNotation?: NpmFetch['javaScriptObjectNotation'];
     readonly fetch?: typeof globalThis.fetch;
     readonly clock?: FakeClock;
     readonly resolveIdentifierToken?: ResolveIdentifierToken;
     readonly promptForOneTimePassword?: () => Promise<string | undefined>;
 };
-
-function createDefaultFetch(): typeof globalThis.fetch {
-    return fake.resolves(
-        Response.json(
-            {
-                token_type: 'oidc',
-                token: 'oidc-exchange-token',
-                created: '2026-05-06T10:00:00.000Z',
-                expires: '2026-05-06T11:00:00.000Z'
-            },
-            { status: 201 }
-        )
-    );
-}
-
-type DefaultRegistryClientOverrides = Required<
-    Pick<
-        RegistryClientOverrides,
-        'clock' | 'fetch' | 'npmFetchJavaScriptObjectNotation' | 'publish' | 'resolveIdentifierToken'
-    >
->;
-
-function createDefaultOverrides(): DefaultRegistryClientOverrides {
-    return {
-        publish: fake(),
-        npmFetchJavaScriptObjectNotation: fake(),
-        fetch: createDefaultFetch(),
-        clock: createFakeClock({ initialTimestamp: Date.parse('2026-05-06T10:00:00.000Z') }),
-        resolveIdentifierToken: fake.resolves('upstream-id-token')
-    };
-}
-
-export function registryClientFactory(overrides: RegistryClientOverrides = {}): RegistryClient {
-    const defaults = createDefaultOverrides();
-    const resolved = { ...defaults, ...overrides };
-    const npmFetch = overrides.npmFetch ??
-        createFakeNpmFetch({ javaScriptObjectNotation: resolved.npmFetchJavaScriptObjectNotation });
-
-    const dependencies: RegistryClientDependencies = {
-        publish: resolved.publish,
-        npmFetch: npmFetch as unknown as RegistryClientDependencies['npmFetch'],
-        fetch: resolved.fetch,
-        clock: resolved.clock,
-        resolveIdentifierToken: resolved.resolveIdentifierToken,
-        promptForOneTimePassword: overrides.promptForOneTimePassword
-    };
-    return createRegistryClient(dependencies);
-}
 
 type PublishedTokenOptions = {
     readonly forceAuth: {
@@ -112,7 +42,6 @@ function hasPublishedTokenOptions(value: unknown): value is PublishedTokenOption
 }
 
 type OpenIdentityConnectExchangeFetchOptions = {
-    readonly ok?: boolean;
     readonly status?: number;
     readonly response?: unknown;
     readonly token?: string;
@@ -197,17 +126,43 @@ function createOpenIdentityConnectExchangeResponse(options: OpenIdentityConnectE
 
 export function createOpenIdentityConnectExchangeFetch(
     options: OpenIdentityConnectExchangeFetchOptions = {}
-): typeof globalThis.fetch {
-    const response = {
-        ok: options.ok ?? true,
-        status: options.status ?? 201,
-        json: fake.resolves(createOpenIdentityConnectExchangeResponse(options))
-    } as unknown as Response;
-    return fake.resolves(response);
+): SinonSpy<Parameters<typeof globalThis.fetch>, Promise<Response>> {
+    return fake<Parameters<typeof globalThis.fetch>, Promise<Response>>(async function () {
+        return Response.json(createOpenIdentityConnectExchangeResponse(options), { status: options.status ?? 201 });
+    });
 }
 
-export function requireFetchSpy(fetchFunction: typeof globalThis.fetch): SinonSpy {
-    return fetchFunction as unknown as SinonSpy;
+type DefaultRegistryClientOverrides = Required<
+    Pick<
+        RegistryClientOverrides,
+        'clock' | 'fetch' | 'npmFetchJavaScriptObjectNotation' | 'publish' | 'resolveIdentifierToken'
+    >
+>;
+
+function createDefaultOverrides(): DefaultRegistryClientOverrides {
+    return {
+        publish: fake(),
+        async npmFetchJavaScriptObjectNotation() {
+            throw new Error('Unexpected registry metadata request');
+        },
+        fetch: createOpenIdentityConnectExchangeFetch(),
+        clock: createFakeClock({ initialTimestamp: Date.parse('2026-05-06T10:00:00.000Z') }),
+        resolveIdentifierToken: fake.resolves('upstream-id-token')
+    };
+}
+
+export function registryClientFactory(overrides: RegistryClientOverrides = {}): RegistryClient {
+    const defaults = createDefaultOverrides();
+    const resolved = { ...defaults, ...overrides };
+    const dependencies: RegistryClientDependencies = {
+        publish: resolved.publish,
+        npmFetch: { javaScriptObjectNotation: resolved.npmFetchJavaScriptObjectNotation },
+        fetch: resolved.fetch,
+        clock: resolved.clock,
+        resolveIdentifierToken: resolved.resolveIdentifierToken,
+        promptForOneTimePassword: overrides.promptForOneTimePassword
+    };
+    return createRegistryClient(dependencies);
 }
 
 export function npmOpenIdentityConnectRegistrySettings(

@@ -1,7 +1,16 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { plainRoot, rootWithDeclaration } from '../test-libraries/package-surface-fixtures.ts';
-import { buildImplicitRootExports } from './implicit-root-exports.ts';
+import { bindManifestSurface } from './manifest-surface.ts';
+import type { BundleLike, ImplicitSurface } from './package-shape.ts';
+import { buildImplicitRootExports as renderSurface } from './implicit-root-exports.ts';
+
+function buildImplicitRootExports(
+    bundle: Pick<BundleLike, 'name' | 'roots'>,
+    surface: ImplicitSurface
+): ReturnType<typeof renderSurface> {
+    return renderSurface(bundle, bindManifestSurface({ ...bundle, surface }));
+}
 
 suite('implicit-root-exports', function () {
     test('maps the default root to "."', function () {

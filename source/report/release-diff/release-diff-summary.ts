@@ -1,4 +1,4 @@
-import { packageReleaseDiffState, type PackageReleaseDiffStateView } from './file-set-diff.ts';
+import type { PackageReleaseDiffStateView } from './file-set-diff.ts';
 
 export type ReleaseDiffSummary = {
     readonly totalPackages: number;
@@ -11,56 +11,26 @@ export type ReleaseDiffSummary = {
     readonly modifiedFiles: number;
 };
 
-type ReleaseDiffStateCounts = {
-    readonly changedPackages: number;
-    readonly firstPublishPackages: number;
-    readonly unchangedPackages: number;
-};
-
-type ReleaseDiffFileCounts = {
-    readonly addedFiles: number;
-    readonly removedFiles: number;
-    readonly modifiedFiles: number;
-};
-
-function classifyStateCounts(packages: readonly PackageReleaseDiffStateView[]): ReleaseDiffStateCounts {
-    let changedPackages = 0;
-    let firstPublishPackages = 0;
-    let unchangedPackages = 0;
-    for (const packageDiff of packages) {
-        if (packageDiff.state === packageReleaseDiffState.changed) {
-            changedPackages += 1;
-        } else if (packageDiff.state === packageReleaseDiffState.firstPublish) {
-            firstPublishPackages += 1;
-        } else {
-            unchangedPackages += 1;
-        }
-    }
-    return { changedPackages, firstPublishPackages, unchangedPackages };
-}
-
-function aggregateFileCounts(packages: readonly PackageReleaseDiffStateView[]): ReleaseDiffFileCounts {
-    let addedFiles = 0;
-    let removedFiles = 0;
-    let modifiedFiles = 0;
-    for (const packageDiff of packages) {
-        addedFiles += packageDiff.files.added.length;
-        removedFiles += packageDiff.files.removed.length;
-        modifiedFiles += packageDiff.files.modified.length;
-    }
-    return { addedFiles, removedFiles, modifiedFiles };
-}
-
 export function summarizeReleaseDiff(
     packages: readonly PackageReleaseDiffStateView[],
     failedPackages: number
 ): ReleaseDiffSummary {
-    const stateCounts = classifyStateCounts(packages);
-    const fileCounts = aggregateFileCounts(packages);
+    const counts = {
+        states: { changed: 0, 'first-publish': 0, unchanged: 0 },
+        files: { addedFiles: 0, removedFiles: 0, modifiedFiles: 0 }
+    };
+    for (const packageDiff of packages) {
+        counts.states[packageDiff.state] += 1;
+        counts.files.addedFiles += packageDiff.files.added.length;
+        counts.files.removedFiles += packageDiff.files.removed.length;
+        counts.files.modifiedFiles += packageDiff.files.modified.length;
+    }
     return {
         totalPackages: packages.length + failedPackages,
-        ...stateCounts,
+        changedPackages: counts.states.changed,
+        firstPublishPackages: counts.states['first-publish'],
+        unchangedPackages: counts.states.unchanged,
         failedPackages,
-        ...fileCounts
+        ...counts.files
     };
 }

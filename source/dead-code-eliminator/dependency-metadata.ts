@@ -1,11 +1,11 @@
-import { unique, uniqueBy } from 'remeda';
+import { uniqueBy } from 'remeda';
 import type {
     DependencyReference,
     ExternalDependencies,
     ExternalDependency
 } from '../dependency-scanner/external-dependencies.ts';
 import { getModuleReferenceLiterals } from '../dependency-scanner/source-file-references.ts';
-import type { ArtifactModuleReference } from '../resource-resolver/resolved-bundle.ts';
+import type { ArtifactModuleReference } from '../dependency-scanner/artifact-module-reference.ts';
 import type { AnalyzedBundleResource } from './analyzed-bundle.ts';
 import type { LoadedBundle } from './load-bundle.ts';
 import { isCodeTargetPath } from './liveness/runtime-code.ts';
@@ -16,6 +16,10 @@ type MetadataBundle = {
     readonly substitutedInputFilePathsByPackageName: ReadonlyMap<string, ReadonlySet<string>>;
 };
 
+type AnalyzedDiscoveredResource = Extract<
+    AnalyzedBundleResource,
+    { readonly isExplicitlyIncluded: false; readonly isGeneratedManifest?: never; }
+>;
 type LoadedSourceFile = NonNullable<LoadedBundle['loaded'][number]['sourceFile']>;
 type LocalDependencyReference = Extract<
     ArtifactModuleReference,
@@ -28,18 +32,16 @@ type PackageDependencyReference = Extract<
 
 export type SourceFileByPath = ReadonlyMap<string, Readonly<LoadedSourceFile>>;
 
-function hasPackageName(reference: ArtifactModuleReference): reference is PackageDependencyReference {
-    return Object.hasOwn(reference, 'packageName');
+function isPackageDependencyReference(reference: ArtifactModuleReference): reference is PackageDependencyReference {
+    return reference.type === 'external-package' || reference.type === 'linked-code';
 }
 
 function isLocalDependencyReference(reference: ArtifactModuleReference): reference is LocalDependencyReference {
-    return Object.hasOwn(reference, 'targetFilePath') && !hasPackageName(reference);
+    return !isPackageDependencyReference(reference);
 }
 
-const isPackageDependencyReference = hasPackageName;
-
 function survivingSpecifiersFor(
-    resource: AnalyzedBundleResource,
+    resource: AnalyzedDiscoveredResource,
     sourceFilesByPath: SourceFileByPath
 ): ReadonlySet<string> {
     const sourceFile = sourceFilesByPath.get(resource.fileDescription.targetFilePath);
@@ -54,7 +56,7 @@ function survivingSpecifiersFor(
 }
 
 function survivingLocalTargets(
-    resource: AnalyzedBundleResource,
+    resource: AnalyzedDiscoveredResource,
     specifiers: ReadonlySet<string>
 ): ReadonlySet<string> {
     return new Set(
@@ -67,9 +69,9 @@ function survivingLocalTargets(
 }
 
 function recomputeDirectDependencies(
-    resource: AnalyzedBundleResource,
+    resource: AnalyzedDiscoveredResource,
     specifiers: ReadonlySet<string>
-): AnalyzedBundleResource {
+): AnalyzedDiscoveredResource {
     if (!isCodeTargetPath(resource.fileDescription.targetFilePath)) {
         return resource;
     }
@@ -86,7 +88,7 @@ function recomputeDirectDependencies(
 }
 
 function referencedPackages(
-    resource: AnalyzedBundleResource,
+    resource: AnalyzedDiscoveredResource,
     specifiers: ReadonlySet<string>
 ): ReadonlyMap<string, ReadonlySet<string>> {
     const packagesByName = new Map<string, ReadonlySet<string>>();
@@ -103,37 +105,11 @@ function referencedPackages(
     return packagesByName;
 }
 
-function legacyDependencyReference(dependency: ExternalDependency, targetFilePath: string): DependencyReference {
-    return {
-        targetFilePath,
-        sourceSpecifier: dependency.name,
-        emittedSpecifier: dependency.name
-    };
-}
-
-function legacyDependencyReferences(
-    dependency: ExternalDependency
-): readonly [DependencyReference, ...(readonly DependencyReference[])] {
-    const [ targetFilePath, ...rest ] = dependency.referencedFrom;
-    return [
-        legacyDependencyReference(dependency, targetFilePath),
-        ...rest.map(function (filePath) {
-            return legacyDependencyReference(dependency, filePath);
-        })
-    ];
-}
-
-function dependencyReferences(
-    dependency: ExternalDependency
-): readonly [DependencyReference, ...(readonly DependencyReference[])] {
-    return dependency.references ?? legacyDependencyReferences(dependency);
-}
-
 function mergeDependencyReferences(
     dependency: ExternalDependency,
     reference: DependencyReference
 ): readonly [DependencyReference, ...(readonly DependencyReference[])] {
-    return uniqueBy([ ...dependencyReferences(dependency), reference ], function dependencyReferenceIdentity(value) {
+    return uniqueBy([ ...dependency.references, reference ], function dependencyReferenceIdentity(value) {
         return JSON.stringify([ value.targetFilePath, value.sourceSpecifier, value.emittedSpecifier ]);
     });
 }
@@ -148,11 +124,7 @@ function shouldPreserveDependencyReference(
         return true;
     }
     const emittedSpecifiers = packagesByPath.get(reference.targetFilePath)?.get(dependency.name);
-    if (emittedSpecifiers === undefined) {
-        return false;
-    }
-    return dependency.references === undefined ||
-        emittedSpecifiers.has(reference.emittedSpecifier);
+    return emittedSpecifiers?.has(reference.emittedSpecifier) === true;
 }
 
 function recomputeDependencies(
@@ -166,19 +138,17 @@ function recomputeDependencies(
         if (dependency === undefined) {
             recomputed.set(dependencyName, {
                 name: dependencyName,
-                referencedFrom: [ reference.targetFilePath ],
                 references: [ reference ]
             });
             return;
         }
         recomputed.set(dependencyName, {
             name: dependencyName,
-            referencedFrom: unique([ ...dependency.referencedFrom, reference.targetFilePath ]),
             references: mergeDependencyReferences(dependency, reference)
         });
     }
     for (const dependency of dependencies.values()) {
-        for (const reference of dependencyReferences(dependency)) {
+        for (const reference of dependency.references) {
             if (shouldPreserveDependencyReference(dependency, reference, packagesByPath, preservedReferencePaths)) {
                 addReference(dependency.name, reference);
             }
@@ -254,12 +224,16 @@ export function recomputeDependencyMetadata(
     sourceFileIndex: SourceFileByPath,
     retainContents: (resources: readonly AnalyzedBundleResource[]) => readonly AnalyzedBundleResource[]
 ): MetadataBundle & { readonly contents: readonly AnalyzedBundleResource[]; } {
-    const recomputedContents: AnalyzedBundleResource[] = [];
     const packagesByPath = new Map<string, ReadonlyMap<string, ReadonlySet<string>>>();
-    for (const resource of contents) {
+    const recomputedContents = contents.map(function (resource) {
+        const { targetFilePath } = resource.fileDescription;
+        if (resource.isExplicitlyIncluded || resource.isGeneratedManifest) {
+            packagesByPath.delete(targetFilePath);
+            return resource;
+        }
         const specifiers = survivingSpecifiersFor(resource, sourceFileIndex);
-        recomputedContents.push(recomputeDirectDependencies(resource, specifiers));
-        packagesByPath.set(resource.fileDescription.targetFilePath, referencedPackages(resource, specifiers));
-    }
+        packagesByPath.set(targetFilePath, referencedPackages(resource, specifiers));
+        return recomputeDirectDependencies(resource, specifiers);
+    });
     return metadataForRetainedResources(bundle, retainContents(recomputedContents), packagesByPath);
 }

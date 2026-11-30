@@ -1,3 +1,4 @@
+import { hasAtLeast, map } from 'remeda';
 import type { Project, SourceFile } from 'ts-morph';
 import {
     applySourceTextEdits,
@@ -22,11 +23,19 @@ type LiteralEdit = {
     readonly reference: ImportPathDependencyReference;
 };
 
-export type ImportPathReplacementResult = {
+type NonEmpty<T> = readonly [T, ...(readonly T[])];
+
+type UnchangedImportPaths = {
     readonly content: string;
-    readonly dependencyReferences: readonly ImportPathDependencyReference[];
-    readonly sourceMapTransform: SourceMapTransform | undefined;
+    readonly dependencyReferences: readonly [];
+    readonly sourceMapTransform: undefined;
 };
+type RewrittenImportPaths = {
+    readonly content: string;
+    readonly dependencyReferences: NonEmpty<ImportPathDependencyReference>;
+    readonly sourceMapTransform: SourceMapTransform;
+};
+export type ImportPathReplacementResult = RewrittenImportPaths | UnchangedImportPaths;
 
 function collectImportPathEdits(sourceFile: SourceFile, replacements: Replacements): readonly LiteralEdit[] {
     const literals = getModuleReferenceLiterals(sourceFile);
@@ -34,8 +43,7 @@ function collectImportPathEdits(sourceFile: SourceFile, replacements: Replacemen
         const resolvedFilePath = resolveTypescriptModuleFilePath({
             moduleSpecifier: literal.getLiteralValue(),
             containingSourceFile: sourceFile,
-            containingFilePath: sourceFile.getFilePath(),
-            resolutionMode: 'type'
+            containingFilePath: sourceFile.getFilePath()
         });
         if (resolvedFilePath === undefined) {
             return [];
@@ -59,7 +67,7 @@ function collectImportPathEdits(sourceFile: SourceFile, replacements: Replacemen
     });
 }
 
-function applyEdits(sourceContent: string, edits: readonly LiteralEdit[]): ImportPathReplacementResult {
+function applyEdits(sourceContent: string, edits: NonEmpty<LiteralEdit>): RewrittenImportPaths {
     const transform = applySourceTextEdits(
         sourceContent,
         edits.map(function (edit) {
@@ -68,11 +76,15 @@ function applyEdits(sourceContent: string, edits: readonly LiteralEdit[]): Impor
     );
     return {
         content: transform.transformedCode,
-        dependencyReferences: edits.map(function (edit) {
+        dependencyReferences: map(edits, function (edit) {
             return edit.reference;
         }),
         sourceMapTransform: toSourceMapTransform(transform)
     };
+}
+
+function unchangedImportPaths(content: string): UnchangedImportPaths {
+    return { content, dependencyReferences: [], sourceMapTransform: undefined };
 }
 
 export function replaceImportPathsWithTransform(
@@ -82,15 +94,12 @@ export function replaceImportPathsWithTransform(
     replacements: Replacements
 ): ImportPathReplacementResult {
     if (project === undefined || replacements.size === 0) {
-        return { content: sourceContent, dependencyReferences: [], sourceMapTransform: undefined };
+        return unchangedImportPaths(sourceContent);
     }
     const sourceFile = project.getSourceFile(inputFilePath);
     if (sourceFile === undefined) {
-        return { content: sourceContent, dependencyReferences: [], sourceMapTransform: undefined };
+        return unchangedImportPaths(sourceContent);
     }
     const edits = collectImportPathEdits(sourceFile, replacements);
-    if (edits.length === 0) {
-        return { content: sourceContent, dependencyReferences: [], sourceMapTransform: undefined };
-    }
-    return applyEdits(sourceContent, edits);
+    return hasAtLeast(edits, 1) ? applyEdits(sourceContent, edits) : unchangedImportPaths(sourceContent);
 }

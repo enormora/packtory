@@ -1,9 +1,11 @@
+import type { AdditionalPackageManifestAttributes, MainPackageManifest } from '../../configuration/package-manifest.ts';
 import type { FieldProvenance } from '../../progress/progress-broadcaster.ts';
+import type { PublishedPackageManifest } from '../../published-package/published-package.ts';
 
 export function inspectPackageManifestProvenance(
-    assembled: Readonly<Record<string, unknown>>,
-    mainPackageManifest: Readonly<Record<string, unknown>>,
-    additionalAttributes: Readonly<Record<string, unknown>> | undefined
+    assembled: PublishedPackageManifest,
+    mainPackageManifest: MainPackageManifest,
+    additionalAttributes: AdditionalPackageManifestAttributes | undefined
 ): Readonly<Record<string, FieldProvenance>> {
     const result: Record<string, FieldProvenance> = {};
     for (const key of Object.keys(assembled)) {

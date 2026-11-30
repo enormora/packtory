@@ -1,4 +1,4 @@
-import type { PreviewPackage } from '../preview/preview-package.ts';
+import type { PackageReport } from '../aggregator/report-types.ts';
 import { escapeHypertextMarkupLanguage } from './hypertext-markup-language-escaping.ts';
 import { renderCollapsibleSection } from './hypertext-markup-language-primitives.ts';
 
@@ -19,19 +19,19 @@ function sectionForRecord(title: string, value: Readonly<Record<string, unknown>
     return hasEntries(value) ? [ { title, value } ] : [];
 }
 
-function diagnosticSections(previewPackage: PreviewPackage): readonly DiagnosticSection[] {
+function diagnosticSections(diagnostics: PackageReport): readonly DiagnosticSection[] {
     return [
-        ...sectionForDefinedValue('Inputs', previewPackage.diagnostics.inputs),
-        ...sectionForRecord('Decisions', previewPackage.diagnostics.decisions),
-        ...sectionForDefinedValue('Outputs', previewPackage.diagnostics.outputs),
-        ...sectionForDefinedValue('Publication', previewPackage.diagnostics.publication),
-        ...sectionForRecord('Timings (ms)', previewPackage.diagnostics.timings),
-        ...sectionForDefinedValue('Failure', previewPackage.diagnostics.failure)
+        ...sectionForDefinedValue('Inputs', diagnostics.inputs),
+        ...sectionForRecord('Decisions', diagnostics.decisions),
+        ...sectionForDefinedValue('Outputs', diagnostics.outputs),
+        ...sectionForDefinedValue('Publication', diagnostics.publication),
+        ...sectionForRecord('Timings (ms)', diagnostics.timings),
+        ...sectionForDefinedValue('Failure', diagnostics.failure)
     ];
 }
 
-export function renderDiagnostics(previewPackage: PreviewPackage): string {
-    const sections = diagnosticSections(previewPackage)
+export function renderDiagnostics(diagnostics: PackageReport): string {
+    const sections = diagnosticSections(diagnostics)
         .map(function (section) {
             return renderCollapsibleSection(section.title, section.value);
         })
@@ -42,11 +42,11 @@ export function renderDiagnostics(previewPackage: PreviewPackage): string {
     return `<section class="package-block diagnostics"><h3>Diagnostics</h3>${sections}</section>`;
 }
 
-export function renderFailureBanner(previewPackage: PreviewPackage): string {
-    if (previewPackage.failure === undefined) {
+export function renderFailureBanner(failure: PackageReport['failure']): string {
+    if (failure === undefined) {
         return '';
     }
-    return `<p class="failure">Failed in stage <strong>${
-        escapeHypertextMarkupLanguage(previewPackage.failure.stage)
-    }</strong>: ${escapeHypertextMarkupLanguage(previewPackage.failure.message)}</p>`;
+    return `<p class="failure">Failed in stage <strong>${escapeHypertextMarkupLanguage(failure.stage)}</strong>: ${
+        escapeHypertextMarkupLanguage(failure.message)
+    }</p>`;
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import fastCheck from 'fast-check';
 import { suite, test } from 'mocha';
-import { unique } from 'remeda';
+import { prop, unique } from 'remeda';
 import { Maybe } from 'true-myth';
 import {
     createDependencyGraph,
@@ -12,12 +12,12 @@ import {
 
 const filePathArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,7}\.js$/u);
 
-function filePathAt(filePaths: readonly string[], index: number): string {
-    const filePath = filePaths[index];
-    if (filePath === undefined) {
-        throw new Error(`Missing generated file path at index ${index}`);
+function generatedEntryAt<T>(entries: readonly T[], index: number): T {
+    const entry = entries[index];
+    if (entry === undefined) {
+        throw new Error(`Missing generated entry at index ${index}`);
     }
-    return filePath;
+    return entry;
 }
 
 const dependencyFilesArbitrary: fastCheck.Arbitrary<DependencyFiles> = fastCheck
@@ -49,36 +49,36 @@ const dependencyFilesArbitrary: fastCheck.Arbitrary<DependencyFiles> = fastCheck
                 connections: fastCheck.shuffledSubarray(possibleConnections)
             })
             .map(function (options) {
-                const graph = createDependencyGraph();
-                const projectObject = {};
+                const graph = createDependencyGraph(prop('filePath'));
 
-                filePaths.forEach(function (filePath, index) {
-                    graph.addDependency(filePath, {
+                const dependencies = filePaths.map(function (filePath, index) {
+                    const dependency = graph.addDependency(filePath, {
                         sourceMapFilePath: options.sourceMapFlags[index] === true
                             ? Maybe.just(`${filePath}.map`)
-                            : Maybe.nothing(),
-                        externalDependencies: options.externalDependencyNames.flatMap(function (
-                            dependencyName,
-                            dependencyIndex
-                        ) {
-                            return dependencyIndex % filePaths.length === index % filePaths.length
-                                ? dependencyName
-                                : [];
-                        }),
-                        moduleReferences: [],
-                        project: {
-                            getProject() {
-                                return projectObject;
+                            : Maybe.nothing()
+                    });
+                    options.externalDependencyNames.forEach(function (packageName, dependencyIndex) {
+                        if (dependencyIndex % filePaths.length === index % filePaths.length) {
+                            dependency.addExternalModuleReference({
+                                kind: 'external-package',
+                                packageName,
+                                sourceSpecifier: packageName,
+                                emittedSpecifier: packageName
+                            });
                             }
-                        }
-                    } as never);
+                    });
+                    return dependency;
                 });
 
                 options.connections.forEach(function ([ fromIndex, toIndex ]) {
-                    graph.connect(filePathAt(filePaths, fromIndex), filePathAt(filePaths, toIndex));
+                    const targetPath = generatedEntryAt(filePaths, toIndex);
+                    generatedEntryAt(dependencies, fromIndex).addLocalModuleReference(
+                        { kind: 'local-code', sourceSpecifier: targetPath, emittedSpecifier: targetPath },
+                        generatedEntryAt(dependencies, toIndex)
+                    );
                 });
 
-                return graph.flatten(filePathAt(filePaths, 0));
+                return graph.flatten(generatedEntryAt(filePaths, 0));
             });
     });
 
@@ -91,6 +91,7 @@ const localFilesArbitrary: fastCheck.Arbitrary<readonly LocalFile[]> = fastCheck
         return filePaths.map(function (filePath) {
             const localFile: LocalFile = {
                 filePath,
+                targetFilePath: filePath,
                 directDependencies: new Set<string>(),
                 moduleReferences: []
             };
@@ -115,7 +116,7 @@ suite('dependency-graph', function () {
                 }
 
                 for (const dependency of dependencyFiles.externalDependencies.values()) {
-                    for (const reference of dependency.referencedFrom) {
+                    for (const { targetFilePath: reference } of dependency.references) {
                         assert.ok(filePaths.has(reference));
                     }
                 }
@@ -136,7 +137,7 @@ suite('dependency-graph', function () {
                     externalDependencies: new Map()
                 };
 
-                const merged = mergeDependencyFiles(first, second);
+                const merged = mergeDependencyFiles(first, [ second ]);
                 const mergedPaths = merged.localFiles.map(function (file) {
                     return file.filePath;
                 });

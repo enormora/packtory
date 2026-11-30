@@ -26,7 +26,7 @@ type ValidationContext = {
     readonly observation: CompilerInputObservation;
     readonly fingerprint: string;
 };
-type ValidationDependencies = DeclarationProjectDependencies & {
+export type ValidationDependencies = DeclarationProjectDependencies & {
     readonly storage: AnalysisStorage;
     readonly inputValidator: CompilerInputValidator;
 };

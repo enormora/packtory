@@ -6,7 +6,7 @@ import {
     packageManifestPathIn
 } from '../common/package-layout.ts';
 import { createWorklist, type Worklist } from '../common/worklist.ts';
-import type { FileManager } from '../file-manager/file-manager.ts';
+import type { DirectoryEntry, FileManager } from '../file-manager/file-manager.ts';
 import type { VendorEntry } from './vendor-entry.ts';
 import {
     findFirstInvalidDependencyName,
@@ -117,7 +117,6 @@ type FileWalkerDependencies = {
     readonly isExecutable: FileManager['isExecutable'];
     readonly listDirectoryEntries: FileManager['listDirectoryEntries'];
 };
-type PackageDirectoryEntry = Awaited<ReturnType<FileWalkerDependencies['listDirectoryEntries']>>[number];
 type PackageDirectoryWalk = {
     readonly rootDirectory: string;
     readonly packageName: string;
@@ -185,11 +184,11 @@ async function checkSymlinkInsidePackage(
     return Result.ok(undefined);
 }
 
-async function validatePackageDirectoryEntry(
+async function validateDirectoryEntry(
     walker: FileWalkerDependencies,
     packageDirectory: PackageDirectoryWalk,
     relativeEntryPath: string,
-    entry: PackageDirectoryEntry
+    entry: Extract<DirectoryEntry, { readonly isDirectory: false; }>
 ): Promise<Result<undefined, SymlinkTargetOutsidePackageFailure>> {
     if (!entry.isSymbolicLink) {
         return Result.ok(undefined);
@@ -212,14 +211,18 @@ const walkPackageDirectory = async function (
     const entries = await walker.listDirectoryEntries(absoluteDirectory);
 
     const collectDirectoryEntry = async function (
-        entry: PackageDirectoryEntry
+        entry: DirectoryEntry
     ): Promise<Result<undefined, SymlinkTargetOutsidePackageFailure>> {
         if (entry.name === installedDependenciesFolderName) {
             return Result.ok(undefined);
         }
 
         const relativeEntryPath = path.join(relativeDirectory, entry.name);
-        const symlinkCheck = await validatePackageDirectoryEntry(
+        if (entry.isDirectory) {
+            return walkPackageDirectory(walker, state, relativeEntryPath);
+        }
+
+        const symlinkCheck = await validateDirectoryEntry(
             walker,
             state.packageDirectory,
             relativeEntryPath,
@@ -227,10 +230,6 @@ const walkPackageDirectory = async function (
         );
         if (symlinkCheck.isErr) {
             return symlinkCheck;
-        }
-
-        if (entry.isDirectory) {
-            return walkPackageDirectory(walker, state, relativeEntryPath);
         }
 
         await collectPackageFileEntry(walker, state, relativeEntryPath);
@@ -360,11 +359,7 @@ export function createVendorMaterializer(dependencies: VendorMaterializerDepende
     }
 
     async function drainPendingPackages(closure: Closure): Promise<Result<undefined, VendorMaterializerFailure>> {
-        for (
-            let item = closure.pendingPackages.takeNext();
-            item !== undefined;
-            item = closure.pendingPackages.takeNext()
-        ) {
+        for (const item of closure.pendingPackages) {
             const processed = await processPendingPackageItem(closure, item);
             if (processed.isErr) {
                 return processed;

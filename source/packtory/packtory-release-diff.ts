@@ -18,7 +18,7 @@ export function createDiffAgainstLatestPublishedValidated(
         if (prepared.isErr) {
             return Result.err(prepared.error);
         }
-        const result = await runReleaseDiffStage(dependencies, validated, prepared.value.packages);
+        const result = await runReleaseDiffStage(dependencies, prepared.value.packageGenerations);
         return prepared.value.finish(result);
     };
 }

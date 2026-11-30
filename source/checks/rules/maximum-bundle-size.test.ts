@@ -12,15 +12,6 @@ function bundleWithBytes(name: string): AnalyzedBundle {
     });
 }
 
-async function runWithGlobalAndOverride(globalBytes: number, override: number): Promise<readonly string[]> {
-    return await maximumBundleSizeRule.run({
-        bundles: [ bundleWithBytes('a') ],
-        settings: { maximumBundleSize: { enabled: true, bytes: globalBytes } },
-        sourceFolders: new Map(),
-        perPackageSettings: new Map([ [ 'a', { maximumBundleSize: { bytes: override } } ] ])
-    });
-}
-
 suite('max-bundle-size', function () {
     suite('disabled and empty settings', function () {
         test('rule definition exposes name, schemas and a run function', function () {
@@ -83,6 +74,14 @@ suite('max-bundle-size', function () {
         });
     });
 
+    async function runWithGlobalAndOverride(globalBytes: number, override: number): Promise<readonly string[]> {
+        return await maximumBundleSizeRule.run({
+            bundles: [ bundleWithBytes('a') ],
+            settings: { maximumBundleSize: { enabled: true, bytes: globalBytes } },
+            perPackageSettings: new Map([ [ 'a', { maximumBundleSize: { bytes: override } } ] ])
+        });
+    }
+
     test('per-package bytes overrides the global default upward', async function () {
         assert.deepStrictEqual(await runWithGlobalAndOverride(50, 1000), []);
     });
@@ -97,7 +96,6 @@ suite('max-bundle-size', function () {
         const result = await maximumBundleSizeRule.run({
             bundles: [ bundleWithBytes('a'), bundleWithBytes('b') ],
             settings: { maximumBundleSize: { enabled: true } },
-            sourceFolders: new Map(),
             perPackageSettings: new Map([ [ 'a', { maximumBundleSize: { bytes: 50 } } ] ])
         });
 
@@ -108,7 +106,6 @@ suite('max-bundle-size', function () {
         const result = await maximumBundleSizeRule.run({
             bundles: [ bundleWithBytes('a') ],
             settings: { maximumBundleSize: { enabled: true, bytes: 50 } },
-            sourceFolders: new Map(),
             perPackageSettings: new Map([ [ 'a', {} ] ])
         });
 

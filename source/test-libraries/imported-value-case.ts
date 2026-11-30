@@ -45,13 +45,10 @@ function valueBundle(files: Readonly<Record<string, string>>): LinkedBundle {
     return {
         ...original,
         contents: original.contents.map(function (resource) {
-            const references = resource.moduleReferences.filter(function (reference) {
-                return reference.type === 'local-code';
-            });
             return {
                 ...resource,
-                directDependencies: new Set(references.map(function (reference) {
-                    return reference.targetFilePath;
+                directDependencies: new Set(resource.moduleReferences.flatMap(function (reference) {
+                    return reference.type === 'local-code' ? reference.targetFilePath : [];
                 }))
             };
         })

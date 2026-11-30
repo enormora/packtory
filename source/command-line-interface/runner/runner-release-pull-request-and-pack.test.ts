@@ -45,7 +45,7 @@ suite('runner release-pull-request and pack', function () {
                     changed: true,
                     previousGitHead: 'old-head',
                     currentGitHead: 'release-head',
-                    latestRegistryMetadata: undefined,
+                    latestRegistryMetadata: { version: '1.0.0', publishedAt: undefined, gitHead: 'old-head' },
                     artifactFiles: [ 'index.js' ],
                     changedArtifactFiles: [ 'index.js' ],
                     sourceFiles: [ 'source/package-a/index.ts' ],

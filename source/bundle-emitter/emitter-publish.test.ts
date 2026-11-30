@@ -2,7 +2,6 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Maybe } from 'true-myth';
-import type { PublishSettings } from '../configuration/publish-settings.ts';
 import { createTarballBuilder } from '../tar/tarball-builder.ts';
 import { versionedBundleWithManifest } from '../test-libraries/bundle-fixtures.ts';
 import { emptyTarball } from '../test-libraries/tarball-fixtures.ts';
@@ -18,6 +17,8 @@ const latestReleaseMetadata = {
     tarballAddress: 'https://registry.example.test/package.tgz',
     tarballIntegrity: emptyTarballIntegrity
 } as const;
+type RegistryClient = BundleEmitterDependencies['registryClient'];
+type PublishPackage = RegistryClient['publishPackage'];
 type PublishRequest = Parameters<BundleEmitter['publish']>[0];
 type PublishInput = {
     readonly bundle?: PublishRequest['bundle'];
@@ -32,8 +33,8 @@ type PublishScenario = {
 };
 type Overrides = {
     readonly buildTarball?: SinonSpy;
-    readonly publishPackage?: SinonSpy;
-    readonly fetchLatestReleaseMetadata?: SinonSpy;
+    readonly publishPackage?: PublishPackage;
+    readonly fetchLatestReleaseMetadata?: RegistryClient['fetchLatestReleaseMetadata'];
     readonly collectContents?: SinonSpy;
     readonly fetchTarball?: SinonSpy;
     readonly continuousIntegrationRepositoryAddress?: string | undefined;
@@ -66,14 +67,12 @@ function emitterFactory(overrides: Overrides = {}): BundleEmitter {
             buildZip: fake()
         },
         registryClient: {
-            publishPackage: createSpy(
-                overrides.publishPackage,
-                fake
-            ) as unknown as BundleEmitterDependencies['registryClient']['publishPackage'],
-            fetchLatestReleaseMetadata: createSpy(
-                overrides.fetchLatestReleaseMetadata,
-                fake
-            ) as unknown as BundleEmitterDependencies['registryClient']['fetchLatestReleaseMetadata'],
+            publishPackage: overrides.publishPackage ?? async function () {
+                return publishedOutcome;
+            },
+            fetchLatestReleaseMetadata: overrides.fetchLatestReleaseMetadata ?? async function () {
+                return Maybe.nothing();
+            },
             fetchLatestVersion: fake(),
             fetchVersionReleaseMetadata: fake(),
             fetchStagedVersions: fake(),
@@ -104,9 +103,13 @@ async function publishBundle(emitter: BundleEmitter, input: PublishInput): Promi
     await emitter.publish(publishRequest(input));
 }
 
+function recordPublication(): SinonSpy<Parameters<PublishPackage>, ReturnType<PublishPackage>> {
+    return fake.resolves<Parameters<PublishPackage>, ReturnType<PublishPackage>>(publishedOutcome);
+}
+
 function createPublishScenario(continuousIntegrationRepositoryAddress: string | undefined): PublishScenario {
     const buildTarball = fake.resolves({ tarData: emptyTarball });
-    const publishPackage = fake.resolves(publishedOutcome);
+    const publishPackage = recordPublication();
     return {
         buildTarball,
         publishPackage,
@@ -117,7 +120,7 @@ function createPublishScenario(continuousIntegrationRepositoryAddress: string | 
 suite('emitter publish', function () {
     test('publish() publishes the given bundle', async function () {
         const buildTarball = fake.resolves({ tarData: emptyTarball });
-        const publishPackage = fake.resolves(publishedOutcome);
+        const publishPackage = recordPublication();
         const emitter = emitterFactory({ buildTarball, publishPackage });
         const publishSettings = { access: 'public' } as const;
 
@@ -134,7 +137,7 @@ suite('emitter publish', function () {
 
     test('publish() adds the current git head to the registry manifest without changing the bundle manifest', async function () {
         const buildTarball = fake.resolves({ tarData: emptyTarball });
-        const publishPackage = fake.resolves(publishedOutcome);
+        const publishPackage = recordPublication();
         const bundle = versionedBundleWithManifest({
             packageManifest: { name: 'the-name', version: '1.0.0' },
             manifestFile: { content: '{"name":"the-name","version":"1.0.0"}' }
@@ -249,20 +252,6 @@ suite('emitter publish', function () {
         await publishBundle(scenario.emitter, {
             bundle: bundleWithRepository(undefined),
             publishSettings: { access: 'public' }
-        });
-
-        assert.deepStrictEqual(
-            { buildTarball: scenario.buildTarball.callCount, publishPackage: scenario.publishPackage.callCount },
-            { buildTarball: 1, publishPackage: 1 }
-        );
-    });
-
-    test('publish() does not run the coherence check when access is restricted even if provenance is set to auto', async function () {
-        const scenario = createPublishScenario('https://github.com/upstream/package');
-
-        await publishBundle(scenario.emitter, {
-            bundle: bundleWithRepository('https://github.com/foo/forked-package'),
-            publishSettings: { access: 'restricted', provenance: { type: 'automatic' } } as unknown as PublishSettings
         });
 
         assert.deepStrictEqual(

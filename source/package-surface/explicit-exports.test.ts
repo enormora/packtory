@@ -1,14 +1,22 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { plainRoot, rootWithDeclaration } from '../test-libraries/package-surface-fixtures.ts';
-import { buildExplicitExportsField } from './explicit-exports.ts';
-import type { ExplicitSurface } from './package-shape.ts';
+import { bindManifestSurface } from './manifest-surface.ts';
+import type { BundleLike, ExplicitSurface } from './package-shape.ts';
+import { buildExplicitExportsField as renderSurface } from './explicit-exports.ts';
 
 const mainOnlyBundle = { name: 'package-a', roots: { main: plainRoot('index.js') } };
 const rootSurface: ExplicitSurface = {
     mode: 'explicit',
     packageInterface: { modules: [ { root: 'main', export: '.' } ] }
 };
+
+function buildExplicitExportsField(
+    bundle: Pick<BundleLike, 'exportPackageManifest' | 'name' | 'roots'>,
+    surface: ExplicitSurface
+): ReturnType<typeof renderSurface> {
+    return renderSurface(bundle, bindManifestSurface({ ...bundle, surface }));
+}
 
 suite('explicit-exports', function () {
     test('maps the "." export key to the root\'s import target without a types entry', function () {
@@ -53,15 +61,6 @@ suite('explicit-exports', function () {
         };
 
         assert.deepStrictEqual(buildExplicitExportsField(bundle, surface), {});
-    });
-
-    test('returns an empty record when an explicit surface declares no entries', function () {
-        const surface: ExplicitSurface = {
-            mode: 'explicit',
-            packageInterface: {}
-        };
-
-        assert.deepStrictEqual(buildExplicitExportsField(mainOnlyBundle, surface), {});
     });
 
     test('emits a type-only root export when a bin-only package root has a declaration file', function () {

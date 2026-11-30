@@ -1,20 +1,15 @@
-import type { ts as typescript } from 'ts-morph';
 import {
     declarationCompanionCandidates,
+    findDeclarationCompanionCandidates,
     isDeclarationCompanionFilePath
 } from '../common/declaration-companion-paths.ts';
-import { breadthFirstClosure } from '../dead-code-eliminator/reachability/breadth-first-closure.ts';
-import type { ExplicitPackageSurface, ImplicitPackageSurface } from '../package-surface/surface.ts';
-import {
-    indexPublicModules,
-    rootInputFilePaths
-} from '../package-surface/package-surface-index.ts';
-import { getRoot } from '../package-surface/root-registry.ts';
-import { toPackageSpecifier, toRootPackageSpecifier } from '../package-surface/specifier-syntax.ts';
+import { breadthFirstClosure } from '../directed-graph/breadth-first-closure.ts';
+import { indexPublicModules } from '../package-surface/package-surface-index.ts';
 import type { BundleSubstitutionSource } from './linked-bundle.ts';
 import {
     createSubstitutionSourceIndex,
-    namedExports,
+    type PublicRootModule,
+    type RelativeReExport,
     type SubstitutionSourceIndex
 } from './substitution-source-index.ts';
 
@@ -31,7 +26,6 @@ export type ImportPathReplacementRequest = {
 
 export type Replacements = {
     readonly importPathReplacements: ReadonlyMap<string, ImportPathReplacement>;
-    readonly bundleDependencies: readonly string[];
     readonly substitutedInputFilePathsByPackageName: ReadonlyMap<string, ReadonlySet<string>>;
 };
 
@@ -55,193 +49,133 @@ function needsImportReplacement(file: string): boolean {
     return !file.endsWith('.map');
 }
 
+type BundleContent = BundleSubstitutionSource['contents'][number];
+
 type ExportState = {
-    readonly inputFilePath: string;
+    readonly content: BundleContent;
     readonly exportName: string | undefined;
 };
 
-function isExportStar(declaration: Readonly<typescript.ExportDeclaration>): boolean {
-    return declaration.exportClause === undefined;
+type ExportStateFor = (content: BundleContent, exportName: ExportState['exportName']) => ExportState;
+
+function createExportStateIndex(): ExportStateFor {
+    const statesByContent = new Map<BundleContent, Map<ExportState['exportName'], ExportState>>();
+    return function (content, exportName) {
+        const states = statesByContent.get(content) ?? new Map<ExportState['exportName'], ExportState>();
+        const known = states.get(exportName);
+        if (known !== undefined) {
+            return known;
+        }
+        const state = { content, exportName };
+        states.set(exportName, state);
+        statesByContent.set(content, states);
+        return state;
+    };
 }
 
 function exportedStateNames(
     lookup: SubstitutionSourceIndex,
-    state: ExportState
+    state: ExportState,
+    stateFor: ExportStateFor
 ): readonly ExportState[] {
-    const content = lookup.contentBySourcePath.get(state.inputFilePath);
-    if (content === undefined) {
-        return Array.from(new Set<ExportState>());
+    const { content, exportName } = state;
+    function follow(reExport: RelativeReExport, name: ExportState['exportName']): readonly ExportState[] {
+        return lookup.contentsForExport(content, reExport).map(function (target) {
+            return stateFor(target, name);
+        });
     }
 
-    const exported = lookup.exportsOf(content);
-    const declarations = new Set(exported.stars);
-    if (state.exportName === 'default') {
-        declarations.clear();
-    }
-    exported.named.get(state.exportName)?.forEach(function (declaration) {
-        declarations.add(declaration);
-    });
-    return Array.from(declarations).flatMap(function (declaration) {
-        const inputFilePaths = lookup.inputPathsForExport(content.fileDescription.targetFilePath, declaration);
-        if (isExportStar(declaration)) {
-            return inputFilePaths.map(function (nextInputFilePath) {
-                return { inputFilePath: nextInputFilePath, exportName: state.exportName };
-            });
-        }
-        return namedExports(declaration)
-            .filter(function matchesRequestedName(namedExport) {
-                return namedExport.name.text === state.exportName;
-            })
-            .flatMap(function (namedExport) {
-                const sourceExportName = namedExport.propertyName?.text ?? namedExport.name.text;
-                return inputFilePaths.map(function (nextInputFilePath) {
-                    return { inputFilePath: nextInputFilePath, exportName: sourceExportName };
-                });
-            });
-    });
+    const { stars, named } = lookup.exportsOf(content);
+    const matchingStars = exportName === 'default' ? [] : stars;
+    const matchingNamed = exportName === undefined ? [] : named.get(exportName) ?? [];
+    return [
+        ...matchingStars.flatMap(function (reExport) {
+            return follow(reExport, exportName);
+        }),
+        ...matchingNamed.flatMap(function ({ reExport, sourceExportName }) {
+            return follow(reExport, sourceExportName);
+        })
+    ];
 }
 
 function publicModuleCanExport(
-    rootInputFilePathsForModule: readonly string[],
+    rootContents: readonly BundleContent[],
     lookup: SubstitutionSourceIndex,
     request: ImportPathReplacementRequest,
     exportName: string | undefined
 ): boolean {
+    const stateFor = createExportStateIndex();
     const closure = breadthFirstClosure(
-        rootInputFilePathsForModule.map(function (inputFilePath) {
-            return { inputFilePath, exportName };
+        rootContents.map(function (content) {
+            return stateFor(content, exportName);
         }),
         function (state) {
-            return exportedStateNames(lookup, state);
+            return exportedStateNames(lookup, state, stateFor);
         },
-        new Set(),
-        {
-            dependencies: {
-                visitedHas(visited, value) {
-                    return Array.from(visited).some(function (state) {
-                        return state.inputFilePath === value.inputFilePath && state.exportName === value.exportName;
-                    });
-                },
-                neighborAdded: undefined
-            },
-            maximumNodeCount: lookup.contentBySourcePath.size
-        }
+        undefined,
+        undefined
     );
-    return Array.from(closure).some(function (state) {
-        return state.inputFilePath === request.inputFilePath;
+    return closure.values().some(function ({ content }) {
+        return content.fileDescription.inputFilePath === request.inputFilePath;
     });
 }
 
 function publicModuleReachesSourceFile(
-    rootInputFilePathsForModule: readonly string[],
+    rootContents: readonly BundleContent[],
     lookup: SubstitutionSourceIndex,
     request: ImportPathReplacementRequest
 ): boolean {
     const closure = breadthFirstClosure(
-        rootInputFilePathsForModule,
-        function (inputFilePath) {
-            const content = lookup.contentBySourcePath.get(inputFilePath);
-            return content === undefined
-                ? new Array<string>()
-                : lookup.exportsOf(content).all.flatMap(function (declaration) {
-                    return lookup.inputPathsForExport(content.fileDescription.targetFilePath, declaration);
-                });
+        rootContents,
+        function (content) {
+            return lookup.exportsOf(content).all.flatMap(function (declaration) {
+                return lookup.contentsForExport(content, declaration);
+            });
         },
-        new Set(),
-        {
-            dependencies: {
-                visitedHas(visited, value) {
-                    return visited.has(value);
-                },
-                neighborAdded: undefined
-            },
-            maximumNodeCount: lookup.contentBySourcePath.size
-        }
+        undefined,
+        undefined
     );
-    return closure.has(request.inputFilePath);
+    return closure.values().some(function (content) {
+        return content.fileDescription.inputFilePath === request.inputFilePath;
+    });
 }
 
 function publicModuleCanSatisfyRequest(
-    rootInputFilePathsForModule: readonly string[],
+    module: PublicRootModule,
     lookup: SubstitutionSourceIndex,
     request: ImportPathReplacementRequest
 ): boolean {
-    if (rootInputFilePathsForModule.includes(request.inputFilePath)) {
+    if (module.inputFilePaths.includes(request.inputFilePath)) {
         return true;
     }
     if (request.requiredExportNames.size === 0 && !request.requiresNamespaceExport) {
-        return publicModuleReachesSourceFile(rootInputFilePathsForModule, lookup, request);
+        return publicModuleReachesSourceFile(module.contents, lookup, request);
     }
-    return Array.from(request.requiredExportNames).every(function (exportName) {
-        return publicModuleCanExport(rootInputFilePathsForModule, lookup, request, exportName);
+    return request.requiredExportNames.values().every(function (exportName) {
+        return publicModuleCanExport(module.contents, lookup, request, exportName);
     }) && (!request.requiresNamespaceExport ||
-        publicModuleCanExport(rootInputFilePathsForModule, lookup, request, undefined));
+        publicModuleCanExport(module.contents, lookup, request, undefined));
 }
 
-type PublicModule = {
-    readonly specifier: string;
-    readonly inputFilePaths: readonly string[];
-};
-
 function matchingPublicModuleSpecifier(
-    modules: readonly PublicModule[],
+    modules: readonly PublicRootModule[],
     lookup: SubstitutionSourceIndex,
     request: ImportPathReplacementRequest
 ): string | undefined {
     return modules
-        .toSorted(function (left, right) {
-            return left.specifier.length - right.specifier.length;
-        })
         .find(function (module) {
-            return publicModuleCanSatisfyRequest(module.inputFilePaths, lookup, request);
+            return publicModuleCanSatisfyRequest(module, lookup, request);
         })
         ?.specifier;
 }
 
-function getExplicitPublicModuleSpecifierForSourcePath(
-    bundle: BundleSubstitutionSource,
-    surface: ExplicitPackageSurface,
-    lookup: SubstitutionSourceIndex,
-    request: ImportPathReplacementRequest
-): string | undefined {
-    const modules = (surface.packageInterface.modules ?? []).map(function (entry) {
-        return {
-            specifier: toPackageSpecifier(bundle.name, entry.export),
-            inputFilePaths: rootInputFilePaths(getRoot(bundle, entry.root))
-        };
-    });
-    return matchingPublicModuleSpecifier(modules, lookup, request);
-}
-
-function getImplicitPublicModuleSpecifierForSourcePath(
-    bundle: BundleSubstitutionSource,
-    surface: ImplicitPackageSurface,
-    lookup: SubstitutionSourceIndex,
-    request: ImportPathReplacementRequest
-): string | undefined {
-    const modules = [
-        { specifier: bundle.name, inputFilePaths: rootInputFilePaths(getRoot(bundle, surface.defaultModuleRoot)) },
-        ...Object.values(bundle.roots).map(function (root) {
-            return { specifier: toRootPackageSpecifier(bundle.name, root), inputFilePaths: rootInputFilePaths(root) };
-        })
-    ];
-    return matchingPublicModuleSpecifier(modules, lookup, request) ?? lookup.publicSpecifierFor(request.inputFilePath);
-}
-
 function getExistingPublicModuleSpecifierForSourcePath(
-    bundle: BundleSubstitutionSource,
     lookup: SubstitutionSourceIndex,
     request: ImportPathReplacementRequest
 ): string | undefined {
-    const { surface } = bundle;
-    if (surface.mode === 'files') {
-        return lookup.publicSpecifierFor(request.inputFilePath);
-    }
-    if (surface.mode === 'implicit') {
-        return getImplicitPublicModuleSpecifierForSourcePath(bundle, surface, lookup, request);
-    }
-
-    return getExplicitPublicModuleSpecifierForSourcePath(bundle, surface, lookup, request);
+    const { modules, subpathFallback } = lookup.publicRootModules();
+    return matchingPublicModuleSpecifier(modules, lookup, request) ??
+        (subpathFallback ? lookup.publicSpecifierFor(request.inputFilePath) : undefined);
 }
 
 function findReplacementInBundles(
@@ -252,7 +186,7 @@ function findReplacementInBundles(
         return lookup.contentBySourcePath.has(request.inputFilePath) || lookup.rootPaths.has(request.inputFilePath);
     });
     for (const { bundle, lookup } of candidates) {
-        const targetPath = getExistingPublicModuleSpecifierForSourcePath(bundle, lookup, request);
+        const targetPath = getExistingPublicModuleSpecifierForSourcePath(lookup, request);
         if (targetPath !== undefined) {
             return {
                 bundle,
@@ -277,15 +211,11 @@ function findReplacement(
     dependencyModules: readonly DependencyModules[],
     bundlePeerDependencies: readonly PeerModules[]
 ): ReplacementMatch | undefined {
-    const dependencyReplacement = dependencyModules
-        .flatMap(function ({ bundle, specifierByInputFilePath }) {
-            const emittedSpecifier = specifierByInputFilePath.get(request.inputFilePath);
-            return emittedSpecifier === undefined
-                ? []
-                : { bundle, replacement: { emittedSpecifier, packageName: bundle.name } };
-        })[0];
-    if (dependencyReplacement !== undefined) {
-        return dependencyReplacement;
+    for (const { bundle, specifierByInputFilePath } of dependencyModules) {
+        const emittedSpecifier = specifierByInputFilePath.get(request.inputFilePath);
+        if (emittedSpecifier !== undefined) {
+            return { bundle, replacement: { emittedSpecifier, packageName: bundle.name } };
+        }
     }
     return findReplacementInBundles(request, bundlePeerDependencies);
 }
@@ -315,8 +245,8 @@ function runtimeInputFilePathForDeclaration(
     declarationContent: BundleSubstitutionSource['contents'][number]
 ): string | undefined {
     const runtimeContent = bundle.contents.find(function (content) {
-        return declarationCompanionCandidates(content.fileDescription.targetFilePath)
-            .includes(declarationContent.fileDescription.targetFilePath);
+        const candidates: readonly string[] = declarationCompanionCandidates(content.fileDescription.targetFilePath);
+        return candidates.includes(declarationContent.fileDescription.targetFilePath);
     });
     return runtimeContent?.fileDescription.inputFilePath;
 }
@@ -327,7 +257,7 @@ function substitutedInputFilePathsFor(
 ): readonly string[] {
     const content = contentWithInputFilePath(bundle, file);
     if (content === undefined || !isDeclarationCompanionFilePath(content.fileDescription.targetFilePath)) {
-        return declarationCompanionCandidates(file).length === 0
+        return findDeclarationCompanionCandidates(file) === undefined
             ? []
             : [
                 file
@@ -365,12 +295,10 @@ function findPathReplacements(
     bundlePeerDependencies: readonly PeerModules[]
 ): Replacements {
     const importPathReplacements = new Map<string, ImportPathReplacement>();
-    const matchedBundleDependencies: string[] = [];
     let substitutedInputFilePathsByPackageName: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
     function recordReplacement(match: ReplacementMatch, request: ImportPathReplacementRequest): void {
         importPathReplacements.set(request.inputFilePath, match.replacement);
-        matchedBundleDependencies.push(match.replacement.packageName);
         substitutedInputFilePathsByPackageName = withSubstitutedSourcePaths(
             substitutedInputFilePathsByPackageName,
             match,
@@ -387,7 +315,6 @@ function findPathReplacements(
 
     return {
         importPathReplacements,
-        bundleDependencies: matchedBundleDependencies,
         substitutedInputFilePathsByPackageName
     };
 }

@@ -9,11 +9,8 @@ import {
     createProcessor,
     createVersionedBundle
 } from '../test-libraries/package-processor-test-support.ts';
-import type {
-    BuildAndPublishResult,
-    PackageProcessor
-} from './package-processor.ts';
-import type { DetermineVersionAndPublishOptions } from './package-publication.ts';
+import type { PackageProcessor } from './package-processor.ts';
+import type { BuildAndPublishResult, DetermineVersionAndPublishOptions } from './package-publication.ts';
 
 type ConfirmedPublishScenario = {
     readonly checkBundleAlreadyPublished: SinonSpy;

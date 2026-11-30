@@ -1,11 +1,16 @@
-import type { EliminatedSourceFile } from '../../progress/progress-broadcaster.ts';
+import type { ArtifactEntry, EliminatedSourceFile } from '../../progress/progress-broadcaster.ts';
 import type { PackageReport } from '../aggregator/report-types.ts';
-import type { ComparisonRow } from './workspace-import-comparison.ts';
+import { isDiffableArtifact } from './preview-document-diff.ts';
 import { buildDiffForArtifact } from './artifact-diff-builder.ts';
-import { buildArtifactTree, type PreviewArtifact, type PreviewArtifactNode } from './artifact-tree-builder.ts';
+import {
+    buildArtifactTree,
+    type ChangedPreviewArtifact,
+    type PreviewArtifact,
+    type PreviewArtifactNode
+} from './artifact-tree-builder.ts';
 import type { BundleArtifactIndex } from './bundle-artifact-index.ts';
 import { buildVersionTransition, hasMeaningfulChanges } from './preview-document-state.ts';
-import { buildWorkspaceComparison } from './workspace-comparison.ts';
+import { buildWorkspaceComparison, type WorkspaceComparison } from './workspace-comparison.ts';
 
 type PackageArtifactData = {
     readonly changedArtifacts: readonly ChangedPreviewArtifact[];
@@ -22,7 +27,7 @@ function collectPackageArtifactData(artifacts: readonly PreviewArtifact[]): Pack
             changedArtifactCount += 1;
         }
         if (artifact.diff !== undefined) {
-            changedArtifacts.push({ ...artifact, diff: artifact.diff });
+            changedArtifacts.push(artifact);
         }
     }
 
@@ -37,10 +42,13 @@ function collectPackageArtifactData(artifacts: readonly PreviewArtifact[]): Pack
 
 async function buildPreviewArtifactWithDiff(
     packageName: string,
-    artifact: PreviewArtifact,
+    artifact: ArtifactEntry,
     bundleArtifactIndex: BundleArtifactIndex,
     readWorkspaceFile: (filePath: string) => Promise<string>
 ): Promise<PreviewArtifact> {
+    if (!isDiffableArtifact(artifact)) {
+        return artifact;
+    }
     const diff = await buildDiffForArtifact(packageName, artifact, bundleArtifactIndex, readWorkspaceFile);
     if (diff === undefined) {
         return artifact;
@@ -65,9 +73,13 @@ export async function buildPreviewPackage(
     );
     const eliminatedSourceFiles = packageReport.eliminatedSourceFiles ?? [];
     const comparison = buildWorkspaceComparison(packageReport, artifacts);
-    const hasChanges = hasMeaningfulChanges(artifacts, eliminatedSourceFiles, comparison.comparisonRows);
     const tree = buildArtifactTree(artifacts);
     const { changedArtifacts, artifactCounts } = collectPackageArtifactData(artifacts);
+    const hasChanges = hasMeaningfulChanges(
+        artifactCounts.changed > 0,
+        eliminatedSourceFiles,
+        comparison.comparisonRows
+    );
     return {
         name: packageName,
         versionTransition: buildVersionTransition(packageReport),
@@ -83,16 +95,12 @@ export async function buildPreviewPackage(
     };
 }
 
-export type ChangedPreviewArtifact = PreviewArtifact & {
-    readonly diff: NonNullable<PreviewArtifact['diff']>;
-};
-
 type PreviewArtifactCounts = {
     readonly emitted: number;
     readonly changed: number;
 };
 
-export type PreviewPackage = {
+type PreviewPackageDetails = {
     readonly name: string;
     readonly versionTransition?: string | undefined;
     readonly hasChanges: boolean;
@@ -103,6 +111,6 @@ export type PreviewPackage = {
     readonly eliminatedSourceFiles: readonly EliminatedSourceFile[];
     readonly failure?: PackageReport['failure'];
     readonly diagnostics: PackageReport;
-    readonly sourceTree?: readonly PreviewArtifactNode[] | undefined;
-    readonly comparisonRows?: readonly ComparisonRow[] | undefined;
 };
+
+export type PreviewPackage = PreviewPackageDetails & WorkspaceComparison;

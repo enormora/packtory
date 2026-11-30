@@ -1,6 +1,5 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
 import { explicitPackageSurface, implicitPackageSurface } from '../package-surface/surface.ts';
 import { analyzedBundleResource, linkedBundle } from '../test-libraries/bundle-fixtures.ts';
 import type { BundleSubstitutionSource } from './linked-bundle.ts';
@@ -218,24 +217,21 @@ function dependencyAndPeerReplacements(
     ];
 }
 
-function assertPeerDeclarationSpecifier(bundle: BundleSubstitutionSource, expectedSpecifier: string): Replacements {
+function assertPeerDeclarationSpecifier(bundle: BundleSubstitutionSource, expectedSpecifier: string): void {
     const result = createPathReplacementLookup([], [ bundle ])([ pathOnlyReplacementRequest('/b/internal.d.ts') ]);
     assert.deepStrictEqual(result.importPathReplacements.get('/b/internal.d.ts'), {
         emittedSpecifier: expectedSpecifier,
         packageName: 'package-b'
     });
-    return result;
 }
 
 suite('replacement-lookup', function () {
     test('dependency lookup returns no replacements when no bundle owns any of the files', function () {
         const result = createPathReplacementLookup([], [])([ pathOnlyReplacementRequest('/x/a.ts') ]);
 
-        assertDeepSubset(result, {
-            importPathReplacements: {
-                size: 0
-            },
-            bundleDependencies: []
+        assert.deepStrictEqual(result, {
+            importPathReplacements: new Map(),
+            substitutedInputFilePathsByPackageName: new Map()
         });
     });
 
@@ -248,10 +244,8 @@ suite('replacement-lookup', function () {
             result.importPathReplacements.get('/b/helpers.ts'),
             { emittedSpecifier: 'package-b', packageName: 'package-b' }
         );
-        assert.deepStrictEqual(result.bundleDependencies, [ 'package-b' ]);
         assert.deepStrictEqual(lookup([ pathOnlyReplacementRequest('/x/a.ts') ]), {
             importPathReplacements: new Map(),
-            bundleDependencies: [],
             substitutedInputFilePathsByPackageName: new Map()
         });
     });
@@ -269,7 +263,6 @@ suite('replacement-lookup', function () {
                     packageName: 'configs',
                     emittedSpecifier: 'configs/presets/base.json'
                 });
-                assert.deepStrictEqual(result.bundleDependencies, [ 'configs' ]);
             }
         });
 
@@ -285,11 +278,9 @@ suite('replacement-lookup', function () {
             for (const result of dependencyAndPeerReplacements(bundle, '/b/helpers.d.ts')) {
                 assert.deepStrictEqual({
                     replacement: result.importPathReplacements.get('/b/helpers.d.ts'),
-                    bundleDependencies: result.bundleDependencies,
                     substitutedInputFilePathsByPackageName: result.substitutedInputFilePathsByPackageName
                 }, {
                     replacement: { emittedSpecifier: 'package-b/helpers.js', packageName: 'package-b' },
-                    bundleDependencies: [ 'package-b' ],
                     substitutedInputFilePathsByPackageName: new Map([
                         [ 'package-b', new Set([ '/b/helpers.js', '/b/helpers.d.ts' ]) ]
                     ])
@@ -366,7 +357,6 @@ suite('replacement-lookup', function () {
 
         assert.deepStrictEqual(result, {
             importPathReplacements: new Map(),
-            bundleDependencies: [],
             substitutedInputFilePathsByPackageName: new Map()
         });
     });
@@ -383,7 +373,7 @@ suite('replacement-lookup', function () {
         assert.strictEqual(result.importPathReplacements.has('/b/index.js.map'), false);
     });
 
-    test('dependency lookup returns one bundle dependency entry per matched file', function () {
+    test('dependency lookup returns the package and specifier for each matched file', function () {
         const bundleB = exposingBundle('package-b', '/b/helpers.ts', 'helpers.ts');
         const bundleC = exposingBundle('package-c', '/c/helpers.ts', 'helpers.ts');
 
@@ -392,7 +382,13 @@ suite('replacement-lookup', function () {
             pathOnlyReplacementRequest('/c/helpers.ts')
         ]);
 
-        assert.deepStrictEqual(result.bundleDependencies, [ 'package-b', 'package-c' ]);
+        assert.deepStrictEqual(
+            result.importPathReplacements,
+            new Map([
+                [ '/b/helpers.ts', { packageName: 'package-b', emittedSpecifier: 'package-b' } ],
+                [ '/c/helpers.ts', { packageName: 'package-c', emittedSpecifier: 'package-c' } ]
+            ])
+        );
     });
 
     suite('peer dependency exports', function () {
@@ -406,8 +402,7 @@ suite('replacement-lookup', function () {
                 );
             const bundle = peerBundleWithEntryDeclaration(content);
 
-            const result = assertPeerDeclarationSpecifier(bundle, 'package-b/entry.js');
-            assert.deepStrictEqual(result.bundleDependencies, [ 'package-b' ]);
+            assertPeerDeclarationSpecifier(bundle, 'package-b/entry.js');
         });
 
         test('dependency lookup maps peer internals through named declaration exports', function () {
@@ -509,7 +504,6 @@ suite('replacement-lookup', function () {
 
             assert.deepStrictEqual(result, {
                 importPathReplacements: new Map(),
-                bundleDependencies: [],
                 substitutedInputFilePathsByPackageName: new Map()
             });
         });

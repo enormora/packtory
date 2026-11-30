@@ -6,10 +6,10 @@ import { redactRegistrySettings } from './registry-settings.report.ts';
 suite('registry-settings.report', function () {
     suite('registry secret redaction', function () {
         test('redacts a bearer-token auth', function () {
-            const settings = {
+            const settings: RegistrySettings = {
                 registryAddress: 'https://registry.example.com',
                 authentication: { type: 'bearer-token', token: 'real-secret' }
-            } as unknown as RegistrySettings;
+            };
 
             const redacted = redactRegistrySettings(settings);
 
@@ -20,14 +20,14 @@ suite('registry-settings.report', function () {
         });
 
         test('redacts a basic auth password but preserves username and email', function () {
-            const settings = {
+            const settings: RegistrySettings = {
                 authentication: {
                     type: 'basic',
                     username: 'alice',
                     password: 'real-secret',
                     email: 'alice@example.com'
                 }
-            } as unknown as RegistrySettings;
+            };
 
             const redacted = redactRegistrySettings(settings);
 
@@ -37,13 +37,13 @@ suite('registry-settings.report', function () {
         });
 
         test('preserves npm-oidc provider and identityTokenEnvironmentVariable - no secrets to redact', function () {
-            const settings = {
+            const settings: RegistrySettings = {
                 authentication: {
                     type: 'npm-open-identity-connect',
                     provider: 'github-actions',
                     identityTokenEnvironmentVariable: 'NPM_ID_TOKEN'
                 }
-            } as unknown as RegistrySettings;
+            };
 
             const redacted = redactRegistrySettings(settings);
 
@@ -57,12 +57,12 @@ suite('registry-settings.report', function () {
         });
 
         test('redacts both publish and metadata when auth is expanded', function () {
-            const settings = {
+            const settings: RegistrySettings = {
                 authentication: {
                     publish: { type: 'bearer-token', token: 'publish-secret' },
                     metadata: { type: 'basic', username: 'm', password: 'metadata-secret' }
                 }
-            } as unknown as RegistrySettings;
+            };
 
             const redacted = redactRegistrySettings(settings);
 
@@ -75,9 +75,9 @@ suite('registry-settings.report', function () {
         });
 
         test('omits auth when undefined', function () {
-            const settings = {
+            const settings: RegistrySettings = {
                 registryAddress: 'https://registry.example.com'
-            } as unknown as RegistrySettings;
+            };
 
             const redacted = redactRegistrySettings(settings);
 
@@ -92,9 +92,9 @@ suite('registry-settings.report', function () {
         });
 
         test('omits registryAddress when undefined', function () {
-            const settings = {
+            const settings: RegistrySettings = {
                 authentication: { type: 'bearer-token', token: 'real-secret' }
-            } as unknown as RegistrySettings;
+            };
 
             const redacted = redactRegistrySettings(settings);
 
@@ -102,9 +102,9 @@ suite('registry-settings.report', function () {
         });
 
         test('omits email on basic auth when not provided', function () {
-            const settings = {
+            const settings: RegistrySettings = {
                 authentication: { type: 'basic', username: 'alice', password: 'real-secret' }
-            } as unknown as RegistrySettings;
+            };
 
             const redacted = redactRegistrySettings(settings);
 
@@ -116,9 +116,9 @@ suite('registry-settings.report', function () {
 
     suite('registry oidc report fields', function () {
         test('omits provider on npm-oidc auth when not provided', function () {
-            const settings = {
+            const settings: RegistrySettings = {
                 authentication: { type: 'npm-open-identity-connect', identityTokenEnvironmentVariable: 'NPM_ID_TOKEN' }
-            } as unknown as RegistrySettings;
+            };
 
             const redacted = redactRegistrySettings(settings);
 
@@ -128,9 +128,9 @@ suite('registry-settings.report', function () {
         });
 
         test('omits identityTokenEnvironmentVariable on npm-oidc auth when not provided', function () {
-            const settings = {
+            const settings: RegistrySettings = {
                 authentication: { type: 'npm-open-identity-connect', provider: 'github-actions' }
-            } as unknown as RegistrySettings;
+            };
 
             const redacted = redactRegistrySettings(settings);
 
@@ -140,9 +140,9 @@ suite('registry-settings.report', function () {
         });
 
         test('omits both provider and identityTokenEnvironmentVariable on npm-oidc auth when neither is provided', function () {
-            const settings = {
+            const settings: RegistrySettings = {
                 authentication: { type: 'npm-open-identity-connect' }
-            } as unknown as RegistrySettings;
+            };
 
             const redacted = redactRegistrySettings(settings);
 
@@ -150,11 +150,11 @@ suite('registry-settings.report', function () {
         });
 
         test('omits metadata on expanded auth when not provided', function () {
-            const settings = {
+            const settings: RegistrySettings = {
                 authentication: {
                     publish: { type: 'bearer-token', token: 'publish-secret' }
                 }
-            } as unknown as RegistrySettings;
+            };
 
             const redacted = redactRegistrySettings(settings);
 
@@ -169,21 +169,21 @@ suite('registry-settings.report', function () {
                     publish: { type: 'bearer-token', token: 'pub' },
                     metadata: 'automatic'
                 }
-            } as unknown as RegistrySettings);
+            });
 
             const anonymousMode = redactRegistrySettings({
                 authentication: {
                     publish: { type: 'bearer-token', token: 'pub' },
                     metadata: 'anonymous'
                 }
-            } as unknown as RegistrySettings);
+            });
 
             const inheritMode = redactRegistrySettings({
                 authentication: {
                     publish: { type: 'bearer-token', token: 'pub' },
                     metadata: 'inherit-publish-authentication'
                 }
-            } as unknown as RegistrySettings);
+            });
 
             assert.deepStrictEqual(automaticMode.authentication, {
                 publish: { type: 'bearer-token', token: '[redacted]' },
@@ -205,7 +205,7 @@ suite('registry-settings.report', function () {
                     publish: { type: 'bearer-token', token: 'pub' },
                     metadata: { type: 'bearer-token', token: 'meta-secret' }
                 }
-            } as unknown as RegistrySettings);
+            });
 
             assert.deepStrictEqual(redacted.authentication, {
                 publish: { type: 'bearer-token', token: '[redacted]' },

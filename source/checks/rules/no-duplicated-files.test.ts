@@ -16,7 +16,6 @@ type DuplicateRuleSettings = {
     readonly noDuplicatedFiles: { readonly enabled: boolean; readonly allowList?: readonly string[]; };
 };
 type DuplicateRuleRunArguments = {
-    readonly sourceFolders: ReadonlyMap<string, string>;
     readonly bundles: readonly AnalyzedBundle[];
     readonly settings: DuplicateRuleSettings | undefined;
     readonly perPackageSettings: ReadonlyMap<string, PackageChecksSettings>;
@@ -87,7 +86,6 @@ async function runWithConsent(
     return await runRule({
         bundles,
         settings: { noDuplicatedFiles: { enabled: true } },
-        sourceFolders: new Map(),
         perPackageSettings: consentMap(consenters)
     });
 }
@@ -96,7 +94,6 @@ async function runWithMixedConsent(secondOwnerSettings: PackageChecksSettings): 
     return await runRule({
         bundles: [ bundle('a'), bundle('b') ],
         settings: { noDuplicatedFiles: { enabled: true } },
-        sourceFolders: new Map(),
         perPackageSettings: new Map([
             [ 'a', { noDuplicatedFiles: { allowList: [ sharedFilePath ] } } ],
             [ 'b', secondOwnerSettings ]

@@ -5,40 +5,28 @@ import { runNodeProbe } from '../../source/test-libraries/run-node-probe.ts';
 const graphProbeTimeoutMilliseconds = 3000;
 
 suite('graph termination', function () {
-    test('detectCycles() completes promptly for self-referential graphs', async function () {
+    test('dependency topology completes promptly for self-referential graphs', async function () {
         const result = await runNodeProbe(
             `
-                import { createDirectedGraph } from './source/directed-graph/graph.ts';
+                import { scheduleGraph } from './source/test-libraries/graph-test-support.ts';
 
-                const graph = createDirectedGraph();
-                graph.addNode('a', 'value');
-                graph.connect({ from: 'a', to: 'a' });
-
-                console.log(JSON.stringify(graph.detectCycles()));
+                const schedule = scheduleGraph({ a: ['a'] });
+                console.log(JSON.stringify(schedule.error));
             `,
             { timeoutMilliseconds: graphProbeTimeoutMilliseconds }
         );
 
-        assert.deepStrictEqual(result, [ [ 'a', 'a' ] ]);
+        assert.deepStrictEqual(result, [ 'Unexpected cyclic dependency path: [a→a]' ]);
     });
 
-    test('visitBreadthFirstSearch() completes promptly for cyclic graphs', async function () {
+    test('breadth-first closure completes promptly for cyclic graphs', async function () {
         const result = await runNodeProbe(
             `
-                import { createDirectedGraph } from './source/directed-graph/graph.ts';
+                import { breadthFirstClosure } from './source/directed-graph/breadth-first-closure.ts';
 
-                const graph = createDirectedGraph();
-                graph.addNode('a', 'first');
-                graph.addNode('b', 'second');
-                graph.connect({ from: 'a', to: 'b' });
-                graph.connect({ from: 'b', to: 'a' });
-
-                const visited = [];
-                graph.visitBreadthFirstSearch('a', (node) => {
-                    visited.push(node.identifier);
-                });
-
-                console.log(JSON.stringify(visited));
+                const edges = new Map([['a', ['b']], ['b', ['a']]]);
+                const closure = breadthFirstClosure(['a'], (node) => edges.get(node) ?? [], undefined, undefined);
+                console.log(JSON.stringify([...closure]));
             `,
             { timeoutMilliseconds: graphProbeTimeoutMilliseconds }
         );
@@ -46,21 +34,17 @@ suite('graph termination', function () {
         assert.deepStrictEqual(result, [ 'a', 'b' ]);
     });
 
-    test('getTopologicalGenerations() completes promptly for acyclic graphs', async function () {
+    test('dependency topology completes promptly for acyclic graphs', async function () {
         const result = await runNodeProbe(
             `
-                import { createDirectedGraph } from './source/directed-graph/graph.ts';
+                import { scheduleGraph } from './source/test-libraries/graph-test-support.ts';
 
-                const graph = createDirectedGraph();
-                graph.addNode('a', 'first');
-                graph.addNode('b', 'second');
-                graph.connect({ from: 'a', to: 'b' });
-
-                console.log(JSON.stringify(graph.getTopologicalGenerations()));
+                const schedule = scheduleGraph({ a: ['b'], b: [] });
+                console.log(JSON.stringify(schedule.value));
             `,
             { timeoutMilliseconds: graphProbeTimeoutMilliseconds }
         );
 
-        assert.deepStrictEqual(result, [ [ 'a' ], [ 'b' ] ]);
+        assert.deepStrictEqual(result, [ [ 'b' ], [ 'a' ] ]);
     });
 });

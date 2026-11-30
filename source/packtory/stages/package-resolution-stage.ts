@@ -1,20 +1,46 @@
-import type { Result } from 'true-myth';
-import { declarationCompanionCandidates } from '../../common/declaration-companion-paths.ts';
+import { Result } from 'true-myth';
+import {
+    findDeclarationCompanionCandidates,
+    type DeclarationCompanionCandidates
+} from '../../common/declaration-companion-paths.ts';
+import type { PackageWithPlan } from '../../configuration/package-graph-builder.ts';
 import type { ValidConfigurationWithoutRegistryResult } from '../../configuration/validation.ts';
 import { reportResolvedInputs } from '../../report/resolution-reporting.ts';
 import { withFailureCapture } from '../../report/decorators.ts';
 import { configurationToResolveAndLinkOptions, type ResolveAndLinkOptions } from '../map-configuration.ts';
 import type { PackageProcessor } from '../package-processor.ts';
 import type { ProgressBroadcaster } from '../packtory-results.ts';
-import type { PartialError, Scheduler as PacktoryScheduler } from '../scheduler.ts';
+import type { PackageGenerations, ScheduledResult, Scheduler as PacktoryScheduler } from '../scheduler.ts';
 
 type LinkedBundle = Awaited<ReturnType<PackageProcessor['resolveAndLink']>>;
 
-export type LinkedPackage = {
-    readonly name: string;
-    readonly linkedBundle: LinkedBundle;
+type ScheduledResolution = PackageWithPlan & {
     readonly resolveOptions: ResolveAndLinkOptions;
 };
+
+export type LinkedPackage = ScheduledResolution & {
+    readonly linkedBundle: LinkedBundle;
+};
+
+const completedResolution = Symbol('completed resolution');
+
+type CompletedResolution = {
+    readonly configuration: ValidConfigurationWithoutRegistryResult;
+    readonly generations: PackageGenerations<LinkedPackage>;
+};
+
+export type LinkedPackageSchedule = {
+    readonly [completedResolution]: CompletedResolution;
+};
+
+export function completedPackageResolution(schedule: LinkedPackageSchedule): CompletedResolution {
+    return schedule[completedResolution];
+}
+
+type CompleteResolutionResult = Result<
+    LinkedPackageSchedule,
+    Extract<ScheduledResult<LinkedPackage>, { readonly isErr: true; }>['error']
+>;
 
 export type PackageResolutionDependencies = {
     readonly packageProcessor: PackageProcessor;
@@ -22,78 +48,92 @@ export type PackageResolutionDependencies = {
     readonly progressBroadcaster: ProgressBroadcaster;
 };
 
-function createResolveOptions(
+type PromotedSourcePaths = Readonly<Pick<Set<string>, 'add' | 'has'>>;
+
+type PackagePromotions = {
+    readonly sourcePaths: PromotedSourcePaths;
+    readonly candidates: readonly [DeclarationCompanionCandidates, ...(readonly DeclarationCompanionCandidates[])] & {
+        readonly push: (candidate: DeclarationCompanionCandidates) => number;
+    };
+};
+
+function recordPromotion(
+    promotionsByPackageName: Readonly<Pick<Map<string, PackagePromotions>, 'get' | 'set'>>,
     packageName: string,
-    existing: readonly LinkedBundle[],
-    configuration: ValidConfigurationWithoutRegistryResult
-): ResolveAndLinkOptions {
-    return configurationToResolveAndLinkOptions(
-        packageName,
-        configuration.packageConfigurations,
-        configuration.packtoryConfiguration,
-        existing
-    );
+    sourcePath: string
+): void {
+    const existing = promotionsByPackageName.get(packageName);
+    if (existing?.sourcePaths.has(sourcePath) === true) {
+        return;
+    }
+    const candidates = findDeclarationCompanionCandidates(sourcePath);
+    if (candidates === undefined) {
+        return;
+    }
+    if (existing === undefined) {
+        promotionsByPackageName.set(packageName, { sourcePaths: new Set([ sourcePath ]), candidates: [ candidates ] });
+    } else {
+        existing.sourcePaths.add(sourcePath);
+        existing.candidates.push(candidates);
+    }
 }
 
-function collectPromotedSourcePathsByPackageName(
-    linkedPackages: readonly LinkedPackage[]
-): ReadonlyMap<string, ReadonlySet<string>> {
-    const promotedSourcePathsByPackageName = new Map<string, Set<string>>();
-    for (const linkedPackage of linkedPackages) {
-        for (
-            const [ packageName, inputFilePaths ] of linkedPackage.linkedBundle.substitutedInputFilePathsByPackageName
-        ) {
-            const existing = promotedSourcePathsByPackageName.get(packageName) ?? new Set<string>();
-            for (const inputFilePath of inputFilePaths) {
-                if (declarationCompanionCandidates(inputFilePath).length > 0) {
-                    existing.add(inputFilePath);
+function collectPromotionsByPackageName(
+    linkedGenerations: PackageGenerations<LinkedPackage>
+): ReadonlyMap<string, PackagePromotions> {
+    const promotionsByPackageName = new Map<string, PackagePromotions>();
+    for (const generation of linkedGenerations) {
+        for (const { linkedBundle } of generation) {
+            for (const [ packageName, sourcePaths ] of linkedBundle.substitutedInputFilePathsByPackageName) {
+                for (const sourcePath of sourcePaths) {
+                    recordPromotion(promotionsByPackageName, packageName, sourcePath);
                 }
             }
-            promotedSourcePathsByPackageName.set(packageName, existing);
         }
     }
-    return promotedSourcePathsByPackageName;
-}
-
-function hasPromotionCandidates(promotedSourcePathsByPackageName: ReadonlyMap<string, ReadonlySet<string>>): boolean {
-    return Array.from(promotedSourcePathsByPackageName.values()).some(function (inputFilePaths) {
-        return inputFilePaths.size > 0;
-    });
+    return promotionsByPackageName;
 }
 
 async function resolvePackagesWithPromotions(
     dependencies: PackageResolutionDependencies,
     configuration: ValidConfigurationWithoutRegistryResult,
-    promotedSourcePathsByPackageName: ReadonlyMap<string, ReadonlySet<string>>,
+    promotionsByPackageName: ReadonlyMap<string, PackagePromotions>,
     emitScheduledEvents: boolean
-): Promise<Result<readonly LinkedPackage[], PartialError<LinkedPackage>>> {
+): Promise<ScheduledResult<LinkedPackage>> {
     return dependencies.scheduler.runForEachScheduledPackage<
         LinkedPackage,
         LinkedBundle,
-        ResolveAndLinkOptions,
+        ScheduledResolution,
         ValidConfigurationWithoutRegistryResult['packtoryConfiguration']
     >({
+        mode: 'dependent',
+        dependencyScope: 'direct',
         configuration,
         createOptions(context) {
-            const options = createResolveOptions(context.packageName, context.existing, context.configuration);
-            reportResolvedInputs(dependencies.progressBroadcaster.provider, options);
-            return options;
+            const { packagePlan, completedDependencies, configuration: validated } = context;
+            const resolveOptions = configurationToResolveAndLinkOptions(
+                packagePlan.packageConfiguration,
+                validated.packtoryConfiguration,
+                completedDependencies
+            );
+            reportResolvedInputs(dependencies.progressBroadcaster.provider, resolveOptions);
+            return { resolveOptions, packagePlan };
         },
         execute: withFailureCapture(
             dependencies.progressBroadcaster.provider,
             'resolveAndLink',
-            async function (resolveOptions) {
-                const promotedSourcePaths = promotedSourcePathsByPackageName.get(resolveOptions.name) ?? new Set();
-                const linkedBundle = promotedSourcePaths.size === 0
+            async function (request: ScheduledResolution) {
+                const { resolveOptions } = request;
+                const promotions = promotionsByPackageName.get(resolveOptions.name);
+                const linkedBundle = promotions === undefined
                     ? await dependencies.packageProcessor.resolveAndLink(resolveOptions)
                     : await dependencies
                         .packageProcessor
-                        .resolveAndLinkWithPromotedDeclarationCompanions(resolveOptions, promotedSourcePaths);
-                return {
-                    name: resolveOptions.name,
-                    linkedBundle,
-                    resolveOptions
-                };
+                        .resolveAndLinkWithPromotedDeclarationCompanions(resolveOptions, promotions.candidates);
+                return { ...request, linkedBundle };
+            },
+            function ({ resolveOptions }) {
+                return resolveOptions.name;
             }
         ),
         selectNext(input) {
@@ -106,16 +146,17 @@ async function resolvePackagesWithPromotions(
 export async function resolvePackages(
     dependencies: PackageResolutionDependencies,
     configuration: ValidConfigurationWithoutRegistryResult
-): Promise<Result<readonly LinkedPackage[], PartialError<LinkedPackage>>> {
+): Promise<CompleteResolutionResult> {
     const firstPassResult = await resolvePackagesWithPromotions(dependencies, configuration, new Map(), true);
     if (firstPassResult.isErr) {
-        return firstPassResult;
+        return Result.err(firstPassResult.error);
     }
 
-    const promotedSourcePathsByPackageName = collectPromotedSourcePathsByPackageName(firstPassResult.value);
-    if (!hasPromotionCandidates(promotedSourcePathsByPackageName)) {
-        return firstPassResult;
-    }
-
-    return await resolvePackagesWithPromotions(dependencies, configuration, promotedSourcePathsByPackageName, false);
+    const promotionsByPackageName = collectPromotionsByPackageName(firstPassResult.value);
+    const resolved = promotionsByPackageName.size === 0
+        ? firstPassResult
+        : await resolvePackagesWithPromotions(dependencies, configuration, promotionsByPackageName, false);
+    return resolved.map(function (generations): LinkedPackageSchedule {
+        return { [completedResolution]: { configuration, generations } };
+    });
 }

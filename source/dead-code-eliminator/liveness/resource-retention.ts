@@ -21,7 +21,6 @@ function shouldSeedResource(resource: AnalyzedBundleResource, rootPaths: Readonl
     const { targetFilePath } = resource.fileDescription;
     return (
         rootPaths.has(targetFilePath) ||
-        resource.isExplicitlyIncluded ||
         !isRuntimeCodeTargetPath(targetFilePath) && !isDeclarationCodeTargetPath(targetFilePath) ||
         resourceHasSurvivingRuntime(resource)
     );

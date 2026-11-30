@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { Result } from 'true-myth';
 import type { PreviewPackage } from '../report/preview/preview-package.ts';
 import type { FileManager } from '../file-manager/file-manager.ts';
-import type { BuildAndPublishResult } from '../packtory/package-processor.ts';
+import type { BuildAndPublishResult } from '../packtory/package-publication.ts';
 import type { ArtifactEntry } from '../progress/progress-broadcaster.ts';
 import type { BuildReport, PackageReport } from '../report/aggregator/report-types.ts';
 import {
@@ -14,7 +14,8 @@ import {
     createAnalyzedResource,
     createArtifactEntryFixture,
     createBuildReportFixture,
-    createBuildResultFixture
+    createBuildResultFixture,
+    type PreviewBuildOptionOverrides
 } from './preview-fixtures.ts';
 
 export const eliminatedUnusedFile = {
@@ -35,7 +36,7 @@ type SingleArtifactDocumentOptions = {
     readonly dryRun?: boolean;
 };
 
-export function buildResult(overrides: Parameters<typeof createBuildResultFixture>[0] = {}): BuildAndPublishResult {
+export function buildResult(overrides: PreviewBuildOptionOverrides = {}): BuildAndPublishResult {
     return createBuildResultFixture({
         contents: [
             createAnalyzedResource({

@@ -1,80 +1,46 @@
 import assert from 'node:assert';
+import path from 'node:path';
 import { suite, test } from 'mocha';
-import { bundleResource } from '../test-libraries/bundle-fixtures.ts';
-import { buildResolvedRoots } from './bundle-resource-lookup.ts';
+import type { LocalFile } from '../dependency-scanner/dependency-graph.ts';
+import type { TransferableFileDescription } from '../file-manager/file-description.ts';
+import { requestBundleRoots } from './bundle-resource-lookup.ts';
 
-const javaScriptResource = bundleResource('/source/index.ts', { targetFilePath: 'index.js', moduleReferences: [] });
-const declarationResource = bundleResource('/source/index.d.ts', {
-    targetFilePath: 'index.d.ts',
-    moduleReferences: []
-});
+function localFile(filePath: string): LocalFile {
+    return { filePath, targetFilePath: path.basename(filePath), directDependencies: new Set(), moduleReferences: [] };
+}
+
+async function loadRoot(file: LocalFile): Promise<TransferableFileDescription> {
+    return {
+        inputFilePath: file.filePath,
+        targetFilePath: file.targetFilePath,
+        content: '',
+        isExecutable: false
+    };
+}
+
+const requests = { javaScript: localFile, declaration: localFile, json: localFile };
 
 suite('bundle-resource-lookup', function () {
-    test('resolves JSON and declaration-only roots without JavaScript resources', function () {
-        const jsonResource = bundleResource('/source/config.json', { targetFilePath: 'config.json' });
-        const result = buildResolvedRoots({
-            roots: { types: { declarationFile: '/source/index.d.ts' }, config: { json: '/source/config.json' } },
-            surface: { mode: 'implicit', defaultModuleRoot: 'types' }
-        }, [ declarationResource, jsonResource ]);
-        assert.deepStrictEqual(result, {
-            types: { declarationFile: declarationResource.fileDescription },
-            config: { json: jsonResource.fileDescription }
-        });
+    test('loads JSON and declaration-only roots from their scanned files', async function () {
+        const load = requestBundleRoots(
+            { types: { declarationFile: '/source/index.d.ts' }, config: { json: '/source/config.json' } },
+            requests
+        );
+        const result = await load(loadRoot);
+
+        assert.strictEqual(result.types?.declarationFile?.inputFilePath, '/source/index.d.ts');
+        assert.strictEqual(result.config?.json?.inputFilePath, '/source/config.json');
     });
 
-    test('buildResolvedRoots returns one entry per declared root', function () {
-        const normalized = {
-            roots: {
-                main: { javaScript: '/source/index.ts' }
-            },
-            surface: undefined as never
-        };
+    test('loads an explicitly declared companion and keeps an undeclared companion absent', async function () {
+        const load = requestBundleRoots({
+            script: { javaScript: '/source/index.js', declarationFile: '/source/index.d.ts' },
+            onlyScript: { javaScript: '/source/index.js' }
+        }, requests);
+        const result = await load(loadRoot);
 
-        const result = buildResolvedRoots(normalized, [ javaScriptResource ]);
-
-        assert.deepStrictEqual(Object.keys(result), [ 'main' ]);
-    });
-
-    test('buildResolvedRoots attaches the matching declaration file when one is declared', function () {
-        const normalized = {
-            roots: {
-                main: { javaScript: '/source/index.ts', declarationFile: '/source/index.d.ts' }
-            },
-            surface: undefined as never
-        };
-
-        const result = buildResolvedRoots(normalized, [ javaScriptResource, declarationResource ]);
-
-        assert.strictEqual(result.main?.declarationFile?.inputFilePath, '/source/index.d.ts');
-    });
-
-    test('buildResolvedRoots leaves declarationFile undefined when none is declared', function () {
-        const normalized = {
-            roots: {
-                main: { javaScript: '/source/index.ts' }
-            },
-            surface: undefined as never
-        };
-
-        const result = buildResolvedRoots(normalized, [ javaScriptResource ]);
-
-        assert.strictEqual(result.main?.declarationFile, undefined);
-    });
-
-    test('buildResolvedRoots throws when no resource exposes the declared js path', function () {
-        const normalized = {
-            roots: {
-                main: { javaScript: '/source/missing.ts' }
-            },
-            surface: undefined as never
-        };
-
-        try {
-            buildResolvedRoots(normalized, [ javaScriptResource ]);
-            assert.fail('expected buildResolvedRoots to throw');
-        } catch (error) {
-            assert.ok(error instanceof Error);
-            assert.strictEqual(error.message, 'Failed to resolve resource for root /source/missing.ts');
-        }
+        assert.strictEqual(result.script?.javaScript?.targetFilePath, 'index.js');
+        assert.strictEqual(result.script.declarationFile?.targetFilePath, 'index.d.ts');
+        assert.strictEqual(result.onlyScript?.declarationFile, undefined);
     });
 });

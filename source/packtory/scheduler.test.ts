@@ -2,29 +2,31 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Result } from 'true-myth';
-import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
 import { noPublication } from '../bundle-emitter/publication-outcome.ts';
+import type { PackageDependencyPlan } from '../configuration/package-graph-builder.ts';
 import {
     validateConfigurationWithoutRegistry,
     type ValidConfigurationWithoutRegistryResult
 } from '../configuration/validation.ts';
 import { rejectWithNonError } from '../test-libraries/non-error-failures.ts';
-import { getErrorResult } from '../test-libraries/result-helpers.ts';
+import type { ResolvedBundleDependencies } from './options/bundle-dependency-resolution.ts';
 import { createScheduler, type Scheduler as SchedulerType } from './scheduler.ts';
 
 type EmitCallArguments = readonly [string, unknown];
+type SchedulerEmit = SinonSpy<EmitCallArguments, void>;
 type PackageNameResult = { readonly packageName: string; };
 type SchedulerFixture = {
     readonly scheduler: SchedulerType;
-    readonly emit: SinonSpy;
+    readonly emit: SchedulerEmit;
 };
 type ExecutionSnapshot = {
-    readonly existing: readonly string[];
+    readonly dependencies: ResolvedBundleDependencies<string>;
     readonly packageName: string;
 };
 type CreateOptionsContext = {
-    readonly existing: readonly string[];
-    readonly packageName: string;
+    readonly completedDependencies: ResolvedBundleDependencies<string>;
+    readonly configuration: ValidConfigurationWithoutRegistryResult;
+    readonly packagePlan: PackageDependencyPlan;
 };
 type PackageExecutionSnapshots = {
     readonly snapshots: readonly ExecutionSnapshot[];
@@ -59,7 +61,7 @@ function createValidatedConfiguration(
 }
 
 function createTestScheduler(): SchedulerFixture {
-    const emit = fake();
+    const emit = fake<EmitCallArguments, undefined>();
     return {
         scheduler: createScheduler({
             progressBroadcastProvider: {
@@ -75,25 +77,23 @@ function createTestScheduler(): SchedulerFixture {
     };
 }
 
-function getEmitCallArguments(emit: SinonSpy): readonly EmitCallArguments[] {
+function getEmitCallArguments(emit: SchedulerEmit): readonly EmitCallArguments[] {
     return emit.getCalls().map(function (call) {
-        return call.args as unknown as EmitCallArguments;
+        return call.args;
     });
 }
 
-function createPackageExecutionSnapshots(
-    configuration: ValidConfigurationWithoutRegistryResult
-): PackageExecutionSnapshots {
+function createPackageExecutionSnapshots(): PackageExecutionSnapshots {
     const snapshots: ExecutionSnapshot[] = [];
     const configurations: unknown[] = [];
     const createOptions = fake(
         function (context: CreateOptionsContext) {
             snapshots.push({
-                packageName: context.packageName,
-                existing: Array.from(context.existing)
+                packageName: context.packagePlan.packageConfiguration.name,
+                dependencies: context.completedDependencies
             });
-            configurations.push(configuration);
-            return { packageName: context.packageName, existing: Array.from(context.existing) };
+            configurations.push(context.configuration);
+            return { packageName: context.packagePlan.packageConfiguration.name };
         }
     );
     const execute = fake(async function (context: PackageNameResult) {
@@ -104,15 +104,17 @@ function createPackageExecutionSnapshots(
 }
 
 suite('scheduler', function () {
-    test('runForEachScheduledPackage() emits scheduled events per default and passes previous generation results into createOptions()', async function () {
+    test('linking receives direct dependency groups and emits requested events', async function () {
         const { scheduler, emit } = createTestScheduler();
         const configuration = createValidatedConfiguration([
             { name: 'dependency', roots: { main: { javaScript: 'dependency.js' } } },
             { name: 'package-a', roots: { main: { javaScript: 'entry.js' } }, bundleDependencies: [ 'dependency' ] }
         ]);
-        const { snapshots, configurations, createOptions, execute } = createPackageExecutionSnapshots(configuration);
-
+        const { snapshots, configurations, createOptions, execute } = createPackageExecutionSnapshots();
         const result = await scheduler.runForEachScheduledPackage({
+            mode: 'dependent',
+            dependencyScope: 'direct',
+            emitScheduledEvents: true,
             configuration,
             createOptions,
             execute,
@@ -121,10 +123,16 @@ suite('scheduler', function () {
             }
         });
 
-        assert.deepStrictEqual(result, Result.ok([ 'dependency-result', 'package-a-result' ]));
+        assert.deepStrictEqual(result, Result.ok([ [ 'dependency-result' ], [ 'package-a-result' ] ]));
         assert.deepStrictEqual(snapshots, [
-            { packageName: 'dependency', existing: [] },
-            { packageName: 'package-a', existing: [ 'dependency-result' ] }
+            {
+                packageName: 'dependency',
+                dependencies: { bundleDependencies: [], bundlePeerDependencies: [] }
+            },
+            {
+                packageName: 'package-a',
+                dependencies: { bundleDependencies: [ 'dependency-result' ], bundlePeerDependencies: [] }
+            }
         ]);
         assert.deepStrictEqual(configurations, [ configuration, configuration ]);
         assert.deepStrictEqual(getEmitCallArguments(emit), [
@@ -133,24 +141,18 @@ suite('scheduler', function () {
         ]);
     });
 
-    test('runForEachScheduledPackage() can disable scheduled events and emits done events from createProgressEvent()', async function () {
+    test('runForEachScheduledPackage() reports independent package completion without scheduling events', async function () {
         const { scheduler, emit } = createTestScheduler();
 
         const result = await scheduler.runForEachScheduledPackage({
-            configuration: createValidatedConfiguration([ {
-                name: 'package-a',
-                roots: { main: { javaScript: 'entry.js' } }
-            } ]),
-            createOptions(context) {
-                return context.packageName;
+            mode: 'independent',
+            packageGenerations: [ [ 'package-a' ] ],
+            packageName(packageName: string) {
+                return packageName;
             },
             async execute(packageName) {
                 return { packageName };
             },
-            selectNext(input) {
-                return input.result.packageName;
-            },
-            emitScheduledEvents: false,
             createProgressEvent(input) {
                 return {
                     version: '1.0.0',
@@ -160,7 +162,7 @@ suite('scheduler', function () {
             }
         });
 
-        assert.deepStrictEqual(result, Result.ok([ { packageName: 'package-a' } ]));
+        assert.deepStrictEqual(result, Result.ok([ [ { packageName: 'package-a' } ] ]));
         assert.deepStrictEqual(getEmitCallArguments(emit), [
             [
                 'done',
@@ -179,14 +181,19 @@ suite('scheduler', function () {
             return `${context.packageName}-result`;
         });
 
+        const configuration = createValidatedConfiguration([
+            { name: 'root', roots: { main: { javaScript: 'root.js' } } },
+            { name: 'package-a', roots: { main: { javaScript: 'package-a.js' } }, bundleDependencies: [ 'root' ] },
+            { name: 'package-b', roots: { main: { javaScript: 'package-b.js' } }, bundleDependencies: [ 'root' ] }
+        ]);
         const result = await scheduler.runForEachScheduledPackage({
-            configuration: createValidatedConfiguration([
-                { name: 'root', roots: { main: { javaScript: 'root.js' } } },
-                { name: 'package-a', roots: { main: { javaScript: 'package-a.js' } }, bundleDependencies: [ 'root' ] },
-                { name: 'package-b', roots: { main: { javaScript: 'package-b.js' } }, bundleDependencies: [ 'root' ] }
-            ]),
+            mode: 'dependent',
+            dependencyScope: 'closure',
+            emitScheduledEvents: true,
+            configuration,
+            packageGenerations: configuration.dependencyTopology.generations,
             createOptions(context) {
-                return { packageName: context.packageName };
+                return { packageName: context.packagePlan.packageConfiguration.name };
             },
             execute,
             selectNext(input) {
@@ -201,15 +208,14 @@ suite('scheduler', function () {
             }
         });
 
-        const error = getErrorResult(result, 'Expected result to be an error');
-        assertDeepSubset(error, {
-            skipped: [],
-            succeeded: [ 'root-result', 'package-a-result' ],
-            failures: {
-                length: 1
-            }
-        });
-        assert.strictEqual(error.failures[0]?.message, 'package-b failed');
+        assert.deepStrictEqual(
+            result,
+            Result.err({
+                skipped: [],
+                succeededGenerations: [ [ 'root-result' ], [ 'package-a-result' ] ],
+                failures: [ new Error('package-b failed') ]
+            })
+        );
         const emitCalls = getEmitCallArguments(emit);
         assert.deepStrictEqual(emitCalls.slice(0, 4), [
             [ 'scheduled', { packageName: 'root' } ],
@@ -244,8 +250,8 @@ suite('scheduler', function () {
         const executed: string[] = [];
         const configuration = createValidatedConfiguration([
             { name: 'root', roots: { main: { javaScript: 'root.js' } } },
-            { name: 'healthy', roots: { main: { javaScript: 'healthy.js' } }, bundleDependencies: [ 'root' ] },
             { name: 'failed', roots: { main: { javaScript: 'failed.js' } }, bundleDependencies: [ 'root' ] },
+            { name: 'healthy', roots: { main: { javaScript: 'healthy.js' } }, bundleDependencies: [ 'root' ] },
             {
                 name: 'independent',
                 roots: { main: { javaScript: 'independent.js' } },
@@ -261,9 +267,12 @@ suite('scheduler', function () {
         const failure = new Error('publication failed');
 
         const result = await scheduler.runForEachScheduledPackage({
+            mode: 'dependent',
+            dependencyScope: 'closure',
             configuration,
+            packageGenerations: configuration.dependencyTopology.generations,
             createOptions(context) {
-                return context.packageName;
+                return context.packagePlan.packageConfiguration.name;
             },
             async execute(packageName) {
                 executed.push(packageName);
@@ -284,12 +293,15 @@ suite('scheduler', function () {
         const skipped = [ 'independent', 'dependent', 'transitive' ].map(function (packageName) {
             return { packageName, reason: 'An earlier dependency generation failed' };
         });
-        assert.deepStrictEqual(executed, [ 'root', 'healthy', 'failed' ]);
-        assert.deepStrictEqual(getErrorResult(result, 'Expected a partial failure'), {
-            succeeded: [ 'root', 'healthy' ],
-            failures: [ failure ],
-            skipped
-        });
+        assert.deepStrictEqual(executed, [ 'root', 'failed', 'healthy' ]);
+        assert.deepStrictEqual(
+            result,
+            Result.err({
+                succeededGenerations: [ [ 'root' ], [ 'healthy' ] ],
+                failures: [ failure ],
+                skipped
+            })
+        );
         assert.deepStrictEqual(
             getEmitCallArguments(emit).toSorted(function ([ left ], [ right ]) {
                 return left.localeCompare(right);
@@ -318,13 +330,18 @@ suite('scheduler', function () {
     test('runForEachScheduledPackage() converts non-Error throws into an unknown error event', async function () {
         const { scheduler, emit } = createTestScheduler();
 
+        const configuration = createValidatedConfiguration([ {
+            name: 'package-a',
+            roots: { main: { javaScript: 'entry.js' } }
+        } ]);
         const result = await scheduler.runForEachScheduledPackage({
-            configuration: createValidatedConfiguration([ {
-                name: 'package-a',
-                roots: { main: { javaScript: 'entry.js' } }
-            } ]),
+            mode: 'dependent',
+            dependencyScope: 'closure',
+            emitScheduledEvents: true,
+            configuration,
+            packageGenerations: configuration.dependencyTopology.generations,
             createOptions(context) {
-                return context.packageName;
+                return context.packagePlan.packageConfiguration.name;
             },
             async execute() {
                 return rejectWithNonError('not-an-error');
@@ -334,7 +351,7 @@ suite('scheduler', function () {
             }
         });
 
-        getErrorResult(result, 'Expected result to be an error');
+        assert.strictEqual(result.isErr, true);
         assert.deepStrictEqual(getEmitCallArguments(emit), [
             [ 'scheduled', { packageName: 'package-a' } ],
             [ 'error', { packageName: 'package-a', error: new Error('Unknown error') } ]

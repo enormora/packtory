@@ -28,12 +28,3 @@ export async function validateVendorEntrySource(
         );
     }
 }
-
-export function applyPrefixToVendorEntry(prefix: string, entry: VendorEntry): VendorEntry {
-    return {
-        sourceAbsolutePath: entry.sourceAbsolutePath,
-        sourcePackageRootPath: entry.sourcePackageRootPath,
-        targetRelativePath: `${prefix}/${entry.targetRelativePath}`,
-        isExecutable: entry.isExecutable
-    };
-}

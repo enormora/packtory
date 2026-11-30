@@ -125,8 +125,8 @@ function createReleasePullRequestClientFixture(
                 : { event: 'workflow_dispatch' as const, observedRunIdentifiers: [ 1 ], runIdentifier: 1 };
         }),
         getBranchHeadHash: fake.resolves('main-head'),
-        getPullRequest: fake.resolves(undefined as never),
-        getPullRequestHead: fake.resolves(undefined as never),
+        getPullRequest: fake.rejects(new Error('No pull request is configured for this test')),
+        getPullRequestHead: fake.rejects(new Error('No pull request head is configured for this test')),
         listCommitPullRequests: fake.resolves([]),
         readWorkflowRunResult: fake.resolves({
             conclusion: 'success',
@@ -206,7 +206,7 @@ function createPacktoryFixture(overrides: Overrides): CommandLineInterfaceRunner
                 })
             )
         ),
-        buildAndPublishAll: overrides.buildAndPublishAll ?? fake.resolves(undefined as never),
+        buildAndPublishAll: overrides.buildAndPublishAll ?? fake.resolves(toOutcome(Result.ok([]))),
         diffAgainstLatestPublished: overrides.diffAgainstLatestPublished ??
             fake.resolves(toReleaseDiffOutcome(Result.ok([]))),
         inspectPackageDependencies: createInspectPackageDependenciesFixture(overrides),

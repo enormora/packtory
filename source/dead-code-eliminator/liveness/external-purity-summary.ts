@@ -10,7 +10,8 @@ import {
     type PropertyAssignment,
     type SourceFile,
     type Statement,
-    type VariableDeclaration
+    type VariableDeclaration,
+    type VariableStatement
 } from 'ts-morph';
 import { constant } from 'remeda';
 import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
@@ -29,6 +30,7 @@ import {
 export type ExportPurity = 'pure-callable' | 'pure-object' | 'unknown';
 
 type ExportPath = ImportedExpressionOrigin['path'];
+type RequestedExportPath = readonly [string, ...ExportPath];
 type ExportEntry = { readonly path: ExportPath; readonly purity: ExportPurity; };
 type ExternalPuritySummary = { readonly exports: ReadonlyMap<string, ExportEntry>; };
 
@@ -38,12 +40,10 @@ type ExportPurityRecorder = {
     readonly set: (key: ExportPath, value: ExportPurity) => unknown;
 };
 
-type SummaryCache = {
-    readonly get: (filePath: string) => ExternalPuritySummary | undefined;
-    readonly set: (filePath: string, summary: ExternalPuritySummary) => unknown;
-};
-
-type ExternalPuritySummaryBuilder = (sourceFile: SourceFile, requestedPath: ExportPath) => ExternalPuritySummary;
+type ExternalPuritySummaryBuilder = (
+    sourceFile: SourceFile,
+    requestedPath: RequestedExportPath
+) => ExternalPuritySummary;
 type ObjectEntriesCollector = (
     exportName: ExportPath,
     initializer: ObjectLiteralExpression
@@ -51,13 +51,17 @@ type ObjectEntriesCollector = (
 
 type SummaryContext = {
     readonly sourceFile: SourceFile;
-    readonly requestedPath: ExportPath;
+    readonly requestedPath: RequestedExportPath;
     readonly namespaces: ReadonlyMap<string, string>;
     readonly exportPurities: ExportPurityRecorder;
     readonly buildSummary: ExternalPuritySummaryBuilder;
 };
 
 type SupportedObjectProperty = MethodDeclaration | PropertyAssignment;
+
+function isNamedExportPath(path: ExportPath): path is RequestedExportPath {
+    return typeof path[0] === 'string';
+}
 
 function isProjectSummaryStore(value: unknown): value is Map<string, ExternalPuritySummary> {
     return value instanceof Map;
@@ -173,6 +177,12 @@ function variableExportIsStable(declaration: VariableDeclaration): boolean {
         bindingShapeIsStable(identifier, constant(false));
 }
 
+function* callableExportEntries(name: string, builder: BuilderFunction): Iterable<ExportPurityEntry> {
+    const path = [ name ];
+    yield [ path, callablePurity(builder) ];
+    yield* builderReturnObjectEntries(path, builder, objectLiteralExportEntries);
+}
+
 function* variableExportEntries(declaration: VariableDeclaration): Iterable<ExportPurityEntry> {
     if (!variableExportIsStable(declaration)) {
         return;
@@ -183,8 +193,7 @@ function* variableExportEntries(declaration: VariableDeclaration): Iterable<Expo
         yield* objectLiteralExportEntries([ name ], initializer);
     }
     if (TypeScriptMorphNode.isFunctionExpression(initializer) || TypeScriptMorphNode.isArrowFunction(initializer)) {
-        yield [ [ name ], callablePurity(initializer) ];
-        yield* builderReturnObjectEntries([ name ], initializer, objectLiteralExportEntries);
+        yield* callableExportEntries(name, initializer);
     }
 }
 
@@ -206,7 +215,7 @@ function mergeExports(context: SummaryContext, prefix: string, source: ReadonlyM
 function resolvedModuleSummary(
     context: SummaryContext,
     moduleSpecifier: string,
-    requestedPath: ExportPath
+    requestedPath: RequestedExportPath
 ): ExternalPuritySummary | undefined {
     const target = resolveRuntimeModule(moduleSpecifier, context.sourceFile);
     return target === undefined ? undefined : context.buildSummary(target, requestedPath);
@@ -280,9 +289,15 @@ function mergeNamespaceExports(context: SummaryContext, exportedName: string, mo
     if (exportedName !== context.requestedPath[0]) {
         return;
     }
-    const summary = resolvedModuleSummary(context, moduleSpecifier, context.requestedPath.slice(1));
-    if (summary !== undefined) {
-        mergeExports(context, exportedName, summary.exports);
+    const target = resolveRuntimeModule(moduleSpecifier, context.sourceFile);
+    if (target === undefined) {
+        return;
+    }
+    const nestedPath = context.requestedPath.slice(1);
+    if (isNamedExportPath(nestedPath)) {
+        mergeExports(context, exportedName, context.buildSummary(target, nestedPath).exports);
+    } else {
+        context.exportPurities.set([ exportedName ], 'pure-object');
     }
 }
 
@@ -327,32 +342,22 @@ function mergeExportDeclaration(context: SummaryContext, declaration: ExportDecl
     mergeLocalExportDeclaration(context, declaration);
 }
 
-function isRequestedFunctionExport(statement: Statement, context: SummaryContext): statement is FunctionDeclaration {
-    return TypeScriptMorphNode.isFunctionDeclaration(statement) &&
-        statement.getName() === context.requestedPath[0] && statement.isExported();
-}
-
-function addFunctionExport(statement: Statement, context: SummaryContext): void {
-    if (!isRequestedFunctionExport(statement, context)) {
+function addFunctionExport(statement: FunctionDeclaration, context: SummaryContext): void {
+    if (!statement.isExported()) {
         return;
     }
-    const name = statement.getNameNodeOrThrow();
-    if (bindingValueIsStable(name)) {
-        context.exportPurities.set([ name.getText() ], callablePurity(statement));
-        for (
-            const [ path, purity ] of builderReturnObjectEntries(
-                [ name.getText() ],
-                statement,
-                objectLiteralExportEntries
-            )
-        ) {
-            context.exportPurities.set(path, purity);
-        }
+    const name = statement.getNameNode();
+    const [ requestedName ] = context.requestedPath;
+    if (name?.getText() !== requestedName || !bindingValueIsStable(name)) {
+        return;
+    }
+    for (const [ path, purity ] of callableExportEntries(requestedName, statement)) {
+        context.exportPurities.set(path, purity);
     }
 }
 
-function addVariableStatementExports(statement: Statement, context: SummaryContext): void {
-    if (!TypeScriptMorphNode.isVariableStatement(statement) || !statement.hasExportKeyword()) {
+function addVariableStatementExports(statement: VariableStatement, context: SummaryContext): void {
+    if (!statement.hasExportKeyword()) {
         return;
     }
     for (const declaration of statement.getDeclarations()) {
@@ -363,16 +368,18 @@ function addVariableStatementExports(statement: Statement, context: SummaryConte
 }
 
 function mergeStatementExports(context: SummaryContext, statement: Statement): void {
-    addFunctionExport(statement, context);
-    addVariableStatementExports(statement, context);
-    if (TypeScriptMorphNode.isExportDeclaration(statement)) {
+    if (TypeScriptMorphNode.isFunctionDeclaration(statement)) {
+        addFunctionExport(statement, context);
+    } else if (TypeScriptMorphNode.isVariableStatement(statement)) {
+        addVariableStatementExports(statement, context);
+    } else if (TypeScriptMorphNode.isExportDeclaration(statement)) {
         mergeExportDeclaration(context, statement);
     }
 }
 
 function summaryContext(
     sourceFile: SourceFile,
-    requestedPath: ExportPath,
+    requestedPath: RequestedExportPath,
     exportPurities: ExportPurityRecorder,
     buildSummary: ExternalPuritySummaryBuilder
 ): SummaryContext {
@@ -385,33 +392,34 @@ function summaryContext(
     };
 }
 
-function createExternalPuritySummary(
+function inspectExports(
     sourceFile: SourceFile,
-    requestedPath: ExportPath,
-    cache: SummaryCache,
+    requestedPath: RequestedExportPath,
+    exportPurities: ExportPurityRecorder,
     buildSummary: ExternalPuritySummaryBuilder
-): ExternalPuritySummary {
-    const exportPurities = new Map<string, ExportEntry>();
-    const summary: ExternalPuritySummary = { exports: exportPurities };
-    cache.set(JSON.stringify([ sourceFile.getFilePath(), requestedPath ]), summary);
-    if (requestedPath.length === 0) {
-        return summary;
-    }
-    const context = summaryContext(sourceFile, requestedPath, {
-        set(path, purity) {
-            exportPurities.set(JSON.stringify(path), { path, purity });
-        }
-    }, buildSummary);
+): void {
+    const context = summaryContext(sourceFile, requestedPath, exportPurities, buildSummary);
     for (const statement of sourceFile.getStatements()) {
         mergeStatementExports(context, statement);
     }
-    return summary;
 }
 
-function buildExternalPuritySummary(sourceFile: SourceFile, requestedPath: ExportPath): ExternalPuritySummary {
+function buildExternalPuritySummary(sourceFile: SourceFile, requestedPath: RequestedExportPath): ExternalPuritySummary {
     const cache = projectSummaryCache(sourceFile.getProject());
-    const cached = cache.get(JSON.stringify([ sourceFile.getFilePath(), requestedPath ]));
-    return cached ?? createExternalPuritySummary(sourceFile, requestedPath, cache, buildExternalPuritySummary);
+    const cacheKey = JSON.stringify([ sourceFile.getFilePath(), requestedPath ]);
+    const cached = cache.get(cacheKey);
+    if (cached !== undefined) {
+        return cached;
+    }
+    const exportPurities = new Map<string, ExportEntry>();
+    const summary: ExternalPuritySummary = { exports: exportPurities };
+    cache.set(cacheKey, summary);
+    inspectExports(sourceFile, requestedPath, {
+        set(path, purity) {
+            exportPurities.set(JSON.stringify(path), { path, purity });
+        }
+    }, buildExternalPuritySummary);
+    return summary;
 }
 
 function exportKey(origin: ImportedExpressionOrigin): string {
@@ -424,7 +432,7 @@ export function exportPurityForOrigin(
     resolveModule: RuntimeModuleResolver
 ): ExportPurity {
     const sourceFile = resolveModule(origin.from, containingSourceFile);
-    if (sourceFile === undefined) {
+    if (sourceFile === undefined || !isNamedExportPath(origin.path)) {
         return 'unknown';
     }
     return buildExternalPuritySummary(sourceFile, origin.path).exports.get(exportKey(origin))?.purity ?? 'unknown';
@@ -436,7 +444,7 @@ export function exportHasPureObjectReturnForOrigin(
     resolveModule: RuntimeModuleResolver
 ): boolean {
     const sourceFile = resolveModule(origin.from, containingSourceFile);
-    if (sourceFile === undefined) {
+    if (sourceFile === undefined || !isNamedExportPath(origin.path)) {
         return false;
     }
     const requestedPath = callResultPath(origin.path);

@@ -1,7 +1,13 @@
 import assert from 'node:assert';
+import { Package, type Problem } from '@arethetypeswrong/core';
+import { problemKindInfo as problemKindInformation } from '@arethetypeswrong/core/problems';
 import { suite, test } from 'mocha';
-import { fake, stub, type SinonSpy, type SinonStub } from 'sinon';
+import { fake, type SinonSpy } from 'sinon';
 import { checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
+import {
+    analyzedPackageResolution,
+    untypedPackageResolution
+} from '../../test-libraries/package-resolution-fixtures.ts';
 import {
     createPackageResolutionAnalyzer,
     type PackageResolutionAnalyzer,
@@ -9,31 +15,27 @@ import {
     type PackageResolutionReport
 } from './type-script-package-resolution.ts';
 
-type FakeAnalysis = {
-    readonly types: unknown;
-    readonly entrypoints: Readonly<Record<string, unknown>>;
-    readonly problems: readonly { readonly kind: string; }[];
-};
-
+type CheckPackage = PackageResolutionDependencies['checkPackage'];
 type Overrides = {
-    readonly TypesPackage?: SinonStub;
-    readonly checkPackage?: SinonSpy;
-    readonly problemAffectsResolutionKind?: SinonSpy;
-    readonly problemAffectsEntrypointResolution?: SinonSpy;
+    readonly checkPackage?: SinonSpy<Parameters<CheckPackage>, ReturnType<CheckPackage>>;
+    readonly problemAffectsResolutionKind?: PackageResolutionDependencies['problemAffectsResolutionKind'];
+    readonly problemAffectsEntrypointResolution?: PackageResolutionDependencies['problemAffectsEntrypointResolution'];
 };
 
-const problemKindInformation = {
-    CommonJavaScriptResolvesToEcmaScriptModule: { shortDescription: 'Missing `export =`' }
+const commonJavaScriptResolvesToEcmaScriptModule: Problem = {
+    kind: 'CJSResolvesToESM',
+    entrypoint: './feature',
+    resolutionKind: 'bundler'
 };
 
 function analyzerFor(overrides: Overrides = {}): PackageResolutionAnalyzer {
     const {
-        TypesPackage = stub().returns({ isTypesPackage: true }),
-        checkPackage = fake.resolves({ types: false }),
+        checkPackage = fake.resolves(untypedPackageResolution),
         problemAffectsResolutionKind = fake.returns(true),
         problemAffectsEntrypointResolution = fake.returns(true)
     } = overrides;
-    const fakeDependencies = {
+
+    return createPackageResolutionAnalyzer({
         storage: {
             async read() {
                 return null;
@@ -42,23 +44,12 @@ function analyzerFor(overrides: Overrides = {}): PackageResolutionAnalyzer {
                 return false;
             }
         },
-        Package: TypesPackage,
+        Package,
         checkPackage,
         problemKindInformation,
         problemAffectsResolutionKind,
         problemAffectsEntrypointResolution
-    } as unknown as PackageResolutionDependencies;
-
-    return createPackageResolutionAnalyzer(fakeDependencies);
-}
-
-function analysis(overrides: Partial<FakeAnalysis> = {}): FakeAnalysis {
-    return {
-        types: { kind: 'included' },
-        entrypoints: { '.': {}, './feature': {} },
-        problems: [],
-        ...overrides
-    };
+    });
 }
 
 async function analyzeWith(overrides: Overrides): Promise<PackageResolutionReport> {
@@ -70,31 +61,41 @@ async function analyzeWith(overrides: Overrides): Promise<PackageResolutionRepor
 
 suite('type-script-package-resolution', function () {
     test('checks an in-memory package built from the manifest and every packaged file', async function () {
-        const TypesPackage = stub().returns({ isTypesPackage: true });
-        const checkPackage = fake.resolves({ types: false });
+        const checkPackage = fake(async function (typesPackage: Package) {
+            const { packageName, packageVersion } = typesPackage;
+            assert.strictEqual(packageName, 'package');
+            assert.strictEqual(packageVersion, '0.0.0');
+            assert.deepStrictEqual(
+                typesPackage.listFiles().toSorted(function (left, right) {
+                    return left.localeCompare(right);
+                }),
+                [
+                    '/node_modules/package/index.d.ts',
+                    '/node_modules/package/package.json'
+                ]
+            );
+            assert.strictEqual(typesPackage.readFile('/node_modules/package/package.json'), '{"name":"package"}');
+            assert.strictEqual(
+                typesPackage.readFile('/node_modules/package/index.d.ts'),
+                'export declare const value: number;'
+            );
+            return untypedPackageResolution;
+        });
 
-        await analyzeWith({ TypesPackage, checkPackage });
-
-        assert.strictEqual(TypesPackage.calledWithNew(), true);
-        assert.deepStrictEqual(TypesPackage.args, [ [
-            {
-                '/node_modules/package/package.json': '{"name":"package"}',
-                '/node_modules/package/index.d.ts': 'export declare const value: number;'
-            },
-            'package',
-            '0.0.0'
-        ] ]);
-        assert.deepStrictEqual(checkPackage.args, [ [ { isTypesPackage: true } ] ]);
+        await analyzeWith({ checkPackage });
+        assert.strictEqual(checkPackage.callCount, 1);
     });
 
     test('reports missing declarations when the package exposes no types', async function () {
-        const report = await analyzeWith({ checkPackage: fake.resolves({ types: false }) });
+        const report = await analyzeWith({ checkPackage: fake.resolves(untypedPackageResolution) });
 
         assert.deepStrictEqual(report, { kind: 'missing-declarations' });
     });
 
     test('reports the declared entrypoints and no problems for a package without problems', async function () {
-        const report = await analyzeWith({ checkPackage: fake.resolves(analysis()) });
+        const report = await analyzeWith({
+            checkPackage: fake.resolves(analyzedPackageResolution('package', [ '.', './feature' ], []))
+        });
 
         assert.deepStrictEqual(report, { kind: 'analyzed', entrypoints: [ '.', './feature' ], problems: [] });
     });
@@ -102,7 +103,9 @@ suite('type-script-package-resolution', function () {
     test('reports the resolution kinds and entrypoints a problem affects', async function () {
         const report = await analyzeWith({
             checkPackage: fake.resolves(
-                analysis({ problems: [ { kind: 'CommonJavaScriptResolvesToEcmaScriptModule' } ] })
+                analyzedPackageResolution('package', [ '.', './feature' ], [
+                    commonJavaScriptResolvesToEcmaScriptModule
+                ])
             ),
             problemAffectsResolutionKind: fake(function (_problem: unknown, resolutionKind: string) {
                 return resolutionKind === 'bundler';
@@ -117,8 +120,8 @@ suite('type-script-package-resolution', function () {
             entrypoints: [ '.', './feature' ],
             problems: [
                 {
-                    kind: 'CommonJavaScriptResolvesToEcmaScriptModule',
-                    shortDescription: 'Missing `export =`',
+                    kind: 'CJSResolvesToESM',
+                    shortDescription: 'ESM (dynamic import only)',
                     affectedResolutionKinds: [ 'bundler' ],
                     affectedEntrypoints: [ './feature' ]
                 }
@@ -127,8 +130,8 @@ suite('type-script-package-resolution', function () {
     });
 
     test('asks the checker about every requested resolution kind and entrypoint', async function () {
-        const problem = { kind: 'CommonJavaScriptResolvesToEcmaScriptModule' };
-        const resolutionAnalysis = analysis({ problems: [ problem ] });
+        const problem = commonJavaScriptResolvesToEcmaScriptModule;
+        const resolutionAnalysis = analyzedPackageResolution('package', [ '.', './feature' ], [ problem ]);
         const problemAffectsResolutionKind = fake.returns(false);
         const problemAffectsEntrypointResolution = fake.returns(false);
 

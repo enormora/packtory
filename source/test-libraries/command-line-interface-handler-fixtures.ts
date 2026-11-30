@@ -7,8 +7,8 @@ import { createFakeFileManager, type FakeFileManager } from './fake-file-manager
 
 type BuildOutcome = Awaited<ReturnType<Packtory['buildAndPublishAll']>>;
 
-export function spinnerRendererStub(): TerminalSpinnerRenderer {
-    return { stopAll: fake() } as unknown as TerminalSpinnerRenderer;
+export function spinnerRendererStub(): Pick<TerminalSpinnerRenderer, 'stopAll'> {
+    return { stopAll: fake() };
 }
 
 export function configurationLoaderStub(): ConfigurationLoader {
@@ -19,8 +19,8 @@ export function fileManagerStub(): FakeFileManager {
     return createFakeFileManager();
 }
 
-export function packtoryStub(outcome: BuildOutcome): Packtory {
-    return { buildAndPublishAll: fake.resolves(outcome) } as unknown as Packtory;
+export function packtoryStub(outcome: BuildOutcome): Pick<Packtory, 'buildAndPublishAll'> {
+    return { buildAndPublishAll: fake.resolves(outcome) };
 }
 
 export function buildOutcome(overrides: Partial<BuildOutcome> = {}): BuildOutcome {

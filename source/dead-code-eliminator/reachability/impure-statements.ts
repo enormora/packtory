@@ -1,15 +1,7 @@
-import { Node as TypeScriptMorphNode, type SourceFile, type Statement } from 'ts-morph';
-import type { SideEffectClassifier } from '../side-effect-classifier.ts';
+import { Node as TypeScriptMorphNode, type Statement } from 'ts-morph';
 
-export function collectImpureStatements(
-    sourceFile: Readonly<SourceFile>,
-    classifySideEffects: SideEffectClassifier
-): readonly Statement[] {
-    return classifySideEffects(sourceFile)
-        .map(function (effect) {
-            return effect.statement;
-        })
-        .filter(function (statement) {
-            return !TypeScriptMorphNode.isImportDeclaration(statement);
-        });
+export function collectImpureStatements(effects: ReadonlySet<Statement>): readonly Statement[] {
+    return Array.from(effects).filter(function (statement) {
+        return !TypeScriptMorphNode.isImportDeclaration(statement);
+    });
 }

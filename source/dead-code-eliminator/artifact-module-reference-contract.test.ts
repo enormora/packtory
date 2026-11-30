@@ -1,14 +1,15 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { ArtifactModuleReference, BundleResource } from '../resource-resolver/resolved-bundle.ts';
+import type { ScannedArtifactReference } from '../dependency-scanner/artifact-module-reference.ts';
+import type { LinkedDiscoveredResource } from '../linker/linked-bundle.ts';
 import { bundleResource, linkedBundle } from '../test-libraries/bundle-fixtures.ts';
 import { createTestEliminator } from '../test-libraries/eliminator-fixtures.ts';
 import { inputs } from '../test-libraries/eliminator-test-support.ts';
 
 function runtimeResource(
     content: string,
-    moduleReferences: readonly ArtifactModuleReference[]
-): BundleResource & { readonly isSubstituted: false; } {
+    moduleReferences: readonly ScannedArtifactReference[]
+): LinkedDiscoveredResource {
     return {
         ...bundleResource('/source/index.js', {
             content,

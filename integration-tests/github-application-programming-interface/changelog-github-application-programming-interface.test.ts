@@ -58,7 +58,9 @@ type ChangedFileResponse = {
     readonly status: string;
 };
 
-function packagePlan(input: PackagePlanInput): ReleasePlanPackage {
+type ChangedPackage = Extract<ReleasePlanPackage, { readonly artifactState: 'changed'; }>;
+
+function packagePlan(input: PackagePlanInput): ChangedPackage {
     return {
         name: 'package-a',
         previousVersion: '1.0.0',
@@ -68,7 +70,7 @@ function packagePlan(input: PackagePlanInput): ReleasePlanPackage {
         changed: true,
         previousGitHead: undefined,
         currentGitHead: 'head',
-        latestRegistryMetadata: undefined,
+        latestRegistryMetadata: { version: '1.0.0', publishedAt: undefined, gitHead: undefined },
         artifactFiles: [ 'package.json', 'README.md' ],
         changedArtifactFiles: [ 'package.json' ],
         sourceFiles: [ 'source/packages/package-a/README.md' ],

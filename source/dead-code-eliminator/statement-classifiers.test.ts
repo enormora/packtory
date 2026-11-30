@@ -3,14 +3,17 @@ import { suite, test } from 'mocha';
 import { SyntaxKind, type SourceFile, type Statement, type Expression } from 'ts-morph';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import { createExpressionPurityChecker } from './expression-purity.ts';
-import { statementClassifierFor } from './statement-classifiers.ts';
+import { classifyStatement } from './statement-classifiers.ts';
 import { createRuntimeSourceEvaluation } from './evaluation/constant-evaluation.ts';
 
 function firstStatementOfKind(content: string, kind: SyntaxKind): Statement {
     const project = createProject({ withFiles: [ { filePath: 'index.ts', content } ] });
     const sourceFile: SourceFile = project.getSourceFileOrThrow('index.ts');
 
-    return sourceFile.getFirstChildByKindOrThrow(kind) as Statement;
+    const statement = sourceFile.getStatements().find(function (candidate) {
+        return candidate.getKind() === kind;
+    });
+    return statement ?? assert.fail('Expected a statement of the requested kind');
 }
 
 const isPure = createExpressionPurityChecker();
@@ -20,25 +23,22 @@ const propertyKeyFor = function (expression: Expression): string | undefined {
 };
 
 suite('statement-classifiers', function () {
-    test('statementClassifiers maps ImportDeclaration to a classifier that flags .css imports', function () {
-        const classifier = statementClassifierFor(SyntaxKind.ImportDeclaration);
+    test('classifyStatement handles ImportDeclaration to a classifier that flags .css imports', function () {
         const statement = firstStatementOfKind('import "./style.css";', SyntaxKind.ImportDeclaration);
 
-        assert.strictEqual(classifier?.(statement, isPure, propertyKeyFor), 'css import');
+        assert.strictEqual(classifyStatement(statement, isPure, propertyKeyFor), 'css import');
     });
 
-    test('statementClassifiers maps ImportDeclaration to a classifier that returns undefined for non-css imports', function () {
-        const classifier = statementClassifierFor(SyntaxKind.ImportDeclaration);
+    test('classifyStatement handles ImportDeclaration to a classifier that returns undefined for non-css imports', function () {
         const statement = firstStatementOfKind('import "./other.js";', SyntaxKind.ImportDeclaration);
 
-        assert.strictEqual(classifier?.(statement, isPure, propertyKeyFor), undefined);
+        assert.strictEqual(classifyStatement(statement, isPure, propertyKeyFor), undefined);
     });
 
-    test('statementClassifiers maps ExpressionStatement to a classifier that always reports it as a side effect', function () {
-        const classifier = statementClassifierFor(SyntaxKind.ExpressionStatement);
+    test('classifyStatement handles ExpressionStatement to a classifier that always reports it as a side effect', function () {
         const statement = firstStatementOfKind('foo();', SyntaxKind.ExpressionStatement);
 
-        assert.strictEqual(classifier?.(statement, isPure, propertyKeyFor), 'expression statement');
+        assert.strictEqual(classifyStatement(statement, isPure, propertyKeyFor), 'expression statement');
     });
 
     suite('variable declarations', function () {
@@ -53,24 +53,21 @@ suite('statement-classifiers', function () {
             ] as const
         ) {
             test(`classifies resource effects in ${content}`, function () {
-                const classifier = statementClassifierFor(SyntaxKind.VariableStatement);
                 const statement = firstStatementOfKind(content, SyntaxKind.VariableStatement);
-                assert.strictEqual(classifier?.(statement, isPure, propertyKeyFor), expected);
+                assert.strictEqual(classifyStatement(statement, isPure, propertyKeyFor), expected);
             });
         }
 
-        test('statementClassifiers maps VariableStatement to a classifier that flags impure initializers', function () {
-            const classifier = statementClassifierFor(SyntaxKind.VariableStatement);
+        test('classifyStatement handles VariableStatement to a classifier that flags impure initializers', function () {
             const statement = firstStatementOfKind('const x = Math.random();', SyntaxKind.VariableStatement);
 
-            assert.strictEqual(classifier?.(statement, isPure, propertyKeyFor), 'variable initializer');
+            assert.strictEqual(classifyStatement(statement, isPure, propertyKeyFor), 'variable initializer');
         });
 
-        test('statementClassifiers maps VariableStatement to a classifier that returns undefined for pure initializers', function () {
-            const classifier = statementClassifierFor(SyntaxKind.VariableStatement);
+        test('classifyStatement handles VariableStatement to a classifier that returns undefined for pure initializers', function () {
             const statement = firstStatementOfKind('const x = 1;', SyntaxKind.VariableStatement);
 
-            assert.strictEqual(classifier?.(statement, isPure, propertyKeyFor), undefined);
+            assert.strictEqual(classifyStatement(statement, isPure, propertyKeyFor), undefined);
         });
 
         for (
@@ -82,42 +79,37 @@ suite('statement-classifiers', function () {
             ]
         ) {
             test(`statementClassifiers flags binding evaluation in ${content}`, function () {
-                const classifier = statementClassifierFor(SyntaxKind.VariableStatement);
                 const statement = firstStatementOfKind(content, SyntaxKind.VariableStatement);
 
-                assert.strictEqual(classifier?.(statement, isPure, propertyKeyFor), 'variable binding pattern');
+                assert.strictEqual(classifyStatement(statement, isPure, propertyKeyFor), 'variable binding pattern');
             });
         }
     });
 
-    test('statementClassifiers maps ClassDeclaration to a classifier that flags decorated classes', function () {
-        const classifier = statementClassifierFor(SyntaxKind.ClassDeclaration);
+    test('classifyStatement handles ClassDeclaration to a classifier that flags decorated classes', function () {
         const statement = firstStatementOfKind(
             'function dec(_: unknown): void {}\n@dec\nclass Foo { method() { return 1; } }',
             SyntaxKind.ClassDeclaration
         );
 
-        assert.strictEqual(classifier?.(statement, isPure, propertyKeyFor), 'class declaration');
+        assert.strictEqual(classifyStatement(statement, isPure, propertyKeyFor), 'class declaration');
     });
 
-    test('statementClassifiers maps ClassDeclaration to a classifier that returns undefined for plain classes', function () {
-        const classifier = statementClassifierFor(SyntaxKind.ClassDeclaration);
+    test('classifyStatement handles ClassDeclaration to a classifier that returns undefined for plain classes', function () {
         const statement = firstStatementOfKind('class Foo { method() { return 1; } }', SyntaxKind.ClassDeclaration);
 
-        assert.strictEqual(classifier?.(statement, isPure, propertyKeyFor), undefined);
+        assert.strictEqual(classifyStatement(statement, isPure, propertyKeyFor), undefined);
     });
 
-    test('statementClassifiers maps ExportAssignment to a classifier that flags impure default exports', function () {
-        const classifier = statementClassifierFor(SyntaxKind.ExportAssignment);
+    test('classifyStatement handles ExportAssignment to a classifier that flags impure default exports', function () {
         const statement = firstStatementOfKind('export default Math.random();', SyntaxKind.ExportAssignment);
 
-        assert.strictEqual(classifier?.(statement, isPure, propertyKeyFor), 'export assignment');
+        assert.strictEqual(classifyStatement(statement, isPure, propertyKeyFor), 'export assignment');
     });
 
-    test('statementClassifiers maps ExportAssignment to a classifier that returns undefined for pure default exports', function () {
-        const classifier = statementClassifierFor(SyntaxKind.ExportAssignment);
+    test('classifyStatement handles ExportAssignment to a classifier that returns undefined for pure default exports', function () {
         const statement = firstStatementOfKind('export default 1;', SyntaxKind.ExportAssignment);
 
-        assert.strictEqual(classifier?.(statement, isPure, propertyKeyFor), undefined);
+        assert.strictEqual(classifyStatement(statement, isPure, propertyKeyFor), undefined);
     });
 });

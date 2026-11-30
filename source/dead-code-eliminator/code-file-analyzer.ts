@@ -1,4 +1,3 @@
-import type { SourceFile } from 'ts-morph';
 import type { TextTransformMap } from '../source-transformation/text-edits.ts';
 import type { SideEffectClassifier } from './side-effect-classifier.ts';
 import { createEmptyFileAnalysis, type AnalyzedBundleResource, type FileAnalysis } from './analyzed-bundle.ts';
@@ -7,25 +6,33 @@ import { bindingIdentifier } from './reachability/binding-identifier.ts';
 import type { DeadCodeEliminationTrace } from './trace.ts';
 import { applyRemovalPlan } from './transform/declaration-remover.ts';
 
-export type AnalysisContext = {
+type AnalysisDetails = {
     readonly bundleName: string;
-    readonly reachable: ReadonlySet<string>;
-    readonly survivingExports: ReadonlyMap<string, ReadonlySet<string>>;
-    readonly transformationsEnabled: boolean;
     readonly classifySideEffects: SideEffectClassifier;
     readonly trace: DeadCodeEliminationTrace;
 };
 
-type TransformRecord = {
-    readonly textTransform: TextTransformMap;
+type DisabledTransformations = {
+    readonly transformationsEnabled: false;
+    readonly reachable?: never;
+    readonly survivingExports?: never;
 };
+
+type EnabledTransformations = {
+    readonly transformationsEnabled: true;
+    readonly reachable: ReadonlySet<string>;
+    readonly survivingExports: ReadonlyMap<string, ReadonlySet<string>>;
+};
+
+type TransformationContext = AnalysisDetails & EnabledTransformations;
+export type AnalysisContext = AnalysisDetails & (DisabledTransformations | EnabledTransformations);
 
 export type AnalyzedResourceOutput = {
     readonly resource: AnalyzedBundleResource;
-    readonly transforms: readonly TransformRecord[];
+    readonly transforms: readonly TextTransformMap[];
 };
 
-const noTransforms: readonly TransformRecord[] = [];
+const noTransforms: readonly [] = [];
 
 function allBindingNamesFor(loaded: LoadedCodeResource): ReadonlySet<string> {
     const names = new Set<string>();
@@ -46,12 +53,10 @@ function reachableBindingsFor(loaded: LoadedCodeResource, reachable: ReadonlySet
 
 function transformSourceFile(
     loaded: LoadedCodeResource,
-    context: AnalysisContext,
-    sourceFile: SourceFile,
+    context: TransformationContext,
     surviving: ReadonlySet<string>
 ): TextTransformMap {
-    const originalCode = sourceFile.getFullText();
-    const { atoms } = applyRemovalPlan(sourceFile, {
+    return applyRemovalPlan(loaded.sourceFile, {
         bundleName: context.bundleName,
         inputFilePath: loaded.resource.fileDescription.inputFilePath,
         targetFilePath: loaded.resource.fileDescription.targetFilePath,
@@ -59,48 +64,28 @@ function transformSourceFile(
         survivingExportNames: context.survivingExports.get(loaded.resource.fileDescription.targetFilePath),
         trace: context.trace
     });
-    const transformedCode = sourceFile.getFullText();
-    return {
-        originalCode,
-        transformedCode,
-        atoms
-    };
 }
 
-type CodeAnalysis = {
-    readonly analysis: FileAnalysis;
-    readonly reachableBindings: ReadonlySet<string>;
-    readonly shouldTransform: boolean;
-};
-
-function analyzeCodeFile(loaded: LoadedCodeResource, context: AnalysisContext): CodeAnalysis {
-    const sideEffectStatements = context
-        .classifySideEffects(loaded.sourceFile)
-        .map(function (effect) {
-            return { line: loaded.originalLineFor(effect.statement), kind: effect.kind };
-        });
-    const reachableBindings = reachableBindingsFor(loaded, context.reachable);
-    const shouldTransform = context.transformationsEnabled;
-    const survivingBindings = shouldTransform ? reachableBindings : allBindingNamesFor(loaded);
-    return {
-        analysis: { survivingBindings, sideEffectStatements, sideEffectImports: new Set<string>() },
-        reachableBindings,
-        shouldTransform
-    };
+function codeAnalysis(
+    survivingBindings: ReadonlySet<string>,
+    sideEffectStatements: FileAnalysis['sideEffectStatements']
+): FileAnalysis {
+    return { survivingBindings, sideEffectStatements, sideEffectImports: new Set<string>() };
 }
 
-export function buildAnalyzedResource(loaded: LoadedResource, context: AnalysisContext): AnalyzedResourceOutput {
-    if (loaded.sourceFile === undefined) {
-        return { resource: { ...loaded.resource, analysis: createEmptyFileAnalysis() }, transforms: noTransforms };
-    }
-    const { analysis, reachableBindings, shouldTransform } = analyzeCodeFile(loaded, context);
-    if (!shouldTransform) {
-        return { resource: { ...loaded.resource, analysis }, transforms: noTransforms };
-    }
-    const transformation = transformSourceFile(loaded, context, loaded.sourceFile, reachableBindings);
+function withoutTransforms(loaded: LoadedResource, analysis: FileAnalysis): AnalyzedResourceOutput {
+    return { resource: { ...loaded.resource, analysis }, transforms: noTransforms };
+}
+
+function transformAnalyzedResource(
+    loaded: LoadedCodeResource,
+    context: TransformationContext,
+    analysis: FileAnalysis
+): AnalyzedResourceOutput {
+    const transformation = transformSourceFile(loaded, context, analysis.survivingBindings);
     const { transformedCode } = transformation;
     if (transformedCode === loaded.resource.fileDescription.content) {
-        return { resource: { ...loaded.resource, analysis }, transforms: noTransforms };
+        return withoutTransforms(loaded, analysis);
     }
     return {
         resource: {
@@ -108,11 +93,21 @@ export function buildAnalyzedResource(loaded: LoadedResource, context: AnalysisC
             fileDescription: { ...loaded.resource.fileDescription, content: transformedCode },
             analysis
         },
-        transforms: [
-            ...loaded.transformations.map(function (textTransform) {
-                return { textTransform };
-            }),
-            { textTransform: transformation }
-        ]
+        transforms: [ ...loaded.transformations, transformation ]
     };
+}
+
+export function buildAnalyzedResource(loaded: LoadedResource, context: AnalysisContext): AnalyzedResourceOutput {
+    if (loaded.sourceFile === undefined) {
+        return withoutTransforms(loaded, createEmptyFileAnalysis());
+    }
+    const sideEffectStatements = context.classifySideEffects(loaded.sourceFile).map(function (effect) {
+        return { line: loaded.originalLineFor(effect.statement), kind: effect.kind };
+    });
+    if (!context.transformationsEnabled) {
+        return withoutTransforms(loaded, codeAnalysis(allBindingNamesFor(loaded), sideEffectStatements));
+    }
+    const survivingBindings = reachableBindingsFor(loaded, context.reachable);
+    const analysis = codeAnalysis(survivingBindings, sideEffectStatements);
+    return transformAnalyzedResource(loaded, context, analysis);
 }

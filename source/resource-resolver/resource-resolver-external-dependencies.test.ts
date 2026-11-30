@@ -4,6 +4,7 @@ import { fake } from 'sinon';
 import { Maybe } from 'true-myth';
 import { createDependencyGraph, type DependencyGraph } from '../dependency-scanner/dependency-graph.ts';
 import { createFakeFileManager } from '../test-libraries/fake-file-manager.ts';
+import { createBundleFileLocations } from './content.ts';
 import type { ResolvedBundle } from './resolved-bundle.ts';
 import { createResourceResolver, type ResourceResolver } from './resource-resolver.ts';
 
@@ -12,35 +13,19 @@ type ExpectedReference = {
     readonly emittedSpecifier: string;
 };
 
-function unexpectedGraphMutation(): never {
-    throw new Error('unexpected dependency graph mutation');
-}
-
 function resolverForGraph(graph: DependencyGraph): ResourceResolver {
     return createResourceResolver({
         dependencyScanner: {
-            scan: fake.resolves(graph),
             scanEntries: fake.resolves(graph)
         },
-        fileManager: createFakeFileManager({
-            transferableFileDescriptionResponder(inputFilePath, targetFilePath) {
-                return {
-                    value: {
-                        inputFilePath,
-                        targetFilePath,
-                        content: '',
-                        isExecutable: false
-                    }
-                };
-            }
-        })
+        fileManager: createFakeFileManager()
     });
 }
 
 function expectedNestedIndexDependency(references: readonly ExpectedReference[]): unknown {
     return {
         name: 'dep',
-        referencedFrom: [ 'nested/index.js' ],
+
         references: references.map(function (reference) {
             return {
                 targetFilePath: 'nested/index.js',
@@ -56,6 +41,7 @@ async function resolvePackageA(resolver: ResourceResolver): Promise<ResolvedBund
         name: 'package-a',
         sourcesFolder: '/source',
         roots: { main: { javaScript: '/source/nested/index.js' } },
+        surface: { mode: 'implicit', defaultModuleRoot: 'main' },
         includeSourceMapFiles: false,
         additionalFiles: [],
         mainPackageManifest: { type: 'module' }
@@ -63,34 +49,15 @@ async function resolvePackageA(resolver: ResourceResolver): Promise<ResolvedBund
 }
 
 suite('resource-resolver external dependencies', function () {
-    test('resolve() rewrites legacy external dependency references to target paths', async function () {
-        const graph: DependencyGraph = {
-            addDependency: unexpectedGraphMutation,
-            connect: unexpectedGraphMutation,
-            hasConnection: unexpectedGraphMutation,
-            walk: unexpectedGraphMutation,
-            isKnown: unexpectedGraphMutation,
-            flatten() {
-                return {
-                    localFiles: [
-                        {
-                            filePath: '/source/nested/index.js',
-                            directDependencies: new Set<string>(),
-                            moduleReferences: []
-                        }
-                    ],
-                    externalDependencies: new Map([
-                        [
-                            'dep',
-                            {
-                                name: 'dep',
-                                referencedFrom: [ '/source/nested/index.js' ]
-                            }
-                        ]
-                    ])
-                };
-            }
-        };
+    test('resolve() rewrites bare external dependency references to target paths', async function () {
+        const graph = createDependencyGraph(createBundleFileLocations('/source').targetFor);
+        const entry = graph.addDependency('/source/nested/index.js', { sourceMapFilePath: Maybe.nothing() });
+        entry.addExternalModuleReference({
+            kind: 'external-package',
+            packageName: 'dep',
+            sourceSpecifier: 'dep',
+            emittedSpecifier: 'dep'
+        });
         const resolver = resolverForGraph(graph);
 
         const result = await resolvePackageA(resolver);
@@ -102,14 +69,19 @@ suite('resource-resolver external dependencies', function () {
     });
 
     test('resolve() rewrites external dependency references to target paths', async function () {
-        const graph = createDependencyGraph();
-        graph.addDependency('/source/nested/index.js', {
-            sourceMapFilePath: Maybe.nothing(),
-            externalDependencies: [
-                { name: 'dep', sourceSpecifier: 'dep/source', emittedSpecifier: 'dep' },
-                { name: 'dep', sourceSpecifier: 'dep/other-source', emittedSpecifier: 'dep/other' }
-            ],
-            moduleReferences: []
+        const graph = createDependencyGraph(createBundleFileLocations('/source').targetFor);
+        const entry = graph.addDependency('/source/nested/index.js', { sourceMapFilePath: Maybe.nothing() });
+        entry.addExternalModuleReference({
+            kind: 'external-package',
+            packageName: 'dep',
+            sourceSpecifier: 'dep/source',
+            emittedSpecifier: 'dep'
+        });
+        entry.addExternalModuleReference({
+            kind: 'external-package',
+            packageName: 'dep',
+            sourceSpecifier: 'dep/other-source',
+            emittedSpecifier: 'dep/other'
         });
         const resolver = resolverForGraph(graph);
 

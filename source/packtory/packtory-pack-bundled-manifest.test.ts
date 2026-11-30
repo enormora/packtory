@@ -2,12 +2,13 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import { Result } from 'true-myth';
+import { analyzedBundleResource, analyzedGeneratedManifest } from '../test-libraries/bundle-fixtures.ts';
 import {
     buildDependenciesWith,
     makeResolvedPackage,
     runVendorAndExpectExtraFiles,
     sortedFilePaths,
-    type FakeVersionedBundle
+    packBundle
 } from '../test-libraries/packtory-pack-test-support.ts';
 import { createRunPackValidated } from './packtory-pack.ts';
 
@@ -17,37 +18,11 @@ type VersionInput = {
     };
 };
 
-const versionedTarget = {
-    name: 'package-a',
-    version: '0.0.0',
-    manifestFile: { content: '{}', isExecutable: false, filePath: 'package.json' },
-    contents: [],
-    peerDependencies: {}
-};
-
-const versionedDependency: FakeVersionedBundle = {
-    name: 'dep',
-    version: '0.0.0',
-    manifestFile: { content: '{"name":"dep"}', isExecutable: false, filePath: 'package.json' },
-    contents: [
-        {
-            isGeneratedManifest: true,
-            fileDescription: {
-                targetFilePath: 'package.json',
-                content: '{"name":"dep"}',
-                isExecutable: false
-            }
-        },
-        {
-            fileDescription: {
-                targetFilePath: 'index.js',
-                content: 'export {};',
-                isExecutable: false
-            }
-        }
-    ],
-    peerDependencies: {}
-};
+const versionedTarget = packBundle({ name: 'package-a', version: '0.0.0' });
+const versionedDependency = packBundle({ name: 'dep', version: '0.0.0' }, [
+    analyzedGeneratedManifest('/package.json', '{"name":"dep"}'),
+    analyzedBundleResource('/index.js', { content: 'export {};' })
+]);
 
 suite('packtory-pack bundled dependency manifests', function () {
     test('does not duplicate a bundled dependency generated package.json when contents include it', async function () {

@@ -5,7 +5,12 @@ import {
     type SpreadElement
 } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { createBindingReference, maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
+import {
+    maximumEvaluationDepth,
+    readOnlyBinding,
+    type EvaluationContext,
+    writableBinding
+} from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
 import { isOpaqueArrayResult, opaqueResult, type AbstractValue, type EvaluationReference } from './abstract-value.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
@@ -67,11 +72,11 @@ function collectEntries(array: ArrayLiteralExpression, context: EvaluationContex
 
 function allocateArray(entries: readonly ArrayEntry[]): AbstractValue {
     const properties = new Map<string, EvaluationReference>([
-        [ 'length', createBindingReference(evaluated(entries.length), false) ]
+        [ 'length', readOnlyBinding(evaluated(entries.length)) ]
     ]);
     for (const [ index, entry ] of entries.entries()) {
         if (entry !== 'hole') {
-            properties.set(String(index), createBindingReference(entry, true));
+            properties.set(String(index), writableBinding(entry));
         }
     }
     return {

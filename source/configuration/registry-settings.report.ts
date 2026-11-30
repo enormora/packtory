@@ -1,21 +1,30 @@
 import type {
     MetadataAuthenticationMode,
-    MetadataAuthenticationStrategy,
     PublishAuthenticationStrategy,
     RegistrySettings
 } from './registry-settings.ts';
 
 const redactedValue = '[redacted]';
 
-type RedactedAuthentication = {
-    readonly type: PublishAuthenticationStrategy['type'];
-    readonly token?: string;
-    readonly username?: string;
-    readonly password?: string;
+type RedactedBearerToken = {
+    readonly type: 'bearer-token';
+    readonly token: typeof redactedValue;
+};
+
+type RedactedBasicAuthentication = {
+    readonly type: 'basic';
+    readonly username: string;
+    readonly password: typeof redactedValue;
     readonly email?: string;
+};
+
+type RedactedIdentityConnect = {
+    readonly type: 'npm-open-identity-connect';
     readonly provider?: string;
     readonly identityTokenEnvironmentVariable?: string;
 };
+
+type RedactedAuthentication = RedactedBasicAuthentication | RedactedBearerToken | RedactedIdentityConnect;
 
 function redactPublishAuthentication(authentication: PublishAuthenticationStrategy): RedactedAuthentication {
     if (authentication.type === 'bearer-token') {
@@ -38,26 +47,11 @@ function redactPublishAuthentication(authentication: PublishAuthenticationStrate
     };
 }
 
-type RedactedMetadata = { readonly mode: string; } | { readonly strategy: RedactedAuthentication; };
-type ExpandedRegistryAuthentication = Extract<
-    NonNullable<RegistrySettings['authentication']>,
-    { readonly publish: PublishAuthenticationStrategy; }
->;
-
-function isMetadataAuthenticationStrategy(
-    metadata: MetadataAuthenticationMode
-): metadata is MetadataAuthenticationStrategy {
-    return typeof metadata !== 'string';
-}
-
-function isExpandedRegistryAuthentication(
-    authentication: NonNullable<RegistrySettings['authentication']>
-): authentication is ExpandedRegistryAuthentication {
-    return Object.hasOwn(authentication, 'publish');
-}
-
+type RedactedMetadata = { readonly mode: Extract<MetadataAuthenticationMode, string>; } | {
+    readonly strategy: RedactedAuthentication;
+};
 function redactMetadata(metadata: MetadataAuthenticationMode): RedactedMetadata {
-    if (isMetadataAuthenticationStrategy(metadata)) {
+    if (typeof metadata !== 'string') {
         return { strategy: redactPublishAuthentication(metadata) };
     }
     return { mode: metadata };
@@ -74,7 +68,7 @@ export type RedactedRegistrySettings = {
 function redactAuthentication(
     authentication: NonNullable<RegistrySettings['authentication']>
 ): NonNullable<RedactedRegistrySettings['authentication']> {
-    if (isExpandedRegistryAuthentication(authentication)) {
+    if (authentication.publish !== undefined) {
         return {
             publish: redactPublishAuthentication(authentication.publish),
             ...authentication.metadata === undefined ? {} : { metadata: redactMetadata(authentication.metadata) }

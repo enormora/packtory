@@ -1,11 +1,25 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { packageConfigurationFixture, publicPublishSettings } from '../test-libraries/configuration-fixtures.ts';
-import type { PackageConfiguration, PacktoryConfigurationWithoutRegistry } from './configuration.ts';
-import { collectPreGraphIssues, packageListToRecord } from './pre-graph-validation.ts';
+import {
+    packageListToRecord,
+    type PackageConfiguration,
+    type PackageSourceConfiguration
+} from './configuration.ts';
+import { preparePackagesForGraph } from './pre-graph-validation.ts';
 
 const packageConfiguration: (overrides: Partial<PackageConfiguration>) => PackageConfiguration =
     packageConfigurationFixture;
+
+function withSourceSettings(
+    configuredPackage: PackageConfiguration
+): readonly [PackageSourceConfiguration] {
+    return [ {
+        packageConfiguration: configuredPackage,
+        sourcesFolder: 'source',
+        mainPackageManifest: { type: 'module' }
+    } ];
+}
 
 suite('pre-graph-validation', function () {
     test('packageListToRecord indexes packages by name', function () {
@@ -15,53 +29,49 @@ suite('pre-graph-validation', function () {
         assert.deepStrictEqual(packageListToRecord([ packageA, packageB ]), { a: packageA, b: packageB });
     });
 
-    test('collectPreGraphIssues returns no issues for a well-formed single-package config with publishSettings on the package', function () {
-        const configuration: PacktoryConfigurationWithoutRegistry = {
-            packages: [ packageConfiguration({ publishSettings: publicPublishSettings }) ]
-        };
+    test('preparePackagesForGraph returns no issues for a well-formed single-package config with publishSettings on the package', function () {
+        const configuration = packageConfiguration({ publishSettings: publicPublishSettings });
 
-        assert.deepStrictEqual(collectPreGraphIssues(configuration), []);
+        assert.ok(preparePackagesForGraph({}, withSourceSettings(configuration)).prepared.isOk);
     });
 
-    test('collectPreGraphIssues reports a missing publishSettings placement', function () {
-        const configuration: PacktoryConfigurationWithoutRegistry = { packages: [ packageConfiguration({}) ] };
+    test('preparePackagesForGraph reports a missing publishSettings placement', function () {
+        const configuration = packageConfiguration({});
 
+        const result = preparePackagesForGraph({}, withSourceSettings(configuration)).prepared;
+        assert.ok(result.isErr);
         assert.ok(
-            collectPreGraphIssues(configuration).includes(
+            result.error.includes(
                 'publishSettings must be set in commonPackageSettings or in every package'
             )
         );
     });
 
-    test('collectPreGraphIssues reports a missing bundle dependency target', function () {
-        const configuration = {
-            packages: [
-                packageConfiguration({
-                    publishSettings: publicPublishSettings,
-                    bundleDependencies: [ 'missing' ]
-                })
-            ]
-        };
+    test('preparePackagesForGraph reports a missing bundle dependency target', function () {
+        const configuration = packageConfiguration({
+            publishSettings: publicPublishSettings,
+            bundleDependencies: [ 'missing' ]
+        });
 
+        const result = preparePackagesForGraph({}, withSourceSettings(configuration)).prepared;
+        assert.ok(result.isErr);
         assert.ok(
-            collectPreGraphIssues(configuration).includes(
+            result.error.includes(
                 'Bundle dependency "missing" referenced in "package-a" does not exist'
             )
         );
     });
 
-    test('collectPreGraphIssues reports a root configuration violation', function () {
-        const configuration = {
-            packages: [
-                packageConfiguration({
-                    publishSettings: publicPublishSettings,
-                    roots: { main: { javaScript: 'index.js' }, extra: { javaScript: 'extra.js' } }
-                })
-            ]
-        };
+    test('preparePackagesForGraph reports a root configuration violation', function () {
+        const configuration = packageConfiguration({
+            publishSettings: publicPublishSettings,
+            roots: { main: { javaScript: 'index.js' }, extra: { javaScript: 'extra.js' } }
+        });
 
+        const result = preparePackagesForGraph({}, withSourceSettings(configuration)).prepared;
+        assert.ok(result.isErr);
         assert.ok(
-            collectPreGraphIssues(configuration).includes(
+            result.error.includes(
                 'Package "package-a" must define defaultModuleRoot when multiple roots exist'
             )
         );

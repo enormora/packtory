@@ -86,14 +86,8 @@ function renderModifiedHeading(node: PathTreeFileNode<ModifiedFile>, colors: Col
     return `${indent(node.depth)}${colors.yellow(fileMarker.modified)} ${node.name} ${size}${modeChange}${annotation}`;
 }
 
-function hasRenderedHunks(
-    contentChange: ModifiedFile['contentChange']
-): contentChange is Extract<ModifiedFile['contentChange'], { readonly hunks: readonly unknown[]; }> {
-    return Object.hasOwn(contentChange, 'hunks');
-}
-
 function renderTextDiffHunks(
-    hunks: Extract<ModifiedFile['contentChange'], { readonly hunks: readonly unknown[]; }>['hunks'],
+    hunks: Extract<ModifiedFile['contentChange'], { readonly kind: 'text'; }>['hunks'],
     hunkIndent: string,
     colors: Colors
 ): readonly string[] {
@@ -116,7 +110,7 @@ function renderRemovedFileLines(node: PathTreeFileNode<RemovedFile>, colors: Col
 }
 
 function renderModifiedHunks(node: PathTreeFileNode<ModifiedFile>, colors: Colors): readonly string[] {
-    if (!hasRenderedHunks(node.item.contentChange)) {
+    if (node.item.contentChange.kind !== modifiedFileContentChangeKind.text) {
         return [];
     }
 

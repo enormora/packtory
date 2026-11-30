@@ -1,19 +1,18 @@
 import { isDefined, pickBy } from 'remeda';
-import { noPublication } from '../bundle-emitter/publication-outcome.ts';
+import { noPublication, publishedReleaseStatus } from '../bundle-emitter/publication-outcome.ts';
 import type { BundleEmitter } from '../bundle-emitter/emitter.ts';
 import type { BuildAndPublishOptions } from './map-configuration.ts';
 import {
-    type BuildAndPublishResult,
+    type PreparedBuildResult,
     type DetermineVersionAndPublishOptions,
     type PublishDependencies,
-    publishedReleaseStatus,
     wasAlreadyPublished
 } from './package-publication.ts';
 
 type PublishedTargetCheckResult = Awaited<ReturnType<BundleEmitter['verifyBundlePublishTarget']>>;
 
 function publishTargetCheckOptions(
-    result: BuildAndPublishResult,
+    result: PreparedBuildResult,
     buildOptions: BuildAndPublishOptions
 ): Parameters<BundleEmitter['verifyBundlePublishTarget']>[0] {
     return pickBy(
@@ -27,28 +26,28 @@ function publishTargetCheckOptions(
 }
 
 function finalizedAlreadyPublishedResult(
-    result: BuildAndPublishResult,
-    checkResult: PublishedTargetCheckResult
-): BuildAndPublishResult {
+    result: PreparedBuildResult,
+    publishedArtifacts: Extract<PublishedTargetCheckResult, { readonly isJust: true; }>
+): PreparedBuildResult {
     return {
         ...result,
         status: publishedReleaseStatus.alreadyPublished,
         publication: noPublication,
-        previousReleaseArtifacts: checkResult.publishedArtifacts
+        previousReleaseArtifacts: publishedArtifacts
     };
 }
 
 export async function verifyPublishTarget(
     dependencies: PublishDependencies,
     options: DetermineVersionAndPublishOptions,
-    result: BuildAndPublishResult
-): Promise<BuildAndPublishResult> {
+    result: PreparedBuildResult
+): Promise<PreparedBuildResult> {
     if (options.stage || wasAlreadyPublished(result)) {
         return result;
     }
 
-    const checkResult = await dependencies.bundleEmitter.verifyBundlePublishTarget(
+    const publishedArtifacts = await dependencies.bundleEmitter.verifyBundlePublishTarget(
         publishTargetCheckOptions(result, options.buildOptions)
     );
-    return checkResult.alreadyPublished ? finalizedAlreadyPublishedResult(result, checkResult) : result;
+    return publishedArtifacts.isJust ? finalizedAlreadyPublishedResult(result, publishedArtifacts) : result;
 }

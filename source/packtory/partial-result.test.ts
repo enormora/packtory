@@ -1,8 +1,8 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { Result } from 'true-myth';
+import type { ConfigurationError, PartialError } from './operation-failures.ts';
 import {
-    isSuccessOrPartialSuccess,
     mapResolvePartialFailure,
     partialFailureMessages,
     succeededResultsFrom
@@ -10,7 +10,7 @@ import {
 
 suite('partial-result', function () {
     test('succeededResultsFrom returns ok results unchanged', function () {
-        const result = Result.ok<readonly string[], string>([ 'a', 'b' ]);
+        const result = Result.ok<readonly string[], ConfigurationError>([ 'a', 'b' ]);
 
         assert.deepStrictEqual(succeededResultsFrom(result), [ 'a', 'b' ]);
     });
@@ -18,51 +18,24 @@ suite('partial-result', function () {
     test('succeededResultsFrom returns succeeded items from partial failures', function () {
         const result = Result.err<
             readonly string[],
-            { readonly failures: readonly Error[]; readonly succeeded: readonly string[]; readonly type: 'partial'; }
+            PartialError<string> & { readonly type: 'partial'; }
         >({
             type: 'partial',
             succeeded: [ 'a' ],
-            failures: []
+            skipped: [],
+            failures: [ new Error('publish failed') ]
         });
 
         assert.deepStrictEqual(succeededResultsFrom(result), [ 'a' ]);
     });
 
-    test('succeededResultsFrom ignores non-object and null failures', function () {
-        const stringFailure: Result<readonly string[], unknown> = Result.err('boom');
-        const nullFailure: Result<readonly string[], unknown> = Result.err(null);
-        const undefinedFailure: Result<readonly string[], unknown> = Result.err(undefined);
-
-        assert.deepStrictEqual(succeededResultsFrom(stringFailure), []);
-        assert.deepStrictEqual(succeededResultsFrom(nullFailure), []);
-        assert.deepStrictEqual(succeededResultsFrom(undefinedFailure), []);
-    });
-
-    test('succeededResultsFrom ignores object failures without the partial discriminant', function () {
-        const configurationFailure: Result<readonly string[], unknown> = Result.err({
+    test('succeededResultsFrom ignores configuration failures', function () {
+        const configurationFailure: Result<readonly string[], ConfigurationError> = Result.err({
             type: 'configuration',
-            succeeded: [ 'wrong' ],
-            issues: []
+            issues: [ 'Invalid configuration' ]
         });
 
         assert.deepStrictEqual(succeededResultsFrom(configurationFailure), []);
-    });
-
-    test('isSuccessOrPartialSuccess distinguishes full, partial, and failed results', function () {
-        const okResult = Result.ok<readonly string[], string>([ 'a' ]);
-        const partialResult = Result.err<
-            readonly string[],
-            { readonly failures: readonly Error[]; readonly succeeded: readonly string[]; readonly type: 'partial'; }
-        >({
-            type: 'partial',
-            succeeded: [ 'a' ],
-            failures: []
-        });
-        const failedResult = Result.err<readonly string[], string>('boom');
-
-        assert.strictEqual(isSuccessOrPartialSuccess(okResult), true);
-        assert.strictEqual(isSuccessOrPartialSuccess(partialResult), true);
-        assert.strictEqual(isSuccessOrPartialSuccess(failedResult), false);
     });
 
     test('partialFailureMessages returns each failure message', function () {
@@ -77,7 +50,7 @@ suite('partial-result', function () {
     });
 
     test('mapResolvePartialFailure keeps failures and resets succeeded items', function () {
-        const failures = [ new Error('broken') ];
+        const failures = [ new Error('broken') ] as const;
 
         assert.deepStrictEqual(
             mapResolvePartialFailure<string>({

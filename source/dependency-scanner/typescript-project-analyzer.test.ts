@@ -1,225 +1,192 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { stub, fake, type SinonSpy, type SinonStub } from 'sinon';
+import { fake, type SinonSpy } from 'sinon';
+import { InMemoryFileSystemHost, ModuleKind, ModuleResolutionKind, Project, type ProjectOptions } from 'ts-morph';
+import type { FileSystemAdapters } from './typescript-file-host.ts';
 import {
     createTypescriptProjectAnalyzer,
     type TypescriptProjectAnalyzer,
     type TypescriptProjectAnalyzerDependencies
 } from './typescript-project-analyzer.ts';
 
-type FakeSourceFile = {
-    readonly getFilePath: SinonSpy;
-    readonly isDeclarationFile: SinonSpy;
+type ObservedProject = {
+    readonly options: ProjectOptions;
+    readonly instance: Project;
 };
 
-type FakeSourceFileOverrides = {
-    readonly filePath?: string;
-    readonly isDeclarationFile?: boolean;
+type AnalyzerFixture = {
+    readonly analyzer: TypescriptProjectAnalyzer;
+    readonly projects: readonly ObservedProject[];
 };
 
-function createFakeSourceFile(overrides: FakeSourceFileOverrides = {}): FakeSourceFile {
-    const { filePath = '', isDeclarationFile = false } = overrides;
-    return { getFilePath: fake.returns(filePath), isDeclarationFile: fake.returns(isDeclarationFile) };
-}
-
-type TypeScriptMorphProjectOverrides = {
-    readonly addSourceFilesAtPaths?: SinonSpy;
-    readonly getSourceFile?: SinonSpy;
-};
-
-function createFakeTypeScriptMorphProject(overrides: TypeScriptMorphProjectOverrides = {}): Readonly<SinonStub> {
-    const { addSourceFilesAtPaths = fake(), getSourceFile = fake.returns(createFakeSourceFile()) } = overrides;
-
-    return stub().returns({
-        addSourceFilesAtPaths,
-        getSourceFile,
-        addSourceFileAtPathIfExists: fake.returns(undefined)
-    });
-}
-
-type Overrides = {
-    readonly getReferencedModules?: SinonSpy;
-    readonly TypeScriptMorphProject?: Readonly<SinonStub>;
-    readonly fileSystemAdapters?: Readonly<Record<string, unknown>>;
-};
-
-type ExpectedProjectConstructionArguments = {
-    readonly module: number;
-    readonly fileSystem: string;
-    readonly extra?: Readonly<Record<string, unknown>> | undefined;
-};
-
-type AnalyzeProjectExpectation = {
+type ScannerMode = {
     readonly resolveDeclarationFiles: boolean;
-    readonly fileSystemAdapters: Readonly<Record<string, unknown>>;
-    readonly expectedModule: number;
-    readonly expectedFileSystem: string;
-    readonly expectedExtra?: Readonly<Record<string, unknown>>;
+    readonly expectedCompilerOptions: Readonly<NonNullable<ProjectOptions['compilerOptions']>>;
 };
 
-function typescriptProjectAnalyzerFactory(overrides: Overrides = {}): TypescriptProjectAnalyzer {
-    const {
-        TypeScriptMorphProject = createFakeTypeScriptMorphProject(),
-        getReferencedModules = fake.resolves([]),
-        fileSystemAdapters = {
-            withVirtualPackageManifest: fake.returns('virtual-file-system')
-        }
-    } = overrides;
-    const fakeDependencies = {
-        getReferencedModules,
-        Project: TypeScriptMorphProject,
-        fileSystemAdapters
-    } as unknown as TypescriptProjectAnalyzerDependencies;
-
-    return createTypescriptProjectAnalyzer(fakeDependencies);
+function assertSingleProject(projects: readonly ObservedProject[]): ObservedProject {
+    assert.strictEqual(projects.length, 1);
+    return projects[0] ?? assert.fail('Expected an observed project');
 }
 
-function expectedProjectConstruction(input: ExpectedProjectConstructionArguments): unknown[] {
-    return [
-        {
-            compilerOptions: {
-                allowJs: true,
-                module: input.module,
-                esModuleInterop: true,
-                maxNodeModuleJsDepth: 1,
-                noEmit: true,
-                moduleResolution: 3,
-                noLib: true,
-                resolveJsonModule: true,
-                skipLibCheck: true,
-                resolvePackageJsonImports: true,
-                ...input.extra
+function createAnalyzerFixture(
+    fileSystemAdapters: FileSystemAdapters,
+    getReferencedModules: TypescriptProjectAnalyzerDependencies['getReferencedModules']
+): AnalyzerFixture {
+    const projects: ObservedProject[] = [];
+    return {
+        analyzer: createTypescriptProjectAnalyzer({
+            createProject(options) {
+                const instance = new Project(options);
+                projects.push({ options, instance });
+                return instance;
             },
-            fileSystem: input.fileSystem
-        }
-    ];
+            getReferencedModules,
+            fileSystemAdapters
+        }),
+        projects
+    };
 }
 
-function runAnalyzeProjectExpectingArguments(testArguments: AnalyzeProjectExpectation): void {
-    const addSourceFilesAtPaths = fake();
-    const TypeScriptMorphProject = createFakeTypeScriptMorphProject({ addSourceFilesAtPaths });
-    const analyzer = typescriptProjectAnalyzerFactory({
-        TypeScriptMorphProject,
-        fileSystemAdapters: testArguments.fileSystemAdapters
-    });
+type VirtualManifestFactory = FileSystemAdapters['withVirtualPackageManifest'];
+type ObservedFileHosts = {
+    readonly adapters: FileSystemAdapters;
+    readonly virtualized: InMemoryFileSystemHost;
+    readonly withVirtualPackageManifest: SinonSpy<
+        Parameters<VirtualManifestFactory>,
+        ReturnType<VirtualManifestFactory>
+    >;
+};
 
-    analyzer.analyzeProject('/foo', {
-        resolveDeclarationFiles: testArguments.resolveDeclarationFiles,
-        mainPackageManifest: { type: 'module' }
-    });
-
-    assert.strictEqual(TypeScriptMorphProject.callCount, 1);
-    assert.strictEqual(TypeScriptMorphProject.calledWithNew(), true);
-    assert.deepStrictEqual(
-        TypeScriptMorphProject.firstCall.args,
-        expectedProjectConstruction({
-            module: testArguments.expectedModule,
-            fileSystem: testArguments.expectedFileSystem,
-            extra: testArguments.expectedExtra
-        })
+function observedFileHosts(): ObservedFileHosts {
+    const withoutFilter = new InMemoryFileSystemHost();
+    const filteringDeclarations = new InMemoryFileSystemHost();
+    const virtualized = new InMemoryFileSystemHost();
+    const withVirtualPackageManifest = fake.returns<
+        Parameters<VirtualManifestFactory>,
+        ReturnType<VirtualManifestFactory>
+    >(
+        virtualized
     );
-    assert.strictEqual(addSourceFilesAtPaths.callCount, 0);
+    return {
+        virtualized,
+        adapters: {
+            fileSystemHostWithoutFilter: withoutFilter,
+            fileSystemHostFilteringDeclarationFiles: filteringDeclarations,
+            withVirtualPackageManifest
+        },
+        withVirtualPackageManifest
+    };
+}
+
+const mainPackageManifest = { type: 'module' } as const;
+const commonCompilerOptions = {
+    allowJs: true,
+    module: ModuleKind.Node16,
+    esModuleInterop: true,
+    maxNodeModuleJsDepth: 1,
+    noEmit: true,
+    moduleResolution: ModuleResolutionKind.Node16,
+    noLib: true,
+    resolveJsonModule: true,
+    skipLibCheck: true,
+    resolvePackageJsonImports: true
+};
+
+async function assertLazyProjectCreation(mode: ScannerMode): Promise<void> {
+    const { adapters, virtualized, withVirtualPackageManifest } = observedFileHosts();
+    await virtualized.writeFile('/foo/dependency.d.ts', 'export declare const value: string;');
+    const { analyzer, projects } = createAnalyzerFixture(adapters, fake.returns([]));
+    const project = analyzer.analyzeProject('/foo', {
+        resolveDeclarationFiles: mode.resolveDeclarationFiles,
+        mainPackageManifest
+    });
+
+    const { options: { fileSystem, compilerOptions } } = assertSingleProject(projects);
+    assert.strictEqual(fileSystem, virtualized);
+    assert.deepStrictEqual(compilerOptions, mode.expectedCompilerOptions);
+    assert.deepStrictEqual(withVirtualPackageManifest.args, [ [
+        mode.resolveDeclarationFiles
+            ? adapters.fileSystemHostWithoutFilter
+            : adapters.fileSystemHostFilteringDeclarationFiles,
+        '/foo',
+        mainPackageManifest
+    ] ]);
+    assert.deepStrictEqual(project.getProject().getSourceFiles(), []);
 }
 
 suite('typescript-project-analyzer', function () {
-    test('creates a runtime project without eagerly reading sources', function () {
-        const withVirtualPackageManifest = fake.returns('virtualized-filtering-declaration-files');
-        runAnalyzeProjectExpectingArguments({
+    test('creates a runtime project without eagerly reading sources', async function () {
+        await assertLazyProjectCreation({
             resolveDeclarationFiles: false,
-            fileSystemAdapters: {
-                fileSystemHostFilteringDeclarationFiles: 'filtering-declaration-files',
-                withVirtualPackageManifest
-            },
-            expectedModule: 100,
-            expectedFileSystem: 'virtualized-filtering-declaration-files',
-            expectedExtra: { typeRoots: [], types: [] }
+            expectedCompilerOptions: { ...commonCompilerOptions, typeRoots: [], types: [] }
         });
     });
 
-    test('creates a declaration project without eagerly reading sources', function () {
-        const withVirtualPackageManifest = fake.returns('virtualized-no-filtering');
-        runAnalyzeProjectExpectingArguments({
+    test('creates a declaration project without eagerly reading sources', async function () {
+        await assertLazyProjectCreation({
             resolveDeclarationFiles: true,
-            fileSystemAdapters: {
-                fileSystemHostWithoutFilter: 'no-filtering',
-                withVirtualPackageManifest
-            },
-            expectedModule: 100,
-            expectedFileSystem: 'virtualized-no-filtering'
+            expectedCompilerOptions: commonCompilerOptions
         });
     });
 
-    test('getReferencedModules() returns an empty array when the source file for given path doesn’t exist', function () {
-        const getSourceFile = fake.returns(undefined);
-        const TypeScriptMorphProject = createFakeTypeScriptMorphProject({ getSourceFile });
-        const analyzer = typescriptProjectAnalyzerFactory({ TypeScriptMorphProject });
+    test('getReferencedModules() returns an empty array for a missing source file', function () {
+        const { adapters } = observedFileHosts();
+        const getReferencedModules = fake.returns([]);
+        const { analyzer } = createAnalyzerFixture(adapters, getReferencedModules);
 
-        const project = analyzer.analyzeProject('/foo', {
-            resolveDeclarationFiles: false,
-            mainPackageManifest: { type: 'module' }
-        });
-        const result = project.getReferencedModules('/foo/bar.js');
+        const project = analyzer.analyzeProject('/foo', { resolveDeclarationFiles: false, mainPackageManifest });
 
-        assert.deepStrictEqual(result, []);
+        assert.deepStrictEqual(project.getReferencedModules('/foo/bar.js'), []);
+        assert.strictEqual(getReferencedModules.callCount, 0);
     });
 
     test('getProject() exposes the underlying ts-morph project instance', function () {
-        const TypeScriptMorphProject = createFakeTypeScriptMorphProject();
-        const analyzer = typescriptProjectAnalyzerFactory({ TypeScriptMorphProject });
+        const { adapters } = observedFileHosts();
+        const { analyzer, projects } = createAnalyzerFixture(adapters, fake.returns([]));
 
-        const project = analyzer.analyzeProject('/foo', {
-            resolveDeclarationFiles: false,
-            mainPackageManifest: { type: 'module' }
-        });
+        const project = analyzer.analyzeProject('/foo', { resolveDeclarationFiles: false, mainPackageManifest });
 
-        assert.strictEqual(project.getProject(), TypeScriptMorphProject.firstCall.returnValue);
+        assert.strictEqual(project.getProject(), assertSingleProject(projects).instance);
     });
 
-    test('getReferencedModules() returns the referenced module descriptors', function () {
-        const getReferencedModules = fake.returns([
-            { kind: 'local-code', filePath: '/foo/b.d.ts' },
-            { kind: 'local-code', filePath: '/foo/c.js' }
-        ]);
-        const getSourceFile = fake.returns(createFakeSourceFile({ filePath: '/foo/a.js' }));
-        const TypeScriptMorphProject = createFakeTypeScriptMorphProject({ getSourceFile });
-        const analyzer = typescriptProjectAnalyzerFactory({ TypeScriptMorphProject, getReferencedModules });
+    test('getReferencedModules() returns the referenced module descriptors', async function () {
+        const references: ReturnType<TypescriptProjectAnalyzerDependencies['getReferencedModules']> = [
+            {
+                kind: 'local-code',
+                filePath: '/foo/b.d.ts',
+                sourceSpecifier: './b.d.ts',
+                emittedSpecifier: './b.d.ts'
+            },
+            {
+                kind: 'local-code',
+                filePath: '/foo/c.js',
+                sourceSpecifier: './c.js',
+                emittedSpecifier: './c.js'
+            }
+        ];
+        const getReferencedModules = fake.returns(references);
+        const { adapters, virtualized } = observedFileHosts();
+        await virtualized.writeFile('/foo/a.js', 'import "./b.d.ts"; import "./c.js";');
+        const { analyzer } = createAnalyzerFixture(adapters, getReferencedModules);
+        const project = analyzer.analyzeProject('/foo', { resolveDeclarationFiles: false, mainPackageManifest });
 
-        const project = analyzer.analyzeProject('/foo', {
-            resolveDeclarationFiles: false,
-            mainPackageManifest: { type: 'module' }
-        });
-        const result = project.getReferencedModules('/foo/a.js');
-
-        assert.deepStrictEqual(result, [
-            { kind: 'local-code', filePath: '/foo/b.d.ts' },
-            { kind: 'local-code', filePath: '/foo/c.js' }
-        ]);
-        assert.deepStrictEqual(getReferencedModules.firstCall.args, [
-            getSourceFile.firstCall.returnValue,
-            '/foo/package.json'
-        ]);
+        assert.deepStrictEqual(project.getReferencedModules('/foo/a.js'), references);
+        const sourceFile = project.getProject().getSourceFileOrThrow('/foo/a.js');
+        assert.deepStrictEqual(getReferencedModules.args, [ [ sourceFile, '/foo/package.json' ] ]);
     });
 
     test('passes the configured mainPackageManifest into the virtual file-system overlay', function () {
-        const addSourceFilesAtPaths = fake();
-        const TypeScriptMorphProject = createFakeTypeScriptMorphProject({ addSourceFilesAtPaths });
-        const withVirtualPackageManifest = fake.returns('virtualized-file-system');
-        const analyzer = typescriptProjectAnalyzerFactory({
-            TypeScriptMorphProject,
-            fileSystemAdapters: {
-                fileSystemHostFilteringDeclarationFiles: 'filtering-declaration-files',
-                withVirtualPackageManifest
-            }
-        });
+        const { adapters, withVirtualPackageManifest } = observedFileHosts();
+        const { analyzer } = createAnalyzerFixture(adapters, fake.returns([]));
+        const manifest = { type: 'module' as const, imports: { '#foo': './source/foo.js' } };
 
-        const mainPackageManifest = { type: 'module' as const, imports: { '#foo': './source/foo.js' } };
-
-        analyzer.analyzeProject('/foo', { resolveDeclarationFiles: false, mainPackageManifest });
+        analyzer.analyzeProject('/foo', { resolveDeclarationFiles: false, mainPackageManifest: manifest });
 
         assert.deepStrictEqual(withVirtualPackageManifest.args, [ [
-            'filtering-declaration-files',
+            adapters.fileSystemHostFilteringDeclarationFiles,
             '/foo',
-            mainPackageManifest
+            manifest
         ] ]);
     });
 });

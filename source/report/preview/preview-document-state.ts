@@ -1,7 +1,6 @@
 import type { EliminatedSourceFile } from '../../progress/progress-broadcaster.ts';
 import type { PackageReport } from '../aggregator/report-types.ts';
 import type { ComparisonRow } from './workspace-import-comparison.ts';
-import type { PreviewArtifact } from './artifact-tree-builder.ts';
 
 export function buildVersionTransition(packageReport: PackageReport): string | undefined {
     const { version } = packageReport.decisions;
@@ -15,18 +14,14 @@ export function buildVersionTransition(packageReport: PackageReport): string | u
 }
 
 export function hasMeaningfulChanges(
-    artifacts: readonly PreviewArtifact[],
+    hasChangedArtifacts: boolean,
     eliminatedSourceFiles: readonly EliminatedSourceFile[],
     comparisonRows: readonly ComparisonRow[] | undefined
 ): boolean {
-    const hasComparisonChanges = comparisonRows?.some(function (row) {
-        return row.before !== row.after;
+    if (hasChangedArtifacts || eliminatedSourceFiles.length > 0) {
+        return true;
+    }
+    return comparisonRows?.some(function (row) {
+        return row.status === 'changed';
     }) === true;
-    return (
-        eliminatedSourceFiles.length > 0 ||
-        artifacts.some(function (artifact) {
-            return artifact.status === 'changed';
-        }) ||
-        hasComparisonChanges
-    );
 }

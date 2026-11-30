@@ -1,0 +1,10 @@
+{
+    "extends": "./tsconfig.sources.json",
+    "compilerOptions": {
+        "composite": false,
+        "noEmit": true,
+        "tsBuildInfoFile": "../target/buildcache/mutation.tsbuildinfo",
+        "incremental": true
+    },
+    "files": ["./dead-code-eliminator/pure-expression-test-support.ts"]
+}

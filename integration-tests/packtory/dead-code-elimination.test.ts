@@ -1,10 +1,9 @@
 import path from 'node:path';
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { resolveAndLinkAll } from '../../source/packages/packtory/packtory.entry-point.ts';
+import { resolveAndLinkAll, type ResolvedPackage } from '../../source/packages/packtory/packtory.entry-point.ts';
 import { loadPackageManifest } from '../load-package-manifest.ts';
 import type { PacktoryConfigurationWithoutRegistry } from '../../source/configuration/configuration.ts';
-import type { ResolvedPackage } from '../../source/packtory/resolved-package.ts';
 import { assertValidDeadCodeEliminationOutput } from '../../source/test-libraries/dead-code-elimination-invariant-assertions.ts';
 import { runEmittedPackageApplicationProgrammingInterface } from './emitted-package-probe.ts';
 
@@ -110,9 +109,6 @@ function assertSharedDeclarationIssue(
         assert.fail(`Expected a checks failure, got ${result.error.type}`);
     }
     const [ issue ] = result.error.issues;
-    if (issue === undefined) {
-        assert.fail('expected issue');
-    }
     assert.ok(issue.includes('shared/utilities.js'));
     assert.ok(issue.includes('"sharedValue"'), 'message should name the shared declaration');
 }

@@ -27,6 +27,7 @@ function recordingPlan(survivingNames: ReadonlySet<string>): RemovalEvents {
         plan: {
             ...removalPlan(survivingNames),
             trace: {
+                retention: undefined,
                 collector: {
                     record(event: unknown) {
                         events.push(event);

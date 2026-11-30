@@ -1,8 +1,9 @@
 import { rootEntryFile, type PackageRoot } from '../common/package-root.ts';
+import type { PackageExportKey } from '../configuration/package-interface.ts';
 
 const exportKeyPrefixLength = 2;
 
-export function toPackageSpecifier(packageName: string, exportKey: string): string {
+export function toPackageSpecifier(packageName: string, exportKey: PackageExportKey): string {
     return exportKey === '.' ? packageName : `${packageName}/${exportKey.slice(exportKeyPrefixLength)}`;
 }
 

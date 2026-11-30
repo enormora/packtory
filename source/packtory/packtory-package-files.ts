@@ -18,7 +18,7 @@ export function createInspectPackageFilesValidated(
     return async function inspectPackageFilesValidated(validated, packageName) {
         return await inspectResolvedPackageFor(dependencies, validated, packageName, function (target, linkedBundle) {
             return {
-                packageName: target.name,
+                packageName: target.resolveOptions.name,
                 files: inspectFileDiscovery(linkedBundle, target.analyzedBundle.contents, dependencies.repositoryFolder)
             };
         });

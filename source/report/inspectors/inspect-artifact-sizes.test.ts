@@ -15,7 +15,8 @@ function registerArtifactKindTests(): void {
                 filePath: 'source/index.js',
                 content: 'export const a = 1;',
                 isExecutable: false,
-                inputFilePath: '/workspace/source/index.js'
+                inputFilePath: '/workspace/source/index.js',
+                isSubstituted: false
             }
         ]);
 

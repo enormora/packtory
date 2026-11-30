@@ -34,7 +34,6 @@ function createChangelogConfiguration(
                 { kind: 'github-release' }
             ]
         },
-        commonPackageSettings: { sourcesFolder: 'source' },
         packages: [
             { name: 'package-a', sourcesFolder: 'source/package-a' },
             { name: 'package-b', sourcesFolder: '/external/package-b' }
@@ -175,7 +174,7 @@ suite('changelog-destinations', function () {
                     dependencies,
                     createChangelogConfiguration({
                         changelog: { outputs: [ { kind: 'package-file', path: 'CHANGELOG.md' } ] },
-                        packages: [ { name: 'package-a' } ]
+                        packages: [ { name: 'package-a', sourcesFolder: 'source' } ]
                     })
                 ),
                 [ 'source/CHANGELOG.md' ]
@@ -198,8 +197,10 @@ suite('changelog-destinations', function () {
                                 }
                             ]
                         },
-                        commonPackageSettings: undefined,
-                        packages: [ { name: 'package-a' }, { name: 'package-b' } ]
+                        packages: [ { name: 'package-a', sourcesFolder: 'source' }, {
+                            name: 'package-b',
+                            sourcesFolder: 'source/package-b'
+                        } ]
                     })
                 ),
                 [ 'packages/package-a/CHANGELOG.md', 'packages/package-b/CHANGELOG.md' ]
@@ -214,19 +215,6 @@ suite('changelog-destinations', function () {
                 ),
                 []
             );
-        });
-
-        test('reports package-file outputs without sourcesFolder', function () {
-            assert.throws(function () {
-                collectGeneratedAttributionPaths(
-                    dependencies,
-                    createChangelogConfiguration({
-                        changelog: { outputs: [ { kind: 'package-file', path: 'CHANGELOG.md' } ] },
-                        commonPackageSettings: undefined,
-                        packages: [ { name: 'package-a' } ]
-                    })
-                );
-            }, /Config for package "package-a" is missing the sources folder/u);
         });
     });
 
@@ -335,34 +323,19 @@ suite('changelog-destinations', function () {
             );
         });
 
-        test('reports package-file outputs without sourcesFolder', async function () {
+        test('uses the inherited sources folder for package-file outputs', async function () {
             const fileManager = createFakeFileManager();
-
-            const changelogWrite = writeConfiguredChangelogs(
-                { ...dependencies, fileManager },
-                createChangelogConfiguration({
+            const configuration = parseValidConfiguration({
+                commonPackageSettings: { sourcesFolder: 'source', mainPackageManifest: { type: 'module' } },
                     changelog: { outputs: [ { kind: 'package-file', path: 'CHANGELOG.md' } ] },
-                    commonPackageSettings: undefined,
-                    packages: [ { name: 'package-a' } ]
-                }),
-                { updateChangelog: fake.returns('updated') },
-                createGeneratedChangelog({ packageMarkdownByName: new Map([ [ 'package-a', 'markdown' ] ]) })
-            );
-            await assert.rejects(
-                changelogWrite,
-                /Config for package "package-a" is missing the sources folder/u
-            );
+                packages: [ { name: 'package-a', roots: { main: { javaScript: 'index.js' } } } ]
         });
-
-        test('uses common sourcesFolder for package-file outputs', async function () {
-            const fileManager = createFakeFileManager();
-
+            if (configuration === undefined) {
+                assert.fail('Expected valid changelog configuration');
+            }
             const writtenPaths = await writeConfiguredChangelogs(
                 { ...dependencies, fileManager },
-                createChangelogConfiguration({
-                    changelog: { outputs: [ { kind: 'package-file', path: 'CHANGELOG.md' } ] },
-                    packages: [ { name: 'package-a' } ]
-                }),
+                configuration,
                 { updateChangelog: fake.returns('updated') },
                 createGeneratedChangelog({ packageMarkdownByName: new Map([ [ 'package-a', 'markdown' ] ]) })
             );

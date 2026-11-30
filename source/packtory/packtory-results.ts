@@ -7,10 +7,20 @@ import type {
 } from '../progress/progress-broadcaster.ts';
 import type { BuildReport as ReportBuildReport } from '../report/aggregator/report-types.ts';
 import type { PackageReleaseDiff } from '../report/release-diff/file-set-diff.ts';
+import {
+    configurationErrorType,
+    partialFailureType,
+    type ConfigurationError,
+    type PartialError
+} from './operation-failures.ts';
 import type { PackageInspectedFile } from './package-file-discovery.ts';
-import type { BuildAndPublishResult } from './package-processor.ts';
-import type { CheckError, ResolvedPackage } from './resolved-package.ts';
-import type { PartialError } from './scheduler.ts';
+import type { BuildAndPublishResult } from './package-publication.ts';
+import {
+    publicResolvedPackages,
+    type CheckError,
+    type PublicResolvedPackage,
+    type ResolvedPackage
+} from './resolved-package.ts';
 
 export type UnsatisfiedPeerDependency = {
     readonly packageName: string;
@@ -32,7 +42,7 @@ export const packPackageFailureType = {
 type PeerDependenciesUnsatisfiedFailure = {
     readonly type: typeof packPackageFailureType.peerDependenciesUnsatisfied;
     readonly packageName: string;
-    readonly items: readonly UnsatisfiedPeerDependency[];
+    readonly items: readonly [UnsatisfiedPeerDependency, ...(readonly UnsatisfiedPeerDependency[])];
 };
 
 type VendorSymlinkOutsidePackageFailure = {
@@ -111,8 +121,6 @@ export type ResolveAndLinkAllOptions = {
 export type BuildReport = ReportBuildReport;
 
 export const checksErrorType = 'checks';
-export const configurationErrorType = 'configuration';
-export const partialFailureType = 'partial';
 export const previewResultType = {
     checks: checksErrorType,
     configuration: configurationErrorType,
@@ -125,10 +133,6 @@ export const releaseAnalysisClassification = {
     substantive: 'substantive',
     unchanged: 'unchanged'
 } as const;
-
-export function configurationError(issues: readonly string[]): ConfigurationError {
-    return { type: configurationErrorType, issues };
-}
 
 export type PublishAllOutcome = {
     readonly result: PublishAllResult;
@@ -154,11 +158,6 @@ export function createResolveAndLinkAllOutcome(
     return { result, getReport };
 }
 
-export type ConfigurationError = {
-    readonly type: typeof configurationErrorType;
-    readonly issues: readonly string[];
-};
-
 type PublishPartialFailure = PartialError<BuildAndPublishResult> & { readonly type: typeof partialFailureType; };
 
 type PublishFailures = readonly [
@@ -177,15 +176,18 @@ export function publishPartialFailure(error: PartialError<BuildAndPublishResult>
 
 export type PartialErrorResult = {
     readonly type: typeof partialFailureType;
-    readonly error: PartialError<ResolvedPackage>;
+    readonly error: PartialError<PublicResolvedPackage>;
 };
 
 export function resolvePartialFailure(error: PartialError<ResolvedPackage>): PartialErrorResult {
-    return { type: partialFailureType, error };
+    return {
+        type: partialFailureType,
+        error: { ...error, succeeded: publicResolvedPackages(error.succeeded) }
+    };
 }
 
 export type ResolveAndLinkFailure = CheckError | ConfigurationError | PartialErrorResult;
-export type ResolveAndLinkAllResult = Result<readonly ResolvedPackage[], ResolveAndLinkFailure>;
+export type ResolveAndLinkAllResult = Result<readonly PublicResolvedPackage[], ResolveAndLinkFailure>;
 
 type ReleaseDiffPartialFailure = PartialError<PackageReleaseDiff> & { readonly type: typeof partialFailureType; };
 
@@ -262,18 +264,40 @@ type ReleasePlanDependencyUpdate = {
     readonly version: string;
 };
 
-export type ReleasePlanPackage = {
-    readonly name: string;
-    readonly previousVersion: string | undefined;
-    readonly nextVersion: string;
-    readonly artifactState: 'changed' | 'first-publish' | 'unchanged';
-    readonly releaseClassification: PackageReleaseAnalysisClassification;
-    readonly changed: boolean;
+type PreviousReleasePlanArtifacts = {
+    readonly previousVersion: string;
     readonly previousGitHead: string | undefined;
-    readonly currentGitHead: string | undefined;
-    readonly latestRegistryMetadata: ReleasePlanRegistryMetadata | undefined;
-    readonly artifactFiles: readonly string[];
+    readonly latestRegistryMetadata: ReleasePlanRegistryMetadata;
+};
+
+type ChangedReleasePlanArtifacts = {
+    readonly artifactState: 'changed';
+    readonly changed: true;
     readonly changedArtifactFiles: readonly string[];
+};
+type UnchangedReleasePlanArtifacts = {
+    readonly artifactState: 'unchanged';
+    readonly changed: false;
+    readonly changedArtifactFiles: readonly [];
+};
+type ComparedReleasePlanArtifacts = ChangedReleasePlanArtifacts | UnchangedReleasePlanArtifacts;
+type ExistingReleasePlanArtifacts = ComparedReleasePlanArtifacts & PreviousReleasePlanArtifacts;
+type FirstReleasePlanArtifacts = {
+    readonly artifactState: 'first-publish';
+    readonly changed: true;
+    readonly previousVersion: undefined;
+    readonly previousGitHead: undefined;
+    readonly latestRegistryMetadata: undefined;
+    readonly changedArtifactFiles: readonly string[];
+};
+export type ReleasePlanArtifacts = ExistingReleasePlanArtifacts | FirstReleasePlanArtifacts;
+
+export type ReleasePlanPackage = ReleasePlanArtifacts & {
+    readonly name: string;
+    readonly nextVersion: string;
+    readonly releaseClassification: PackageReleaseAnalysisClassification;
+    readonly currentGitHead: string | undefined;
+    readonly artifactFiles: readonly string[];
     readonly sourceFiles: readonly string[];
     readonly changelogDependencyNames: readonly string[];
     readonly changelogDependencyUpdates: readonly ReleasePlanDependencyUpdate[];

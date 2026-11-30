@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
+import { validConfigurationFixture } from '../test-libraries/configuration-fixtures.ts';
 import {
     emptyDeadCodeEliminator,
     emptyScheduler,
@@ -23,9 +24,9 @@ function happyDependencies(): CheckDependencies {
             return [];
         },
         versionManager: {
-            addVersion() {
+            addVersionWithSurface() {
                 throw new Error(
-                    'versionManager.addVersion should not run when no generated package check is configured'
+                    'versionManager.addVersionWithSurface should not run when no generated package check is configured'
                 );
             }
         }
@@ -33,14 +34,6 @@ function happyDependencies(): CheckDependencies {
 }
 
 suite('packtory-resolve', function () {
-    test('createResolveAndLinkAllValidated returns Ok([]) when no packages are configured', async function () {
-        const resolve = createResolveAndLinkAllValidated(happyDependencies());
-
-        const result = await resolve({ packageConfigurations: {}, packtoryConfiguration: { packages: [] } } as never);
-
-        assert.strictEqual(result.isOk, true);
-    });
-
     test('createResolveAndLinkAllValidated wraps scheduler failures into a resolve-partial failure', async function () {
         const dependencies = {
             ...happyDependencies(),
@@ -52,7 +45,7 @@ suite('packtory-resolve', function () {
         };
         const resolve = createResolveAndLinkAllValidated(dependencies);
 
-        const result = await resolve({ packageConfigurations: {}, packtoryConfiguration: { packages: [] } } as never);
+        const result = await resolve(validConfigurationFixture());
 
         if (!result.isErr || result.error.type !== 'partial') {
             assert.fail('expected a partial failure');
@@ -68,6 +61,6 @@ suite('packtory-resolve', function () {
                 }
             }
         });
-        assert.strictEqual(result.error.error.failures[0]?.message, 'boom');
+        assert.strictEqual(result.error.error.failures[0].message, 'boom');
     });
 });

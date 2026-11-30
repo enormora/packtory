@@ -1,6 +1,8 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProgressBroadcaster } from '../progress/progress-broadcaster.ts';
+import { resolvedPublishPackageFixture } from '../test-libraries/publish-stage-fixtures.ts';
+import { resolvePartialFailure } from './packtory-results.ts';
 import { mapResolveFailureToPublishFailure } from './publish-failure-mapping.ts';
 
 suite('publish-failure-mapping', function () {
@@ -21,12 +23,14 @@ suite('publish-failure-mapping', function () {
             events.push(entry);
         });
         const previouslySkipped = { packageName: 'dependent', reason: 'An earlier dependency generation failed' };
-        const failures = [ new Error('resolution failed') ];
+        const failures = [ new Error('resolution failed') ] as const;
 
-        const mapped = mapResolveFailureToPublishFailure({
-            type: 'partial',
-            error: { succeeded: [ { name: 'prepared' } ] as never, failures, skipped: [ previouslySkipped ] }
-        }, broadcaster.provider);
+        const failure = resolvePartialFailure({
+            succeeded: [ resolvedPublishPackageFixture('prepared') ],
+            failures,
+            skipped: [ previouslySkipped ]
+        });
+        const mapped = mapResolveFailureToPublishFailure(failure, broadcaster.provider);
 
         const skipped = { packageName: 'prepared', reason: 'Publishing stopped because package resolution failed' };
         assert.deepStrictEqual(mapped, {
@@ -39,7 +43,7 @@ suite('publish-failure-mapping', function () {
     });
 
     test('mapResolveFailureToPublishFailure converts a partial resolve failure into a publish-partial failure with empty succeeded', function () {
-        const failures = [ new Error('boom') ];
+        const failures = [ new Error('boom') ] as const;
         const mapped = mapResolveFailureToPublishFailure(
             { type: 'partial', error: { skipped: [], succeeded: [], failures } },
             createProgressBroadcaster().provider

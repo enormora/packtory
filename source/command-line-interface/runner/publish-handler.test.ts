@@ -3,8 +3,8 @@ import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Result } from 'true-myth';
 import { stagedForApproval } from '../../bundle-emitter/publication-outcome.ts';
-import { configurationError, publishPartialFailure } from '../../packtory/packtory-results.ts';
-import type { Packtory } from '../../packtory/packtory.ts';
+import { configurationError } from '../../packtory/operation-failures.ts';
+import { publishPartialFailure, type PublishAllOutcome } from '../../packtory/packtory-results.ts';
 import {
     buildOutcome,
     configurationLoaderStub,
@@ -15,7 +15,7 @@ import {
 import { createBuildResultFixture } from '../../test-libraries/preview-fixtures.ts';
 import { runPublishHandler } from './publish-handler.ts';
 
-type BuildOutcome = Awaited<ReturnType<Packtory['buildAndPublishAll']>>;
+type BuildOutcome = PublishAllOutcome;
 type PublishFlags = {
     readonly noDryRun: boolean;
     readonly stage: boolean;
@@ -174,7 +174,7 @@ suite('publish-handler', function () {
     test('runPublishHandler stops spinners exactly once when the build throws', async function () {
         const stopAllSpy: SinonSpy = fake();
         const spinner = { ...spinnerRendererStub(), stopAll: stopAllSpy };
-        const packtory = { buildAndPublishAll: fake.rejects(new Error('boom')) } as unknown as Packtory;
+        const packtory = { buildAndPublishAll: fake.rejects(new Error('boom')) };
 
         try {
             await runPublishHandler({

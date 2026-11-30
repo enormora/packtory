@@ -13,38 +13,29 @@ import {
     runChangelogHandler,
     type ChangelogHandlerDependencies
 } from '../command-line-interface/runner/changelog-handler.ts';
-import type { TerminalSpinnerRenderer } from '../command-line-interface/spinner/terminal-spinner-renderer.ts';
-import type { Packtory, ReleasePlanOutcome, ReleasePlanPackage, ReleasePlanResult } from '../packtory/packtory.ts';
+import type { ReleasePlanOutcome, ReleasePlanPackage, ReleasePlanResult } from '../packtory/packtory.ts';
 import { createFakeFileManager, type FakeFileManager } from './fake-file-manager.ts';
-import { createBuildReportFixture } from './preview-fixtures.ts';
+import {
+    releasePlanArtifactsFixture,
+    type ReleasePlanPackageOverrides
+} from './release-plan-artifact-fixtures.ts';
 
-export function createReleasePlanOutcome(result: ReleasePlanResult): ReleasePlanOutcome {
-    return {
-        result,
-        getReport() {
-            return createBuildReportFixture();
-        }
-    };
-}
-
-export function releasePackage(overrides: Partial<ReleasePlanPackage> = {}): ReleasePlanPackage {
+export function releasePackage(overrides: ReleasePlanPackageOverrides = {}): ReleasePlanPackage {
     return {
         name: 'package-a',
-        previousVersion: '1.0.0',
         nextVersion: '1.0.1',
-        artifactState: 'changed',
         releaseClassification: 'substantive',
-        changed: true,
-        previousGitHead: 'old-head',
         currentGitHead: 'new-head',
-        latestRegistryMetadata: undefined,
         artifactFiles: [ 'index.js' ],
-        changedArtifactFiles: [ 'index.js' ],
         sourceFiles: [ 'source/package-a.ts' ],
         changelogSourceFiles: [ 'source/package-a.ts' ],
         changelogDependencyNames: [],
         changelogDependencyUpdates: [],
-        ...overrides
+        ...overrides,
+        ...releasePlanArtifactsFixture(overrides, {
+            latestRegistryMetadata: { version: '1.0.0', gitHead: 'old-head', publishedAt: undefined },
+            changedArtifactFiles: [ 'index.js' ]
+        })
     };
 }
 
@@ -78,17 +69,21 @@ function outcome(packages: readonly ReleasePlanPackage[]): ReleasePlanOutcome {
     return releasePlanOutcomeFrom(Result.ok({ packages }));
 }
 
-export function configurationFailureOutcome(issues: readonly string[]): ReleasePlanOutcome {
+type ReleasePlanFailure = Extract<ReleasePlanResult, { readonly isErr: true; }>['error'];
+type ConfigurationIssues = Extract<ReleasePlanFailure, { readonly type: 'configuration'; }>['issues'];
+type CheckIssues = Extract<ReleasePlanFailure, { readonly type: 'checks'; }>['issues'];
+
+export function configurationFailureOutcome(issues: ConfigurationIssues): ReleasePlanOutcome {
     return releasePlanOutcomeFrom(Result.err({ type: 'configuration', issues }));
 }
 
-export function checkFailureOutcome(issues: readonly string[]): ReleasePlanOutcome {
+export function checkFailureOutcome(issues: CheckIssues): ReleasePlanOutcome {
     return releasePlanOutcomeFrom(Result.err({ type: 'checks', issues }));
 }
 
 export type PartialFailureOutcomeSpecification = {
     readonly succeeded: readonly ReleasePlanPackage[];
-    readonly failures: readonly Error[];
+    readonly failures: readonly [Error, ...(readonly Error[])];
 };
 
 export function partialFailureOutcome(input: PartialFailureOutcomeSpecification): ReleasePlanOutcome {
@@ -167,10 +162,6 @@ export type Spies = {
     readonly stopAll: SinonSpy;
 };
 
-function spinnerRendererCapturing(stopAll: SinonSpy): TerminalSpinnerRenderer {
-    return { stopAll } as unknown as TerminalSpinnerRenderer;
-}
-
 export function configurationLoaderReturning(configuration: unknown): ConfigurationLoader {
     return { load: fake.resolves(configuration) };
 }
@@ -192,9 +183,13 @@ export function dependenciesWith(input: ChangelogHandlerDependenciesSpecificatio
         pageOutput: input.spies.pageOutput,
         packtory: {
             planReleaseAgainstLatestPublished: input.spies.planReleaseAgainstLatestPublished
-        } as unknown as Packtory,
+        },
         fileManager: input.fileManager ?? createFakeFileManager(),
-        spinnerRenderer: spinnerRendererCapturing(input.spies.stopAll),
+        spinnerRenderer: {
+            stopAll() {
+                input.spies.stopAll();
+            }
+        },
         configurationLoader: input.configurationLoader ?? configurationLoaderReturning(validConfiguration),
         createPullRequestLogEngine: input.spies.createPullRequestLogEngine,
         currentDate() {

@@ -4,6 +4,7 @@ import {
     type ModifiedFile,
     type PackageReleaseDiff
 } from '../report/release-diff/file-set-diff.ts';
+import { formatReleaseVersions, unpublishedVersionLabel } from '../report/release-diff/release-version-transition.ts';
 import {
     previewDiffLineType,
     type PreviewDiffHunk,
@@ -60,15 +61,38 @@ const contentChangeFactory = createUnionFactory([
     modeOnlyContentChangeFactory
 ]);
 
-export function createPackageReleaseDiff(overrides: Partial<PackageReleaseDiff> = {}): PackageReleaseDiff {
+type ReleaseDiffLabels = Pick<PackageReleaseDiff, 'previousVersionLabel' | 'versionTransition'>;
+type FirstPublication = Extract<PackageReleaseDiff, { readonly state: 'first-publish'; }>;
+
+function existingReleaseLabels(overrides: Partial<ReleaseDiffLabels>): ReleaseDiffLabels {
     return {
-        name: 'package-a',
-        state: 'changed',
-        versionTransition: '1.0.0 -> 1.0.1',
-        previousVersionLabel: '1.0.0',
-        files: { added: [], removed: [], modified: [], unchanged: [] },
-        ...overrides
+        versionTransition: overrides.versionTransition ?? '1.0.0 -> 1.0.1',
+        previousVersionLabel: overrides.previousVersionLabel ?? '1.0.0'
     };
+}
+
+function firstPublicationFixture(name: string, overrides: Partial<FirstPublication>): FirstPublication {
+    const labels = formatReleaseVersions(unpublishedVersionLabel, '1.0.0');
+    return {
+        name,
+        state: 'first-publish',
+        previousVersionLabel: labels.previousVersionLabel,
+        versionTransition: overrides.versionTransition ?? labels.versionTransition,
+        files: overrides.files ?? { added: [], removed: [], modified: [], unchanged: [] }
+    };
+}
+
+export function createPackageReleaseDiff(overrides: Partial<PackageReleaseDiff> = {}): PackageReleaseDiff {
+    const name = overrides.name ?? 'package-a';
+    if (overrides.state === 'first-publish') {
+        return firstPublicationFixture(name, overrides);
+    }
+    const labels = existingReleaseLabels(overrides);
+    const noFiles = { added: [], removed: [], modified: [], unchanged: [] } as const;
+    if (overrides.state === 'unchanged') {
+        return { ...labels, name, state: overrides.state, files: noFiles };
+    }
+    return { ...labels, name, state: 'changed', files: overrides.files ?? noFiles };
 }
 
 export const textModifiedFileFactory = createFactory<ModifiedFile>(function () {

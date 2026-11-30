@@ -1,61 +1,40 @@
-import type { Result } from 'true-myth';
-import type { BuildAndPublishResult } from '../../packtory/package-processor.ts';
-import { isSuccessOrPartialSuccess, partialFailureMessages } from '../../packtory/partial-result.ts';
-import type { PublishAllResult } from '../../packtory/packtory.ts';
-import { partialFailureType, previewResultType } from '../../packtory/packtory-results.ts';
-import type { PartialError } from '../../packtory/scheduler.ts';
+import { partialFailureMessages, type BatchOutcomeResult } from '../../packtory/partial-result.ts';
+import { previewResultType } from '../../packtory/packtory-results.ts';
 
-export type PreviewResultType = typeof previewResultType[keyof typeof previewResultType];
-
-type CheckFailure = { readonly type: typeof previewResultType.checks; readonly issues: readonly string[]; };
-type ConfigurationFailure = {
-    readonly type: typeof previewResultType.configuration;
-    readonly issues: readonly string[];
-};
-type PartialFailure<T> = PartialError<T> & { readonly type: typeof partialFailureType; };
-type FailureLike<T> = CheckFailure | ConfigurationFailure | PartialFailure<T>;
-
-type ResultLike<T> = Result<readonly T[], FailureLike<T>>;
-type PreviewResultDescription<T> = {
-    readonly issues: readonly string[];
-    readonly succeeded: readonly T[];
-    readonly type: PreviewResultType;
+type SuccessfulPreview = {
+    readonly resultType: typeof previewResultType.success;
+    readonly previewable: true;
+    readonly issues: readonly [];
 };
 
-export const isPreviewableResult: <T>(result: ResultLike<T>) => boolean = isSuccessOrPartialSuccess;
+type InvalidPreview = {
+    readonly resultType: typeof previewResultType.checks | typeof previewResultType.configuration;
+    readonly previewable: false;
+};
 
-function describePreviewResult<T>(result: ResultLike<T>): PreviewResultDescription<T> {
+type PartialPreview = {
+    readonly resultType: typeof previewResultType.partial;
+    readonly previewable: boolean;
+};
+
+type PreviewIssues = { readonly issues: readonly [string, ...(readonly string[])]; };
+export type FailedPreview = PreviewIssues & (InvalidPreview | PartialPreview);
+
+export type PreviewResult = FailedPreview | SuccessfulPreview;
+
+export function describePreviewResult<T>(result: BatchOutcomeResult<T>): PreviewResult {
     if (result.isOk) {
+        return { resultType: previewResultType.success, previewable: true, issues: [] };
+    }
+
+    const { error } = result;
+    if (error.type === previewResultType.partial) {
         return {
-            type: previewResultType.success,
-            succeeded: result.value,
-            issues: []
+            resultType: error.type,
+            previewable: error.succeeded.length > 0,
+            issues: partialFailureMessages(error)
         };
     }
 
-    if (result.error.type === partialFailureType) {
-        return {
-            type: previewResultType.partial,
-            succeeded: result.error.succeeded,
-            issues: partialFailureMessages(result.error)
-        };
-    }
-
-    return {
-        type: result.error.type,
-        succeeded: [],
-        issues: result.error.issues
-    };
-}
-
-export function getSucceededResults(result: PublishAllResult): readonly BuildAndPublishResult[] {
-    return describePreviewResult(result).succeeded;
-}
-
-export function getIssues<T>(result: ResultLike<T>): readonly string[] {
-    return describePreviewResult(result).issues;
-}
-
-export function getResultType<T>(result: ResultLike<T>): PreviewResultType {
-    return describePreviewResult(result).type;
+    return { resultType: error.type, previewable: false, issues: error.issues };
 }

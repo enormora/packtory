@@ -1,4 +1,4 @@
-import type { Project as _Project, SourceFile } from 'ts-morph';
+import type { Project, ProjectOptions, SourceFile } from 'ts-morph';
 import { isDeclarationCompanionFilePath } from '../common/declaration-companion-paths.ts';
 import { packageManifestPathIn } from '../common/package-layout.ts';
 import type { ModuleReference } from './source-file-references.ts';
@@ -6,9 +6,9 @@ import { analyzationOptionsToCompilerOptions, type AnalyzationOptions } from './
 import type { FileSystemAdapters } from './typescript-file-host.ts';
 
 export type TypescriptProjectAnalyzerDependencies = {
-    readonly Project: typeof _Project;
+    readonly createProject: (options: Readonly<ProjectOptions>) => Project;
     readonly fileSystemAdapters: FileSystemAdapters;
-    getReferencedModules: (
+    readonly getReferencedModules: (
         sourceFile: Readonly<SourceFile>,
         packageManifestPath: string
     ) => readonly Readonly<ModuleReference>[];
@@ -17,7 +17,7 @@ export type TypescriptProjectAnalyzerDependencies = {
 export type TypescriptProject = {
     includeEntryFiles: (entryFilePaths: readonly string[]) => void;
     getReferencedModules: (containingInputFilePath: string) => readonly Readonly<ModuleReference>[];
-    getProject: () => _Project;
+    getProject: () => Project;
 };
 
 export type TypescriptProjectAnalyzer = {
@@ -27,12 +27,12 @@ export type TypescriptProjectAnalyzer = {
 export function createTypescriptProjectAnalyzer(
     dependencies: TypescriptProjectAnalyzerDependencies
 ): TypescriptProjectAnalyzer {
-    const { fileSystemAdapters, Project, getReferencedModules } = dependencies;
+    const { createProject, fileSystemAdapters, getReferencedModules } = dependencies;
 
     return {
         analyzeProject(folder, options) {
             const packageManifestPath = packageManifestPathIn(folder);
-            const project = new Project({
+            const project = createProject({
                 compilerOptions: analyzationOptionsToCompilerOptions(options),
                 fileSystem: fileSystemAdapters.withVirtualPackageManifest(
                     options.resolveDeclarationFiles
@@ -43,25 +43,27 @@ export function createTypescriptProjectAnalyzer(
                 )
             });
 
+            function referencesForFile(containingInputFilePath: string): readonly Readonly<ModuleReference>[] {
+                const currentSourceFile = project.getSourceFile(containingInputFilePath) ??
+                    project.addSourceFileAtPathIfExists(containingInputFilePath);
+                return currentSourceFile === undefined
+                    ? []
+                    : getReferencedModules(currentSourceFile, packageManifestPath);
+            }
+
             return {
                 includeEntryFiles(entryFilePaths) {
                     for (const entryFilePath of entryFilePaths) {
                         project.addSourceFileAtPathIfExists(entryFilePath);
                     }
                 },
-                getReferencedModules(containingInputFilePath) {
-                    if (options.resolveDeclarationFiles && !isDeclarationCompanionFilePath(containingInputFilePath)) {
-                        return [];
+                getReferencedModules: options.resolveDeclarationFiles
+                    ? function (containingInputFilePath) {
+                        return isDeclarationCompanionFilePath(containingInputFilePath)
+                            ? referencesForFile(containingInputFilePath)
+                            : [];
                     }
-                    const currentSourceFile = project.getSourceFile(containingInputFilePath) ??
-                        project.addSourceFileAtPathIfExists(containingInputFilePath);
-
-                    if (currentSourceFile === undefined) {
-                        return [];
-                    }
-
-                    return getReferencedModules(currentSourceFile, packageManifestPath);
-                },
+                    : referencesForFile,
 
                 getProject() {
                     return project;

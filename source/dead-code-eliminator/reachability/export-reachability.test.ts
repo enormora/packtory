@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
+import { externalSeedsStartingWith, multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
 import { classifySideEffects } from '../../test-libraries/side-effect-classifier-test-support.ts';
 import { buildReachabilityIndex, type ReachabilityIndex } from './reachability.ts';
 
@@ -27,7 +27,7 @@ suite('export and binding reachability', function () {
             'index.js': 'export {read} from "./library.js";',
             'library.js': 'export const value=42;export function read(){return value;}'
         }, [ 'index.js' ]);
-        for (const seeds of [ undefined, new Set([ 'library.js::read' ]) ]) {
+        for (const seeds of [ undefined, externalSeedsStartingWith('library.js::read') ]) {
             const reachable = index.resolveWith(seeds);
             assert.strictEqual(reachable.bindings.has('library.js::value'), true);
             assert.deepStrictEqual(reachable.exports.get('library.js'), new Set([ 'read' ]));
@@ -46,7 +46,7 @@ suite('export and binding reachability', function () {
 
     test('external export aliases retain their local bindings and export names', function () {
         const index = reachabilityFor({ 'index.js': 'const local=42;export {local as exposed};' }, []);
-        const result = index.resolveWith(new Set([ 'index.js::exposed' ]));
+        const result = index.resolveWith(externalSeedsStartingWith('index.js::exposed'));
         assert.ok(result.bindings.has('index.js::local'));
         assert.deepStrictEqual(result.exports, new Map([ [ 'index.js', new Set([ 'exposed' ]) ] ]));
         assert.strictEqual(result.bindings.has('index.js::@export:"exposed"'), false);
@@ -57,7 +57,7 @@ suite('export and binding reachability', function () {
             'index.js': 'export {value as exposed} from "./library.js";',
             'library.js': 'export const value=42;export const unused=9;'
         }, []);
-        const result = index.resolveWith(new Set([ 'index.js::exposed' ]));
+        const result = index.resolveWith(externalSeedsStartingWith('index.js::exposed'));
         assert.ok(result.bindings.has('library.js::value'));
         assert.strictEqual(result.bindings.has('library.js::unused'), false);
         assert.deepStrictEqual(
@@ -74,7 +74,7 @@ suite('export and binding reachability', function () {
             'index.js': 'import {missing} from "./library.js";export const value=42;',
             'library.js': 'export const other=9;'
         }, []);
-        assert.ok(index.resolveWith(new Set([ 'index.js::value' ])).bindings.has('index.js::missing'));
+        assert.ok(index.resolveWith(externalSeedsStartingWith('index.js::value')).bindings.has('index.js::missing'));
     });
 
     test('ignores namespace observations in unreachable exported functions', function () {
@@ -97,7 +97,7 @@ suite('export and binding reachability', function () {
                 'import * as ns from "./library.js";export function probe(){return ns.used;}export function inspect(){return Object.keys(ns);}',
             'library.js': 'export const used=42;export const unused=9;'
         }, [ 'index.js' ]);
-        const result = index.resolveWith(new Set([ 'wrapper.js::inspect' ]));
+        const result = index.resolveWith(externalSeedsStartingWith('wrapper.js::inspect'));
         assert.ok(result.bindings.has('wrapper.js::inspect'));
         assert.ok(result.bindings.has('library.js::unused'));
         assert.deepStrictEqual(result.exports.get('library.js'), new Set([ 'used', 'unused' ]));

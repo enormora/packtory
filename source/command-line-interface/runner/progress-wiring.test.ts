@@ -1,9 +1,8 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { noPublication, stagedForApproval, type PublicationOutcome } from '../../bundle-emitter/publication-outcome.ts';
-import { createProgressBroadcaster } from '../../progress/progress-broadcaster.ts';
-import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';
-import { registerProgressListeners } from './progress-wiring.ts';
+import { noPublication, stagedForApproval } from '../../bundle-emitter/publication-outcome.ts';
+import { createProgressBroadcaster, type PackagePublicationProgress } from '../../progress/progress-broadcaster.ts';
+import { registerProgressListeners, type PublicationSpinner } from './progress-wiring.ts';
 
 type AddSpinnerCall = {
     readonly kind: 'add';
@@ -24,10 +23,9 @@ type UpdateSpinnerMessageCall = {
 };
 type SpinnerCall = AddSpinnerCall | StopSpinnerCall | UpdateSpinnerMessageCall;
 type CapturedSpinner = {
-    readonly renderer: TerminalSpinnerRenderer;
+    readonly renderer: PublicationSpinner;
     readonly calls: readonly SpinnerCall[];
 };
-type DoneStatus = 'already-published' | 'initial-version' | 'new-version';
 
 function captureSpinner(): CapturedSpinner {
     const calls: SpinnerCall[] = [];
@@ -40,28 +38,18 @@ function captureSpinner(): CapturedSpinner {
         },
         stop(identifier: string, status: string, message: string) {
             calls.push({ kind: 'stop', identifier, status, message });
-        },
-        stopAll(): void {
-            calls.push({ kind: 'stop', identifier: '', status: 'stopAll', message: '' });
-        },
-        clear(): void {
-            calls.push({ kind: 'stop', identifier: '', status: 'clear', message: '' });
         }
-    } as unknown as TerminalSpinnerRenderer;
+    };
 
     return { renderer, calls };
 }
 
-function captureDoneSpinnerCalls(
-    status: DoneStatus,
-    version: string,
-    publication: PublicationOutcome
-): readonly SpinnerCall[] {
+function captureDoneSpinnerCalls(progress: PackagePublicationProgress): readonly SpinnerCall[] {
     const broadcaster = createProgressBroadcaster();
     const sink = captureSpinner();
     registerProgressListeners(broadcaster.consumer, sink.renderer);
 
-    broadcaster.provider.emit('done', { packageName: 'package-a', status, version, publication });
+    broadcaster.provider.emit('done', { packageName: 'package-a', ...progress });
 
     return sink.calls;
 }
@@ -138,42 +126,70 @@ suite('progress-wiring', function () {
     });
 
     test('registerProgressListeners reports initial-version status on a done event', function () {
-        assert.deepStrictEqual(captureDoneSpinnerCalls('initial-version', '1.0.0', noPublication), [
-            {
-                kind: 'stop',
-                identifier: 'package-a',
-                status: 'success',
-                message: 'First version 1.0.0 has been published'
-            }
-        ]);
+        assert.deepStrictEqual(
+            captureDoneSpinnerCalls({
+                status: 'initial-version',
+                version: '1.0.0',
+                publication: noPublication
+            }),
+            [
+                {
+                    kind: 'stop',
+                    identifier: 'package-a',
+                    status: 'success',
+                    message: 'First version 1.0.0 has been published'
+                }
+            ]
+        );
     });
 
-    test('registerProgressListeners falls back to "New version" for an unknown done status', function () {
-        assert.deepStrictEqual(captureDoneSpinnerCalls('new-version', '2.0.0', noPublication), [
-            { kind: 'stop', identifier: 'package-a', status: 'success', message: 'New version 2.0.0 published' }
-        ]);
+    test('registerProgressListeners reports a new version on a done event', function () {
+        assert.deepStrictEqual(
+            captureDoneSpinnerCalls({
+                status: 'new-version',
+                version: '2.0.0',
+                publication: noPublication
+            }),
+            [
+                { kind: 'stop', identifier: 'package-a', status: 'success', message: 'New version 2.0.0 published' }
+            ]
+        );
     });
 
     test('registerProgressListeners reports staged publications on a done event', function () {
-        assert.deepStrictEqual(captureDoneSpinnerCalls('new-version', '2.0.0', stagedForApproval('stage-123')), [
-            {
-                kind: 'stop',
-                identifier: 'package-a',
-                status: 'success',
-                message: 'New version 2.0.0 staged (stage-123)'
-            }
-        ]);
+        assert.deepStrictEqual(
+            captureDoneSpinnerCalls({
+                status: 'new-version',
+                version: '2.0.0',
+                publication: stagedForApproval('stage-123')
+            }),
+            [
+                {
+                    kind: 'stop',
+                    identifier: 'package-a',
+                    status: 'success',
+                    message: 'New version 2.0.0 staged (stage-123)'
+                }
+            ]
+        );
     });
 
     test('registerProgressListeners reports staged first publications on a done event', function () {
-        assert.deepStrictEqual(captureDoneSpinnerCalls('initial-version', '1.0.0', stagedForApproval('stage-123')), [
-            {
-                kind: 'stop',
-                identifier: 'package-a',
-                status: 'success',
-                message: 'First version 1.0.0 staged (stage-123)'
-            }
-        ]);
+        assert.deepStrictEqual(
+            captureDoneSpinnerCalls({
+                status: 'initial-version',
+                version: '1.0.0',
+                publication: stagedForApproval('stage-123')
+            }),
+            [
+                {
+                    kind: 'stop',
+                    identifier: 'package-a',
+                    status: 'success',
+                    message: 'First version 1.0.0 staged (stage-123)'
+                }
+            ]
+        );
     });
 
     test('registerProgressListeners updates the spinner message on a building event', function () {

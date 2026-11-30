@@ -3,37 +3,28 @@ import {
     buildExportEntry,
     toImportTarget,
     type BundleLike,
-    type ExplicitSurface,
     type ExportEntry
 } from './package-shape.ts';
-import { getRoot } from './root-registry.ts';
+import type { BoundExplicitSurface } from './manifest-surface.ts';
 
-type ExplicitExportsBundle = Pick<BundleLike, 'exportPackageManifest' | 'name' | 'roots'>;
+type ExplicitExportsBundle = Pick<BundleLike, 'exportPackageManifest'>;
 
 function buildExplicitExportEntry(
-    bundle: ExplicitExportsBundle,
-    entry: NonNullable<ExplicitSurface['packageInterface']['modules']>[number]
+    entry: NonNullable<BoundExplicitSurface['modules']>[number]
 ): readonly [string, ExportEntry] {
-    return [ entry.export, buildExportEntry(getRoot(bundle, entry.root)) ];
+    return [ entry.export, buildExportEntry(entry.root) ];
 }
 
 function buildEntries(
-    bundle: ExplicitExportsBundle,
-    surface: ExplicitSurface
+    surface: BoundExplicitSurface
 ): readonly (readonly [string, ExportEntry])[] {
-    const moduleEntries = surface.packageInterface.modules;
-    if (moduleEntries !== undefined) {
-        return moduleEntries.map(function (entry) {
-            return buildExplicitExportEntry(bundle, entry);
-        });
+    const { modules, executables } = surface;
+    if (modules !== undefined) {
+        return modules.map(buildExplicitExportEntry);
     }
 
-    const [ executableEntry ] = surface.packageInterface.executables ?? [];
-    if (executableEntry === undefined) {
-        return [];
-    }
-
-    const { declarationFile } = getRoot(bundle, executableEntry.root);
+    const [ executableEntry ] = executables;
+    const { declarationFile } = executableEntry.root;
     if (declarationFile === undefined) {
         return [];
     }
@@ -43,7 +34,7 @@ function buildEntries(
 
 export function buildExplicitExportsField(
     bundle: ExplicitExportsBundle,
-    surface: ExplicitSurface
-): Record<string, ExportEntry | string> {
-    return decorateWithPackageManifestExport(bundle, Object.fromEntries(buildEntries(bundle, surface)));
+    surface: BoundExplicitSurface
+): Readonly<Record<string, ExportEntry>> {
+    return decorateWithPackageManifestExport(bundle, Object.fromEntries(buildEntries(surface)));
 }

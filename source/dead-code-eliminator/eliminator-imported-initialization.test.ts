@@ -99,16 +99,10 @@ function applicationBundle(): LinkedBundle {
             isSubstituted: false
         } ]
     });
+    const [ entryResource, ...extraResources ] = bundle.contents;
     return {
         ...bundle,
-        contents: bundle.contents.map(function (resource) {
-            return resource.fileDescription.targetFilePath === 'index.js'
-                ? {
-                    ...resource,
-                    directDependencies: new Set([ 'consumer.js' ])
-                }
-                : resource;
-        })
+        contents: [ { ...entryResource, directDependencies: new Set([ 'consumer.js' ]) }, ...extraResources ]
     };
 }
 function initializationEliminator(libraryFiles: Readonly<Record<string, string>>): InspectableDeadCodeEliminator {

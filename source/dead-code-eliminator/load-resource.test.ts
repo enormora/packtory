@@ -33,7 +33,7 @@ suite('resource preparation boundaries', function () {
                     return createProject();
                 },
                 resources,
-                undefined
+                []
             );
             assert.strictEqual(loaded.length, resources.length);
             assert.strictEqual(creations, scenario.projects);
@@ -64,7 +64,7 @@ suite('resource preparation boundaries', function () {
                     return createProject();
                 },
                 declarationsFirst ? resources.toReversed() : resources,
-                undefined
+                []
             );
             const source = loaded
                 .find(function (entry) {
@@ -89,7 +89,7 @@ suite('resource preparation boundaries', function () {
                 ...bundleResource(`/source/${targetFilePath}`, { targetFilePath, content }),
                 isSubstituted: false
             };
-            const [ loaded ] = loadResources(createProject, [ resource ], undefined);
+            const [ loaded ] = loadResources(createProject, [ resource ], []);
             assertDefined(loaded);
             assertDefined(loaded.sourceFile);
             assert.strictEqual(loaded.sourceFile.getFullText(), content);

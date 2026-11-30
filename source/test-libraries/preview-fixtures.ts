@@ -1,11 +1,16 @@
-import { Maybe } from 'true-myth';
-import { noPublication } from '../bundle-emitter/publication-outcome.ts';
-import type { BuildAndPublishResult } from '../packtory/package-processor.ts';
+import type { Except } from 'type-fest';
 import type { ArtifactEntry } from '../progress/progress-broadcaster.ts';
+import type { ChangedPreviewArtifact } from '../report/preview/artifact-tree-builder.ts';
 import type { PreviewDocument } from '../report/preview/preview-document.ts';
+import type {
+    BuildAndPublishResult,
+    FinalizedBuildResult,
+    PreparedBuildResult
+} from '../packtory/package-publication.ts';
 import type { PreviewPackage } from '../report/preview/preview-package.ts';
 import type { BuildReport, PackageReport } from '../report/aggregator/report-types.ts';
 import type { AnalyzedBundleResource } from '../dead-code-eliminator/analyzed-bundle.ts';
+import { publicationStateFixture, type PublicationFixtureOverrides } from './published-release-artifact-fixtures.ts';
 import { versionedBundleWithManifest } from './bundle-fixtures.ts';
 
 export function createAnalyzedResource(
@@ -30,28 +35,39 @@ export function createAnalyzedResource(
     };
 }
 
-export function createBuildResultFixture(
-    overrides: Partial<BuildAndPublishResult> & {
-        readonly packageName?: string;
-        readonly version?: string;
-        readonly contents?: readonly AnalyzedBundleResource[];
-    } = {}
-): BuildAndPublishResult {
+type PreviewBuildContentOverrides = {
+    readonly packageName?: string;
+    readonly version?: string;
+    readonly contents?: readonly AnalyzedBundleResource[];
+};
+type PreviewBuildOverrides = Partial<Pick<BuildAndPublishResult, 'bundle' | 'extraFiles'>>;
+type PreviewBuildData = PreviewBuildContentOverrides & PreviewBuildOverrides;
+export type PreviewBuildOptionOverrides = PreviewBuildData & PublicationFixtureOverrides;
+type PreparedBuildOverrides = Partial<Pick<PreparedBuildResult, 'publication'>> & PreviewBuildOptionOverrides;
+type FinalizedBuildOverrides = PreviewBuildOptionOverrides & {
+    readonly publication: Exclude<FinalizedBuildResult['publication'], PreparedBuildResult['publication']>;
+};
+
+function previewBundle(overrides: PreviewBuildOptionOverrides): BuildAndPublishResult['bundle'] {
     const packageName = overrides.packageName ?? 'package-a';
     const version = overrides.version ?? '1.0.1';
+    return versionedBundleWithManifest({
+        name: packageName,
+        version,
+        manifestFile: { filePath: 'package.json', content: '{}', isExecutable: false },
+        packageManifest: { name: packageName, version },
+        contents: overrides.contents ?? [ createAnalyzedResource() ]
+    });
+}
+
+export function createBuildResultFixture(overrides?: PreparedBuildOverrides): PreparedBuildResult;
+export function createBuildResultFixture(overrides: FinalizedBuildOverrides): FinalizedBuildResult;
+export function createBuildResultFixture(overrides: PreviewBuildOptionOverrides): BuildAndPublishResult;
+export function createBuildResultFixture(overrides: PreviewBuildOptionOverrides = {}): BuildAndPublishResult {
     return {
-        status: 'new-version',
-        publication: noPublication,
-        bundle: versionedBundleWithManifest({
-            name: packageName,
-            version,
-            manifestFile: { filePath: 'package.json', content: '{}', isExecutable: false },
-            packageManifest: { name: packageName, version },
-            contents: overrides.contents ?? [ createAnalyzedResource() ]
-        }),
-        extraFiles: [],
-        previousReleaseArtifacts: Maybe.nothing(),
-        ...overrides
+        ...publicationStateFixture(overrides),
+        bundle: overrides.bundle ?? previewBundle(overrides),
+        extraFiles: overrides.extraFiles ?? []
     };
 }
 
@@ -63,33 +79,31 @@ function defaultArtifactSize(kind: ArtifactEntry['kind']): number {
     return kind === 'manifest' ? 2 : 20;
 }
 
-function defaultArtifactStatus(kind: ArtifactEntry['kind']): ArtifactEntry['status'] {
-    return kind === 'manifest' ? 'generated' : 'changed';
+function artifactDetails(overrides: Partial<ArtifactEntry>): Pick<ArtifactEntry, 'kind' | 'path' | 'sizeBytes'> {
+    const kind = overrides.kind ?? 'source';
+    return {
+        kind,
+        path: overrides.path ?? defaultArtifactPath(kind),
+        sizeBytes: overrides.sizeBytes ?? defaultArtifactSize(kind)
+    };
 }
 
-function artifactSourcePathEntry(
-    kind: ArtifactEntry['kind'],
-    sourcePath: string | undefined
-): Record<PropertyKey, never> | { readonly sourcePath: string; } {
-    if (kind === 'source') {
-        return { sourcePath: sourcePath ?? '/workspace/source/index.js' };
-    }
-    return sourcePath === undefined ? {} : { sourcePath };
-}
-
-function artifactBadges(overrides: Partial<ArtifactEntry>): ArtifactEntry['badges'] {
-    return overrides.badges ?? [];
+function defaultArtifactStatus(kind: ArtifactEntry['kind'], sourcePath: string | undefined): ArtifactEntry['status'] {
+    return kind === 'source' || sourcePath !== undefined ? 'changed' : 'generated';
 }
 
 export function createArtifactEntryFixture(overrides: Partial<ArtifactEntry> = {}): ArtifactEntry {
-    const kind = overrides.kind ?? 'source';
+    const details = artifactDetails(overrides);
+    const status = overrides.status ?? defaultArtifactStatus(details.kind, overrides.sourcePath);
+    if (status === 'generated') {
+        return { ...details, status, badges: [] };
+    }
+
     return {
-        path: overrides.path ?? defaultArtifactPath(kind),
-        sizeBytes: overrides.sizeBytes ?? defaultArtifactSize(kind),
-        kind,
-        status: overrides.status ?? defaultArtifactStatus(kind),
-        badges: artifactBadges(overrides),
-        ...artifactSourcePathEntry(kind, overrides.sourcePath)
+        ...details,
+        status,
+        sourcePath: overrides.sourcePath ?? '/workspace/source/index.js',
+        badges: overrides.badges ?? []
     };
 }
 
@@ -135,13 +149,23 @@ export function createBuildReportFixture(overrides: Partial<BuildReport> = {}): 
     };
 }
 
-export function createPreviewPackageFixture(overrides: Partial<PreviewPackage> = {}): PreviewPackage {
-    const changedArtifact = {
-        ...createArtifactEntryFixture({
-            path: 'source/index.js',
-            sourcePath: '/workspace/source/index.js',
-            badges: [ 'dead-code-elimination' ]
-        }),
+type WithSourceTree = {
+    readonly sourceTree: NonNullable<PreviewPackage['sourceTree']>;
+    readonly comparisonRows?: PreviewPackage['comparisonRows'];
+};
+type WithoutSourceTree = { readonly sourceTree?: undefined; readonly comparisonRows?: undefined; };
+type PreviewComparisonOverrides = WithoutSourceTree | WithSourceTree;
+type PreviewContentOverrides = Partial<Except<PreviewPackage, 'comparisonRows' | 'sourceTree'>>;
+type PreviewPackageOverrides = PreviewComparisonOverrides & PreviewContentOverrides;
+
+export function createPreviewPackageFixture(overrides: PreviewPackageOverrides = {}): PreviewPackage {
+    const changedArtifact: ChangedPreviewArtifact = {
+        kind: 'source',
+        path: 'source/index.js',
+        sourcePath: '/workspace/source/index.js',
+        sizeBytes: defaultArtifactSize('source'),
+        status: 'changed',
+        badges: [ 'dead-code-elimination' ],
         diff: [
             {
                 header: '@@ -1,1 +1,1 @@',
@@ -156,6 +180,8 @@ export function createPreviewPackageFixture(overrides: Partial<PreviewPackage> =
         tree: overrideTree,
         changedArtifacts: overrideChangedArtifacts,
         artifactCounts: overrideArtifactCounts,
+        sourceTree,
+        comparisonRows,
         ...rest
     } = overrides;
     const tree: PreviewPackage['tree'] = overrideTree ?? [
@@ -185,7 +211,7 @@ export function createPreviewPackageFixture(overrides: Partial<PreviewPackage> =
             if (node.type !== 'file' || node.artifact.diff === undefined) {
                 return [];
             }
-            return { ...node.artifact, diff: node.artifact.diff };
+            return node.artifact;
         });
     const artifactCounts = overrideArtifactCounts ??
         tree.reduce(
@@ -216,11 +242,14 @@ export function createPreviewPackageFixture(overrides: Partial<PreviewPackage> =
             decisions: { linker: { rewrites: [] } },
             outputs: { tarball: { entries: [], totalBytes: 0 } }
         }),
-        ...rest
+        ...rest,
+        ...sourceTree === undefined
+            ? { sourceTree: undefined, comparisonRows: undefined }
+            : { sourceTree, comparisonRows }
     };
 }
 
-export function createManifestOnlyPreviewPackageFixture(overrides: Partial<PreviewPackage> = {}): PreviewPackage {
+export function createManifestOnlyPreviewPackageFixture(overrides: PreviewPackageOverrides = {}): PreviewPackage {
     return createPreviewPackageFixture({
         versionTransition: undefined,
         eliminatedSourceFiles: [],
@@ -240,7 +269,7 @@ export function createManifestOnlyPreviewPackageFixture(overrides: Partial<Previ
     });
 }
 
-export function createDirectoryDiffPreviewPackageFixture(overrides: Partial<PreviewPackage> = {}): PreviewPackage {
+export function createDirectoryDiffPreviewPackageFixture(overrides: PreviewPackageOverrides = {}): PreviewPackage {
     return createPreviewPackageFixture({
         changedArtifacts: [],
         artifactCounts: { emitted: 0, changed: 0 },
@@ -256,7 +285,11 @@ export function createDirectoryDiffPreviewPackageFixture(overrides: Partial<Prev
     });
 }
 
-export function createPreviewDocumentFixture(overrides: Partial<PreviewDocument> = {}): PreviewDocument {
+type SuccessfulPreviewDocument = Extract<PreviewDocument, { readonly resultType: 'success'; }>;
+
+export function createPreviewDocumentFixture(
+    overrides: Partial<SuccessfulPreviewDocument> = {}
+): SuccessfulPreviewDocument {
     return {
         title: 'Packtory preview',
         modeLabel: 'Dry run',

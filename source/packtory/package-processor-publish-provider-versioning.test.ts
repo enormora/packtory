@@ -9,8 +9,7 @@ import {
     createVersionedBundle
 } from '../test-libraries/package-processor-test-support.ts';
 import type { BuildAndPublishOptions } from './map-configuration.ts';
-import type { BuildAndPublishResult } from './package-processor.ts';
-import type { DetermineVersionAndPublishOptions } from './package-publication.ts';
+import type { BuildAndPublishResult, DetermineVersionAndPublishOptions } from './package-publication.ts';
 
 type VersionedBundleInput = { readonly version: string; };
 type VersionedBundleBuilder = {

@@ -1,17 +1,22 @@
 import { Result } from 'true-myth';
 import type { DeadCodeEliminator } from '../dead-code-eliminator/analyzed-bundle.ts';
+import { mapDependencyGenerations } from '../directed-graph/graph.ts';
 import type { PackageProcessor } from '../packtory/package-processor.ts';
 import type { ProgressBroadcaster } from '../packtory/packtory-results.ts';
-import type { PartialError, Scheduler as PackageScheduler } from '../packtory/scheduler.ts';
+import type { PartialError } from '../packtory/operation-failures.ts';
+import type { ScheduledResult, Scheduler as PackageScheduler } from '../packtory/scheduler.ts';
 import { createLinkedBundle } from './package-processor-test-support.ts';
+import { createTestProgressBroadcaster } from './result-helpers.ts';
 
-const emptyEliminatorValue = {
-    async eliminate() {
-        return [];
+const emptyEliminatorValue: DeadCodeEliminator = {
+    async eliminateGenerations(generations) {
+        return mapDependencyGenerations(generations, function (input) {
+            return { input, bundle: { ...input.bundle, contents: [], sideEffectsField: undefined } };
+        });
     }
 };
 
-const stubProcessorValue = {
+export const stubPackageProcessor: PackageProcessor = {
     async resolveAndLink() {
         return createLinkedBundle();
     },
@@ -19,51 +24,27 @@ const stubProcessorValue = {
         return createLinkedBundle();
     },
     async build() {
-        return undefined;
+        throw new Error('Unexpected package processor call to build');
     },
     async buildAndPublish() {
-        return undefined;
+        throw new Error('Unexpected package processor call to buildAndPublish');
     },
     async publishPreparedPackage() {
-        return undefined;
+        throw new Error('Unexpected package processor call to publishPreparedPackage');
     },
     async tryBuildAndPublish() {
-        return undefined;
+        throw new Error('Unexpected package processor call to tryBuildAndPublish');
     }
 };
 
-const stubBroadcasterValue = {
-    observe(_observer: unknown, operation: () => unknown) {
-        return operation();
-    },
-    consumer: {
-        on() {
-            return undefined;
-        },
-        off() {
-            return undefined;
-        }
-    },
-    provider: {
-        emit() {
-            return undefined;
-        },
-        hasSubscribers() {
-            return false;
-        }
-    }
-};
-
-const okSchedulerValue = {
+export const emptyScheduler: PackageScheduler = {
     async runForEachScheduledPackage() {
         return Result.ok([]);
     }
 };
 
-export const emptyDeadCodeEliminator = emptyEliminatorValue as unknown as DeadCodeEliminator;
-export const stubPackageProcessor = stubProcessorValue as unknown as PackageProcessor;
-export const stubProgressBroadcaster = stubBroadcasterValue as unknown as ProgressBroadcaster;
-export const emptyScheduler = okSchedulerValue as unknown as PackageScheduler;
+export const emptyDeadCodeEliminator = emptyEliminatorValue;
+export const stubProgressBroadcaster = createTestProgressBroadcaster();
 
 type FailingSchedulerError = PartialError<never>;
 
@@ -76,8 +57,8 @@ type FailingDependencies = {
 
 export function failingScheduler(error: FailingSchedulerError): PackageScheduler {
     const value = {
-        async runForEachScheduledPackage() {
-            return Result.err(error);
+        async runForEachScheduledPackage(): Promise<ScheduledResult<never>> {
+            return Result.err({ skipped: error.skipped, failures: error.failures, succeededGenerations: [] });
         }
     };
     return value;

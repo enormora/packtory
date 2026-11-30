@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { ArtifactModuleReference } from '../../resource-resolver/resolved-bundle.ts';
+import type { ArtifactModuleReference } from '../../dependency-scanner/artifact-module-reference.ts';
 import { bundleResource } from '../../test-libraries/bundle-fixtures.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
@@ -23,7 +23,7 @@ function loadModules(files: Readonly<Record<string, string>>): readonly LoadedRe
                 isSubstituted: false
             };
         }),
-        undefined
+        []
     );
     return loaded.map(function (entry) {
         return entry.sourceFile === undefined ? entry : {
@@ -123,7 +123,7 @@ suite('function forwarding proofs', function () {
         test(`preserves the existing specifier for ${targetFilePath} (linked: ${String(linked)})`, function () {
             const entrySource = `import "./lib/read.js";${request}`;
             const loaded = loadModules({ 'index.js': entrySource, ...forwardingFiles }).map(function (entry) {
-                if (entry.resource.fileDescription.targetFilePath !== 'index.js') {
+                if (entry.sourceFile === undefined || entry.resource.fileDescription.targetFilePath !== 'index.js') {
                     return entry;
                 }
                 const moduleReferences = entry.resource.moduleReferences.map(
@@ -148,7 +148,7 @@ suite('function forwarding proofs', function () {
 
     test('resolves the forwarder using the matching artifact reference', function () {
         const loaded = loadModules({ 'index.js': request, ...forwardingFiles }).map(function (entry) {
-            if (entry.resource.fileDescription.targetFilePath !== 'barrel.js') {
+            if (entry.sourceFile === undefined || entry.resource.fileDescription.targetFilePath !== 'barrel.js') {
                 return entry;
             }
             const decoy: ArtifactModuleReference = {
@@ -170,7 +170,7 @@ suite('function forwarding proofs', function () {
 
     test('retains a request without a resolved artifact reference', function () {
         const loaded = loadModules({ 'index.js': request, ...forwardingFiles }).map(function (entry) {
-            return entry.resource.fileDescription.targetFilePath === 'index.js'
+            return entry.sourceFile !== undefined && entry.resource.fileDescription.targetFilePath === 'index.js'
                 ? { ...entry, resource: { ...entry.resource, moduleReferences: [] } }
                 : entry;
         });
@@ -183,14 +183,12 @@ suite('function forwarding proofs', function () {
             return entry.resource.fileDescription.targetFilePath === 'asset.json';
         });
         assertDefined(asset);
-        const opaque = {
-            ...asset,
-            resource: {
-                ...asset.resource,
-                fileDescription: { ...asset.resource.fileDescription, targetFilePath: 'opaque.js' }
-            }
-        };
-        const prepared = bypassFunctionForwarding([ ...loaded, opaque ]);
-        assert.deepStrictEqual(prepared.at(-1), opaque);
+        const prepared = bypassFunctionForwarding(loaded);
+        assert.strictEqual(
+            prepared.find(function (entry) {
+                return entry.resource.fileDescription.targetFilePath === 'asset.json';
+            }),
+            asset
+        );
     });
 });

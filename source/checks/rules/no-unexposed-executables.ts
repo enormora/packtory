@@ -7,15 +7,15 @@ import {
 import {
     emptyPerPackageSchema,
     enabledOnlyGlobalSchema,
-    type CheckRuleDefinition,
-    type RuleRunInput
+    type PublishedCheckRuleDefinition,
+    type PublishedRuleRunInput
 } from '../rule.ts';
 
 const ruleName = 'noUnexposedExecutables';
 
 type GlobalConfiguration = Readonly<z.infer<typeof enabledOnlyGlobalSchema>>;
 type PerPackageConfiguration = Readonly<z.infer<typeof emptyPerPackageSchema>>;
-type RunInput = RuleRunInput<typeof ruleName, GlobalConfiguration, PerPackageConfiguration>;
+type RunInput = PublishedRuleRunInput<typeof ruleName, GlobalConfiguration>;
 
 function reportExecutable(bundleName: string, resource: AnalyzedBundleResource): string {
     const { inputFilePath, targetFilePath } = resource.fileDescription;
@@ -43,26 +43,18 @@ async function run(input: RunInput): Promise<readonly string[]> {
         return [];
     }
 
-    const { publishedPackages } = input;
-    if (publishedPackages === undefined) {
-        throw new Error('Published packages missing for unexposed executable checks');
-    }
-
-    return input.bundles.flatMap(function (bundle) {
-        const publishedPackage = publishedPackages.get(bundle.name);
-        if (publishedPackage === undefined) {
-            throw new Error(`Published package missing for "${bundle.name}"`);
-        }
+    return Array.from(input.packages.values()).flatMap(function ({ bundle, publishedPackage }) {
         return findUnexposedExecutables(bundle, publishedPackage);
     });
 }
 
-export const noUnexposedExecutablesRule: CheckRuleDefinition<
+export const noUnexposedExecutablesRule: PublishedCheckRuleDefinition<
     typeof ruleName,
     GlobalConfiguration,
     PerPackageConfiguration
 > = {
     name: ruleName,
+    requiresPublishedPackages: true,
     globalSchema: enabledOnlyGlobalSchema,
     perPackageSchema: emptyPerPackageSchema,
     run

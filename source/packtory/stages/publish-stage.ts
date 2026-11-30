@@ -1,55 +1,48 @@
 import { Result } from 'true-myth';
-import type { PacktoryConfiguration } from '../../configuration/configuration.ts';
-import type { ConfigurationWithGraph, ValidConfigurationResult } from '../../configuration/validation.ts';
+import type { ValidConfigurationResult } from '../../configuration/validation.ts';
 import { collectPublicModuleUsage } from '../../package-surface/public-module-usage.ts';
 import { withFailureCapture } from '../../report/decorators.ts';
 import {
-    configurationToBuildAndPublishOptions,
+    createBuildOptionsForPackage,
     type BuildAndPublishOptions,
     type VersionSourceResolver
 } from '../map-configuration.ts';
+import { publicationProgressOf, type BuildAndPublishResult, type PreparedBuildResult } from '../package-publication.ts';
 import type { PackageProcessor } from '../package-processor.ts';
 import type { BuildAndPublishAllOptions, ProgressBroadcaster } from '../packtory-results.ts';
-import type { ResolvedPackage } from '../resolved-package.ts';
-import type { PartialError, Scheduler as PacktoryScheduler, SkippedPackage } from '../scheduler.ts';
+import {
+    flattenScheduledResult,
+    type FlattenedScheduledResult,
+    type PackageGenerations,
+    type ScheduledResult,
+    type Scheduler as PacktoryScheduler
+} from '../scheduler.ts';
+import {
+    completedPackageAnalysis,
+    type AnalyzedSchedule,
+    type ResolvedPackageSchedule
+} from './package-analysis-stage.ts';
 
-type BuildAndPublishResult = Awaited<ReturnType<PackageProcessor['tryBuildAndPublish']>>;
-type DetermineVersionAndPublishOptions = Parameters<PackageProcessor['tryBuildAndPublish']>[0];
+type ResolvedPackageForBuild = AnalyzedSchedule['generations'][number][number];
+
+type PacktoryConfiguration = ValidConfigurationResult['packtoryConfiguration'];
 type VersionedBundleWithManifest = BuildAndPublishResult['bundle'];
-type PreparedPublish = {
+type PublishPreparation = {
+    readonly resolvedPackage: ResolvedPackageForBuild;
     readonly buildOptions: BuildAndPublishOptions;
-    readonly result: BuildAndPublishResult;
 };
-type BuildOptionsContext = {
-    readonly packageName: string;
-    readonly existing: readonly VersionedBundleWithManifest[];
-    readonly configuration: ConfigurationWithGraph<PacktoryConfiguration>;
+
+export type PreparedReleasePackage = {
+    readonly result: PreparedBuildResult;
+    readonly resolvedPackage: ResolvedPackageForBuild;
 };
-type BuildOptionsFactory = (context: BuildOptionsContext) => BuildAndPublishOptions;
-type ProgressEventSource = {
-    readonly result: BuildAndPublishResult;
-};
-type PublishProgressEvent = {
-    readonly version: string;
-    readonly status: BuildAndPublishResult['status'];
-    readonly publication: BuildAndPublishResult['publication'];
-};
-type PreparedProgressEventSource = {
-    readonly result: PreparedPublish;
-};
-type PreparePublishesInput = {
-    readonly dependencies: PublishStageDependencies;
-    readonly configuration: ValidConfigurationResult;
-    readonly publishStageInputs: PublishStageInputs;
-    readonly stage: boolean;
-    readonly emitDoneEvents: boolean;
+
+type PreparedPublish = PreparedReleasePackage & {
+    readonly processorOptions: Parameters<PackageProcessor['publishPreparedPackage']>[0];
 };
 type PublishPreparedResultsInput = {
     readonly dependencies: PublishStageDependencies;
-    readonly configuration: ValidConfigurationResult;
-    readonly publishStageInputs: PublishStageInputs;
-    readonly preparedPublishes: readonly PreparedPublish[];
-    readonly stage: boolean;
+    readonly preparedPublishes: PackageGenerations<PreparedPublish>;
 };
 
 export type PublishStageDependencies = {
@@ -60,128 +53,98 @@ export type PublishStageDependencies = {
     readonly resolveVersionSource?: VersionSourceResolver | undefined;
 };
 
-export type PublishStageResult = Result<readonly BuildAndPublishResult[], PartialError<BuildAndPublishResult>>;
+export type PublishStageResult = FlattenedScheduledResult<BuildAndPublishResult>;
 
-type PublishStageInputs = {
-    readonly analyzedBundles: readonly ResolvedPackage['analyzedBundle'][];
-    readonly analyzedBundlesByName: Readonly<Record<string, ResolvedPackage['analyzedBundle']>>;
-};
-
-function collectPublishStageInputs(resolvedPackages: readonly ResolvedPackage[]): PublishStageInputs {
-    const analyzedBundles: ResolvedPackage['analyzedBundle'][] = [];
-    const analyzedBundlesByName: Record<string, ResolvedPackage['analyzedBundle']> = {};
-
-    for (const resolvedPackage of resolvedPackages) {
-        analyzedBundles.push(resolvedPackage.analyzedBundle);
-        analyzedBundlesByName[resolvedPackage.name] = resolvedPackage.analyzedBundle;
-    }
-
-    return { analyzedBundles, analyzedBundlesByName };
-}
-
-function createBuildOptionsFactory(
-    dependencies: PublishStageDependencies
-): BuildOptionsFactory {
-    return function (context) {
-        const { packageName, existing, configuration: validatedConfiguration } = context;
-        return configurationToBuildAndPublishOptions(
-            packageName,
-            validatedConfiguration.packageConfigurations,
-            validatedConfiguration.packtoryConfiguration,
-            {
-                existingBundles: existing,
-                repositoryFolder: dependencies.repositoryFolder,
-                resolveVersionSource: dependencies.resolveVersionSource
-            }
-        );
-    };
-}
-
-function createProcessorOptions(
-    analyzedBundlesByName: PublishStageInputs['analyzedBundlesByName'],
-    publicModuleUsageByName: ReadonlyMap<string, ReadonlySet<string>>,
-    buildOptions: BuildAndPublishOptions,
-    stage: boolean
-): DetermineVersionAndPublishOptions {
-    const analyzedBundle = analyzedBundlesByName[buildOptions.name];
-    if (analyzedBundle === undefined) {
-        throw new Error(`Analyzed bundle for package "${buildOptions.name}" is missing`);
-    }
-
-    return {
-        analyzedBundle,
-        buildOptions,
-        stage,
-        substitutionPublicModuleSourcePaths: publicModuleUsageByName.get(buildOptions.name)
-    };
-}
-
-function progressEvent(input: ProgressEventSource): PublishProgressEvent {
-    return {
-        version: input.result.bundle.packageManifest.version,
-        status: input.result.status,
-        publication: input.result.publication
-    };
-}
-
-function preparedProgressEvent(input: PreparedProgressEventSource): PublishProgressEvent {
-    return progressEvent({ result: input.result.result });
-}
-
-async function preparePublishes(
-    input: PreparePublishesInput
-): Promise<Result<readonly PreparedPublish[], PartialError<PreparedPublish>>> {
-    const { dependencies, configuration, publishStageInputs, stage, emitDoneEvents } = input;
-    const publicModuleUsageByName = collectPublicModuleUsage(publishStageInputs.analyzedBundles);
+export async function prepareReleasePackages(
+    dependencies: PublishStageDependencies,
+    resolved: ResolvedPackageSchedule,
+    options: ReleasePreparationOptions
+): Promise<ScheduledResult<PreparedPublish>> {
+    const { stage, emitDoneEvents } = options;
+    const { configuration, generations: resolvedGenerations } = completedPackageAnalysis(resolved);
+    const publicModuleUsageByName = collectPublicModuleUsage(
+        resolvedGenerations.flat().map(function (packageEntry) {
+            return packageEntry.analyzedBundle;
+        })
+    );
+    const buildOptionsFor = createBuildOptionsForPackage(
+        configuration,
+        dependencies.repositoryFolder,
+        dependencies.resolveVersionSource
+    );
     return dependencies.scheduler.runForEachScheduledPackage<
         PreparedPublish,
         VersionedBundleWithManifest,
-        BuildAndPublishOptions,
-        PacktoryConfiguration
+        PublishPreparation,
+        PacktoryConfiguration,
+        ResolvedPackageForBuild
     >({
+        mode: 'dependent',
+        dependencyScope: 'closure',
         configuration,
-        createOptions: createBuildOptionsFactory(dependencies),
+        packageGenerations: resolvedGenerations,
+        createOptions(context) {
+            const buildOptions = buildOptionsFor(
+                context.packagePlan.packageConfiguration,
+                context.completedDependencies
+            );
+            return { resolvedPackage: context.entry, buildOptions };
+        },
         execute: withFailureCapture(
             dependencies.progressBroadcaster.provider,
             'publish',
-            async function (buildOptions) {
-                const processorOptions = createProcessorOptions(
-                    publishStageInputs.analyzedBundlesByName,
-                    publicModuleUsageByName,
+            async function (preparation: PublishPreparation) {
+                const { resolvedPackage, buildOptions } = preparation;
+                const processorOptions = {
+                    analyzedBundle: resolvedPackage.analyzedBundle,
                     buildOptions,
-                    stage
-                );
+                    stage,
+                    substitutionPublicModuleSourcePaths: publicModuleUsageByName.get(buildOptions.name)
+                };
                 const result = await dependencies.packageProcessor.tryBuildAndPublish(processorOptions);
-                return { buildOptions, result };
+                return {
+                    resolvedPackage,
+                    processorOptions,
+                    result
+                };
+            },
+            function ({ buildOptions }) {
+                return buildOptions.name;
             }
         ),
         selectNext(scheduledPackage) {
             return scheduledPackage.result.result.bundle;
         },
         emitScheduledEvents: false,
-        createProgressEvent: emitDoneEvents ? preparedProgressEvent : undefined
+        createProgressEvent: emitDoneEvents
+            ? function (event) {
+                return publicationProgressOf(event.result.result);
+            }
+            : undefined
     });
 }
 
-function publishResultFromPreparationDryRun(
-    result: Extract<Awaited<ReturnType<typeof preparePublishes>>, { readonly isErr: true; }>
-): PublishStageResult {
-    return Result.err({
-        succeeded: result.error.succeeded.map(function (input) {
-            return input.result;
-        }),
-        skipped: result.error.skipped,
-        failures: result.error.failures
+type ReleasePreparationResult = ScheduledResult<PreparedReleasePackage>;
+
+function buildResults(packages: readonly PreparedReleasePackage[]): readonly BuildAndPublishResult[] {
+    return packages.map(function (entry) {
+        return entry.result;
+    });
+}
+
+function publishResultFromPreparation(prepared: ReleasePreparationResult): PublishStageResult {
+    return flattenScheduledResult(prepared).map(buildResults).mapErr(function (error) {
+        return { ...error, succeeded: buildResults(error.succeeded) };
     });
 }
 
 function publishResultFromPreparationFailure(
-    result: Extract<Awaited<ReturnType<typeof preparePublishes>>, { readonly isErr: true; }>,
+    error: Extract<ScheduledResult<PreparedPublish>, { readonly isErr: true; }>['error'],
     progressBroadcaster: ProgressBroadcaster
 ): PublishStageResult {
-    const skipped = result.error.succeeded.map(function (entry): SkippedPackage {
+    const skipped = error.succeededGenerations.flat().map(function (entry) {
         const skippedPackage = {
-            packageName: entry.buildOptions.name,
+            packageName: entry.processorOptions.buildOptions.name,
             reason: 'Publishing stopped because package preparation failed'
         };
         progressBroadcaster.provider.emit('skipped', skippedPackage);
@@ -189,53 +152,42 @@ function publishResultFromPreparationFailure(
     });
     return Result.err({
         succeeded: [],
-        skipped: [ ...skipped, ...result.error.skipped ],
-        failures: result.error.failures
+        skipped: [ ...skipped, ...error.skipped ],
+        failures: error.failures
     });
 }
 
 async function publishPreparedResults(
     input: PublishPreparedResultsInput
 ): Promise<PublishStageResult> {
-    const { dependencies, configuration, publishStageInputs, preparedPublishes, stage } = input;
-    const publicModuleUsageByName = collectPublicModuleUsage(publishStageInputs.analyzedBundles);
-    const preparedPublishByName = new Map(
-        preparedPublishes.map(function (preparedPublish) {
-            return [ preparedPublish.result.bundle.name, preparedPublish ] as const;
-        })
-    );
-
-    return dependencies.scheduler.runForEachScheduledPackage<
+    const { dependencies, preparedPublishes } = input;
+    const published = await dependencies.scheduler.runForEachScheduledPackage<
         BuildAndPublishResult,
-        VersionedBundleWithManifest,
-        BuildAndPublishOptions,
-        PacktoryConfiguration
+        never,
+        PreparedPublish,
+        PacktoryConfiguration,
+        PreparedPublish
     >({
-        configuration,
-        createOptions: createBuildOptionsFactory(dependencies),
+        mode: 'independent',
+        packageGenerations: preparedPublishes,
+        packageName(entry) {
+            return entry.processorOptions.buildOptions.name;
+        },
         execute: withFailureCapture(
             dependencies.progressBroadcaster.provider,
             'publish',
-            async function (buildOptions) {
-                const preparedPublish = preparedPublishByName.get(buildOptions.name);
-                if (preparedPublish === undefined) {
-                    throw new Error(`Prepared publish for package "${buildOptions.name}" is missing`);
-                }
-                const processorOptions = createProcessorOptions(
-                    publishStageInputs.analyzedBundlesByName,
-                    publicModuleUsageByName,
-                    buildOptions,
-                    stage
-                );
-                return dependencies.packageProcessor.publishPreparedPackage(processorOptions, preparedPublish.result);
+            async function ({ processorOptions, result }: PreparedPublish) {
+                return dependencies.packageProcessor.publishPreparedPackage(processorOptions, result);
+            },
+            function ({ processorOptions }) {
+                return processorOptions.buildOptions.name;
             }
         ),
-        selectNext(scheduledPackage) {
-            return scheduledPackage.result.bundle;
-        },
-        emitScheduledEvents: false,
-        createProgressEvent: progressEvent
+        createProgressEvent(event) {
+            return publicationProgressOf(event.result);
+        }
     });
+    return flattenScheduledResult(published);
 }
 
 type ReleasePreparationOptions = {
@@ -243,55 +195,20 @@ type ReleasePreparationOptions = {
     readonly emitDoneEvents: boolean;
 };
 
-export type PreparedReleasePackages = {
-    readonly result: PublishStageResult;
-    readonly publish: () => Promise<PublishStageResult>;
-};
-
-export async function prepareReleasePackages(
-    dependencies: PublishStageDependencies,
-    configuration: ValidConfigurationResult,
-    resolvedPackages: readonly ResolvedPackage[],
-    options: ReleasePreparationOptions
-): Promise<PreparedReleasePackages> {
-    const publishStageInputs = collectPublishStageInputs(resolvedPackages);
-    const prepared = await preparePublishes({
-        dependencies,
-        configuration,
-        publishStageInputs,
-        stage: options.stage,
-        emitDoneEvents: options.emitDoneEvents
-    });
-    return {
-        result: prepared.isErr
-            ? publishResultFromPreparationDryRun(prepared)
-            : Result.ok(prepared.value.map(function (input) {
-                return input.result;
-            })),
-        async publish() {
-            if (prepared.isErr) {
-                return publishResultFromPreparationFailure(prepared, dependencies.progressBroadcaster);
-            }
-            return publishPreparedResults({
-                dependencies,
-                configuration,
-                publishStageInputs,
-                preparedPublishes: prepared.value,
-                stage: options.stage
-            });
-        }
-    };
-}
-
 export async function determineVersionAndPublishAll(
     dependencies: PublishStageDependencies,
-    configuration: ValidConfigurationResult,
-    resolvedPackages: readonly ResolvedPackage[],
+    resolved: ResolvedPackageSchedule,
     options: BuildAndPublishAllOptions
 ): Promise<PublishStageResult> {
-    const prepared = await prepareReleasePackages(dependencies, configuration, resolvedPackages, {
+    const prepared = await prepareReleasePackages(dependencies, resolved, {
         stage: options.stage,
         emitDoneEvents: options.dryRun
     });
-    return options.dryRun ? prepared.result : prepared.publish();
+    if (options.dryRun) {
+        return publishResultFromPreparation(prepared);
+    }
+    if (prepared.isErr) {
+        return publishResultFromPreparationFailure(prepared.error, dependencies.progressBroadcaster);
+    }
+    return publishPreparedResults({ dependencies, preparedPublishes: prepared.value });
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { emptyCheckContext } from '../../test-libraries/check-fixtures.ts';
+import { publishedCheckPackages } from '../../test-libraries/check-fixtures.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../../dead-code-eliminator/analyzed-bundle.ts';
 import {
     analyzedBundle,
@@ -14,7 +14,7 @@ type RuleSettings = {
     readonly noUnexposedExecutables: { readonly enabled: boolean; };
 };
 
-type ExecutableField = Readonly<Record<string, string | undefined>> | string | undefined;
+type ExecutableField = PublishedPackageWithManifest['executableField'];
 
 const enabledSettings: RuleSettings = { noUnexposedExecutables: { enabled: true } };
 
@@ -60,10 +60,8 @@ async function checkBundlesWithSettings(
     settings: RuleSettings
 ): Promise<readonly string[]> {
     return await noUnexposedExecutablesRule.run({
-        bundles,
-        publishedPackages: packages,
-        settings,
-        ...emptyCheckContext()
+        packages: publishedCheckPackages(bundles, packages),
+        settings
     });
 }
 
@@ -94,36 +92,14 @@ suite('no-unexposed-executables', function () {
 
     test('does not report when check settings are absent', async function () {
         const issues = await noUnexposedExecutablesRule.run({
-            bundles: [ packageBundle('package', [ packagedFile('/repo/source/hidden.js', 'hidden.js', true) ]) ],
-            publishedPackages: publishedPackages([ publishedPackage('package', undefined) ]),
-            settings: undefined,
-            ...emptyCheckContext()
+            packages: publishedCheckPackages(
+                [ packageBundle('package', [ packagedFile('/repo/source/hidden.js', 'hidden.js', true) ]) ],
+                publishedPackages([ publishedPackage('package', undefined) ])
+            ),
+            settings: undefined
         });
 
         assert.deepStrictEqual(issues, []);
-    });
-
-    test('throws when enabled without generated packages', async function () {
-        await assert.rejects(
-            async function () {
-                await noUnexposedExecutablesRule.run({
-                    bundles: [],
-                    publishedPackages: undefined,
-                    settings: enabledSettings,
-                    ...emptyCheckContext()
-                });
-            },
-            { message: 'Published packages missing for unexposed executable checks' }
-        );
-    });
-
-    test('throws when a generated package is missing for a bundle', async function () {
-        await assert.rejects(
-            async function () {
-                await checkBundles([ packageBundle('package', []) ], publishedPackages([]));
-            },
-            { message: 'Published package missing for "package"' }
-        );
     });
 
     test('does not report non-executable files', async function () {

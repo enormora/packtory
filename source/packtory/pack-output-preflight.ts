@@ -74,7 +74,7 @@ export async function preflightSingleOutput(
         return Result.ok(undefined);
     }
 
-    return preflightFolderOutput(dependencies, target.name, options.outputPath);
+    return preflightFolderOutput(dependencies, target.resolveOptions.name, options.outputPath);
 }
 
 async function preflightBatchOutputTarget(

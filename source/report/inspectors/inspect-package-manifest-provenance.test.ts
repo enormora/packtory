@@ -16,7 +16,7 @@ suite('inspect-package-json-provenance', function () {
     test('inspectPackageManifestProvenance marks fields present in additionalAttributes', function () {
         const provenance = inspectPackageManifestProvenance(
             { name: 'package', version: '1.0.0', publishConfig: { access: 'public' } },
-            {},
+            { type: 'module' },
             { publishConfig: { access: 'public' } }
         );
 
@@ -24,7 +24,11 @@ suite('inspect-package-json-provenance', function () {
     });
 
     test('inspectPackageManifestProvenance marks fields not in any source as derived', function () {
-        const provenance = inspectPackageManifestProvenance({ name: 'package', version: '1.0.0' }, {}, undefined);
+        const provenance = inspectPackageManifestProvenance(
+            { name: 'package', version: '1.0.0' },
+            { type: 'module' },
+            undefined
+        );
 
         assert.partialDeepStrictEqual(provenance, {
             name: { source: 'derived' },
@@ -32,23 +36,16 @@ suite('inspect-package-json-provenance', function () {
         });
     });
 
-    test('inspectPackageManifestProvenance prefers additionalAttributes over mainPackageManifest when both contain the field', function () {
-        const provenance = inspectPackageManifestProvenance(
-            { keywords: [ 'a', 'b' ] },
-            { keywords: [ 'x' ] },
-            { keywords: [ 'a', 'b' ] }
-        );
-
-        assert.deepStrictEqual(provenance.keywords, { source: 'additionalAttributes' });
-    });
-
     test('inspectPackageManifestProvenance treats undefined additionalAttributes as absent', function () {
-        const provenance = inspectPackageManifestProvenance({ name: 'package' }, { name: 'package' }, undefined);
-        assert.deepStrictEqual(provenance, { name: { source: 'mainPackageManifest' } });
-    });
-
-    test('inspectPackageManifestProvenance returns an empty object for an empty assembled manifest', function () {
-        const provenance = inspectPackageManifestProvenance({}, { name: 'package' }, { scripts: {} });
-        assert.deepStrictEqual(provenance, {});
+        const provenance = inspectPackageManifestProvenance(
+            { name: 'package', version: '1.0.0', type: 'module' },
+            { type: 'module' },
+            undefined
+        );
+        assert.deepStrictEqual(provenance, {
+            name: { source: 'derived' },
+            version: { source: 'derived' },
+            type: { source: 'mainPackageManifest' }
+        });
     });
 });

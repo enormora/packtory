@@ -256,7 +256,6 @@ suite('external purity summary', function () {
         test('exportPurityForOrigin follows named and star re-exports', function () {
             const files = reexportFiles();
 
-            assert.strictEqual(purityFor([], files), 'unknown');
             assert.strictEqual(purityFor([ 'renamed' ], files), 'pure-object');
             assert.strictEqual(purityFor([ '' ], files), 'unknown');
             assert.strictEqual(purityFor([ 'renamed', 'object' ], files), 'pure-callable');
@@ -268,7 +267,11 @@ suite('external purity summary', function () {
 
         test('exportPurityForOrigin follows namespace and local namespace re-exports', function () {
             const files = reexportFiles();
+            const namespace = { from: 'schema-lib', path: [] };
+            const source = containingSourceFile(files);
 
+            assert.strictEqual(purityFor([], files), 'unknown');
+            assert.strictEqual(exportHasPureObjectReturnForOrigin(namespace, source, resolveRuntimeModule), false);
             assert.strictEqual(purityFor([ 'namespace' ], files), 'pure-object');
             assert.strictEqual(purityFor([ 'namespace', 'nested', 'object' ], files), 'pure-callable');
             assert.strictEqual(purityFor([ 'local' ], files), 'pure-object');

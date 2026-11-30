@@ -6,14 +6,14 @@ import {
     softwareBillOfMaterialsArtifactFilePath
 } from '../common/package-layout.ts';
 import type { FileDescription } from '../file-manager/file-description.ts';
-import type { BuildAndPublishResult } from './package-processor.ts';
+import { publishedReleaseStatus } from '../bundle-emitter/publication-outcome.ts';
+import type { BuildAndPublishResult } from './package-publication.ts';
 import {
     releaseAnalysisClassification,
     type PackageReleaseAnalysis,
     type PackageReleaseAnalysisClassification,
     type ReleaseAnalysis
 } from './packtory-results.ts';
-import { publishedReleaseStatus } from './package-publication.ts';
 
 type PackageReleaseAnalysisWithPublishedDate = PackageReleaseAnalysis & { readonly latestPublishedAt: Date; };
 
@@ -172,18 +172,11 @@ export function classifyPackageRelease(
     buildResult: BuildAndPublishResult,
     newFiles: readonly FileDescription[]
 ): PackageReleaseAnalysis {
-    const latestPublishedVersion = buildResult.previousReleaseArtifacts.isJust
-        ? buildResult.previousReleaseArtifacts.value.version
-        : undefined;
-    const latestPublishedAt = buildResult.previousReleaseArtifacts.isJust
-        ? buildResult.previousReleaseArtifacts.value.publishedAt
-        : undefined;
-
     if (buildResult.status === publishedReleaseStatus.alreadyPublished) {
         return {
             classification: releaseAnalysisClassification.unchanged,
-            latestPublishedAt,
-            latestPublishedVersion,
+            latestPublishedAt: buildResult.previousReleaseArtifacts.value.publishedAt,
+            latestPublishedVersion: buildResult.previousReleaseArtifacts.value.version,
             name: buildResult.bundle.name
         };
     }
@@ -205,8 +198,8 @@ export function classifyPackageRelease(
 
     return {
         classification,
-        latestPublishedAt,
-        latestPublishedVersion,
+        latestPublishedAt: buildResult.previousReleaseArtifacts.value.publishedAt,
+        latestPublishedVersion: buildResult.previousReleaseArtifacts.value.version,
         name: buildResult.bundle.name
     };
 }

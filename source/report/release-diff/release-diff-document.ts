@@ -1,22 +1,14 @@
 import type { BuildReport } from '../aggregator/report-types.ts';
-import {
-    getIssues,
-    getResultType,
-    isPreviewableResult,
-    type PreviewResultType
-} from '../preview/preview-result-inspectors.ts';
+import { describePreviewResult, type PreviewResult } from '../preview/preview-result-inspectors.ts';
 import type { ReleaseDiffAllResult } from '../../packtory/packtory-results.ts';
 import type { PackageReleaseDiff } from './file-set-diff.ts';
 import { summarizeReleaseDiff, type ReleaseDiffSummary } from './release-diff-summary.ts';
 
-export type ReleaseDiffDocument = {
+export type ReleaseDiffDocument = PreviewResult & {
     readonly title: string;
     readonly modeLabel: string;
-    readonly previewable: boolean;
-    readonly resultType: PreviewResultType;
     readonly summary: ReleaseDiffSummary;
     readonly packages: readonly PackageReleaseDiff[];
-    readonly issues: readonly string[];
     readonly report: BuildReport;
 };
 
@@ -44,11 +36,9 @@ export function buildReleaseDiffDocument(input: ReleaseDiffDocumentInput): Relea
     return {
         title: 'Packtory release diff',
         modeLabel: 'vs registry latest',
-        previewable: isPreviewableResult(result),
-        resultType: getResultType(result),
+        ...describePreviewResult(result),
         summary: summarizeReleaseDiff(packages, failedPackages),
         packages,
-        issues: getIssues(result),
         report
     };
 }

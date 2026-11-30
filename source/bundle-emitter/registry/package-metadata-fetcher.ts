@@ -65,7 +65,7 @@ function isNonNegativeInteger(value: unknown): value is number {
     return Number(value) >= 0;
 }
 
-function parseStagedPackageListResponse(response: unknown): StagedPackageListResponse {
+function parseStagedPackageVersionPage(response: unknown): StagedPackageVersionPage {
     if (!isRecord(response)) {
         throw new Error('Got an invalid response from registry stage API');
     }
@@ -76,11 +76,11 @@ function parseStagedPackageListResponse(response: unknown): StagedPackageListRes
     }
 
     return {
-        items: items.map(function (item) {
+        versions: items.map(function (item) {
             if (!isRecord(item) || typeof item.version !== 'string') {
                 throw new Error('Got an invalid response from registry stage API');
             }
-            return { version: item.version };
+            return item.version;
         }),
         total
     };
@@ -106,12 +106,8 @@ const fullPackageMetadataRequest: PackageMetadataRequest<FullPackageResponse> = 
     headers: undefined
 };
 
-type StagedPackageListItem = {
-    readonly version: string;
-};
-
-type StagedPackageListResponse = {
-    readonly items: readonly StagedPackageListItem[];
+type StagedPackageVersionPage = {
+    readonly versions: readonly string[];
     readonly total: number;
 };
 
@@ -129,7 +125,7 @@ async function fetchPackageMetadataResponse<TPackageResponse extends Record<stri
     request: PackageMetadataRequest<TPackageResponse>
 ): Promise<unknown> {
     const authentication = resolveMetadataAuthenticationOptions(registrySettings);
-    return retryWithFallbackAuthentication(registrySettings, authentication, async function ({ options }) {
+    return retryWithFallbackAuthentication(authentication, async function ({ options }) {
         return npmFetch.javaScriptObjectNotation(`/${toRegistryPackagePath(packageName)}`, {
             ...options,
             headers: request.headers
@@ -317,13 +313,13 @@ async function fetchStagedPackageVersionPage(
     authentication: AuthenticationResolution,
     packageName: string,
     page: number
-): Promise<StagedPackageListResponse> {
+): Promise<StagedPackageVersionPage> {
     const searchParameters = new URLSearchParams({
         package: packageName,
         page: String(page),
         perPage: String(stageListPageSize)
     });
-    return parseStagedPackageListResponse(
+    return parseStagedPackageVersionPage(
         await npmFetch.javaScriptObjectNotation(`/-/stage?${searchParameters.toString()}`, authentication.options)
     );
 }
@@ -335,18 +331,11 @@ export async function fetchStagedPackageVersions(
 ): Promise<readonly string[]> {
     const authentication = resolveStageListingAuthenticationOptions(registrySettings);
     const versions: string[] = [];
-    const pages = Array.from({ length: maximumStageListPages }, function (_value, index) {
-        return index;
-    });
-
-    for (const page of pages) {
+    for (let page = 0; page < maximumStageListPages; page += 1) {
         const response = await fetchStagedPackageVersionPage(npmFetch, authentication, packageName, page);
+        versions.push(...response.versions);
 
-        versions.push(...response.items.map(function (item) {
-            return item.version;
-        }));
-
-        if (versions.length >= response.total || response.items.length === 0) {
+        if (versions.length >= response.total || response.versions.length === 0) {
             return versions;
         }
     }

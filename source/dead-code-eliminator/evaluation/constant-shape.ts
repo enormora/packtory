@@ -1,31 +1,32 @@
 import { constant } from 'remeda';
 import {
     Node as TypeScriptMorphNode,
-    SyntaxKind,
     type Expression,
     type Identifier,
-    type Node as TypeScriptMorphNodeType,
-    type VariableDeclaration
+    type Node as TypeScriptMorphNodeType
 } from 'ts-morph';
 import { expressionWithWrappers, unwrapExpression } from '../expression-unwrapping.ts';
 import { bindingReferenceTargets, referenceAliasName, referenceDeclaresBinding } from '../reference-target.ts';
 import { expressionIsWriteTarget } from '../transform/expression-write.ts';
 import { opaqueResult, type AbstractValue } from './abstract-value.ts';
-import { constantDominatesRead, constantInitializer } from './constant-binding.ts';
+import { constantDominatesRead } from './constant-binding.ts';
 import { globalPathOf } from './global-path.ts';
 import { importedCallIsPure } from './imported-value.ts';
 import { bindingDeclarationsOf } from './global-reference.ts';
 
 type ShapeKeepingUse = (reference: TypeScriptMorphNodeType, parent: TypeScriptMorphNodeType | undefined) => boolean;
 
-function constantArrayDeclaration(identifier: Identifier): VariableDeclaration | undefined {
+function constantArrayName(identifier: Identifier): Identifier | undefined {
     const [ declaration ] = bindingDeclarationsOf(identifier);
     if (!TypeScriptMorphNode.isVariableDeclaration(declaration)) {
         return undefined;
     }
-    const initializer = unwrapExpression(constantInitializer(declaration));
-    return TypeScriptMorphNode.isArrayLiteralExpression(initializer) && constantDominatesRead(declaration, identifier)
-        ? declaration
+    const name = declaration.getNameNode();
+    const initializer = unwrapExpression(declaration.getInitializer());
+    const arrayBinding = TypeScriptMorphNode.isIdentifier(name) &&
+        TypeScriptMorphNode.isArrayLiteralExpression(initializer);
+    return arrayBinding && constantDominatesRead(declaration, identifier)
+        ? name
         : undefined;
 }
 
@@ -95,8 +96,8 @@ function passesToPureCall(parent: TypeScriptMorphNodeType | undefined): boolean 
     return TypeScriptMorphNode.isCallExpression(parent) && importedCallIsPure(parent);
 }
 
-function constantKeepsShape(declaration: VariableDeclaration, keepsShape: ShapeKeepingUse): boolean {
-    const pending = new Set(bindingReferenceTargets(declaration.getNameNode().asKindOrThrow(SyntaxKind.Identifier)));
+function constantKeepsShape(name: Identifier, keepsShape: ShapeKeepingUse): boolean {
+    const pending = new Set(bindingReferenceTargets(name));
     function followAlias(alias: Identifier): boolean {
         for (const reference of bindingReferenceTargets(alias)) {
             pending.add(reference);
@@ -111,21 +112,21 @@ function constantKeepsShape(declaration: VariableDeclaration, keepsShape: ShapeK
     return true;
 }
 
-export function constantArrayStaysIterable(declaration: VariableDeclaration): boolean {
-    return constantKeepsShape(declaration, function (reference, parent) {
+export function constantArrayStaysIterable(name: Identifier): boolean {
+    return constantKeepsShape(name, function (reference, parent) {
         return iterates(parent) || readsProperty(reference, parent) || passesToIterableConstructor(reference, parent) ||
             passesToPureCall(parent);
     });
 }
 
-export function constantObjectStaysSpreadSafe(declaration: VariableDeclaration): boolean {
-    return constantKeepsShape(declaration, function (reference, parent) {
+export function constantObjectStaysSpreadSafe(name: Identifier): boolean {
+    return constantKeepsShape(name, function (reference, parent) {
         return TypeScriptMorphNode.isSpreadAssignment(parent) || readsUncalledProperty(reference, parent) ||
             passesToPureCall(parent);
     });
 }
 
 export function iterableArrayBindingValue(identifier: Identifier): AbstractValue | undefined {
-    const declaration = constantArrayDeclaration(identifier);
-    return declaration !== undefined && constantArrayStaysIterable(declaration) ? opaqueResult('array') : undefined;
+    const name = constantArrayName(identifier);
+    return name !== undefined && constantArrayStaysIterable(name) ? opaqueResult('array') : undefined;
 }

@@ -1,0 +1,13 @@
+Recheck compiler rejections against the current TypeScript inputs.
+--- a/node_modules/@stryker-mutator/core/dist/src/mutants/incremental-differ.js
++++ b/node_modules/@stryker-mutator/core/dist/src/mutants/incremental-differ.js
+@@ -184,7 +184,8 @@
+                 const currentFileSource = currentRelativeFiles.get(relativeFileName);
+                 if (currentFileSource) {
+                     log.trace('Diffing %s', relativeFileName);
+-                    const { results, removeCount } = performFileDiff(oldFile.source, currentFileSource, oldFile.mutants);
++                    const candidates = oldFile.mutants.filter((mutant) => mutant.status !== 'CompileError');
++                    const { results, removeCount } = performFileDiff(oldFile.source, currentFileSource, candidates);
+                     mutantStatisticsCollector.count(relativeFileName, 'removed', removeCount);
+                     return results.map((m) => [
+                         mutantToIdentifyingKey(m, relativeFileName),

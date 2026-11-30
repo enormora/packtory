@@ -1,15 +1,21 @@
 import assert from 'node:assert';
-import { Maybe } from 'true-myth';
-import type { ArtifactsBuilder } from '../artifacts/artifacts-builder.ts';
 import { validateConfiguration, type ValidConfigurationResult } from '../configuration/validation.ts';
-import type { ProgressBroadcaster } from '../packtory/packtory-results.ts';
-import type { BuildAndPublishResult, PackageProcessor } from '../packtory/package-processor.ts';
+import type { ReleaseAnalysisOrchestratorDependencies } from '../packtory/packtory-release-analysis.ts';
+import type { PreparedBuildResult } from '../packtory/package-publication.ts';
 import type { ResolvedPackage } from '../packtory/resolved-package.ts';
 import type { Scheduler as PackageScheduler } from '../packtory/scheduler.ts';
+import {
+    publicationStateFixture,
+    publishedReleaseArtifactsFixture,
+    type PublicationFixtureOverrides
+} from './published-release-artifact-fixtures.ts';
 import { analyzedBundle, versionedBundleWithManifest } from './bundle-fixtures.ts';
 import { createIteratingScheduler } from './iterating-scheduler.ts';
+import { resolvedPackageScheduleFixture } from './resolved-package-schedule-fixtures.ts';
 
-export type ReleaseFileCollection = ArtifactsBuilder['collectContents'];
+export type ReleaseFileCollection = ReleaseAnalysisOrchestratorDependencies['artifactsBuilder']['collectContents'];
+type PackageProcessor = ReleaseAnalysisOrchestratorDependencies['packageProcessor'];
+type ProgressBroadcaster = ReleaseAnalysisOrchestratorDependencies['progressBroadcaster'];
 
 type ReleaseArtifactFile = {
     readonly content: string;
@@ -36,8 +42,6 @@ type ResolvedPackagesOptions = {
     readonly defaultContents?: (packageName: string) => ResolvedPackage['analyzedBundle']['contents'];
 };
 
-type ReleasePackageConfiguration = ValidConfigurationResult['packtoryConfiguration']['packages'][number];
-
 export type ReleaseTestDependencies = {
     readonly artifactsBuilder: { readonly collectContents: ReleaseFileCollection; };
     readonly fileManager: ReleasePlanFileReader;
@@ -50,7 +54,7 @@ export type ReleaseTestDependencies = {
 
 type ReleaseTestDependencySpecification = {
     readonly packageNames: readonly string[];
-    readonly buildResults?: readonly BuildAndPublishResult[];
+    readonly buildResults?: readonly PreparedBuildResult[];
     readonly collectContents?: ReleaseFileCollection;
     readonly currentGitHead?: string | undefined;
     readonly fileManager?: ReleasePlanFileReader | undefined;
@@ -58,15 +62,15 @@ type ReleaseTestDependencySpecification = {
     readonly repositoryFolder?: string | undefined;
 };
 
-type BuildResultOverrides = Partial<BuildAndPublishResult> & {
+type ReleaseBuildOverrides = Partial<Pick<PreparedBuildResult, 'bundle' | 'extraFiles' | 'publication'>>;
+type ReleasePackageOverrides = {
     readonly packageName?: string;
     readonly version?: string;
 };
+type BuildResultOverrides = PublicationFixtureOverrides & ReleaseBuildOverrides & ReleasePackageOverrides;
 
 type ReleasePackageProcessorOperation = Exclude<keyof PackageProcessor, 'tryBuildAndPublish'>;
 type ReleasePackageProcessorOperations = Pick<PackageProcessor, ReleasePackageProcessorOperation>;
-
-const noPublicationOutcome = { type: 'none' } as const;
 
 const releaseProgressBroadcaster: ProgressBroadcaster = {
     async observe(_observer, operation) {
@@ -139,7 +143,7 @@ export function validatedReleaseConfigurationFor(packageNames: readonly string[]
 }
 
 function packageProcessorFor(
-    buildResults: readonly BuildAndPublishResult[],
+    buildResults: readonly PreparedBuildResult[],
     onMissingResult: () => never
 ): PackageProcessor {
     let invocation = 0;
@@ -158,14 +162,14 @@ function packageProcessorFor(
     };
 }
 
-function packageProcessorWith(buildResults: readonly BuildAndPublishResult[]): PackageProcessor {
+function packageProcessorWith(buildResults: readonly PreparedBuildResult[]): PackageProcessor {
     return packageProcessorFor(buildResults, function () {
         throw new Error('Missing build result fixture');
     });
 }
 
 export function packageProcessorWithFailure(
-    buildResults: readonly BuildAndPublishResult[],
+    buildResults: readonly PreparedBuildResult[],
     failure: Error
 ): PackageProcessor {
     return packageProcessorFor(buildResults, function () {
@@ -173,21 +177,19 @@ export function packageProcessorWithFailure(
     });
 }
 
-export function buildResultFor(overrides: BuildResultOverrides = {}): BuildAndPublishResult {
+export function buildResultFor(overrides: BuildResultOverrides = {}): PreparedBuildResult {
     const packageName = overrides.packageName ?? 'package-a';
     const version = overrides.version ?? '1.0.1';
 
     return {
-        status: 'new-version',
-        publication: noPublicationOutcome,
-        bundle: versionedBundleWithManifest({
+        ...publicationStateFixture(overrides),
+        publication: { type: 'none' },
+        bundle: overrides.bundle ?? versionedBundleWithManifest({
             name: packageName,
             version,
             packageManifest: { name: packageName, version }
         }),
-        extraFiles: [],
-        previousReleaseArtifacts: Maybe.nothing(),
-        ...overrides
+        extraFiles: overrides.extraFiles ?? []
     };
 }
 
@@ -203,8 +205,8 @@ export function packageProcessorCheckingStage(expectedStage: boolean): PackagePr
 
 export function previousReleaseArtifactsFor(
     input: PreviousReleaseArtifactsSpecification
-): BuildAndPublishResult['previousReleaseArtifacts'] {
-    return Maybe.just({
+): ReturnType<typeof publishedReleaseArtifactsFixture> {
+    return publishedReleaseArtifactsFixture({
         version: input.version,
         publishedAt: input.publishedAt,
         gitHead: input.gitHead,
@@ -238,73 +240,11 @@ function resolvePackageContents(
     return options.bundleContents?.[packageName] ?? options.defaultContents?.(packageName) ?? [];
 }
 
-function releasePackageSourcesFolder(packageConfiguration: ReleasePackageConfiguration): string {
-    return packageConfiguration.sourcesFolder ?? 'source';
-}
-
-function releasePackageMainPackageManifest(
-    validated: ValidConfigurationResult,
-    packageConfiguration: ReleasePackageConfiguration
-): ResolvedPackage['resolveOptions']['mainPackageManifest'] {
-    return packageConfiguration.mainPackageManifest ??
-        validated.packtoryConfiguration.commonPackageSettings?.mainPackageManifest ?? { type: 'module' };
-}
-
-function releasePackageAdditionalChangelogSourceFiles(
-    validated: ValidConfigurationResult,
-    packageConfiguration: ReleasePackageConfiguration
-): ResolvedPackage['resolveOptions']['additionalChangelogSourceFiles'] {
-    return {
-        packageFiles: packageConfiguration.additionalChangelogSourceFiles ?? [],
-        sharedFiles: validated.packtoryConfiguration.commonPackageSettings?.additionalChangelogSourceFiles ?? []
-    };
-}
-
-function releasePackageAdditionalPackageManifestAttributes(
-    validated: ValidConfigurationResult,
-    packageConfiguration: ReleasePackageConfiguration
-): ResolvedPackage['resolveOptions']['additionalPackageManifestAttributes'] {
-    return {
-        ...validated.packtoryConfiguration.commonPackageSettings?.additionalPackageManifestAttributes,
-        ...packageConfiguration.additionalPackageManifestAttributes
-    };
-}
-
-function releasePackageResolveOptions(
-    validated: ValidConfigurationResult,
-    packageConfiguration: ReleasePackageConfiguration
-): ResolvedPackage['resolveOptions'] {
-    return {
-        name: packageConfiguration.name,
-        exportPackageManifest: packageConfiguration.exportPackageManifest,
-        roots: packageConfiguration.roots,
-        surface: undefined,
-        sourcesFolder: releasePackageSourcesFolder(packageConfiguration),
-        includeSourceMapFiles: packageConfiguration.includeSourceMapFiles ?? false,
-        additionalFiles: packageConfiguration.additionalFiles ?? [],
-        mainPackageManifest: releasePackageMainPackageManifest(validated, packageConfiguration),
-        additionalChangelogSourceFiles: releasePackageAdditionalChangelogSourceFiles(validated, packageConfiguration),
-        additionalPackageManifestAttributes: releasePackageAdditionalPackageManifestAttributes(
-            validated,
-            packageConfiguration
-        ),
-        allowMutableSpecifiers: [],
-        deadCodeElimination: packageConfiguration.deadCodeElimination,
-        bundleDependencies: [],
-        bundlePeerDependencies: []
-    };
-}
-
-export function resolvedPackagesFor(
+export async function resolvedPackagesFor(
     validated: ValidConfigurationResult,
     options: ResolvedPackagesOptions = {}
-): readonly ResolvedPackage[] {
-    return validated.packtoryConfiguration.packages.map(function (packageConfiguration) {
-        const contents = resolvePackageContents(packageConfiguration.name, options);
-        return {
-            name: packageConfiguration.name,
-            analyzedBundle: analyzedBundle({ name: packageConfiguration.name, contents }),
-            resolveOptions: releasePackageResolveOptions(validated, packageConfiguration)
-        };
+): ReturnType<typeof resolvedPackageScheduleFixture> {
+    return resolvedPackageScheduleFixture(validated, function (name) {
+        return analyzedBundle({ name, contents: resolvePackageContents(name, options) });
     });
 }

@@ -1,17 +1,19 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { fake, type SinonSpy } from 'sinon';
+import { fake } from 'sinon';
 import { createFakeClock } from '../../test-libraries/fake-clock.ts';
 import {
     createOpenIdentityConnectExchangeFetch,
     getPublishedToken,
     npmOpenIdentityConnectRegistrySettings,
     publishWithNpmOpenIdentityConnect,
-    registryClientFactory,
-    requireFetchSpy
+    registryClientFactory
 } from '../../test-libraries/registry-client-test-support.ts';
 
-function expectOpenIdentityConnectExchange(fetchSpy: SinonSpy, packageName = '@scope/the-name'): void {
+function expectOpenIdentityConnectExchange(
+    fetchSpy: ReturnType<typeof createOpenIdentityConnectExchangeFetch>,
+    packageName = '@scope/the-name'
+): void {
     const registryPackagePath = packageName.replace('/', '%2F');
     assert.deepStrictEqual(fetchSpy.firstCall.args, [
         `https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/${registryPackagePath}`,
@@ -46,7 +48,7 @@ suite('registry-client oidc success', function () {
             type: 'npm-open-identity-connect',
             provider: 'github-actions'
         } ]);
-        expectOpenIdentityConnectExchange(requireFetchSpy(fetchFunction));
+        expectOpenIdentityConnectExchange(fetchFunction);
         assert.strictEqual(getPublishedToken(publish), 'oidc-exchange-token');
     });
 
@@ -63,9 +65,8 @@ suite('registry-client oidc success', function () {
         await publishWithNpmOpenIdentityConnect(registryClient);
         await publishWithNpmOpenIdentityConnect(registryClient, { name: '@scope/the-name', version: '1.0.1' });
 
-        const fetchSpy = requireFetchSpy(fetchFunction);
-        assert.strictEqual(fetchSpy.callCount, 1);
-        expectOpenIdentityConnectExchange(fetchSpy);
+        assert.strictEqual(fetchFunction.callCount, 1);
+        expectOpenIdentityConnectExchange(fetchFunction);
         assert.strictEqual(getPublishedToken(publish), 'oidc-exchange-token');
         assert.strictEqual(getPublishedToken(publish, 1), 'oidc-exchange-token');
     });
@@ -105,7 +106,7 @@ suite('registry-client oidc success', function () {
         clock.tick(61_000);
         await publishWithNpmOpenIdentityConnect(registryClient, { name: '@scope/the-name', version: '1.0.1' });
 
-        assert.strictEqual(requireFetchSpy(fetchFunction).callCount, 2);
+        assert.strictEqual(fetchFunction.callCount, 2);
     });
 
     test('publishPackage() refreshes the exchanged npm oidc token when exactly 60 seconds remain', async function () {
@@ -120,7 +121,7 @@ suite('registry-client oidc success', function () {
         await publishWithNpmOpenIdentityConnect(registryClient);
         await publishWithNpmOpenIdentityConnect(registryClient, { name: '@scope/the-name', version: '1.0.1' });
 
-        assert.strictEqual(requireFetchSpy(fetchFunction).callCount, 2);
+        assert.strictEqual(fetchFunction.callCount, 2);
     });
 
     test('publishPackage() caches exchanged npm oidc tokens per package name', async function () {
@@ -134,10 +135,9 @@ suite('registry-client oidc success', function () {
         await publishWithNpmOpenIdentityConnect(registryClient, { name: '@scope/first-package', version: '1.0.0' });
         await publishWithNpmOpenIdentityConnect(registryClient, { name: '@scope/second-package', version: '1.0.0' });
 
-        const fetchSpy = requireFetchSpy(fetchFunction);
-        assert.strictEqual(fetchSpy.callCount, 2);
-        expectOpenIdentityConnectExchange(fetchSpy, '@scope/first-package');
-        assert.deepStrictEqual(fetchSpy.secondCall.args, [
+        assert.strictEqual(fetchFunction.callCount, 2);
+        expectOpenIdentityConnectExchange(fetchFunction, '@scope/first-package');
+        assert.deepStrictEqual(fetchFunction.secondCall.args, [
             'https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/@scope%2Fsecond-package',
             {
                 method: 'POST',
@@ -161,6 +161,6 @@ suite('registry-client oidc success', function () {
             npmOpenIdentityConnectRegistrySettings({ registryAddress: 'https://registry.npmjs.org/' })
         );
 
-        assert.strictEqual(requireFetchSpy(fetchFunction).callCount, 1);
+        assert.strictEqual(fetchFunction.callCount, 1);
     });
 });

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod/mini';
-import type { FileSystemHost } from 'ts-morph';
+import type { FileSystemHost, RuntimeDirEntry } from 'ts-morph';
 import type { FileManager } from '../file-manager/file-manager.ts';
 import { contentDigest } from '../common/value-fingerprint.ts';
 
@@ -17,31 +17,121 @@ export type CompilerInputObservation = {
     readonly fileSystemHost: FileSystemHost;
     readonly snapshot: () => CompilerInputs | null;
 };
-const sourceTextSchema = z.string();
-const directoryEntryFields = {
-    name: z.string(),
-    isDirectory: z.boolean(),
-    isSymlink: z.boolean()
-};
-const directoryEntriesSchema = z.array(z.object(directoryEntryFields));
+type DirectoryObservation = Readonly<Pick<RuntimeDirEntry, 'isDirectory' | 'isSymlink' | 'name'>>;
 
-function observedValue(operation: Operation, value: unknown): string {
-    if (operation === 'readFile') {
-        return contentDigest(sourceTextSchema.parse(value));
-    }
-    if (operation === 'readDir') {
-        const entries = directoryEntriesSchema.parse(value).toSorted(function (left, right) {
+function directoryValue(entries: readonly DirectoryObservation[]): string {
+    return JSON.stringify(
+        entries
+            .map(function ({ name, isDirectory, isSymlink }) {
+                return { name, isDirectory, isSymlink };
+            })
+            .toSorted(function (left, right) {
             return left.name.localeCompare(right.name);
-        });
-        return JSON.stringify(entries);
-    }
-    return JSON.stringify(value);
+            })
+    );
 }
 
+type RecordInput = (operation: Operation, filePath: string, value: string) => void;
+
+function observedRead<TValue, TArguments extends readonly unknown[]>(
+    record: RecordInput,
+    operation: Operation,
+    read: (filePath: string, ...readOptions: TArguments) => TValue,
+    observe: (value: TValue, filePath: string) => void
+): (filePath: string, ...readOptions: TArguments) => TValue {
+    return function (filePath, ...readOptions) {
+        try {
+            const value = read(filePath, ...readOptions);
+            observe(value, filePath);
+            return value;
+        } catch (error: unknown) {
+            record(operation, filePath, 'unreadable');
+            throw error;
+        }
+    };
+}
+
+function recordedDirectory(record: RecordInput, entries: readonly RuntimeDirEntry[], filePath: string): void {
+    for (const entry of entries) {
+        if (entry.isSymlink) {
+            record('fileExists', entry.name, JSON.stringify(entry.isFile));
+        }
+    }
+    record('readDir', filePath, directoryValue(entries));
+}
+
+/* eslint-disable node/no-sync -- ts-morph requires synchronous filesystem methods for compiler resolution. */
+function createObservedHost(host: FileSystemHost, record: RecordInput, rejectReuse: () => void): FileSystemHost {
+    function recordValue<TValue>(
+        operation: Operation,
+        serialize: (value: TValue) => string
+    ): (value: TValue, filePath: string) => void {
+        return function (value, filePath) {
+            record(operation, filePath, serialize(value));
+        };
+    }
+
+    const glob = host.globSync.bind(host);
+    return {
+        isCaseSensitive: host.isCaseSensitive.bind(host),
+        getCurrentDirectory: host.getCurrentDirectory.bind(host),
+        delete: host.delete.bind(host),
+        deleteSync: host.deleteSync.bind(host),
+        writeFile: host.writeFile.bind(host),
+        writeFileSync: host.writeFileSync.bind(host),
+        mkdir: host.mkdir.bind(host),
+        mkdirSync: host.mkdirSync.bind(host),
+        move: host.move.bind(host),
+        moveSync: host.moveSync.bind(host),
+        copy: host.copy.bind(host),
+        copySync: host.copySync.bind(host),
+        readFileSync: observedRead(
+            record,
+            'readFile',
+            host.readFileSync.bind(host),
+            recordValue('readFile', contentDigest)
+        ),
+        fileExistsSync: observedRead(
+            record,
+            'fileExists',
+            host.fileExistsSync.bind(host),
+            recordValue('fileExists', JSON.stringify)
+        ),
+        directoryExistsSync: observedRead(
+            record,
+            'directoryExists',
+            host.directoryExistsSync.bind(host),
+            recordValue('directoryExists', JSON.stringify)
+        ),
+        realpathSync: observedRead(
+            record,
+            'realpath',
+            host.realpathSync.bind(host),
+            recordValue('realpath', JSON.stringify)
+        ),
+        readDirSync: observedRead(
+            record,
+            'readDir',
+            host.readDirSync.bind(host),
+            recordedDirectory.bind(undefined, record)
+        ),
+        readFile: observedRead(record, 'readFile', host.readFile.bind(host), rejectReuse),
+        fileExists: observedRead(record, 'fileExists', host.fileExists.bind(host), rejectReuse),
+        directoryExists: observedRead(record, 'directoryExists', host.directoryExists.bind(host), rejectReuse),
+        async glob(patterns) {
+            rejectReuse();
+            return host.glob(patterns);
+        },
+        globSync(patterns) {
+            rejectReuse();
+            return glob(patterns);
+        }
+    };
+}
+
+/* eslint-enable node/no-sync -- Synchronous calls are limited to the ts-morph host adapter. */
+
 export function observeCompilerInputs(fileSystemHost: FileSystemHost): CompilerInputObservation {
-    const operationByMethod: ReadonlyMap<string, Operation> = new Map(operations.flatMap(function (operation) {
-        return [ [ operation, operation ], [ `${operation}Sync`, operation ] ];
-    }));
     const inputs = new Map<string, CompilerInput>();
     let reusable = true;
     function record(operation: Operation, filePath: string, value: string): void {
@@ -50,69 +140,14 @@ export function observeCompilerInputs(fileSystemHost: FileSystemHost): CompilerI
         reusable = reusable && (previous === undefined || previous.value === value);
         inputs.set(key, { operation, filePath, value });
     }
-    function recordLinkedFiles(value: unknown): void {
-        const entries = z
-            .array(z.object({
-                name: z.string(),
-                isFile: z.boolean(),
-                isSymlink: z.boolean()
-            }))
-            .parse(value);
-        for (const entry of entries) {
-            if (entry.isSymlink) {
-                record('fileExists', entry.name, JSON.stringify(entry.isFile));
-            }
-        }
-    }
-    function recordValue(operation: Operation, filePath: string, result: unknown): void {
-        if (operation === 'readDir') {
-            recordLinkedFiles(result);
-        }
-        record(operation, filePath, observedValue(operation, result));
-    }
-    function recordResult(operation: Operation, filePath: string, result: unknown): unknown {
-        if (result instanceof Promise) {
+    function rejectReuse(): void {
             reusable = false;
-        } else {
-            try {
-                recordValue(operation, filePath, result);
-            } catch {
-                reusable = false;
-            }
-        }
-        return result;
-    }
-    function captureRead(operation: Operation, filePath: string, read: () => unknown): unknown {
-        try {
-            return recordResult(operation, filePath, read());
-        } catch (error: unknown) {
-            record(operation, filePath, 'unreadable');
-            throw error;
-        }
     }
     return {
         snapshot() {
             return reusable ? Array.from(inputs.values()) : null;
         },
-        fileSystemHost: new Proxy(fileSystemHost, {
-            get(target, property) {
-                const member: unknown = Reflect.get(target, property);
-                if (typeof member !== 'function') {
-                    return member;
-                }
-                return function (...parameters: readonly unknown[]): unknown {
-                    const operation = operationByMethod.get(String(property));
-                    const [ filePath ] = parameters;
-                    if (operation === undefined || typeof filePath !== 'string') {
-                        reusable = reusable && ![ 'glob', 'globSync' ].includes(String(property));
-                        return Reflect.apply(member, target, parameters);
-                    }
-                    return captureRead(operation, filePath, function () {
-                        return Reflect.apply(member, target, parameters);
-                    });
-                };
-            }
-        })
+        fileSystemHost: createObservedHost(fileSystemHost, record, rejectReuse)
     };
 }
 
@@ -126,8 +161,7 @@ async function currentValue(fileManager: FileManager, input: CompilerInput): Pro
     }
     if (operation === 'readDir') {
         const entries = await fileManager.listDirectoryEntries(filePath);
-        return observedValue(
-            operation,
+        return directoryValue(
             await Promise.all(entries.map(async function (entry) {
                 const entryPath = path.join(filePath, entry.name);
                 const target = entry.isSymbolicLink ? await fileManager.checkDirectory(entryPath) : undefined;

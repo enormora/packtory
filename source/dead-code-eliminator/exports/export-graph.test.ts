@@ -2,8 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { SyntaxKind, type SourceFile } from 'ts-morph';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
-import { multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
-import { classifySideEffects } from '../../test-libraries/side-effect-classifier-test-support.ts';
+import { classifyReachabilityFixture, multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
 import { createExportGraph, type ExportGraph } from './export-graph.ts';
 
 type GraphFixture = { readonly graph: ExportGraph; readonly source: (path: string) => SourceFile; };
@@ -16,9 +15,8 @@ function graphFor(contents: Readonly<Record<string, string>>, publicPaths: reado
     );
     return {
         graph: createExportGraph({
-            files,
+            files: classifyReachabilityFixture(files),
             publicPaths: new Set(publicPaths),
-            classifySideEffects,
             observedBindings: undefined
         }),
         source(path) {

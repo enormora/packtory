@@ -1,16 +1,13 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { Result } from 'true-myth';
 import type { BuildReport, Packtory } from '../../packtory/packtory.ts';
 import { createFakeFileManager } from '../../test-libraries/fake-file-manager.ts';
 import { createEmptyReport, writeReports } from './report-persistence.ts';
 
 type PublishResult = Readonly<Awaited<ReturnType<Packtory['buildAndPublishAll']>>['result']>;
 
-const emptyResult = {
-    isOk: false,
-    isErr: true,
-    error: { type: 'configuration', issues: [] }
-} as unknown as PublishResult;
+const emptyResult: PublishResult = Result.err({ type: 'configuration', issues: [ 'Invalid configuration' ] });
 const emptyReport: BuildReport = {
     schemaVersion: 1,
     generatedAt: '2026-01-01T00:00:00.000Z',

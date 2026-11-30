@@ -4,7 +4,7 @@ import { analyzedBundle, externalDependency } from '../../test-libraries/bundle-
 import {
     engineCheckInput,
     engineFileManager,
-    enginePublishedPackage
+    enginePackage
 } from '../../test-libraries/node-engine-fixtures.ts';
 import { createNodeEngineCompatibilityRule } from './node-engine-compatibility.ts';
 
@@ -12,25 +12,28 @@ suite('Node engine traversal diagnostics', function () {
     test('checks distinct generated siblings independently', async function () {
         const rule = createNodeEngineCompatibilityRule({ fileManager: engineFileManager({}, {}, Array.of<string>()) });
         const fields = { engines: { node: '>=22' }, dependencies: { first: '*', second: '*' } };
-        const rootBundle = analyzedBundle({
+        const issues = await rule.run({
+            ...engineCheckInput(fields),
+            packages: new Map([
+                [
+                    'root',
+                    enginePackage(
+                        analyzedBundle({
             name: 'root',
             linkedBundleDependencies: new Map([
                 [ 'first', externalDependency('first', [ 'index.js' ]) ],
                 [ 'second', externalDependency('second', [ 'index.js' ]) ]
             ])
-        });
-        const issues = await rule.run({
-            ...engineCheckInput(fields),
-            bundles: [
-                rootBundle,
-                analyzedBundle({ name: 'first' }),
-                analyzedBundle({ name: 'second' })
+                        }),
+                        fields,
+                        '/repo/source'
+                    )
             ],
-            sourceFolders: new Map([ [ 'root', '/repo/source' ], [ 'first', '/first' ], [ 'second', '/second' ] ]),
-            publishedPackages: new Map([
-                [ 'root', enginePublishedPackage('root', fields) ],
-                [ 'first', enginePublishedPackage('first', {}) ],
-                [ 'second', enginePublishedPackage('second', { engines: { node: '>=24' } }) ]
+                [ 'first', enginePackage(analyzedBundle({ name: 'first' }), {}, '/first') ],
+                [
+                    'second',
+                    enginePackage(analyzedBundle({ name: 'second' }), { engines: { node: '>=24' } }, '/second')
+                ]
             ])
         });
         assert.deepStrictEqual(issues, [
@@ -54,11 +57,9 @@ suite('Node engine traversal diagnostics', function () {
         const fields = { engines: { node: '>=22' }, dependencies: { direct: '*' } };
         const issues = await rule.run({
             ...engineCheckInput({}),
-            bundles: [ analyzedBundle({ name: 'b' }), analyzedBundle({ name: 'a' }) ],
-            sourceFolders: new Map([ [ 'a', '/a/source' ], [ 'b', '/b/source' ] ]),
-            publishedPackages: new Map([
-                [ 'a', enginePublishedPackage('a', fields) ],
-                [ 'b', enginePublishedPackage('b', fields) ]
+            packages: new Map([
+                [ 'b', enginePackage(analyzedBundle({ name: 'b' }), fields, '/b/source') ],
+                [ 'a', enginePackage(analyzedBundle({ name: 'a' }), fields, '/a/source') ]
             ])
         });
         assert.strictEqual(issues.length, 2);
@@ -85,29 +86,6 @@ suite('Node engine traversal diagnostics', function () {
             'engines.node ">=22" is not a subset of ">=24"',
             'Package "root" failed Node engine compatibility via root -> b: ' +
             'engines.node ">=22" is not a subset of ">=24"'
-        ]);
-    });
-
-    test('rejects a generated sibling manifest that has no corresponding analyzed bundle', async function () {
-        const rule = createNodeEngineCompatibilityRule({ fileManager: engineFileManager({}, {}, Array.of<string>()) });
-        const fields = { engines: { node: '>=22' }, dependencies: { sibling: '*' } };
-        const rootBundle = analyzedBundle({
-            name: 'root',
-            linkedBundleDependencies: new Map([
-                [ 'sibling', externalDependency('sibling', [ 'index.js' ]) ]
-            ])
-        });
-        const issues = await rule.run({
-            ...engineCheckInput(fields),
-            bundles: [ rootBundle ],
-            publishedPackages: new Map([
-                [ 'root', enginePublishedPackage('root', fields) ],
-                [ 'sibling', enginePublishedPackage('sibling', {}) ]
-            ])
-        });
-        assert.deepStrictEqual(issues, [
-            'Package "root" failed Node engine compatibility via root -> sibling: ' +
-            'Error: Generated package missing for "sibling"'
         ]);
     });
 

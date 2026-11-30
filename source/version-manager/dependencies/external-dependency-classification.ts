@@ -17,35 +17,33 @@ type ExternalDependencyEntry = {
     readonly kind: 'dependencies' | 'peerDependencies';
 };
 
-function getVersionFromDependencies(
-    moduleName: string,
-    mainPackageManifest: MainPackageManifest,
-    kind: 'dependencies' | 'peerDependencies'
-): string {
-    const dependencies = { ...mainPackageManifest[kind] };
-    return String(dependencies[moduleName]);
+function dependencyVersionFor(
+    dependencies: MainPackageManifest['dependencies'],
+    dependencyName: string
+): string | undefined {
+    return dependencies !== undefined && Object.hasOwn(dependencies, dependencyName)
+        ? dependencies[dependencyName]
+        : undefined;
 }
 
 function resolveExternalDependencyEntry(
     dependencyName: string,
     mainPackageManifest: MainPackageManifest
 ): ExternalDependencyEntry {
-    const isPeer = mainPackageManifest.peerDependencies?.[dependencyName] !== undefined;
-    const isDirect = mainPackageManifest.dependencies?.[dependencyName] !== undefined;
+    const peerVersion = dependencyVersionFor(mainPackageManifest.peerDependencies, dependencyName);
+    if (peerVersion !== undefined) {
+        return { name: dependencyName, version: peerVersion, kind: 'peerDependencies' };
+    }
 
-    if (!isPeer && !isDirect) {
+    const directVersion = dependencyVersionFor(mainPackageManifest.dependencies, dependencyName);
+    if (directVersion === undefined) {
         throw new Error(
             oneLine`Couldn’t determine version number of ${dependencyName},
                 because it is not listed in the main package.json`
         );
     }
 
-    const kind = isPeer ? 'peerDependencies' : 'dependencies';
-    return {
-        name: dependencyName,
-        version: getVersionFromDependencies(dependencyName, mainPackageManifest, kind),
-        kind
-    };
+    return { name: dependencyName, version: directVersion, kind: 'dependencies' };
 }
 
 function createDependencyRecord(): Record<string, string> {

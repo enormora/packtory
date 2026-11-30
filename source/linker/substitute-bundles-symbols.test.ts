@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite as describe, test as it } from 'mocha';
+import { constant } from 'remeda';
 import type { FileAnalysis } from '../dead-code-eliminator/analyzed-bundle.ts';
 import {
     bundleResource as bundleResourceFixture,
@@ -59,7 +60,7 @@ function peerBundleWithEntryExport(entryContent: string): VersionedBundleWithMan
             inputFilePath: '/package-entry.js',
             targetFilePath: 'package-entry.js'
         },
-        manifestFile: { content: '', isExecutable: false, filePath: '/package.json' }
+        manifestFile: { content: '' }
     });
 }
 
@@ -116,7 +117,7 @@ function assertSubstituted(
 ): void {
     const inputGraph = buildInputGraph(entryContent);
     const substitutedGraph = substituteDependencies(inputGraph, [], [ peerBundle ]);
-    const result = substitutedGraph.flatten([ '/entry.js' ]);
+    const result = substitutedGraph.flatten([ '/entry.js' ], constant([]));
 
     assert.strictEqual(result.contents[0]?.fileDescription.content, expectedContent);
 }
@@ -173,7 +174,7 @@ describe('substitute-bundles symbol requirements', function () {
                 ]
             });
             const result = substituteDependencies(graph, [], [ peerBundleWithEntryExport(peerContent) ])
-                .flatten([ '/entry.js' ]);
+                .flatten([ '/entry.js' ], constant([]));
 
             assert.deepStrictEqual(
                 result.contents.map(function (content) {

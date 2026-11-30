@@ -1,15 +1,11 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { PackageConfiguration, PacktoryConfigurationWithoutRegistry } from '../../configuration/configuration.ts';
-import type { MainPackageManifest } from '../../configuration/package-manifest.ts';
 import {
     buildAdditionalPackageManifestAttributes,
     resolveAdditionalChangelogSourceFiles,
     resolveAllowMutableSpecifiers,
-    resolveIncludeSourceMapFiles,
-    resolveMainPackageManifest,
-    resolvePublishSettings,
-    resolveSourcesFolder
+    resolveIncludeSourceMapFiles
 } from './setting-resolvers.ts';
 
 function packageConfiguration(overrides: Partial<PackageConfiguration>): PackageConfiguration {
@@ -20,67 +16,6 @@ function configuration(
     overrides: Partial<PacktoryConfigurationWithoutRegistry> = {}
 ): PacktoryConfigurationWithoutRegistry {
     return { packages: [], ...overrides };
-}
-
-const baseMain: MainPackageManifest = { type: 'module' };
-
-function registerRequiredSettingTests(): void {
-    test('resolveSourcesFolder prefers the package-level sourcesFolder over commonPackageSettings', function () {
-        const result = resolveSourcesFolder(
-            packageConfiguration({ sourcesFolder: 'package-src' }),
-            configuration({ commonPackageSettings: { sourcesFolder: 'common-src' } })
-        );
-        assert.strictEqual(result, 'package-src');
-    });
-
-    test('resolveSourcesFolder falls back to commonPackageSettings when the package omits sourcesFolder', function () {
-        const result = resolveSourcesFolder(
-            packageConfiguration({}),
-            configuration({ commonPackageSettings: { sourcesFolder: 'common-src' } })
-        );
-        assert.strictEqual(result, 'common-src');
-    });
-
-    test('resolveSourcesFolder throws when no source folder is configured anywhere', function () {
-        try {
-            resolveSourcesFolder(packageConfiguration({}), configuration());
-            assert.fail('Expected resolveSourcesFolder() to throw but it did not');
-        } catch (error: unknown) {
-            assert.strictEqual(
-                (error as Error).message,
-                'Config for package "package-a" is missing the sources folder'
-            );
-        }
-    });
-
-    test('resolveMainPackageManifest returns the package-level mainPackageManifest when defined', function () {
-        const result = resolveMainPackageManifest(
-            packageConfiguration({ mainPackageManifest: baseMain }),
-            configuration()
-        );
-        assert.deepStrictEqual(result, baseMain);
-    });
-
-    test('resolveMainPackageManifest throws when no main package.json is configured anywhere', function () {
-        try {
-            resolveMainPackageManifest(packageConfiguration({}), configuration());
-            assert.fail('Expected resolveMainPackageManifest() to throw but it did not');
-        } catch (error: unknown) {
-            assert.strictEqual(
-                (error as Error).message,
-                'Config for package "package-a" is missing the main package.json settings'
-            );
-        }
-    });
-
-    test('resolvePublishSettings throws when no publish settings are configured', function () {
-        try {
-            resolvePublishSettings(packageConfiguration({}), configuration());
-            assert.fail('Expected resolvePublishSettings() to throw but it did not');
-        } catch (error: unknown) {
-            assert.strictEqual((error as Error).message, 'Config for package "package-a" is missing publish settings');
-        }
-    });
 }
 
 function registerOptionalSettingTests(): void {
@@ -143,6 +78,5 @@ function registerOptionalSettingTests(): void {
 }
 
 suite('setting-resolvers', function () {
-    registerRequiredSettingTests();
     registerOptionalSettingTests();
 });

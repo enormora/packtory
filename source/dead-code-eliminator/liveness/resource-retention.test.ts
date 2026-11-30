@@ -20,7 +20,6 @@ suite('resource retention', function () {
             analyzedBundleResource('/source/unused.js'),
             analyzedBundleResource('/source/unused.js.map'),
             analyzedBundleResource('/source/index.js.map'),
-            analyzedBundleResource('/source/pinned.js', { isExplicitlyIncluded: true }),
             analyzedBundleResource('/source/data.json')
         ];
         const retained = pruneContents(analyzedBundle(), contents, true, undefined);
@@ -28,7 +27,7 @@ suite('resource retention', function () {
             retained.map(function (resource) {
                 return resource.fileDescription.targetFilePath;
             }),
-            [ 'index.js', 'helper.js', 'index.js.map', 'pinned.js', 'data.json' ]
+            [ 'index.js', 'helper.js', 'index.js.map', 'data.json' ]
         );
         assert.strictEqual(dependencyReads, 1);
     });

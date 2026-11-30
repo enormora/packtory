@@ -14,7 +14,9 @@ async function analyzeSources(
         await fileSystemHost.writeFile(filePath, content);
     }
     const analyzer = createTypescriptProjectAnalyzer({
-        Project,
+        createProject(options) {
+            return new Project(options);
+        },
         getReferencedModules,
         fileSystemAdapters: {
             fileSystemHostWithoutFilter: fileSystemHost,

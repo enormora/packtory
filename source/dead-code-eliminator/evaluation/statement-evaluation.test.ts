@@ -5,7 +5,7 @@ import { createProject } from '../../test-libraries/typescript-project.ts';
 import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { evaluateStatement } from './statement-evaluation.ts';
-import { createBindingReference, type EvaluationContext } from './evaluation-context.ts';
+import { readOnlyBinding, type EvaluationContext, writableBinding } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
 
 suite('return completion proofs', function () {
@@ -40,7 +40,7 @@ suite('return completion proofs', function () {
         const statement = source.getFirstDescendantByKindOrThrow(SyntaxKind.VariableStatement);
         const declaration = source.getVariableDeclarationOrThrow('value');
         const context = createBoundedEvaluationContext(0, 100);
-        const reference = createBindingReference(evaluated(1), true);
+        const reference = writableBinding(evaluated(1));
         context.locals.set(declaration, reference);
         assert.strictEqual(evaluateStatement(statement, context), undefined);
         assert.deepStrictEqual(reference.value, { value: 1 });
@@ -57,7 +57,7 @@ suite('return completion proofs', function () {
         const statement = source.getFirstDescendantByKindOrThrow(SyntaxKind.VariableStatement);
         const declaration = source.getVariableDeclarationOrThrow('value');
         const context = createBoundedEvaluationContext(0, 100);
-        const reference = createBindingReference(evaluated(1), false);
+        const reference = readOnlyBinding(evaluated(1));
         context.locals.set(declaration, reference);
         assert.strictEqual(evaluateStatement(statement, context), undefined);
         assert.deepStrictEqual(reference.value, { value: 1 });
@@ -78,7 +78,7 @@ suite('return completion proofs', function () {
                 assert.deepStrictEqual(evaluateStatement(statement, context), { type: 'normal' });
                 const reference = context.locals.get(source.getVariableDeclarationOrThrow('value'));
                 assertDefined(reference);
-                assert.deepStrictEqual(reference.assign({ value: 42 }), kind === 'let' ? { value: 42 } : undefined);
+                assert.deepStrictEqual(reference.assign?.({ value: 42 }), kind === 'let' ? { value: 42 } : undefined);
             });
         }
 

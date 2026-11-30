@@ -5,7 +5,7 @@ import type { ClassPropertyKeyResolver } from './class-purity.ts';
 import { truthinessOf } from './evaluation/abstract-value.ts';
 import { createRuntimeSourceEvaluation, type SourceEvaluation } from './evaluation/constant-evaluation.ts';
 import { evaluationEnvironmentOf } from './evaluation/evaluation-environment.ts';
-import { statementClassifierFor } from './statement-classifiers.ts';
+import { classifyStatement } from './statement-classifiers.ts';
 import { describeControlFlowStatementKind, pureDeclarationKinds } from './syntax-kind-sets.ts';
 
 type ClassifiedSideEffect = {
@@ -33,11 +33,7 @@ function classifyResidualStatement(statement: Statement, classification: SourceC
     if (controlFlowKind !== undefined) {
         return controlFlowKind;
     }
-    const classifier = statementClassifierFor(kind);
-    if (classifier !== undefined) {
-        return classifier(statement, classification.isPure, classification.propertyKeyFor);
-    }
-    return 'unknown statement';
+    return classifyStatement(statement, classification.isPure, classification.propertyKeyFor);
 }
 
 function classifyTopLevelStatement(statement: Statement, classification: SourceClassification): string | undefined {

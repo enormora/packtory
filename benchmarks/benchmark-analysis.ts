@@ -35,7 +35,7 @@ export function createBenchmarkAnalysis(
                     compilerOptions: { allowJs: true, checkJs: true, noEmit: true, noLib: true }
                 });
             }),
-            deadCodeEliminator,
+            eliminateBundle: deadCodeEliminator.eliminateBundle,
             linker: createBundleLinker(),
             progressBroadcaster: parts.progressBroadcaster.provider,
             resourceResolver: createResourceResolver({

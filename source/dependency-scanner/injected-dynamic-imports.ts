@@ -11,6 +11,7 @@ import {
     type ObjectLiteralElementLike,
     type ObjectLiteralExpression,
     type ParameterDeclaration,
+    type PropertyAccessExpression,
     type SourceFile,
     type StringLiteral,
     type Symbol as TypeScriptMorphSymbol
@@ -19,22 +20,17 @@ import { bindingReferenceTargets } from '../dead-code-eliminator/reference-targe
 
 type ImportingFunction = ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration;
 
-type ParameterInjectedImportCall = {
+type InjectedImportTarget = {
     readonly functionDeclaration: FunctionDeclaration;
     readonly importArgumentIndex: number;
-    readonly injectedParameterIndex: number;
+    readonly parameterIndex: number;
     readonly literal: StringLiteral;
 };
 
-type PropertyInjectedImportCall = {
-    readonly containerParameterIndex: number;
-    readonly functionDeclaration: FunctionDeclaration;
-    readonly importArgumentIndex: number;
-    readonly literal: StringLiteral;
-    readonly propertyName: string;
-};
+type ParameterInjectedImport = { readonly kind: 'parameter'; };
+type PropertyInjectedImport = { readonly kind: 'property'; readonly propertyName: string; };
 
-type InjectedImportCall = ParameterInjectedImportCall | PropertyInjectedImportCall;
+type InjectedImportCall = InjectedImportTarget & (ParameterInjectedImport | PropertyInjectedImport);
 
 type FunctionParameterTarget = {
     readonly functionDeclaration: FunctionDeclaration;
@@ -105,14 +101,9 @@ function stringLiteralArguments(callExpression: Readonly<CallExpression>): reado
 }
 
 function collectParameterInjectedImportCalls(
-    callExpression: Readonly<CallExpression>,
+    callee: Readonly<Identifier>,
     literalArguments: readonly StringLiteralArgument[]
 ): readonly InjectedImportCall[] {
-    const callee = callExpression.getExpression().asKind(SyntaxKind.Identifier);
-    if (callee === undefined) {
-        return [];
-    }
-
     const parameter = parameterForIdentifier(callee);
     const target = parameter === undefined ? undefined : functionParameterTarget(parameter);
     if (target === undefined) {
@@ -121,8 +112,9 @@ function collectParameterInjectedImportCalls(
 
     return literalArguments.map(function (literalArgument) {
         return {
+            kind: 'parameter',
             functionDeclaration: target.functionDeclaration,
-            injectedParameterIndex: target.parameterIndex,
+            parameterIndex: target.parameterIndex,
             importArgumentIndex: literalArgument.argumentIndex,
             literal: literalArgument.literal
         };
@@ -130,14 +122,9 @@ function collectParameterInjectedImportCalls(
 }
 
 function collectPropertyInjectedImportCalls(
-    callExpression: Readonly<CallExpression>,
+    callee: Readonly<PropertyAccessExpression>,
     literalArguments: readonly StringLiteralArgument[]
 ): readonly InjectedImportCall[] {
-    const callee = callExpression.getExpression().asKind(SyntaxKind.PropertyAccessExpression);
-    if (callee === undefined) {
-        return [];
-    }
-
     const containerIdentifier = callee.getExpression().asKind(SyntaxKind.Identifier);
     const parameter = containerIdentifier === undefined
         ? undefined
@@ -149,7 +136,8 @@ function collectPropertyInjectedImportCalls(
 
     return literalArguments.map(function (literalArgument) {
         return {
-            containerParameterIndex: target.parameterIndex,
+            kind: 'property',
+            parameterIndex: target.parameterIndex,
             functionDeclaration: target.functionDeclaration,
             importArgumentIndex: literalArgument.argumentIndex,
             literal: literalArgument.literal,
@@ -163,10 +151,13 @@ function collectInjectedImportCalls(callExpression: Readonly<CallExpression>): r
     if (literalArguments.length === 0) {
         return [];
     }
-    return [
-        ...collectParameterInjectedImportCalls(callExpression, literalArguments),
-        ...collectPropertyInjectedImportCalls(callExpression, literalArguments)
-    ];
+    const callee = callExpression.getExpression();
+    if (TypeScriptMorphNode.isIdentifier(callee)) {
+        return collectParameterInjectedImportCalls(callee, literalArguments);
+    }
+    return TypeScriptMorphNode.isPropertyAccessExpression(callee)
+        ? collectPropertyInjectedImportCalls(callee, literalArguments)
+        : [];
 }
 
 function callTargetsFunctionDeclaration(
@@ -313,12 +304,6 @@ function shorthandPropertyImportsArgument(
     );
 }
 
-function isParameterInjectedImportCall(
-    input: Readonly<InjectedImportCall>
-): input is Readonly<ParameterInjectedImportCall> {
-    return Object.hasOwn(input, 'injectedParameterIndex');
-}
-
 function objectLiteralPropertyImportsArgument(
     objectLiteral: Readonly<ObjectLiteralExpression>,
     propertyName: string,
@@ -345,14 +330,14 @@ function callSiteImportsArgument(
         return false;
     }
 
-    if (isParameterInjectedImportCall(input)) {
+    if (input.kind === 'parameter') {
         return expressionImportsArgument(
-            callExpression.getArguments()[input.injectedParameterIndex],
+            callExpression.getArguments()[input.parameterIndex],
             input.importArgumentIndex
         );
     }
 
-    const objectLiteral = objectLiteralArgument(callExpression, input.containerParameterIndex);
+    const objectLiteral = objectLiteralArgument(callExpression, input.parameterIndex);
     return objectLiteral !== undefined &&
         objectLiteralPropertyImportsArgument(objectLiteral, input.propertyName, input.importArgumentIndex);
 }

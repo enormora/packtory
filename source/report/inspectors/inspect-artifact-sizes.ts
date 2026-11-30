@@ -15,28 +15,33 @@ function inferArtifactKind(filePath: string): ArtifactEntry['kind'] {
     return 'additional';
 }
 
-type ArtifactDescriptor = FileDescription & {
-    readonly inputFilePath?: string | undefined;
-    readonly isSubstituted?: boolean | undefined;
+type GeneratedArtifactDescriptor = {
+    readonly inputFilePath?: never;
+    readonly isSubstituted?: never;
 };
 
+type SourcedArtifactDescriptor = {
+    readonly inputFilePath: string;
+    readonly isSubstituted: boolean;
+};
+
+export type ArtifactDescriptor = FileDescription & (GeneratedArtifactDescriptor | SourcedArtifactDescriptor);
+
 export function inspectArtifactSizes(contents: readonly ArtifactDescriptor[]): readonly ArtifactEntry[] {
-    return contents.map(function (entry) {
-        const sourcePath = Object.hasOwn(entry, 'inputFilePath') ? entry.inputFilePath : undefined;
-        const rewritten = entry.isSubstituted === true;
-        let status: ArtifactEntry['status'] = 'unchanged';
-        if (sourcePath === undefined) {
-            status = 'generated';
-        } else if (rewritten) {
-            status = 'changed';
-        }
-        return {
+    return contents.map(function (entry): ArtifactEntry {
+        const details = {
             path: entry.filePath,
             sizeBytes: Buffer.byteLength(entry.content),
-            kind: inferArtifactKind(entry.filePath),
-            status,
-            badges: rewritten ? [ 'import-path-rewrite' ] : [],
-            ...sourcePath === undefined ? {} : { sourcePath }
+            kind: inferArtifactKind(entry.filePath)
+        };
+        if (entry.inputFilePath === undefined) {
+            return { ...details, status: 'generated', badges: [] };
+        }
+        return {
+            ...details,
+            sourcePath: entry.inputFilePath,
+            status: entry.isSubstituted ? 'changed' : 'unchanged',
+            badges: entry.isSubstituted ? [ 'import-path-rewrite' ] : []
         };
     });
 }

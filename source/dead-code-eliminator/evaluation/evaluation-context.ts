@@ -6,7 +6,12 @@ import {
     type Node as TypeScriptMorphNodeType,
     type Statement
 } from 'ts-morph';
-import type { AbstractValue, EvaluationReference } from './abstract-value.ts';
+import type {
+    AbstractValue,
+    EvaluationReference,
+    ReadonlyEvaluationReference,
+    WritableEvaluationReference
+} from './abstract-value.ts';
 
 export const maximumEvaluationDepth = 32;
 
@@ -21,16 +26,17 @@ export type LocalScope = Pick<Map<TypeScriptMorphNodeType, EvaluationReference>,
     readonly fork: () => LocalScope;
 };
 
-export function createBindingReference(initial: AbstractValue, writable: boolean): EvaluationReference {
+export function readOnlyBinding(value: AbstractValue): ReadonlyEvaluationReference {
+    return { value };
+}
+
+export function writableBinding(initial: AbstractValue): WritableEvaluationReference {
     let value = initial;
     return {
         get value() {
             return value;
         },
         assign(next) {
-            if (!writable) {
-                return undefined;
-            }
             value = next;
             return value;
         }

@@ -4,7 +4,6 @@ import { createFactory } from '@enormora/objectory';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import type { ConfigurationLoader } from '../configuration-loader.ts';
-import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';
 import {
     runConfigurationInspectHandler,
     type ConfigurationInspectHandlerDependencies
@@ -173,7 +172,11 @@ function createFixture(configuration: unknown): Fixture {
             log(message) {
                 log(stripVTControlCharacters(message));
             },
-            spinnerRenderer: { stopAll } as unknown as TerminalSpinnerRenderer,
+            spinnerRenderer: {
+                stopAll() {
+                    stopAll();
+                }
+            },
             configurationLoader: createConfigurationLoader(configuration)
         },
         log,

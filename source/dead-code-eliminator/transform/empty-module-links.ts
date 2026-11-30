@@ -4,7 +4,10 @@ import {
     preparationPasses,
     type SourcePreparation
 } from '../../source-transformation/source-preparation.ts';
-import type { ArtifactModuleReference } from '../../resource-resolver/resolved-bundle.ts';
+import {
+    indexArtifactReferences,
+    type ArtifactReferenceIndex
+} from '../../dependency-scanner/artifact-module-reference.ts';
 import type { AnalyzedResourceOutput } from '../code-file-analyzer.ts';
 import type { LoadedResource } from '../load-resource.ts';
 import { runtimeSourceIsValid } from '../runtime-source-validity.ts';
@@ -14,7 +17,7 @@ import { sourceReplacement } from './source-replacement.ts';
 type PreparedOutput = {
     readonly targetFilePath: string;
     readonly preparation: SourcePreparation;
-    readonly moduleReferences: readonly ArtifactModuleReference[];
+    readonly referencesBySpecifier: ArtifactReferenceIndex;
 };
 
 function emptyModule(entry: PreparedOutput): boolean {
@@ -36,13 +39,12 @@ function bareRequest(declaration: ExportDeclaration | ImportDeclaration): boolea
 }
 
 function removeLinks(entry: PreparedOutput, empty: ReadonlySet<string>): void {
-    const { preparation, moduleReferences } = entry;
+    const { preparation, referencesBySpecifier } = entry;
     const source = preparation.sourceFile;
     const requests = [ ...source.getImportDeclarations(), ...source.getExportDeclarations() ];
     const edits = requests.flatMap(function (declaration) {
-        const target = moduleReferences.find(function (reference) {
-            return reference.emittedSpecifier === declaration.getModuleSpecifierValue();
-        });
+        const specifier = declaration.getModuleSpecifierValue();
+        const target = specifier === undefined ? undefined : referencesBySpecifier.get(specifier);
         return target?.type === 'local-code' && empty.has(target.targetFilePath) && bareRequest(declaration)
             ? sourceReplacement(declaration, [])
             : [];
@@ -61,7 +63,7 @@ export function removeEmptyModuleLinks(
         return entry.sourceFile === undefined || entry.sourceFile.isDeclarationFile() ? [] : [ {
             targetFilePath: entry.resource.fileDescription.targetFilePath,
             preparation: createSourcePreparation(entry.sourceFile),
-            moduleReferences: entry.resource.moduleReferences
+            referencesBySpecifier: indexArtifactReferences(entry.resource.moduleReferences)
         } ];
     });
     const passes = preparationPasses(prepared, function () {
@@ -89,12 +91,7 @@ export function removeEmptyModuleLinks(
                 ...output.resource,
                 fileDescription: { ...output.resource.fileDescription, content: preparation.sourceFile.getFullText() }
             },
-            transforms: [
-                ...output.transforms,
-                ...preparation.transformations.map(function (textTransform) {
-                    return { textTransform };
-                })
-            ]
+            transforms: [ ...output.transforms, ...preparation.transformations ]
         };
     });
 }

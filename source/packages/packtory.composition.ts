@@ -27,7 +27,7 @@ export function buildPacktoryComposition(options: PackageProcessorCompositionOpt
             scheduler,
             packageProcessor: parts.packageProcessor,
             deadCodeEliminator: parts.deadCodeEliminator,
-            inspectSymbols: parts.deadCodeEliminator.inspectSymbols,
+            inspectSymbols: parts.deadCodeEliminator.inspectSymbolGenerations,
             progressBroadcaster: parts.progressBroadcaster,
             artifactsBuilder: parts.artifactsBuilder,
             fileManager: parts.fileManager,

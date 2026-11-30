@@ -2,16 +2,18 @@ import assert from 'node:assert';
 import fastCheck from 'fast-check';
 import { suite, test } from 'mocha';
 import type { Except } from 'type-fest';
-import { packageManifestFilePath } from '../common/package-layout.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
-import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
-import type { LinkedBundle } from './linked-bundle.ts';
+import type { BundleSubstitutionSource, LinkedBundle } from './linked-bundle.ts';
 import { createGraphFromResolvedBundle, type ResourceGraph } from './resource-graph.ts';
 import { substituteDependencies } from './substitute-bundles.ts';
 
+function noCompanionRoots(): readonly string[] {
+    return [];
+}
+
 const importCountArbitrary = fastCheck.integer({ min: 0, max: 4 });
 type SubstitutionScenario = {
-    readonly bundleDependencies: readonly VersionedBundleWithManifest[];
+    readonly bundleDependencies: readonly BundleSubstitutionSource[];
     readonly importPaths: readonly string[];
     readonly selectedFlags: readonly boolean[];
 };
@@ -25,57 +27,18 @@ function compareText(left: string, right: string): number {
     return left.localeCompare(right);
 }
 
-function createBundleDependency(index: number): VersionedBundleWithManifest {
-    const inputFilePath = `/dep-${index}.js`;
-
+function createBundleDependency(index: number): BundleSubstitutionSource {
+    const fileDescription = {
+        content: '',
+        isExecutable: false,
+        inputFilePath: `/dep-${index}.js`,
+        targetFilePath: `dep-${index}.js`
+    };
     return {
-        roots: {
-            main: {
-                javaScript: {
-                    content: '',
-                    isExecutable: false,
-                    inputFilePath,
-                    targetFilePath: `dep-${index}.js`
-                }
-            }
-        },
-        surface: { mode: 'implicit', defaultModuleRoot: 'main' },
-        contents: [
-            {
-                fileDescription: {
-                    content: '',
-                    isExecutable: false,
-                    inputFilePath,
-                    targetFilePath: `dep-${index}.js`
-                },
-                directDependencies: new Set(),
-                moduleReferences: [],
-                isSubstituted: false,
-                isExplicitlyIncluded: false,
-                analysis: {
-                    survivingBindings: new Set<string>(),
-                    sideEffectStatements: [],
-                    sideEffectImports: new Set<string>()
-                }
-            }
-        ],
-        packageManifest: { name: `package-${index}`, version: '1.0.0' },
         name: `package-${index}`,
-        version: '1.0.0',
-        dependencies: {},
-        peerDependencies: {},
-        additionalAttributes: {},
-        exportsField: { '.': { import: `./dep-${index}.js` } },
-        mainFile: {
-            content: '',
-            isExecutable: false,
-            inputFilePath,
-            targetFilePath: `dep-${index}.js`
-        },
-        typesMainFile: undefined,
-        packageType: 'module',
-        sideEffectsField: undefined,
-        manifestFile: { content: '', isExecutable: false, filePath: packageManifestFilePath }
+        roots: { main: { javaScript: fileDescription } },
+        surface: { mode: 'implicit', defaultModuleRoot: 'main' },
+        contents: [ { fileDescription, directDependencies: new Set() } ]
     };
 }
 
@@ -150,7 +113,7 @@ function createSubstitutionGraph(importPaths: readonly string[]): ResourceGraph 
                     directDependencies: new Set<string>(),
                     moduleReferences: [],
                     project,
-                    isExplicitlyIncluded: false
+                    isExplicitlyIncluded: false as const
                 };
             })
         ],
@@ -228,7 +191,7 @@ suite('substitute-bundles', function () {
                 const scenario = createSubstitutionScenario(importCount, replacementFlags);
                 const graph = createSubstitutionGraph(scenario.importPaths);
                 const substituted = substituteDependencies(graph, scenario.bundleDependencies, []);
-                const result = substituted.flatten([ '/entry.js' ]);
+                    const result = substituted.flatten([ '/entry.js' ], noCompanionRoots);
 
                 assertSubstitutionResult({ result, ...scenario });
             }

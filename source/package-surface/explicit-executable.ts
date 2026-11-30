@@ -1,42 +1,38 @@
-import type { PackageJson as PackageManifest } from 'type-fest';
-import { toImportTarget, type BundleLike, type ExplicitSurface, type RootFileDescription } from './package-shape.ts';
-import { getRoot } from './root-registry.ts';
+import { hasShebang, type ShebangScript } from './executable-script.ts';
+import { toImportTarget, type ExecutableTargets, type RootFileDescription } from './package-shape.ts';
+import type { BoundExplicitSurface } from './manifest-surface.ts';
 
-type ExplicitExecutableBundle = Pick<BundleLike, 'name' | 'roots'>;
-type ExecutableEntries = NonNullable<ExplicitSurface['packageInterface']['executables']>;
+type ExecutableEntries = NonNullable<BoundExplicitSurface['executables']>;
 
-function isShebangContent(content: string): boolean {
-    return content.startsWith('#!');
-}
-
-function validateShebangRoot(
+function executableScriptFor(
     bundleName: string,
     entryName: string,
     root: RootFileDescription
-): RootFileDescription & { readonly javaScript: NonNullable<RootFileDescription['javaScript']>; } {
-    if (root.javaScript === undefined || !isShebangContent(root.javaScript.content)) {
+): ShebangScript {
+    const { javaScript } = root;
+    if (!hasShebang(javaScript)) {
         throw new Error(`Package "${bundleName}" bin "${entryName}" must point to a root with a shebang`);
     }
-    return root;
+    return javaScript;
 }
 
 function buildEntries(
-    bundle: ExplicitExecutableBundle,
+    bundleName: string,
     executables: ExecutableEntries
-): readonly (readonly [string, string])[] {
+): readonly (readonly [string, ExecutableTargets[string]])[] {
     return executables.map(function (entry) {
-        const root = validateShebangRoot(bundle.name, entry.name, getRoot(bundle, entry.root));
-        return [ entry.name, toImportTarget(root.javaScript.targetFilePath) ];
+        const script = executableScriptFor(bundleName, entry.name, entry.root);
+        return [ entry.name, toImportTarget(script.targetFilePath) ];
     });
 }
 
 export function buildExplicitExecutableField(
-    bundle: ExplicitExecutableBundle,
-    surface: ExplicitSurface
-): PackageManifest['bin'] | undefined {
-    const { executables } = surface.packageInterface;
+    bundleName: string,
+    surface: BoundExplicitSurface
+): ExecutableTargets | undefined {
+    const { executables } = surface;
     if (executables === undefined) {
         return undefined;
     }
-    return Object.fromEntries(buildEntries(bundle, executables));
+    return Object.fromEntries(buildEntries(bundleName, executables));
 }

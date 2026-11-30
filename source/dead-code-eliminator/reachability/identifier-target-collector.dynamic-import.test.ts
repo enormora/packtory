@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
+import { indexArtifactReferences } from '../../dependency-scanner/artifact-module-reference.ts';
 import { multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
 import { buildDeclarationNodeIndex } from './binding-identifier.ts';
 import { collectIdentifierTargets } from './identifier-target-collector.ts';
@@ -89,12 +90,12 @@ suite('identifier-target-collector dynamic import', function () {
                 return file.targetFilePath === '/source/index.js'
                     ? {
                         ...file,
-                        moduleReferences: [ {
+                        referencesBySpecifier: indexArtifactReferences([ {
                             type: 'local-code' as const,
                             sourceSpecifier: '#original',
                             emittedSpecifier: '#lazy',
                             targetFilePath: '/source/dep.js'
-                        } ]
+                        } ])
                     }
                     : file;
             });
@@ -110,7 +111,7 @@ suite('identifier-target-collector dynamic import', function () {
         );
     });
 
-    for (const omitted of [ 'importer', 'references', 'target' ]) {
+    for (const omitted of [ 'importer', 'target' ]) {
         test(`ignores dynamic imports without indexed ${omitted}`, function () {
             const files = multiFileBindingsFor([
                 { filePath: '/source/index.js', content: 'export function probe() { return import("./dep.js"); }' },
@@ -118,20 +119,13 @@ suite('identifier-target-collector dynamic import', function () {
             ]);
             const [ entry ] = files;
             assertDefined(entry);
-            const index = buildDeclarationNodeIndex(files);
-            const paths = new Map(index.targetFilePathByInputFilePath);
-            if (omitted !== 'references') {
-                paths.delete(omitted === 'importer' ? '/source/index.js' : '/source/dep.js');
-            }
+            const omittedPath = omitted === 'importer' ? '/source/index.js' : '/source/dep.js';
+            const index = buildDeclarationNodeIndex(files.filter(function (file) {
+                return file.targetFilePath !== omittedPath;
+            }));
             assert.deepStrictEqual(
-                collectIdentifierTargets(entry.sourceFile.getFunctionOrThrow('probe'), {
-                    ...index,
-                    targetFilePathByInputFilePath: paths,
-                    moduleReferencesByTargetFilePath: omitted === 'references'
-                        ? new Map()
-                        : index.moduleReferencesByTargetFilePath
-                }, undefined),
-                new Set([ '/source/index.js::probe' ])
+                collectIdentifierTargets(entry.sourceFile.getFunctionOrThrow('probe'), index, undefined),
+                new Set(omitted === 'importer' ? [] : [ '/source/index.js::probe' ])
             );
         });
     }

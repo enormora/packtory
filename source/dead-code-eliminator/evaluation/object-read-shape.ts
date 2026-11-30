@@ -9,19 +9,27 @@ import {
     type Node as TypeScriptMorphNodeType,
     type ObjectLiteralExpression
 } from 'ts-morph';
-import { hasProp, isDefined } from 'remeda';
+import { isDefined } from 'remeda';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { returnCreationIsPure, staticPropertyName } from '../liveness/builder-return.ts';
 import type { PrimitiveEvaluator } from './constant-evaluation.ts';
 import type { PrimitiveValue } from './primitive-value.ts';
 
 type KnownPropertyValue = { readonly type: 'value'; readonly value: PrimitiveValue; };
-type PropertyValue = KnownPropertyValue | { readonly type: 'defined'; } | { readonly type: 'unknown'; };
+type UnknownPropertyValue = { readonly type: 'unknown'; };
+type PropertyValue = KnownPropertyValue | UnknownPropertyValue | { readonly type: 'defined'; };
 
-export type ObjectPropertyRead = {
-    readonly getIsPure: boolean;
+export type PureObjectPropertyRead = {
+    readonly getIsPure: true;
     readonly value: PropertyValue;
 };
+
+type ImpureObjectPropertyRead = {
+    readonly getIsPure: false;
+    readonly value: UnknownPropertyValue;
+};
+
+type ObjectPropertyRead = ImpureObjectPropertyRead | PureObjectPropertyRead;
 
 type ShapeField = {
     readonly type: 'field';
@@ -71,24 +79,26 @@ function dataEntry(key: string, expression: Expression, evaluate: PrimitiveEvalu
 
 type ObjectMethod = GetAccessorDeclaration | MethodDeclaration | SetAccessorDeclaration;
 
-function memberValue(member: ObjectMethod, evaluate: PrimitiveEvaluator): PropertyValue {
+function readObjectMember(member: ObjectMethod, evaluate: PrimitiveEvaluator): ObjectPropertyRead {
     if (TypeScriptMorphNode.isGetAccessorDeclaration(member)) {
-        return getterValue(member, evaluate);
+        const value = getterValue(member, evaluate);
+        if (value.type === 'unknown') {
+            return { getIsPure: false, value };
+        }
+        return { getIsPure: true, value };
     }
-    return TypeScriptMorphNode.isMethodDeclaration(member)
+    const value: PropertyValue = TypeScriptMorphNode.isMethodDeclaration(member)
         ? { type: 'defined' }
         : { type: 'value', value: undefined };
+    return { getIsPure: true, value };
 }
 
 function memberEntry(member: ObjectMethod, evaluate: PrimitiveEvaluator): ShapeEntry | undefined {
     const key = staticPropertyName(member.getNameNode());
-    const value = memberValue(member, evaluate);
-    return key === undefined ? undefined : {
-        type: 'field',
-        key,
-        read: { getIsPure: value.type !== 'unknown', value },
-        creationIsPure: true
-    };
+    if (key === undefined) {
+        return undefined;
+    }
+    return { type: 'field', key, read: readObjectMember(member, evaluate), creationIsPure: true };
 }
 
 function shapeEntry(property: TypeScriptMorphNodeType, evaluate: PrimitiveEvaluator): ShapeEntry | undefined {
@@ -143,5 +153,5 @@ export function objectReadShape(
 }
 
 export function propertyIsDefined(value: ObjectPropertyRead['value']): boolean {
-    return value.type === 'defined' || hasProp(value, 'value') && value.value !== undefined;
+    return value.type === 'defined' || value.type === 'value' && value.value !== undefined;
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { mapDependencyGenerations } from '../directed-graph/graph.ts';
 import {
     validateConfigurationWithoutRegistry,
     type ValidConfigurationWithoutRegistryResult
@@ -7,13 +8,14 @@ import {
 import { createProgressBroadcaster } from '../progress/progress-broadcaster.ts';
 import type { ExternalDependency } from '../dependency-scanner/external-dependencies.ts';
 import type { LinkedBundle } from '../linker/linked-bundle.ts';
-import type { PackageProcessor } from './package-processor.ts';
 import { createScheduler } from './scheduler.ts';
-import { createInspectPackageDependenciesValidated } from './packtory-package-dependencies.ts';
+import {
+    createInspectPackageDependenciesValidated,
+    type PackageDependencyInspectionDependencies
+} from './packtory-package-dependencies.ts';
 
-type DeadCodeEliminatorInput = {
-    readonly bundle: LinkedBundle;
-};
+type PackageProcessor = PackageDependencyInspectionDependencies['packageProcessor'];
+type DeadCodeEliminator = PackageDependencyInspectionDependencies['deadCodeEliminator'];
 
 function targetPath(filePath: string): string {
     return filePath.replace(/^\/repo\//u, '');
@@ -22,24 +24,20 @@ function targetPath(filePath: string): string {
 function dependency(
     name: string,
     sourceSpecifier = name,
-    emittedSpecifier = sourceSpecifier
+    emittedSpecifier = sourceSpecifier,
+    targetFilePath = targetPath('/repo/package-a/index.js')
 ): ExternalDependency {
-    const targetFilePath = targetPath('/repo/package-a/index.js');
     return {
         name,
-        referencedFrom: [ targetFilePath ],
+
         references: [ { targetFilePath, sourceSpecifier, emittedSpecifier } ]
     };
-}
-
-function legacyDependency(name: string, filePath: string): ExternalDependency {
-    return { name, referencedFrom: [ targetPath(filePath) ] };
 }
 
 function orderedDependency(): ExternalDependency {
     return {
         name: 'ordered',
-        referencedFrom: [ 'package-a/z.js', 'package-a/a.js' ],
+
         references: [
             { targetFilePath: 'package-a/z.js', sourceSpecifier: 'ordered/z', emittedSpecifier: 'ordered/z' },
             { targetFilePath: 'package-a/z.js', sourceSpecifier: 'ordered/a', emittedSpecifier: 'ordered/0' },
@@ -81,7 +79,7 @@ function linkedBundle(name: string): LinkedBundle {
                 [ 'ordered', orderedDependency() ],
                 [ 'path-tiebreak', {
                     name: 'path-tiebreak',
-                    referencedFrom: [ 'package-a/z.js', 'package-a/a.js' ],
+
                     references: [
                         { targetFilePath: 'package-a/z.js', sourceSpecifier: 'same', emittedSpecifier: 'a' },
                         { targetFilePath: 'package-a/a.js', sourceSpecifier: 'same', emittedSpecifier: 'z' }
@@ -89,7 +87,7 @@ function linkedBundle(name: string): LinkedBundle {
                 } ],
                 [ 'peer-lib', dependency('peer-lib') ],
                 [ 'react', dependency('react', 'react/jsx-runtime') ],
-                [ 'shared', legacyDependency('shared', '/repo/package-a/legacy.js') ],
+                [ 'shared', dependency('shared', 'shared', 'shared', 'package-a/shared.js') ],
                 [ 'tarball', dependency('tarball') ],
                 [ 'missing', dependency('missing') ]
             ])
@@ -131,10 +129,10 @@ function failingPackageProcessor(failure: Error): PackageProcessor {
     };
 }
 
-const deadCodeEliminator = {
-    async eliminate(inputs: readonly DeadCodeEliminatorInput[]) {
-        return inputs.map(function (input) {
-            return { ...input.bundle, sideEffectsField: undefined, contents: [] };
+const deadCodeEliminator: DeadCodeEliminator = {
+    async eliminateGenerations(generations) {
+        return mapDependencyGenerations(generations, function (input) {
+            return { input, bundle: { ...input.bundle, sideEffectsField: undefined, contents: [] } };
         });
     }
 };
@@ -317,7 +315,7 @@ suite('packtory-package-dependencies', function () {
                 origin: 'external',
                 manifest: { type: 'emitted', group: 'dependencies', version: '^3.0.0' },
                 references: [
-                    { sourcePath: 'package-a/legacy.js', sourceSpecifier: 'shared', emittedSpecifier: 'shared' }
+                    { sourcePath: 'package-a/shared.js', sourceSpecifier: 'shared', emittedSpecifier: 'shared' }
                 ]
             },
             {

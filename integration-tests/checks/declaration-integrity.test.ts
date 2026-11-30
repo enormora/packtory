@@ -8,12 +8,15 @@ import {
 } from '../../source/checks/rules/type-script-declaration-integrity.ts';
 import { createDeclarationProjectFactory } from '../../source/checks/rules/type-script-declaration-project.ts';
 import { createFileSystemAdapters } from '../../source/dependency-scanner/typescript-file-host.ts';
-import { manifest, publishedPackage } from './published-package-fixtures.ts';
+import { checkPublishedPackage as publishedPackage } from '../../source/test-libraries/check-fixtures.ts';
+import { manifest } from './published-package-fixtures.ts';
 
 const fileSystemAdapters = createFileSystemAdapters({ fileSystemHost: new RealFileSystemHost() });
 const summarizeDeclarationIntegrity = createDeclarationIntegritySummarizer({
     createDeclarationProjects: createDeclarationProjectFactory({
-        Project,
+        createProject(options) {
+            return new Project(options);
+        },
         fileSystemHost: fileSystemAdapters.fileSystemHostWithoutFilter,
         packageResolutionBaseFolder: process.cwd()
     })

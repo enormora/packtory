@@ -20,6 +20,8 @@ export type SourceMapTransform = {
     readonly atoms: readonly PositionAtom[];
 };
 
+export type SourceMapTransformSequence = readonly [SourceMapTransform, ...(readonly SourceMapTransform[])];
+
 export type SourceTextEdit = {
     readonly start: number;
     readonly end: number;

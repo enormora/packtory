@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { defaultPrLogConfig as defaultPullRequestLogConfiguration } from '@pr-log/core/lib/pr-log-config.js';
-import type { PullRequest, PullRequestWithLabel, PullRequestLogEngine } from '../changelog/pull-request-log.ts';
+import type { PullRequest, PullRequestWithLabel } from '../changelog/pull-request-log.ts';
 import type {
     FilterPullRequestsByTargetFilesInput,
     RenderGroupedTargetChangelogMarkdownInput,
@@ -10,8 +10,14 @@ import type {
 } from '../test-libraries/changelog-handler-fixtures.ts';
 import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
 import { pullRequestChangedFileFactory } from '../test-libraries/pull-request-log-fixtures.ts';
-import { generateChangelogOutputs } from './packtory-changelog.ts';
-import type { ReleasePlanPackage } from './packtory-results.ts';
+import {
+    releasePlanArtifactsFixture,
+    type ReleasePlanPackageOverrides
+} from '../test-libraries/release-plan-artifact-fixtures.ts';
+import { generateChangelogOutputs, type GenerateChangelogInput } from './packtory-changelog.ts';
+
+type ReleasePlanPackage = GenerateChangelogInput['packages'][number];
+type ChangelogEngine = GenerateChangelogInput['pullRequestLogEngine'];
 
 const pullRequestLogConfiguration = {
     ...defaultPullRequestLogConfiguration,
@@ -19,24 +25,22 @@ const pullRequestLogConfiguration = {
     versionBumps: { major: [], minor: [], patch: [ 'bug' ] }
 };
 
-function releasePackage(overrides: Partial<ReleasePlanPackage>): ReleasePlanPackage {
+function releasePackage(overrides: ReleasePlanPackageOverrides): ReleasePlanPackage {
     return {
         name: 'package-a',
-        previousVersion: '1.0.0',
         nextVersion: '1.0.1',
-        artifactState: 'changed',
         releaseClassification: 'substantive',
-        changed: true,
-        previousGitHead: undefined,
         currentGitHead: 'current-head',
-        latestRegistryMetadata: undefined,
         artifactFiles: [ 'dist/index.js' ],
-        changedArtifactFiles: [ 'dist/index.js' ],
         sourceFiles: [ 'source/package-a.ts' ],
         changelogSourceFiles: [ 'source/package-a.ts' ],
         changelogDependencyNames: [],
         changelogDependencyUpdates: [],
-        ...overrides
+        ...overrides,
+        ...releasePlanArtifactsFixture(overrides, {
+            latestRegistryMetadata: { version: '1.0.0', gitHead: undefined, publishedAt: undefined },
+            changedArtifactFiles: [ 'dist/index.js' ]
+        })
     };
 }
 
@@ -51,12 +55,14 @@ type EngineCalls = {
     readonly renderTargetChangelog: SinonSpy;
     readonly resolveChangelogBaseReference: SinonSpy;
     readonly resolveLatestSemverChangelogBaseReference: SinonSpy;
-    readonly resolvePullRequestLabels: SinonSpy;
-    readonly resolveVersionNumber: SinonSpy;
+    readonly resolvePullRequestLabels: SinonSpy<
+        readonly [ResolvePullRequestLabelsOptions],
+        Promise<readonly PullRequestWithLabel[]>
+    >;
 };
 
 type EngineFixture = {
-    readonly engine: PullRequestLogEngine;
+    readonly engine: ChangelogEngine;
     readonly calls: EngineCalls;
 };
 
@@ -66,10 +72,6 @@ type TargetChangelogInput = {
 
 type ChangelogBaseReferenceInput = {
     readonly packageName: string;
-};
-
-type LabelOptionsInput = {
-    readonly targetScopedLabelPattern: string;
 };
 
 function createEngine(): EngineFixture {
@@ -108,14 +110,13 @@ function createEngine(): EngineFixture {
             return { reference: `${input.packageName}-base` };
         }),
         resolveLatestSemverChangelogBaseReference: fake.resolves({ reference: 'latest-semver' }),
-        resolvePullRequestLabels: fake.resolves(labeledPullRequests),
-        resolveVersionNumber: fake.returns('1.0.1')
+        resolvePullRequestLabels: fake.resolves(labeledPullRequests)
     };
 
-    return { engine: calls as unknown as PullRequestLogEngine, calls };
+    return { engine: calls, calls };
 }
 
-async function render(packages: readonly ReleasePlanPackage[], engine: PullRequestLogEngine): Promise<string> {
+async function render(packages: readonly ReleasePlanPackage[], engine: ChangelogEngine): Promise<string> {
     const changelog = await generateChangelogOutputs({
         packages,
         pullRequestLogEngine: engine,
@@ -135,7 +136,7 @@ function registerTargetSelectionTests(): void {
     test('excludes unchanged packages from pr-log targets', async function () {
         const { engine, calls } = createEngine();
 
-        await render([ releasePackage({ changed: false, artifactState: 'unchanged' }) ], engine);
+        await render([ releasePackage({ artifactState: 'unchanged' }) ], engine);
 
         assertDeepSubset(calls, {
             collectMergedPullRequests: {
@@ -154,8 +155,6 @@ function registerTargetSelectionTests(): void {
             releasePackage({ name: 'package-a', nextVersion: '1.0.1' }),
             releasePackage({
                 name: 'package-b',
-                previousVersion: undefined,
-                previousGitHead: undefined,
                 nextVersion: '0.1.0',
                 artifactState: 'first-publish'
             })
@@ -243,10 +242,10 @@ function registerTargetSelectionTests(): void {
                 [ 1, [ pullRequestChangedFileFactory.build({ path: 'source/removed.ts', status: 'removed' }) ] ]
             ])
         );
-        const sourceRootlessEngine = {
+        const sourceRootlessEngine: ChangelogEngine = {
             ...engine,
             readPullRequestChangedFiles
-        } as unknown as PullRequestLogEngine;
+        };
 
         await render(
             [
@@ -336,23 +335,6 @@ function registerDependencyUpdateTests(): void {
         ]);
     });
 
-    test('rejects malformed single dependency-only package changes', async function () {
-        const { engine } = createEngine();
-
-        await assert.rejects(
-            render(
-                [
-                    releasePackage({
-                        releaseClassification: 'dependency-only',
-                        changelogDependencyUpdates: [ undefined as never ]
-                    })
-                ],
-                engine
-            ),
-            { message: 'Expected a dependency update' }
-        );
-    });
-
     test('preserves configured dependency update changelog labels', async function () {
         const { engine, calls } = createEngine();
         const customPullRequestLogConfiguration = {
@@ -405,16 +387,16 @@ function registerDependencyUpdateTests(): void {
                 [ 3, [ pullRequestChangedFileFactory.build({ path: 'source/index.ts' }) ] ]
             ])
         );
-        const dependencyEngine = {
+        const dependencyEngine: ChangelogEngine = {
             ...engine,
             collectMergedPullRequests,
             filterPullRequestsByTargetFiles,
             readPullRequestChangedFiles
-        } as unknown as PullRequestLogEngine;
+        };
 
         await render([ releasePackage({ changelogDependencyNames: [ 'react', 'vue' ] }) ], dependencyEngine);
 
-        const labelOptions = calls.resolvePullRequestLabels.firstCall.args[0] as ResolvePullRequestLabelsOptions;
+        const labelOptions = calls.resolvePullRequestLabels.firstCall.args[0];
         assert.deepStrictEqual(labelOptions.pullRequests, [
             { identifier: 1, title: 'Update React to v19' }
         ]);
@@ -426,11 +408,11 @@ function registerPackageChangelogTests(): void {
         const { engine, calls } = createEngine();
         const emptyLabelResolver = fake.resolves([]);
         const renderTargetChangelog = fake.returns('## 1.0.1 (June 13, 2026)\n');
-        const emptyEngine = {
+        const emptyEngine: ChangelogEngine = {
             ...engine,
             resolvePullRequestLabels: emptyLabelResolver,
             renderTargetChangelog
-        } as unknown as PullRequestLogEngine;
+        };
 
         const changelog = await generateChangelogOutputs({
             packages: [ releasePackage({ changelogSourceFiles: [ 'source/package-a.ts' ] }) ],
@@ -455,21 +437,6 @@ function registerPackageChangelogTests(): void {
 }
 
 function registerAttributionPathTests(): void {
-    test('uses the package base-ref resolver when a package has a previous git head but no previous version', async function () {
-        const { engine, calls } = createEngine();
-
-        await render([ releasePackage({ previousVersion: undefined, previousGitHead: 'previous-head' }) ], engine);
-
-        assert.strictEqual(calls.resolveLatestSemverChangelogBaseReference.callCount, 0);
-        assert.deepStrictEqual(calls.resolveChangelogBaseReference.firstCall.args[0], {
-            packageName: 'package-a',
-            previousVersion: undefined,
-            previousGitHead: 'previous-head',
-            packageTagFormat: undefined,
-            explicitBaseReference: undefined
-        });
-    });
-
     test('does not ignore files whose name only starts with CHANGELOG.md', async function () {
         const { engine, calls } = createEngine();
 
@@ -515,7 +482,7 @@ function registerOptionForwardingTests(): void {
         const { engine, calls } = createEngine();
 
         await generateChangelogOutputs({
-            packages: [ releasePackage({ previousVersion: undefined, previousGitHead: undefined }) ],
+            packages: [ releasePackage({ artifactState: 'first-publish' }) ],
             pullRequestLogEngine: engine,
             changelogSourceFileRootsByPackageName: new Map(),
             explicitBaseReference: 'release-base',
@@ -535,7 +502,7 @@ function registerOptionForwardingTests(): void {
             packageTagFormat: 'pkg/{packageName}/v{version}',
             explicitBaseReference: 'release-base'
         });
-        const labelInput = calls.resolvePullRequestLabels.firstCall.args[0] as LabelOptionsInput;
+        const labelInput = calls.resolvePullRequestLabels.firstCall.args[0];
         assert.strictEqual(labelInput.targetScopedLabelPattern, 'scope:{targetName}:{label}');
     });
 }

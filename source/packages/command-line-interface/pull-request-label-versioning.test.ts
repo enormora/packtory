@@ -1,16 +1,21 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { PullRequestLogEngine, PullRequestLogEngineOptions } from '../../changelog/pull-request-log.ts';
+import type { PullRequestLogEngineOptions } from '../../changelog/pull-request-log.ts';
 import type { PacktoryConfiguration } from '../../configuration/configuration.ts';
 import type { VersionProvider } from '../../configuration/manual-versioning-settings.ts';
 import { pullRequestChangedFileFactory } from '../../test-libraries/pull-request-log-fixtures.ts';
-import { createPullRequestLabelVersionSourceResolver } from './pull-request-label-versioning.ts';
+import {
+    createPullRequestLabelVersionSourceResolver,
+    type PullRequestLabelVersionSourceDependencies
+} from './pull-request-label-versioning.ts';
 
-type ResolveBaseReferenceInput = Parameters<PullRequestLogEngine['resolveChangelogBaseReference']>[0];
-type CollectPullRequestsInput = Parameters<PullRequestLogEngine['collectMergedPullRequests']>[0];
-type ReadChangedFilesInput = Parameters<PullRequestLogEngine['readPullRequestChangedFiles']>[0];
-type FilterPullRequestsInput = Parameters<PullRequestLogEngine['filterPullRequestsByTargetFiles']>[0];
-type ResolveLabelsInput = Parameters<PullRequestLogEngine['resolvePullRequestLabels']>[0];
+type VersioningEngine = ReturnType<PullRequestLabelVersionSourceDependencies['createPullRequestLogEngine']>;
+
+type ResolveBaseReferenceInput = Parameters<VersioningEngine['resolveChangelogBaseReference']>[0];
+type CollectPullRequestsInput = Parameters<VersioningEngine['collectMergedPullRequests']>[0];
+type ReadChangedFilesInput = Parameters<VersioningEngine['readPullRequestChangedFiles']>[0];
+type FilterPullRequestsInput = Parameters<VersioningEngine['filterPullRequestsByTargetFiles']>[0];
+type ResolveLabelsInput = Parameters<VersioningEngine['resolvePullRequestLabels']>[0];
 type TokenSourceInput = {
     readonly assertEngineOptions: (options: Readonly<PullRequestLogEngineOptions>) => void;
     readonly readEnvironmentVariable: (name: 'GH_TOKEN' | 'GITHUB_TOKEN') => string | undefined;
@@ -22,7 +27,7 @@ const packtoryConfiguration: PacktoryConfiguration = {
     packages: []
 };
 
-function createEngine(overrides: Partial<PullRequestLogEngine> = {}): PullRequestLogEngine {
+function createEngine(overrides: Partial<VersioningEngine> = {}): VersioningEngine {
     return {
         async resolveChangelogBaseReference(input: ResolveBaseReferenceInput) {
             assert.deepStrictEqual(input, {
@@ -82,11 +87,11 @@ function createEngine(overrides: Partial<PullRequestLogEngine> = {}): PullReques
             ];
         },
         ...overrides
-    } as unknown as PullRequestLogEngine;
+    };
 }
 
 function createVersionProvider(
-    engine: PullRequestLogEngine = createEngine(),
+    engine: VersioningEngine = createEngine(),
     configuration: PacktoryConfiguration = packtoryConfiguration
 ): VersionProvider {
     const resolver = createPullRequestLabelVersionSourceResolver({

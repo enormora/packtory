@@ -1,29 +1,23 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { fileBindingsFor, multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
+import {
+    classifyReachabilityFixture,
+    fileBindingsFor,
+    multiFileBindingsFor
+} from '../../test-libraries/reachability-test-support.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { bindingValueIsStable } from '../binding-stability.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
-import { classifySideEffects } from '../../test-libraries/side-effect-classifier-test-support.ts';
 import { createModuleGraphAnalysis } from './module-graph-analysis.ts';
 
 suite('module graph analysis', function () {
-    test('caches side-effect classification and ignores sources outside the graph', function () {
+    test('ignores sources outside the graph', function () {
         const file = fileBindingsFor('/source/index.js', 'consume();');
-        let classifications = 0;
         const graph = createModuleGraphAnalysis({
-            files: [ file ],
+            files: classifyReachabilityFixture([ file ]),
             publicPaths: new Set(),
-            observedBindings: undefined,
-            classifySideEffects() {
-                classifications += 1;
-                return [];
-            }
+            observedBindings: undefined
         }, bindingValueIsStable);
-        const source = file.sourceFile.getSourceFile();
-        const effects = graph.effects(source);
-        assert.strictEqual(graph.effects(source), effects);
-        assert.strictEqual(classifications, 1);
         const outside = createProject().createSourceFile('outside.ts', 'export const value=1;');
         assert.strictEqual(graph.resolveModule(outside, './index.js'), undefined);
     });
@@ -38,10 +32,9 @@ suite('module graph analysis', function () {
                 assertDefined(entry);
                 assertDefined(library);
                 const graph = createModuleGraphAnalysis({
-                    files: [ entry, library ],
+                    files: classifyReachabilityFixture([ entry, library ]),
                     publicPaths: new Set(publicEntry ? [ 'index.js' ] : []),
-                    observedBindings: undefined,
-                    classifySideEffects
+                    observedBindings: undefined
                 }, bindingValueIsStable);
                 assert.strictEqual(
                     graph.resolveModule(entry.sourceFile.getSourceFile(), './library.js'),

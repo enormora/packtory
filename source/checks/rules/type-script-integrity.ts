@@ -1,7 +1,8 @@
 import type { ResolutionKind } from '@arethetypeswrong/core';
 import { z } from 'zod/mini';
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
-import type { CheckRuleDefinition, RuleRunInput } from '../rule.ts';
+import type { BoundExplicitSurface } from '../../package-surface/manifest-surface.ts';
+import type { PublishedCheckPackage, PublishedCheckRuleDefinition, PublishedRuleRunInput } from '../rule.ts';
 import type { DeclarationIntegritySummarizer, DeclarationMode } from './type-script-declaration-integrity.ts';
 import type { PackageResolutionAnalyzer } from './type-script-package-resolution.ts';
 import { summarizeResolutionReport } from './type-script-resolution-summary.ts';
@@ -20,21 +21,22 @@ const perPackageSchema = z.strictObject({});
 
 type GlobalConfiguration = Readonly<z.infer<typeof globalSchema>>;
 type PerPackageConfiguration = Readonly<z.infer<typeof perPackageSchema>>;
-type RunInput = RuleRunInput<typeof ruleName, GlobalConfiguration, PerPackageConfiguration>;
-type CheckBundle = RunInput['bundles'][number];
-type ExplicitBundle = CheckBundle & {
-    readonly surface: Extract<CheckBundle['surface'], { readonly mode: 'explicit'; }>;
-};
+type RunInput = PublishedRuleRunInput<typeof ruleName, GlobalConfiguration>;
 
-export type TypeScriptIntegrityRule = CheckRuleDefinition<
+export type TypeScriptIntegrityRule = PublishedCheckRuleDefinition<
     typeof ruleName,
     GlobalConfiguration,
     PerPackageConfiguration
 >;
 
-export const typeScriptIntegritySchemas: Pick<TypeScriptIntegrityRule, 'globalSchema' | 'perPackageSchema'> = {
+export const typeScriptIntegritySchemas: Pick<
+    TypeScriptIntegrityRule,
+    'globalSchema' | 'name' | 'perPackageSchema' | 'requiresPublishedPackages'
+> = {
+    name: ruleName,
     globalSchema,
-    perPackageSchema
+    perPackageSchema,
+    requiresPublishedPackages: true
 };
 
 export type TypeScriptIntegrityDependencies = {
@@ -44,22 +46,10 @@ export type TypeScriptIntegrityDependencies = {
     ) => Promise<readonly string[]> | readonly string[];
 };
 
-function isExecutableOnlyPackage(bundle: CheckBundle): bundle is ExplicitBundle {
-    return bundle.surface.mode === 'explicit' &&
-        bundle.surface.packageInterface.modules === undefined;
-}
-
-function hasExecutableDeclarations(bundle: ExplicitBundle): boolean {
-    return bundle.surface.packageInterface.executables?.some(function (entry) {
-        return bundle.roots[entry.root]?.declarationFile !== undefined;
-    }) === true;
-}
-
-function publishedPackagesFor(input: RunInput): ReadonlyMap<string, PublishedPackageWithManifest> {
-    if (input.publishedPackages === undefined) {
-        throw new Error('Published packages missing for TypeScript integrity');
-    }
-    return input.publishedPackages;
+function hasExecutableDeclarations(executables: NonNullable<BoundExplicitSurface['executables']>): boolean {
+    return executables.some(function ({ root }) {
+        return root.declarationFile !== undefined;
+    });
 }
 
 export function createTypeScriptIntegrityRule(
@@ -80,17 +70,16 @@ export function createTypeScriptIntegrityRule(
     }
 
     async function runForPackage(
-        bundle: CheckBundle,
-        publishedPackage: Readonly<PublishedPackageWithManifest>,
+        entry: PublishedCheckPackage,
         publishedPackages: ReadonlyMap<string, PublishedPackageWithManifest>,
         declarationMode: DeclarationMode
     ): Promise<readonly string[]> {
-        const { name } = bundle;
-        const hasJavaScript = Object.values(bundle.roots).some(function (root) {
+        const { bundle: { name, roots }, manifestSurface, publishedPackage } = entry;
+        const hasJavaScript = Object.values(roots).some(function (root) {
             return root.javaScript !== undefined;
         });
         if (!hasJavaScript) {
-            const hasDeclarations = Object.values(bundle.roots).some(function (root) {
+            const hasDeclarations = Object.values(roots).some(function (root) {
                 return root.declarationFile !== undefined;
             });
             if (hasDeclarations) {
@@ -98,8 +87,8 @@ export function createTypeScriptIntegrityRule(
             }
             return [];
         }
-        if (isExecutableOnlyPackage(bundle)) {
-            return hasExecutableDeclarations(bundle)
+        if (manifestSurface.mode === 'explicit' && manifestSurface.modules === undefined) {
+            return hasExecutableDeclarations(manifestSurface.executables)
                 ? summarizeDeclarationIntegrity(name, publishedPackage, declarationMode, publishedPackages)
                 : [];
         }
@@ -110,30 +99,20 @@ export function createTypeScriptIntegrityRule(
         ];
     }
 
-    async function runConfiguredBundle(
-        bundle: CheckBundle,
-        publishedPackages: ReadonlyMap<string, PublishedPackageWithManifest>,
-        declarationMode: DeclarationMode
-    ): Promise<readonly string[]> {
-        const publishedPackage = publishedPackages.get(bundle.name);
-        if (publishedPackage === undefined) {
-            throw new Error(`Published package missing for "${bundle.name}"`);
-        }
-        return runForPackage(bundle, publishedPackage, publishedPackages, declarationMode);
-    }
-
     async function run(input: RunInput): Promise<readonly string[]> {
         const globalConfiguration = input.settings?.typeScriptIntegrity;
         if (globalConfiguration?.enabled !== true) {
             return [];
         }
 
-        const publishedPackages = publishedPackagesFor(input);
+        const publishedPackages = new Map(Array.from(input.packages, function ([ name, { publishedPackage } ]) {
+            return [ name, publishedPackage ] as const;
+        }));
         const issues: string[] = [];
-        for (const bundle of input.bundles) {
+        for (const entry of input.packages.values()) {
             issues.push(
-                ...await runConfiguredBundle(
-                    bundle,
+                ...await runForPackage(
+                    entry,
                     publishedPackages,
                     globalConfiguration.declarations ?? defaultDeclarationMode
                 )
@@ -143,7 +122,6 @@ export function createTypeScriptIntegrityRule(
     }
 
     return {
-        name: ruleName,
         ...typeScriptIntegritySchemas,
         run
     };

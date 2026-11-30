@@ -1,10 +1,16 @@
-import type { PackageConfiguration, PackageConfigurationsByName } from './configuration.ts';
+import { hasAtLeast } from 'remeda';
+import { Result } from 'true-myth';
+import { explicitPackageSurface, implicitPackageSurface } from '../package-surface/surface.ts';
+import type { PackageConfiguration, PackageRootLayout, ParsedPackageConfiguration } from './configuration.ts';
+import { prependConfigurationIssues, type ConfigurationIssues } from './configuration-issues.ts';
 
-type ImplicitPackageConfiguration = Extract<PackageConfiguration, { readonly packageInterface?: undefined; }>;
-type ExplicitPackageConfiguration = Extract<
-    PackageConfiguration,
-    { readonly packageInterface: NonNullable<PackageConfiguration['packageInterface']>; }
->;
+type PackageRoots = Pick<ParsedPackageConfiguration, 'name' | 'roots'>;
+type ExplicitPackageRoots = PackageRoots & {
+    readonly packageInterface: NonNullable<ParsedPackageConfiguration['packageInterface']>;
+};
+export type ResolvedPackageRoots = PackageRootLayout & {
+    readonly packageConfiguration: PackageConfiguration;
+};
 
 type ExplicitRootEntryResult = {
     readonly issues: readonly string[];
@@ -19,18 +25,18 @@ type ExplicitRootEntryValidation<TEntry extends { readonly root: string; }> = {
 };
 
 function unknownRootIssue(
-    packageConfiguration: PackageConfiguration,
+    packageConfiguration: PackageRoots,
     referenceName: string,
     rootIdentifier: string
 ): string | undefined {
-    if (packageConfiguration.roots[rootIdentifier] === undefined) {
+    if (!Object.hasOwn(packageConfiguration.roots, rootIdentifier)) {
         return `Package "${packageConfiguration.name}" ${referenceName} references unknown root "${rootIdentifier}"`;
     }
     return undefined;
 }
 
 function duplicateEntryIssue(
-    packageConfiguration: ExplicitPackageConfiguration,
+    packageConfiguration: ExplicitPackageRoots,
     seenValues: ReadonlySet<string>,
     value: string,
     label: string
@@ -48,7 +54,7 @@ function definedIssues(...issues: readonly (string | undefined)[]): readonly str
 }
 
 function validateExplicitRootEntries<TEntry extends { readonly root: string; }>(
-    packageConfiguration: ExplicitPackageConfiguration,
+    packageConfiguration: ExplicitPackageRoots,
     validation: ExplicitRootEntryValidation<TEntry>
 ): ExplicitRootEntryResult {
     const issues: string[] = [];
@@ -70,7 +76,7 @@ function validateExplicitRootEntries<TEntry extends { readonly root: string; }>(
     return { issues, rootIdentifiers };
 }
 
-function validateExplicitPublicEntries(packageConfiguration: ExplicitPackageConfiguration): ExplicitRootEntryResult {
+function validateExplicitPublicEntries(packageConfiguration: ExplicitPackageRoots): ExplicitRootEntryResult {
     const modules = validateExplicitRootEntries(packageConfiguration, {
         duplicateLabel: 'export key',
         entries: packageConfiguration.packageInterface.modules ?? [],
@@ -94,7 +100,7 @@ function validateExplicitPublicEntries(packageConfiguration: ExplicitPackageConf
 }
 
 function validateExplicitPrivateRoots(
-    packageConfiguration: ExplicitPackageConfiguration,
+    packageConfiguration: ExplicitPackageRoots,
     publicRootIdentifiers: ReadonlySet<string>
 ): ExplicitRootEntryResult {
     const packageName = packageConfiguration.name;
@@ -121,7 +127,7 @@ function validateExplicitPrivateRoots(
 }
 
 function collectExplicitUnusedRootIssues(
-    packageConfiguration: ExplicitPackageConfiguration,
+    packageConfiguration: ExplicitPackageRoots,
     usedRootIdentifiers: ReadonlySet<string>
 ): readonly string[] {
     const issues: string[] = [];
@@ -137,7 +143,7 @@ function collectExplicitUnusedRootIssues(
     return issues;
 }
 
-function validateExplicitRootConfiguration(packageConfiguration: ExplicitPackageConfiguration): readonly string[] {
+function validateExplicitRootConfiguration(packageConfiguration: ExplicitPackageRoots): readonly string[] {
     const publicEntries = validateExplicitPublicEntries(packageConfiguration);
     const privateRoots = validateExplicitPrivateRoots(packageConfiguration, publicEntries.rootIdentifiers);
     const usedRootIdentifiers = new Set([ ...publicEntries.rootIdentifiers, ...privateRoots.rootIdentifiers ]);
@@ -148,7 +154,7 @@ function validateExplicitRootConfiguration(packageConfiguration: ExplicitPackage
     ];
 }
 
-function validateDuplicateRootJavaScriptTargets(packageConfiguration: PackageConfiguration): readonly string[] {
+function validateDuplicateRootJavaScriptTargets(packageConfiguration: PackageRoots): readonly string[] {
     const packageName = packageConfiguration.name;
     const issues: string[] = [];
     const javaScriptPaths = new Map<string, string>();
@@ -170,61 +176,64 @@ function validateDuplicateRootJavaScriptTargets(packageConfiguration: PackageCon
     return issues;
 }
 
-function validateImplicitRootConfiguration(packageConfiguration: ImplicitPackageConfiguration): readonly string[] {
-    const { defaultModuleRoot } = packageConfiguration;
-    const issues: string[] = [];
-
-    if (defaultModuleRoot === undefined && Object.keys(packageConfiguration.roots).length > 1) {
-        issues.push(`Package "${packageConfiguration.name}" must define defaultModuleRoot when multiple roots exist`);
+function resolveImplicitSurface(
+    packageConfiguration: ParsedPackageConfiguration
+): Result<PackageRootLayout, ConfigurationIssues> {
+    const { defaultModuleRoot, name, roots } = packageConfiguration;
+    if (defaultModuleRoot !== undefined && !Object.hasOwn(roots, defaultModuleRoot)) {
+        return Result.err([ `Package "${name}" references unknown defaultModuleRoot "${defaultModuleRoot}"` ]);
     }
 
-    if (defaultModuleRoot !== undefined && packageConfiguration.roots[defaultModuleRoot] === undefined) {
-        issues.push(
-            `Package "${packageConfiguration.name}" references unknown defaultModuleRoot "${defaultModuleRoot}"`
+    const [ first, second ] = Object.keys(roots);
+    if (second === undefined) {
+        return Result.ok(
+            first === undefined
+                ? { roots: {}, surface: { mode: 'files' } }
+                : { roots, surface: implicitPackageSurface(first) }
         );
     }
-
-    return issues;
+    return defaultModuleRoot === undefined
+        ? Result.err([ `Package "${name}" must define defaultModuleRoot when multiple roots exist` ])
+        : Result.ok({ roots, surface: implicitPackageSurface(defaultModuleRoot) });
 }
 
-function hasInvalidExplicitDefaultModuleRoot(packageConfiguration: ExplicitPackageConfiguration): boolean {
-    const packageRecord: Readonly<Record<string, unknown>> = packageConfiguration;
-    const { defaultModuleRoot } = packageRecord;
-    return typeof defaultModuleRoot === 'string';
-}
-
-function validateExplicitModeConfiguration(packageConfiguration: ExplicitPackageConfiguration): readonly string[] {
+function resolveExplicitSurface(
+    packageConfiguration: ExplicitPackageRoots
+): Result<PackageRootLayout, ConfigurationIssues> {
     const issues = validateExplicitRootConfiguration(packageConfiguration);
-
-    if (hasInvalidExplicitDefaultModuleRoot(packageConfiguration)) {
-        const message = [
-            `Package "${packageConfiguration.name}" cannot combine defaultModuleRoot with packageInterface;`,
-            'remove defaultModuleRoot in explicit mode'
-        ]
-            .join(' ');
-        return [ message, ...issues ];
-    }
-
-    return issues;
+    return hasAtLeast(issues, 1)
+        ? Result.err(issues)
+        : Result.ok({
+            roots: packageConfiguration.roots,
+            surface: explicitPackageSurface(packageConfiguration.packageInterface)
+        });
 }
 
-function validateRootConfiguration(packageConfiguration: PackageConfiguration): readonly string[] {
+function hasConsistentRootMode(
+    packageConfiguration: ParsedPackageConfiguration
+): packageConfiguration is PackageConfiguration {
+    return packageConfiguration.packageInterface === undefined || packageConfiguration.defaultModuleRoot === undefined;
+}
+
+export function resolvePackageRoots(
+    packageConfiguration: ParsedPackageConfiguration
+): Result<ResolvedPackageRoots, ConfigurationIssues> {
     const duplicateRootIssues = validateDuplicateRootJavaScriptTargets(packageConfiguration);
-
-    if (packageConfiguration.packageInterface === undefined) {
-        return [ ...duplicateRootIssues, ...validateImplicitRootConfiguration(packageConfiguration) ];
+    const { name, roots, packageInterface } = packageConfiguration;
+    const layout = packageInterface === undefined
+        ? resolveImplicitSurface(packageConfiguration)
+        : resolveExplicitSurface({ name, roots, packageInterface });
+    if (!hasConsistentRootMode(packageConfiguration)) {
+        return Result.err(prependConfigurationIssues(duplicateRootIssues, [
+            `Package "${name}" cannot combine defaultModuleRoot with packageInterface; ` +
+            'remove defaultModuleRoot in explicit mode',
+            ...layout.isErr ? layout.error : []
+        ]));
     }
-
-    return [ ...duplicateRootIssues, ...validateExplicitModeConfiguration(packageConfiguration) ];
-}
-
-export function validatePackageSurfaceRules(packageConfigurations: PackageConfigurationsByName): readonly string[] {
-    const issues: string[] = [];
-
-    const packageList = Object.values(packageConfigurations);
-    for (const packageConfiguration of packageList) {
-        issues.push(...validateRootConfiguration(packageConfiguration));
+    if (layout.isErr) {
+        return Result.err(prependConfigurationIssues(duplicateRootIssues, layout.error));
     }
-
-    return issues;
+    return hasAtLeast(duplicateRootIssues, 1)
+        ? Result.err(duplicateRootIssues)
+        : Result.ok({ packageConfiguration, ...layout.value });
 }

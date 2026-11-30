@@ -1,27 +1,21 @@
 import type { ArtifactBadge, ArtifactEntry } from '../../progress/progress-broadcaster.ts';
 
-// eslint-disable-next-line max-statements -- artifact entry merging intentionally reconciles rewrite and dead code elimination state in one pass
 export function mergeArtifactEntry(
     entry: ArtifactEntry,
     rewrittenSourcePaths: ReadonlySet<string>,
     transformedSourcePaths: ReadonlySet<string>
 ): ArtifactEntry {
-    if (entry.sourcePath === undefined) {
+    if (entry.status === 'generated') {
         return entry;
     }
-    const badgeSet = new Set<ArtifactBadge>(entry.badges);
-    let { status } = entry;
-    if (rewrittenSourcePaths.has(entry.sourcePath)) {
-        badgeSet.add('import-path-rewrite');
-        status = 'changed';
+    const rewritten = rewrittenSourcePaths.has(entry.sourcePath);
+    const transformed = transformedSourcePaths.has(entry.sourcePath);
+    const badges = new Set<ArtifactBadge>(entry.badges);
+    if (rewritten) {
+        badges.add('import-path-rewrite');
     }
-    if (transformedSourcePaths.has(entry.sourcePath)) {
-        badgeSet.add('dead-code-elimination');
-        status = 'changed';
+    if (transformed) {
+        badges.add('dead-code-elimination');
     }
-    return {
-        ...entry,
-        status,
-        badges: Array.from(badgeSet)
-    };
+    return { ...entry, status: rewritten || transformed ? 'changed' : entry.status, badges: Array.from(badges) };
 }

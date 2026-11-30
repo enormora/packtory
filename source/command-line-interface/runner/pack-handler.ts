@@ -1,12 +1,7 @@
 import { match } from 'ts-pattern';
 import type { PackOutcome, Packtory } from '../../packtory/packtory.ts';
-import {
-    checksErrorType,
-    configurationErrorType,
-    packPackageFailureType,
-    partialFailureType,
-    type PackFailure
-} from '../../packtory/packtory-results.ts';
+import { configurationErrorType, partialFailureType } from '../../packtory/operation-failures.ts';
+import { checksErrorType, packPackageFailureType, type PackFailure } from '../../packtory/packtory-results.ts';
 import type { ConfigurationLoader } from '../configuration-loader.ts';
 import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';
 import { getErrorSymbol, getSuccessSymbol } from './runner-symbols.ts';
@@ -64,16 +59,16 @@ type IssuePackFailure = Extract<
 
 export type PackHandlerDependencies = {
     readonly log: Logger;
-    readonly packtory: Packtory;
-    readonly spinnerRenderer: TerminalSpinnerRenderer;
+    readonly packtory: Pick<Packtory, 'packAllPackages' | 'packPackage'>;
+    readonly spinnerRenderer: Pick<TerminalSpinnerRenderer, 'stopAll'>;
     readonly configurationLoader: ConfigurationLoader;
     readonly flags: PackFlags;
 };
 
-const allPackMode = new Set<never>();
+const allPackMode = { type: 'all' } as const;
 type AllPackMode = typeof allPackMode;
-type InvalidPackMode = { readonly message: string; };
-type SinglePackMode = { readonly packageName: string; };
+type InvalidPackMode = { readonly type: 'invalid'; readonly message: string; };
+type SinglePackMode = { readonly type: 'single'; readonly packageName: string; };
 type PackMode = AllPackMode | InvalidPackMode | SinglePackMode;
 
 function formatIssueList(prefix: string, issues: readonly string[]): string {
@@ -218,11 +213,11 @@ function reportAllOutcome(
 
 function allPackagesMode(flags: PackFlags): AllPackMode | InvalidPackMode {
     if (flags.packageName !== undefined) {
-        return { message: 'Pass either --all or <package>, not both' };
+        return { type: 'invalid', message: 'Pass either --all or <package>, not both' };
     }
     return flags.format === 'folder'
         ? allPackMode
-        : { message: 'pack --all only supports --format folder' };
+        : { type: 'invalid', message: 'pack --all only supports --format folder' };
 }
 
 function packMode(flags: PackFlags): PackMode {
@@ -230,8 +225,8 @@ function packMode(flags: PackFlags): PackMode {
         return allPackagesMode(flags);
     }
     return flags.packageName === undefined
-        ? { message: 'Pass <package> or --all' }
-        : { packageName: flags.packageName };
+        ? { type: 'invalid', message: 'Pass <package> or --all' }
+        : { type: 'single', packageName: flags.packageName };
 }
 
 async function runPackAll(dependencies: PackHandlerDependencies, configuration: unknown): Promise<number> {
@@ -276,33 +271,21 @@ async function runConfiguredSinglePack(
     return await runSinglePack(dependencies, configuration, packageName);
 }
 
-function isAllPackMode(mode: PackMode): mode is AllPackMode {
-    return mode === allPackMode;
-}
-
 async function runConfiguredPack(
     dependencies: PackHandlerDependencies,
     mode: AllPackMode | SinglePackMode
 ): Promise<number> {
-    if (isAllPackMode(mode)) {
+    if (mode.type === 'all') {
         return await runConfiguredPackAll(dependencies);
     }
 
     return await runConfiguredSinglePack(dependencies, mode.packageName);
 }
 
-function isSinglePackMode(mode: PackMode): mode is SinglePackMode {
-    return Object.hasOwn(mode, 'packageName');
-}
-
-function isInvalidPackMode(mode: PackMode): mode is InvalidPackMode {
-    return !isAllPackMode(mode) && !isSinglePackMode(mode);
-}
-
 export async function runPackHandler(dependencies: PackHandlerDependencies): Promise<number> {
     const { flags, log, spinnerRenderer } = dependencies;
     const mode = packMode(flags);
-    if (isInvalidPackMode(mode)) {
+    if (mode.type === 'invalid') {
         log(formatInvalidPackMode(mode.message));
         return 1;
     }

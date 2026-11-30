@@ -365,11 +365,7 @@ function checkDependencyMap(
     dependencies: AnalyzedBundle['externalDependencies']
 ): void {
     for (const dependency of dependencies.values()) {
-        for (const targetFilePath of dependency.referencedFrom) {
-            addMissingTargetPathIssue({ issues, index, label, dependencyName: dependency.name, targetFilePath });
-        }
-        const references = dependency.references ?? [];
-        for (const reference of references) {
+        for (const reference of dependency.references) {
             addMissingTargetPathIssue({
                 issues,
                 index,

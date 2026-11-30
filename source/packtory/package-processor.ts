@@ -6,8 +6,6 @@ import {
 import type { PublishDependencies } from './package-publication.ts';
 import { createPublishOperations, type PublishOperations } from './package-processor-publish.ts';
 
-export type BuildAndPublishResult = Awaited<ReturnType<PublishOperations['tryBuildAndPublish']>>;
-
 export type PackageProcessorDependencies = PublishDependencies & ResolveAndBuildDependencies;
 
 export type PackageProcessor = PublishOperations & ResolveAndBuildOperations;

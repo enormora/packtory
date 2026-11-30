@@ -25,9 +25,9 @@ export function redactPublishSettings(settings: PublishSettings): RedactedPublis
             access: settings.access,
             allowScripts: settings.allowScripts,
             softwareBillOfMaterials: settings.softwareBillOfMaterials,
-            provenance: settings.access === 'public' && settings.provenance !== undefined
-                ? redactProvenance(settings.provenance)
-                : undefined
+            provenance: settings.provenance === undefined
+                ? undefined
+                : redactProvenance(settings.provenance)
         },
         isDefined
     );

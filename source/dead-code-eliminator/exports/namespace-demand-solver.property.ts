@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import fastCheck from 'fast-check';
 import { suite, test } from 'mocha';
-import { breadthFirstClosure } from '../reachability/breadth-first-closure.ts';
+import { breadthFirstClosure } from '../../directed-graph/breadth-first-closure.ts';
 import {
     allNamespaceProperties,
     mergeNamespaceDemand,
@@ -42,16 +42,8 @@ function expectedProperties(graph: readonly DemandNode[], root: number): Readonl
         function (index) {
             return graph[index]?.dependencies ?? [];
         },
-        new Set(),
-        {
-            maximumNodeCount: graph.length,
-            dependencies: {
-                visitedHas(visited, value) {
-                    return visited.has(value);
-                },
-                neighborAdded: undefined
-            }
-        }
+        undefined,
+        undefined
     );
     return new Set(
         Array.from(reached).flatMap(function (index) {

@@ -1,10 +1,10 @@
-import { isDefined, pickBy } from 'remeda';
+import { isDefined } from 'remeda';
 import { rootEntryFile } from '../common/package-root.ts';
 import {
     declarationCompanionCandidates,
     isDeclarationCompanionFilePath
 } from '../common/declaration-companion-paths.ts';
-import { toImportTarget, type BundleLike, type ExportEntry } from './package-shape.ts';
+import { buildImportExportEntry, toImportTarget, type BundleLike, type ExportEntry } from './package-shape.ts';
 
 type SubstitutionBundle = Pick<BundleLike, 'contents' | 'name' | 'roots'>;
 type BundleContent = BundleLike['contents'][number];
@@ -140,23 +140,12 @@ function buildSubstitutionExportEntry(
 
     const content = findBundleContent(bundleName, lookups.contentByInputFilePath, inputFilePath);
     const javaScriptTargetFilePath = content.fileDescription.targetFilePath;
+    const target = toImportTarget(javaScriptTargetFilePath);
     if (isDeclarationCompanionFilePath(javaScriptTargetFilePath)) {
-        return [
-            `./${javaScriptTargetFilePath}`,
-            { types: toImportTarget(javaScriptTargetFilePath) }
-        ];
+        return [ target, { types: target } ];
     }
     const declarationTargetFilePath = declarationTargetFilePathFor(bundleName, lookups, javaScriptTargetFilePath);
-    return [
-        `./${javaScriptTargetFilePath}`,
-        pickBy(
-            {
-                import: toImportTarget(javaScriptTargetFilePath),
-                types: declarationTargetFilePath === undefined ? undefined : toImportTarget(declarationTargetFilePath)
-            },
-            isDefined
-        )
-    ];
+    return [ target, buildImportExportEntry(target, declarationTargetFilePath) ];
 }
 
 export function collectSubstitutionExports(

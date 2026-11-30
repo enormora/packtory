@@ -30,10 +30,10 @@ export type ChangelogHandlerDependencies = {
     readonly fileManager: Pick<FileManager, 'readFile' | 'writeFile'>;
     readonly log: Logger;
     readonly pageOutput: (content: string) => Promise<void>;
-    readonly packtory: Packtory;
+    readonly packtory: Pick<Packtory, 'planReleaseAgainstLatestPublished'>;
     readonly readEnvironmentVariable: (name: EnvironmentVariableName) => string | undefined;
     readonly readPackageInformation: () => Promise<Readonly<Record<string, unknown>>>;
-    readonly spinnerRenderer: TerminalSpinnerRenderer;
+    readonly spinnerRenderer: Pick<TerminalSpinnerRenderer, 'stopAll'>;
     readonly configurationLoader: ConfigurationLoader;
     readonly trace: boolean;
     readonly workingDirectory: string;

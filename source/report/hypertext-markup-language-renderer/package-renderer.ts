@@ -26,10 +26,10 @@ export function renderPackage(previewPackage: PreviewPackage): string {
 
     return `<details class="package"${previewPackage.openByDefault ? ' open' : ''}>
         <summary>${summary}</summary>
-        ${renderFailureBanner(previewPackage)}
+        ${renderFailureBanner(previewPackage.failure)}
         ${renderWorkspaceComparison(previewPackage)}
-        ${renderEliminatedFiles(previewPackage)}
-        ${renderPackageDiffs(previewPackage)}
-        ${renderDiagnostics(previewPackage)}
+        ${renderEliminatedFiles(previewPackage.eliminatedSourceFiles)}
+        ${renderPackageDiffs(previewPackage.changedArtifacts)}
+        ${renderDiagnostics(previewPackage.diagnostics)}
     </details>`;
 }

@@ -2,15 +2,18 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import type { AnalyzedBundleResource } from '../dead-code-eliminator/analyzed-bundle.ts';
+import type { ArtifactSourcePackage } from '../published-package/published-package.ts';
 import {
     createProgressBroadcaster,
     type ArtifactEntry,
     type ProgressBroadcaster
 } from '../progress/progress-broadcaster.ts';
 import { createSpyingBroadcaster } from '../test-libraries/result-helpers.ts';
-import { versionedBundleWithManifest } from '../test-libraries/bundle-fixtures.ts';
+import {
+    versionedBundleWithManifest,
+    type BundleFixtureVersionedBundleWithManifest
+} from '../test-libraries/bundle-fixtures.ts';
 import { createFakeFileManager, type FakeFileManager } from '../test-libraries/fake-file-manager.ts';
-import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
 import {
     type ArtifactsBuilder,
     type ArtifactsBuilderDependencies,
@@ -20,19 +23,18 @@ import {
 function bundleWithContents(
     contents: readonly AnalyzedBundleResource[],
     manifestFilePath = ''
-): VersionedBundleWithManifest {
-    return versionedBundleWithManifest({
+): ArtifactSourcePackage {
+    return {
         contents,
-        packageManifest: { name: 'the-name', version: 'the-version' },
         name: manifestFilePath === '' ? '' : 'the-name',
         manifestFile: { content: manifestFilePath === '' ? '' : '{}', isExecutable: false, filePath: manifestFilePath }
-    });
+    };
 }
 
 function bundleWithExplicitExecutable(
     contents: readonly AnalyzedBundleResource[],
-    executableField: NonNullable<VersionedBundleWithManifest['executableField']>
-): VersionedBundleWithManifest {
+    executableField: NonNullable<BundleFixtureVersionedBundleWithManifest['executableField']>
+): BundleFixtureVersionedBundleWithManifest {
     return versionedBundleWithManifest({
         contents,
         packageManifest: { name: 'the-name', version: 'the-version' },
@@ -180,8 +182,7 @@ suite('artifacts-builder', function () {
                             { filePath: 'package/bar.txt', content: 'bar', isExecutable: false },
                             { filePath: 'package/baz.txt', content: 'baz', isExecutable: false },
                             { filePath: 'package/qux.txt', content: 'qux', isExecutable: false }
-                        ],
-                        []
+                        ]
                     ]
                 }
             );
@@ -283,45 +284,15 @@ suite('artifacts-builder', function () {
                 { filePath: 'cli.js', content: '#!/usr/bin/env node\nconsole.log(0);\n', isExecutable: true }
             ]);
         });
-
-        test('collectContents() forces string bin targets to executable', function () {
-            const { builder } = artifactsBuilderFactory();
-            const result = builder.collectContents(
-                bundleWithExplicitExecutable(
-                    [ makeContent('cli.js', '#!/usr/bin/env node\nconsole.log(0);\n') ],
-                    './cli.js'
-                )
-            );
-
-            assert.deepStrictEqual(result, [
-                { filePath: 'package.json', content: '{}', isExecutable: false },
-                { filePath: 'cli.js', content: '#!/usr/bin/env node\nconsole.log(0);\n', isExecutable: true }
-            ]);
-        });
     });
 
     suite('archive contents', function () {
-        test('collectContents() ignores malformed non-string bin entries and still applies valid explicit bin targets', function () {
-            const { builder } = artifactsBuilderFactory();
-            const result = builder.collectContents(
-                bundleWithExplicitExecutable([ makeContent('cli.js', '#!/usr/bin/env node\nconsole.log(0);\n') ], {
-                    packtory: './cli.js',
-                    broken: 123 as never
-                })
-            );
-
-            assert.deepStrictEqual(result, [
-                { filePath: 'package.json', content: '{}', isExecutable: false },
-                { filePath: 'cli.js', content: '#!/usr/bin/env node\nconsole.log(0);\n', isExecutable: true }
-            ]);
-        });
-
         test('collectContents() only strips a leading dot-slash from explicit bin targets', function () {
             const { builder } = artifactsBuilderFactory();
             const result = builder.collectContents(
                 bundleWithExplicitExecutable(
                     [ makeContent('nested/./cli.js', '#!/usr/bin/env node\nconsole.log(0);\n') ],
-                    'nested/./cli.js'
+                    { packtory: './nested/./cli.js' }
                 )
             );
 
@@ -351,37 +322,57 @@ suite('artifacts-builder', function () {
                         content: '{"billOfMaterialsFormat":"CycloneDX"}',
                         isExecutable: false
                     }
-                ],
-                []
+                ]
             ]);
         });
 
-        test('buildTarball() prefixes each vendor entry target path with "package/" so the tarball mirrors the npm publish layout', async function () {
-            const tarballBuilder = { build: fake.resolves(Buffer.from([])) };
-            const { builder } = artifactsBuilderFactory({ tarballBuilder });
-            await builder.buildTarball(
-                bundleWithContents([], 'package.json'),
-                [],
-                [
-                    {
+        test('materializes vendor files at the tarball and zip paths before compression', async function () {
+            const vendorEntry = {
                         sourceAbsolutePath: '/host/node_modules/package/index.js',
                         sourcePackageRootPath: '/host/node_modules/package',
                         targetRelativePath: 'node_modules/package/index.js',
+                isExecutable: true
+            };
+            const bytes = Buffer.from([ 0, 255 ]);
+            const fileManager = createFakeFileManager({
+                simulatedReadFileBytesResponses: [ { value: bytes }, { value: bytes } ]
+            });
+            const tarballBuilder = createBuildStub();
+            const zipBuilder = createBuildStub();
+            const { builder } = artifactsBuilderFactory({ fileManager, tarballBuilder, zipBuilder });
+
+            await builder.buildTarball(bundleWithContents([], 'package.json'), [], [ vendorEntry ]);
+            await builder.buildZip(bundleWithContents([], 'package.json'), [], [ vendorEntry ]);
+
+            assert.deepStrictEqual(tarballBuilder.build.firstCall.args, [ [
+                { filePath: 'package/package.json', content: '{}', isExecutable: false },
+                { filePath: 'package/node_modules/package/index.js', content: bytes, isExecutable: true }
+            ] ]);
+            assert.deepStrictEqual(zipBuilder.build.firstCall.args, [ [
+                { filePath: 'package.json', content: '{}', isExecutable: false },
+                { filePath: 'node_modules/package/index.js', content: bytes, isExecutable: true }
+            ] ]);
+        });
+
+        test('validates vendor file locations before reading or compressing their bytes', async function () {
+            const fileManager = createFakeFileManager({
+                simulatedRealPathResponses: [ { value: '/outside/index.js' } ]
+            });
+            const tarballBuilder = createBuildStub();
+            const { builder } = artifactsBuilderFactory({ fileManager, tarballBuilder });
+
+            await assert.rejects(
+                builder.buildTarball(bundleWithContents([], 'package.json'), [], [ {
+                    sourceAbsolutePath: '/host/package/index.js',
+                    sourcePackageRootPath: '/host/package',
+                    targetRelativePath: 'node_modules/package/index.js',
                         isExecutable: false
-                    }
-                ]
+                } ]),
+                /resolved outside package root/u
             );
 
-            const buildArguments = tarballBuilder.build.firstCall.args as readonly unknown[];
-            const vendorArguments = buildArguments[1];
-            assert.deepStrictEqual(vendorArguments, [
-                {
-                    sourceAbsolutePath: '/host/node_modules/package/index.js',
-                    sourcePackageRootPath: '/host/node_modules/package',
-                    targetRelativePath: 'package/node_modules/package/index.js',
-                    isExecutable: false
-                }
-            ]);
+            assert.strictEqual(fileManager.getReadFileBytesCallCount(), 0);
+            assert.strictEqual(tarballBuilder.build.callCount, 0);
         });
     });
 
@@ -416,8 +407,7 @@ suite('artifacts-builder', function () {
                             { filePath: 'handler.js', content: 'handler', isExecutable: false },
                             { filePath: 'lib/helper.js', content: 'helper', isExecutable: false },
                             { filePath: 'lib/cli.js', content: 'commandLineInterface', isExecutable: false }
-                        ],
-                        []
+                        ]
                     ]
                 }
             );
@@ -435,8 +425,7 @@ suite('artifacts-builder', function () {
                     { filePath: 'manifest.json', content: '{}', isExecutable: false },
                     { filePath: 'handler.js', content: 'handler', isExecutable: false },
                     { filePath: 'extra.json', content: '{"kind":"extra"}', isExecutable: false }
-                ],
-                []
+                ]
             ]);
         });
 

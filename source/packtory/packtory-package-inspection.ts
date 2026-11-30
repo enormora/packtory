@@ -1,9 +1,16 @@
 import { Result } from 'true-myth';
-import { zip } from 'remeda';
 import type { ValidConfigurationWithoutRegistryResult } from '../configuration/validation.ts';
 import type { LinkedBundle } from '../linker/linked-bundle.ts';
-import { analyzeResolvedPackages, type PackageAnalysisDependencies } from './stages/package-analysis-stage.ts';
-import { resolvePackages, type PackageResolutionDependencies } from './stages/package-resolution-stage.ts';
+import {
+    analyzeLinkedPackages,
+    analyzeResolvedPackages,
+    type PackageAnalysisDependencies
+} from './stages/package-analysis-stage.ts';
+import {
+    completedPackageResolution,
+    resolvePackages,
+    type PackageResolutionDependencies
+} from './stages/package-resolution-stage.ts';
 import {
     packPackageFailureType,
     resolvePartialFailure,
@@ -19,21 +26,6 @@ type InspectionTarget = {
 
 type PackageInspectionDependencies = PackageAnalysisDependencies & PackageResolutionDependencies;
 
-function selectInspectionTarget(
-    resolvedPackages: readonly ResolvedPackage[],
-    linkedPackages: readonly { readonly name: string; readonly linkedBundle: LinkedBundle; }[],
-    packageName: string
-): Result<InspectionTarget, PackPackageFailure> {
-    const target = zip(resolvedPackages, linkedPackages).find(function ([ resolved ]) {
-        return resolved.name === packageName;
-    });
-    if (target === undefined) {
-        return Result.err({ type: packPackageFailureType.packageNotFound, packageName });
-    }
-    const [ resolved, linkedPackage ] = target;
-    return Result.ok({ resolved, linkedBundle: linkedPackage.linkedBundle });
-}
-
 async function resolvePackageForInspection(
     dependencies: PackageInspectionDependencies,
     validated: ValidConfigurationWithoutRegistryResult,
@@ -41,16 +33,25 @@ async function resolvePackageForInspection(
 ): Promise<Result<InspectionTarget, PackPackageFailure | PartialErrorResult>> {
     const runResult = await resolvePackages(dependencies, validated);
     if (runResult.isErr) {
-        const succeeded = await analyzeResolvedPackages(dependencies, validated, runResult.error.succeeded);
+        const succeeded = await analyzeResolvedPackages(dependencies, runResult.error.succeededGenerations);
         return Result.err(resolvePartialFailure({
-            succeeded,
+            succeeded: succeeded.flat(),
             skipped: runResult.error.skipped,
             failures: runResult.error.failures
         }));
     }
 
-    const resolvedPackages = await analyzeResolvedPackages(dependencies, validated, runResult.value);
-    return selectInspectionTarget(resolvedPackages, runResult.value, packageName);
+    const analyzedPackages = await analyzeLinkedPackages(
+        dependencies,
+        completedPackageResolution(runResult.value).generations
+    );
+    const target = analyzedPackages.flat().find(function (analyzedPackage) {
+        return analyzedPackage.resolved.resolveOptions.name === packageName;
+    });
+    if (target === undefined) {
+        return Result.err({ type: packPackageFailureType.packageNotFound, packageName });
+    }
+    return Result.ok(target);
 }
 
 export async function inspectResolvedPackageFor<TInspection>(

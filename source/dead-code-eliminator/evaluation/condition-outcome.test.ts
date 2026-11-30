@@ -56,17 +56,19 @@ suite('condition outcome proofs', function () {
     }
 
     for (
-        const [ operator, truthy, nullish, expected ] of [
-            [ SyntaxKind.QuestionQuestionToken, false, undefined, undefined ],
-            [ SyntaxKind.QuestionQuestionToken, undefined, false, true ],
-            [ SyntaxKind.QuestionQuestionToken, false, true, false ],
-            [ SyntaxKind.AmpersandAmpersandToken, undefined, false, undefined ],
-            [ SyntaxKind.BarBarToken, false, false, false ]
+        const [ operator, outcome, expected ] of [
+            [ SyntaxKind.QuestionQuestionToken, { truthy: false, nullish: undefined }, undefined ],
+            [ SyntaxKind.QuestionQuestionToken, { truthy: undefined, nullish: false }, true ],
+            [ SyntaxKind.QuestionQuestionToken, { truthy: false, nullish: true }, false ],
+            [ SyntaxKind.AmpersandAmpersandToken, { truthy: undefined, nullish: false }, undefined ],
+            [ SyntaxKind.BarBarToken, { truthy: false, nullish: false }, false ]
         ] as const
     ) {
-        const name = `selects ${SyntaxKind[operator]} with truth ${String(truthy)} and null check ${String(nullish)}`;
+        const name = `selects ${SyntaxKind[operator]} with truth ${String(outcome.truthy)} and null check ${
+            String(outcome.nullish)
+        }`;
         test(name, function () {
-            assert.strictEqual(selectsLeft(operator, { truthy, nullish }), expected);
+            assert.strictEqual(selectsLeft(operator, outcome), expected);
         });
     }
 

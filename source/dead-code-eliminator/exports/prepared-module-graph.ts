@@ -1,5 +1,5 @@
 import type { SourceFile } from 'ts-morph';
-import type { ArtifactModuleReference } from '../../resource-resolver/resolved-bundle.ts';
+import type { ArtifactModuleReference } from '../../dependency-scanner/artifact-module-reference.ts';
 import { createModuleExportIndex, type ModuleExportIndex } from './module-export-index.ts';
 import { readModuleExportModel } from './module-export-model.ts';
 import type { ExportTargetResolver } from './module-export-resolver.ts';
@@ -15,18 +15,32 @@ export type PreparedModuleGraph = {
     readonly resolveModule: ExportTargetResolver;
 };
 
+function bindLocalModules(
+    references: PreparedModule['moduleReferences'],
+    byTarget: ReadonlyMap<string, SourceFile>
+): ReadonlyMap<string, SourceFile | undefined> {
+    const localModules = new Map<string, SourceFile | undefined>();
+    for (const reference of references) {
+        const { emittedSpecifier } = reference;
+        if (!localModules.has(emittedSpecifier)) {
+            localModules.set(
+                emittedSpecifier,
+                reference.type === 'local-code' ? byTarget.get(reference.targetFilePath) : undefined
+            );
+        }
+    }
+    return localModules;
+}
+
 export function createPreparedModuleGraph(files: readonly PreparedModule[]): PreparedModuleGraph {
-    const bySource = new Map(files.map(function (file) {
-        return [ file.sourceFile, file ];
-    }));
     const byTarget = new Map(files.map(function (file) {
         return [ file.targetFilePath, file.sourceFile ];
     }));
+    const modulesBySource = new Map(files.map(function (file) {
+        return [ file.sourceFile, bindLocalModules(file.moduleReferences, byTarget) ];
+    }));
     const resolveModule: ExportTargetResolver = function (source, specifier) {
-        const reference = bySource.get(source)?.moduleReferences.find(function (candidate) {
-            return candidate.emittedSpecifier === specifier;
-        });
-        return reference?.type === 'local-code' ? byTarget.get(reference.targetFilePath) : undefined;
+        return modulesBySource.get(source)?.get(specifier);
     };
     return {
         index: createModuleExportIndex(

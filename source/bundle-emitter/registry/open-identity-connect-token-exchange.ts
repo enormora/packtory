@@ -10,7 +10,7 @@ import {
     npmRegistryAddress,
     resolvePublishAuthentication,
     resolveRegistryAddress,
-    type NpmFetchOptions
+    type AuthenticatedRequest
 } from './registry-authentication-configuration.ts';
 import { toRegistryPackagePath } from './registry-package-path.ts';
 import { parseOpenIdentityConnectExchangeResponse } from './registry-response-schemas.ts';
@@ -22,14 +22,9 @@ type OpenIdentityConnectExchangeToken = {
     readonly expiresAt: number;
 };
 
-type ParsedOpenIdentityConnectExchangeToken = {
-    readonly token: string;
-    readonly expiresAt: number;
-};
-
 type OpenIdentityConnectExchangerDependencies = {
     readonly fetch: typeof globalThis.fetch;
-    readonly clock: Clock;
+    readonly clock: Pick<Clock, 'getCurrentTimeInMilliseconds'>;
     readonly resolveIdentifierToken: (authentication: NpmOpenIdentityConnectPublishAuthentication) => Promise<string>;
 };
 
@@ -42,26 +37,18 @@ export type OpenIdentityConnectTokenExchanger = {
     resolveWriteAuthenticationOptions: (
         packageName: string,
         registrySettings: Readonly<RegistrySettings>
-    ) => Promise<NpmFetchOptions>;
+    ) => Promise<AuthenticatedRequest['options']>;
 };
-
-function getCacheKey(packageName: string, registrySettings: Readonly<RegistrySettings>): string {
-    return `${resolveRegistryAddress(registrySettings) ?? npmRegistryAddress}::${packageName}`;
-}
-
-function parseExchangedToken(body: unknown): ParsedOpenIdentityConnectExchangeToken {
-    const parsed = parseOpenIdentityConnectExchangeResponse(body);
-    if (!parsed.success) {
-        throw new TypeError(`OIDC token exchange returned an invalid response: ${parsed.issues.join('; ')}`);
-    }
-    return { token: parsed.data.token, expiresAt: parsed.data.expires.getTime() };
-}
 
 export function createOpenIdentityConnectTokenExchanger(
     dependencies: OpenIdentityConnectExchangerDependencies
 ): OpenIdentityConnectTokenExchanger {
     const { fetch: fetchImplementation, clock, resolveIdentifierToken } = dependencies;
     const cache = new Map<string, OpenIdentityConnectExchangeToken>();
+
+    function getCacheKey(packageName: string, registrySettings: Readonly<RegistrySettings>): string {
+        return `${resolveRegistryAddress(registrySettings) ?? npmRegistryAddress}::${packageName}`;
+    }
 
     function readCachedToken(cacheKey: string): string | undefined {
         const cachedToken = cache.get(cacheKey);
@@ -76,10 +63,18 @@ export function createOpenIdentityConnectTokenExchanger(
         return undefined;
     }
 
+    function parseExchangedToken(body: unknown): OpenIdentityConnectExchangeToken {
+        const parsed = parseOpenIdentityConnectExchangeResponse(body);
+        if (!parsed.success) {
+            throw new TypeError(`OIDC token exchange returned an invalid response: ${parsed.issues.join('; ')}`);
+        }
+        return { token: parsed.data.token, expiresAt: parsed.data.expires.getTime() };
+    }
+
     async function requestExchange(
         packageName: string,
         authentication: NpmOpenIdentityConnectPublishAuthentication
-    ): Promise<ParsedOpenIdentityConnectExchangeToken> {
+    ): Promise<OpenIdentityConnectExchangeToken> {
         const identifierToken = await resolveIdentifierToken(authentication);
         const requestInitialization: RequestInit = {
             method: 'POST',

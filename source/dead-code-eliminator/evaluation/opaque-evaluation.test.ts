@@ -107,7 +107,7 @@ suite('opaque evaluation', function () {
                 'input.js',
                 'const value = /x/ || Symbol("a");\nexport {};'
             );
-            establishEvaluationEnvironment([ source ], undefined, resolveRuntimeModule);
+            establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
             const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
 
             assert.strictEqual(createSourceEvaluation(source).canDiscard(expression), true);

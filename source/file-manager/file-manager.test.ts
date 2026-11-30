@@ -360,47 +360,5 @@ suite('file-manager', function () {
 
             assert.deepStrictEqual(chmod.firstCall.args, [ '/foo/bar.txt', 0o644 ]);
         });
-
-        test('getTransferableFileDescriptionFromPath() returns the file description of the given file paths', async function () {
-            const fileStatus = fake.resolves({ mode: 42 });
-            const readFile = fake.resolves('the-content');
-            const fileManager = fileManagerFactory({ fileStatus, readFile });
-
-            const result = await fileManager.getTransferableFileDescriptionFromPath('/foo/bar.txt', '/target/path.txt');
-
-            assertDeepSubset(fileStatus, {
-                callCount: 1,
-                firstCall: {
-                    arguments: [ '/foo/bar.txt' ]
-                }
-            });
-            assertDeepSubset(readFile, {
-                callCount: 1,
-                firstCall: {
-                    arguments: [ '/foo/bar.txt', { encoding: 'utf8' } ]
-                }
-            });
-            assert.deepStrictEqual(result, {
-                inputFilePath: '/foo/bar.txt',
-                targetFilePath: '/target/path.txt',
-                content: 'the-content',
-                isExecutable: false
-            });
-        });
-
-        test('getTransferableFileDescriptionFromPath() returns the file description with isExecutable set to true when the file mode indicates this', async function () {
-            const fileStatus = fake.resolves({ mode: 493 });
-            const readFile = fake.resolves('the-content');
-            const fileManager = fileManagerFactory({ fileStatus, readFile });
-
-            const result = await fileManager.getTransferableFileDescriptionFromPath('/foo/bar.txt', '/target/path.txt');
-
-            assert.deepStrictEqual(result, {
-                inputFilePath: '/foo/bar.txt',
-                targetFilePath: '/target/path.txt',
-                content: 'the-content',
-                isExecutable: true
-            });
-        });
     });
 });

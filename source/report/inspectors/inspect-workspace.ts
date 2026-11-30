@@ -1,17 +1,19 @@
 import type { Project } from 'ts-morph';
 import { isCodeFile } from '../../common/code-files.ts';
 import type { ResolvedBundle } from '../../resource-resolver/resolved-bundle.ts';
-import { indexPublicModules } from '../../package-surface/package-surface-index.ts';
+import { indexBoundPublicModules } from '../../package-surface/package-surface-index.ts';
 import { buildExecutableField } from '../../package-surface/executable-field.ts';
 import { buildExportsField } from '../../package-surface/export-map.ts';
+import { bindManifestSurface, type PublicModuleSurface } from '../../package-surface/manifest-surface.ts';
 import {
     declarationCompanionCandidates,
     isDeclarationCompanionFilePath
 } from '../../common/declaration-companion-paths.ts';
-import { inspectWorkspaceImports, type WorkspaceImport } from './workspace-imports.ts';
+import { inspectWorkspaceImports, type WorkspaceBundle, type WorkspaceImport } from './workspace-imports.ts';
 import { inspectModuleSymbols } from './workspace-symbols.ts';
 
-type SnapshotBundle = Pick<ResolvedBundle, 'contents' | 'name' | 'roots' | 'surface'>;
+type SnapshotBundle = Pick<ResolvedBundle, 'name' | 'roots'> & WorkspaceBundle;
+export type ResolvedWorkspaceBundle = Pick<ResolvedBundle, 'exportPackageManifest' | 'surface'> & SnapshotBundle;
 type Dependencies = Readonly<Record<string, string>>;
 export type WorkspaceSnapshot = {
     readonly imports: readonly WorkspaceImport[];
@@ -28,13 +30,30 @@ export type WorkspaceSnapshot = {
     readonly executables: string;
 };
 
-type Manifest = {
+export type WorkspaceDependencies = {
     readonly dependencies: Dependencies | undefined;
     readonly peerDependencies: Dependencies | undefined;
 };
 
-export type WorkspaceInspector = (bundle: SnapshotBundle, manifest: Manifest) => WorkspaceSnapshot;
+type WorkspaceManifest = Pick<WorkspaceSnapshot, 'executables' | 'exports'> & WorkspaceDependencies & {
+    readonly surface: PublicModuleSurface;
+};
+
+export type WorkspaceInspector = (bundle: SnapshotBundle, manifest: WorkspaceManifest) => WorkspaceSnapshot;
 type CreateProject = () => Project;
+
+export function resolveWorkspaceManifest(
+    bundle: ResolvedWorkspaceBundle,
+    dependencies: WorkspaceDependencies
+): WorkspaceManifest {
+    const surface = bindManifestSurface(bundle);
+    return {
+        ...dependencies,
+        surface,
+        exports: JSON.stringify(buildExportsField(bundle, surface, new Set())),
+        executables: JSON.stringify(buildExecutableField(bundle, surface) ?? {})
+    };
+}
 
 function projectForBundle(bundle: SnapshotBundle, declarations: boolean, createProject: CreateProject): Project {
     const project = createProject();
@@ -47,29 +66,36 @@ function projectForBundle(bundle: SnapshotBundle, declarations: boolean, createP
     return project;
 }
 
-function inspectModules(bundle: SnapshotBundle, createProject: CreateProject): WorkspaceSnapshot['modules'] {
+function inspectModules(
+    bundle: SnapshotBundle,
+    surface: PublicModuleSurface,
+    createProject: CreateProject
+): WorkspaceSnapshot['modules'] {
     const runtime = projectForBundle(bundle, false, createProject);
     const declarations = projectForBundle(bundle, true, createProject);
-    return Array.from(indexPublicModules(bundle).inputFilePathBySpecifier, function ([ specifier, inputPath ]) {
-        const resource = bundle.contents.find(function (entry) {
-            return entry.fileDescription.inputFilePath === inputPath;
-        });
-        if (resource === undefined) {
-            return { specifier, values: [], types: [], complete: false };
+    return Array.from(
+        indexBoundPublicModules(bundle, surface).inputFilePathBySpecifier,
+        function ([ specifier, inputPath ]) {
+            const resource = bundle.contents.find(function (entry) {
+                return entry.fileDescription.inputFilePath === inputPath;
+            });
+            if (resource === undefined) {
+                return { specifier, values: [], types: [], complete: false };
+            }
+            const target = resource.fileDescription.targetFilePath;
+            const declarationPath = declarationCompanionCandidates(target).find(function (candidate) {
+                return declarations.getSourceFile(candidate) !== undefined;
+            });
+            const values = inspectModuleSymbols(runtime.getSourceFile(target));
+            const types = inspectModuleSymbols(declarations.getSourceFile(declarationPath ?? target));
+            return {
+                specifier,
+                values: values.values,
+                types: types.types,
+                complete: values.complete && (declarationPath === undefined || types.complete)
+            };
         }
-        const target = resource.fileDescription.targetFilePath;
-        const declarationPath = declarationCompanionCandidates(target).find(function (candidate) {
-            return declarations.getSourceFile(candidate) !== undefined;
-        });
-        const values = inspectModuleSymbols(runtime.getSourceFile(target));
-        const types = inspectModuleSymbols(declarations.getSourceFile(declarationPath ?? target));
-        return {
-            specifier,
-            values: values.values,
-            types: types.types,
-            complete: values.complete && (declarationPath === undefined || types.complete)
-        };
-    });
+    );
 }
 
 export function createWorkspaceInspector(createProject: CreateProject): WorkspaceInspector {
@@ -88,12 +114,12 @@ export function createWorkspaceInspector(createProject: CreateProject): Workspac
                         sizeBytes: Buffer.byteLength(file.content)
                     };
                 }),
-            modules: inspectModules(bundle, createProject),
+            modules: inspectModules(bundle, manifest.surface, createProject),
             imports: inspectWorkspaceImports(bundle),
             dependencies: manifest.dependencies ?? {},
             peerDependencies: manifest.peerDependencies ?? {},
-            exports: JSON.stringify(buildExportsField(bundle, new Set())),
-            executables: JSON.stringify(buildExecutableField(bundle) ?? {})
+            exports: manifest.exports,
+            executables: manifest.executables
         };
     };
 }

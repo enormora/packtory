@@ -1,8 +1,9 @@
 import assert from 'node:assert';
+import { Package } from '@arethetypeswrong/core';
 import { problemKindInfo as problemKindInformation } from '@arethetypeswrong/core/problems';
 import { suite, test } from 'mocha';
-import { fake, stub, type SinonSpy } from 'sinon';
-import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
+import { fake, type SinonSpy } from 'sinon';
+import { analyzedPackageResolution } from '../../test-libraries/package-resolution-fixtures.ts';
 import { checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
 import { withInMemoryCompilerWorkspace } from '../../test-libraries/in-memory-compiler-workspace.ts';
 import type { AnalysisStorage } from '../analysis-storage.ts';
@@ -12,10 +13,12 @@ import {
     type PackageResolutionDependencies
 } from './type-script-package-resolution.ts';
 
-function analyzer(storage: AnalysisStorage, checkPackage: SinonSpy): PackageResolutionAnalyzer {
+type CheckPackage = PackageResolutionDependencies['checkPackage'];
+
+function analyzer(storage: AnalysisStorage, checkPackage: CheckPackage): PackageResolutionAnalyzer {
     return createPackageResolutionAnalyzer({
         storage,
-        Package: stub() as unknown as PackageResolutionDependencies['Package'],
+        Package,
         checkPackage,
         problemKindInformation,
         problemAffectsResolutionKind: fake.returns(true),
@@ -24,21 +27,13 @@ function analyzer(storage: AnalysisStorage, checkPackage: SinonSpy): PackageReso
 }
 type DiagnosticFixture = {
     readonly checkPackage: SinonSpy;
-    readonly published: PublishedPackageWithManifest;
+    readonly published: Parameters<PackageResolutionAnalyzer>[0];
     readonly validate: PackageResolutionAnalyzer;
 };
 function diagnosticFixture(storage: AnalysisStorage): DiagnosticFixture {
-    const checkPackage = fake.resolves({
-        types: {
-            kind: 'included'
-        },
-        entrypoints: {
-            '.': {}
-        },
-        problems: [ {
-            kind: 'FalseCJS'
-        } ]
-    });
+    const checkPackage = fake.resolves(analyzedPackageResolution('example', [ '.' ], [
+        { kind: 'NoResolution', entrypoint: '.', resolutionKind: 'bundler' }
+    ]));
     return {
         checkPackage,
         published: checkPublishedPackage('example', '{"name":"example"}', {

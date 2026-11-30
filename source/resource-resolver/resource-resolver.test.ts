@@ -16,7 +16,7 @@ import {
     assertFourthPromotedDeclarationScan,
     generatedManifestFixture,
     findGeneratedManifestResource,
-    addGeneratedManifestDependency,
+    graphWithGeneratedManifest,
     assertGeneratedManifestResource
 } from '../test-libraries/resource-resolver-fixtures.ts';
 
@@ -27,7 +27,7 @@ suite('resource-resolver', function () {
             additionalLocalFiles: [ '/source/internal.js' ]
         });
         const scan = fake.resolves(javaScriptGraph);
-        const { resolver } = createResolver({ scan });
+        const resolver = createResolver({ scan });
 
         const result = await resolver.resolve({
             ...baseResolveOptions,
@@ -58,7 +58,7 @@ suite('resource-resolver', function () {
     test('resolve() keeps declarationFile undefined when a root does not define one', async function () {
         const javaScriptGraph = createGraph({ rootFile: '/source/index.js' });
         const scan = fake.resolves(javaScriptGraph);
-        const { resolver } = createResolver({ scan });
+        const resolver = createResolver({ scan });
 
         const result = await resolver.resolve(baseResolveOptions);
 
@@ -66,28 +66,22 @@ suite('resource-resolver', function () {
     });
 
     test('resolve() synthesizes generated manifest resources instead of reading them from disk', async function () {
-        const graph = createGraph({ rootFile: '/source/index.js' });
-        addGeneratedManifestDependency(graph);
-        const { fileDescriptionCalls, fileManager, resolver } = generatedManifestFixture(graph);
+        const graph = graphWithGeneratedManifest('/source/index.js', '/source/package.json');
+        const { fileManager, resolver } = generatedManifestFixture(graph);
 
         const result = await resolver.resolve({
             ...baseResolveOptions,
+            roots: {
+                ...baseResolveOptions.roots,
+                manifest: { javaScript: '/source/package.json' }
+            },
             mainPackageManifest: { type: 'module' }
         });
         const manifestResource = findGeneratedManifestResource(result);
 
         assertGeneratedManifestResource(manifestResource);
-        assert.strictEqual(fileManager.getTransferableFileDescriptionCallCount(), 1);
-        assert.deepStrictEqual(fileDescriptionCalls, [
-            {
-                inputFilePath: '/source/index.js',
-                targetFilePath: 'index.js'
-            }
-        ]);
-        assert.deepStrictEqual(fileManager.getTransferableFileDescriptionCall(0), {
-            inputFilePath: '/source/index.js',
-            targetFilePath: 'index.js'
-        });
+        assert.deepStrictEqual(result.roots.manifest?.javaScript, manifestResource.fileDescription);
+        assert.deepStrictEqual(fileManager.getAllReadFileCalls(), [ { filePath: '/source/index.js' } ]);
     });
 
     test('resolve() scans declaration roots separately and merges local and external dependencies', async function () {
@@ -102,16 +96,9 @@ suite('resource-resolver', function () {
             externalDependencyName: 'typescript'
         });
         const scan = configureScanForJavaScriptAndDeclarationGraphs(javaScriptGraph, declarationGraph);
-        const { resolver } = createResolver({ scan });
+        const resolver = createResolver({ scan });
 
-        const result = await resolver.resolve({
-            name: 'package-a',
-            sourcesFolder: '/source',
-            roots: { main: { javaScript: '/source/index.js', declarationFile: '/source/index.d.ts' } },
-            includeSourceMapFiles: false,
-            additionalFiles: [],
-            mainPackageManifest: { type: 'module' }
-        });
+        const result = await resolver.resolve(typedBaseResolveOptions());
 
         assertDeepSubset(scan, {
             callCount: 2,
@@ -149,11 +136,11 @@ suite('resource-resolver', function () {
                 createGraph({ rootFile: '/source/index.d.ts' }),
                 promotedDeclarationGraph
             );
-            const { resolver } = createResolver({ readableFiles: [ '/source/feature.d.ts' ], scan });
+            const resolver = createResolver({ readableFiles: [ '/source/feature.d.ts' ], scan });
 
             const result = await resolver.resolveWithPromotedDeclarationCompanions(
                 typedBaseResolveOptions(),
-                new Set([ '/source/feature.js' ])
+                [ [ '/source/feature.d.ts' ] ]
             );
 
             assertPromotedDeclarationScan(scan, '/source/feature.d.ts');
@@ -166,11 +153,11 @@ suite('resource-resolver', function () {
                 createGraph({ rootFile: '/source/index.d.ts' }),
                 createGraph({ rootFile: '/source/module.d.ts' })
             );
-            const { resolver } = createResolver({ readableFiles: [ '/source/module.d.ts' ], scan });
+            const resolver = createResolver({ readableFiles: [ '/source/module.d.ts' ], scan });
 
             await resolver.resolveWithPromotedDeclarationCompanions(
                 typedBaseResolveOptions(),
-                new Set([ '/source/module.mjs' ])
+                [ [ '/source/module.d.mts', '/source/module.d.ts' ] ]
             );
 
             assert.deepStrictEqual(scan.thirdCall.args[0], '/source/module.d.ts');
@@ -181,11 +168,11 @@ suite('resource-resolver', function () {
                 createGraph({ rootFile: '/source/index.js' }),
                 createGraph({ rootFile: '/source/index.d.ts' })
             );
-            const { resolver } = createResolver({ scan });
+            const resolver = createResolver({ scan });
 
             await resolver.resolveWithPromotedDeclarationCompanions(
                 typedBaseResolveOptions(),
-                new Set([ '/source/feature.js' ])
+                [ [ '/source/feature.d.ts' ] ]
             );
 
             assert.strictEqual(scan.callCount, 2);
@@ -193,11 +180,11 @@ suite('resource-resolver', function () {
 
         test('ignores promoted source paths for untyped packages', async function () {
             const scan = fake.resolves(createGraph({ rootFile: '/source/index.js' }));
-            const { resolver } = createResolver({ readableFiles: [ '/source/feature.d.ts' ], scan });
+            const resolver = createResolver({ readableFiles: [ '/source/feature.d.ts' ], scan });
 
             await resolver.resolveWithPromotedDeclarationCompanions(
                 baseResolveOptions,
-                new Set([ '/source/feature.js' ])
+                [ [ '/source/feature.d.ts' ] ]
             );
 
             assert.strictEqual(scan.callCount, 1);
@@ -210,7 +197,7 @@ suite('resource-resolver', function () {
                 createGraph({ rootFile: '/source/index.d.ts' }),
                 createGraph({ rootFile: '/source/feature.d.ts' })
             );
-            const { resolver } = createResolver({ readableFiles: [ '/source/feature.d.ts' ], scan });
+            const resolver = createResolver({ readableFiles: [ '/source/feature.d.ts' ], scan });
 
             await resolver.resolveWithPromotedDeclarationCompanions({
                 ...baseResolveOptions,
@@ -218,7 +205,7 @@ suite('resource-resolver', function () {
                     main: { javaScript: '/source/index.js', declarationFile: '/source/index.d.ts' },
                     other: { javaScript: '/source/other.js' }
                 }
-            }, new Set([ '/source/feature.js' ]));
+            }, [ [ '/source/feature.d.ts' ] ]);
 
             assertFourthPromotedDeclarationScan(scan, '/source/feature.d.ts');
         });
@@ -230,7 +217,7 @@ suite('resource-resolver', function () {
         const scan = stub();
         scan.onFirstCall().resolves(firstGraph);
         scan.onSecondCall().resolves(secondGraph);
-        const { resolver } = createResolver({ scan });
+        const resolver = createResolver({ scan });
 
         const result = await resolver.resolve({
             ...baseResolveOptions,
@@ -249,79 +236,41 @@ suite('resource-resolver', function () {
         });
     });
 
-    test('resolve() throws when a root resource cannot be resolved from the scanned contents', async function () {
-        const graph = createGraph({ rootFile: '/source/index.js' });
-        const scan = fake.resolves(graph);
-        const { resolver } = createResolver({
-            scan,
-            transferableFileDescriptionResponder() {
-                return createTransferableFile('/source/not-the-entry.js');
-            }
+    test('resolve() preserves planned paths and takes executable status from the source file', async function () {
+        const scan = fake.resolves(createGraph({ rootFile: '/source/index.js' }));
+        const isExecutable = fake.resolves(true);
+        const readFile = fake.resolves('file content');
+        const resolver = createResolver({ scan, fileReads: { isExecutable, readFile } });
+
+        const result = await resolver.resolve({
+            ...baseResolveOptions,
+            roots: { ...baseResolveOptions.roots, alias: baseResolveOptions.roots.main }
         });
 
-        try {
-            await resolver.resolve({
-                name: 'package-a',
-                sourcesFolder: '/source',
-                roots: { main: { javaScript: '/source/index.js' } },
-                includeSourceMapFiles: false,
-                additionalFiles: [],
-                mainPackageManifest: { type: 'module' }
-            });
-            assert.fail('Expected resolve() should fail but it did not');
-        } catch (error: unknown) {
-            assert.strictEqual((error as Error).message, 'Failed to resolve resource for root /source/index.js');
-        }
+        assert.deepStrictEqual(result.roots.main?.javaScript, {
+            inputFilePath: '/source/index.js',
+            targetFilePath: 'index.js',
+            content: 'file content',
+            isExecutable: true
+        });
+        assert.deepStrictEqual(isExecutable.firstCall.args, [ '/source/index.js' ]);
+        assert.deepStrictEqual(readFile.args, [ [ '/source/index.js' ] ]);
+        assert.strictEqual(result.roots.main.javaScript, result.contents[0]?.fileDescription);
+        assert.strictEqual(result.roots.alias?.javaScript, result.roots.main.javaScript);
     });
 
-    test('resolve() throws when a declared root resource cannot be resolved from the scanned contents', async function () {
-        const graph = createGraph({ rootFile: '/source/missing.js' });
-        const scan = fake.resolves(graph);
-        const { resolver } = createResolver({
-            scan,
-            transferableFileDescriptionResponder() {
-                return createTransferableFile('/source/index.js');
-            }
+    test('attributes dependencies to the scanned file when its source is also copied as an asset', async function () {
+        const graph = createGraph({ rootFile: '/source/index.js', externalDependencyName: 'external' });
+        const resolver = createResolver({ scan: fake.resolves(graph) });
+        const result = await resolver.resolve({
+            ...baseResolveOptions,
+            additionalFiles: [ { inputFilePath: '/source/index.js', targetFilePath: 'copies/index.txt' } ]
         });
 
-        try {
-            await resolver.resolve({
-                ...baseResolveOptions,
-                roots: { main: { javaScript: '/source/missing.js' } }
-            });
-            assert.fail('Expected resolve() should fail but it did not');
-        } catch (error: unknown) {
-            assert.strictEqual((error as Error).message, 'Failed to resolve resource for root /source/missing.js');
-        }
-    });
-
-    test('preserves dependency reference paths outside the resolved content set', async function () {
-        const graph = createGraph({ rootFile: '/source/index.js' });
-        const { resolver } = createResolver({
-            scan: fake.resolves({
-                ...graph,
-                flatten(rootFilePath: string) {
-                    return {
-                        ...graph.flatten(rootFilePath),
-                        externalDependencies: new Map([ [ 'external', {
-                            name: 'external',
-                            referencedFrom: [ '/outside/types.d.ts' ],
-                            references: [ {
-                                targetFilePath: '/outside/types.d.ts',
-                                sourceSpecifier: 'external',
-                                emittedSpecifier: 'external'
-                            } ]
-                        } ] ])
-                    };
-                }
-            })
-        });
-        const result = await resolver.resolve(baseResolveOptions);
         assert.deepStrictEqual(result.externalDependencies.get('external'), {
             name: 'external',
-            referencedFrom: [ '/outside/types.d.ts' ],
             references: [ {
-                targetFilePath: '/outside/types.d.ts',
+                targetFilePath: 'index.js',
                 sourceSpecifier: 'external',
                 emittedSpecifier: 'external'
             } ]

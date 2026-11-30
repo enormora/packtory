@@ -36,7 +36,7 @@ export type ReleasePreparationDependencies = {
         readonly readFile: (filePath: string) => Promise<string>;
     };
     readonly log: Logger;
-    readonly packtory: Packtory;
+    readonly packtory: Pick<Packtory, 'planReleaseAgainstLatestPublished'>;
     readonly readEnvironmentVariable: (name: EnvironmentVariableName) => string | undefined;
     readonly readPackageInformation: () => Promise<Readonly<Record<string, unknown>>>;
     readonly spinnerRenderer: { readonly stopAll: () => void; };

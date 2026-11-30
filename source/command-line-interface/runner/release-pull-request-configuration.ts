@@ -1,7 +1,11 @@
 import { z } from 'zod/mini';
 import { Result } from 'true-myth';
 import { safeParse } from '../../common/schema-validation.ts';
-import { packtoryConfigurationSchema } from '../../configuration/packtory-configuration-schema.ts';
+import {
+    configurationWithRegistryAndPackageSourcesSchema,
+    packtoryConfigurationSchema
+} from '../../configuration/packtory-configuration-schema.ts';
+import type { ChangelogConfiguration } from './changelog-destinations.ts';
 import { releasePullRequestSettingsSchema, type ReleasePullRequestSettings } from './release-pull-request-settings.ts';
 
 type GitHubActionsContinuousIntegrationConfiguration = {
@@ -26,6 +30,11 @@ const releasePullRequestConfigurationContainerSchema = z.readonly(
 );
 const commandLineInterfacePacktoryConfigurationSchema = z.intersection(
     packtoryConfigurationSchema,
+    releasePullRequestConfigurationContainerSchema
+);
+
+const releasePullRequestWithSourcesSchema = z.intersection(
+    configurationWithRegistryAndPackageSourcesSchema,
     releasePullRequestConfigurationContainerSchema
 );
 
@@ -93,9 +102,19 @@ export function resolveReleasePullRequestConfiguration(
 
 export function parseCommandLineInterfacePacktoryConfiguration(
     configuration: unknown
-): CommandLineInterfacePacktoryConfiguration | undefined {
-    const result = safeParse(commandLineInterfacePacktoryConfigurationSchema, configuration);
-    return result.success ? result.data : undefined;
+): ChangelogConfiguration & ReleasePullRequestConfigurationContainer | undefined {
+    const result = safeParse(releasePullRequestWithSourcesSchema, configuration);
+    if (!result.success) {
+        return undefined;
+    }
+    const { settings, packagesWithSources, releasePullRequest } = result.data;
+    return {
+        changelog: settings.changelog,
+        packages: packagesWithSources.map(function ({ packageConfiguration, sourcesFolder }) {
+            return { name: packageConfiguration.name, sourcesFolder };
+        }),
+        releasePullRequest
+    };
 }
 
 export function validateCommandLineInterfacePacktoryConfiguration(

@@ -1,9 +1,13 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { executableShebangRoot } from '../test-libraries/package-surface-fixtures.ts';
-import { buildExecutableField, type SurfaceBundleLike } from './executable-field.ts';
+import { bindManifestSurface } from './manifest-surface.ts';
+import type { BundleLike } from './package-shape.ts';
+import { buildExecutableField } from './executable-field.ts';
 
-const explicitCommandLineInterfaceBundle: SurfaceBundleLike = {
+type SurfaceBundle = Pick<BundleLike, 'name' | 'roots' | 'surface'>;
+
+const explicitCommandLineInterfaceBundle: SurfaceBundle = {
     name: 'package-a',
     roots: { commandLineInterface: executableShebangRoot('cli.js') },
     surface: {
@@ -12,7 +16,7 @@ const explicitCommandLineInterfaceBundle: SurfaceBundleLike = {
     }
 };
 
-const implicitCommandLineInterfaceBundle: SurfaceBundleLike = {
+const implicitCommandLineInterfaceBundle: SurfaceBundle = {
     name: 'package-a',
     roots: { commandLineInterface: executableShebangRoot('cli.js') },
     surface: { mode: 'implicit', defaultModuleRoot: 'commandLineInterface' }
@@ -20,16 +24,29 @@ const implicitCommandLineInterfaceBundle: SurfaceBundleLike = {
 
 suite('bin-field', function () {
     test('file-only packages have no executable', function () {
-        assert.strictEqual(buildExecutableField({ name: 'configs', roots: {}, surface: { mode: 'files' } }), undefined);
+        const bundle: SurfaceBundle = { name: 'configs', roots: {}, surface: { mode: 'files' } };
+        assert.strictEqual(buildExecutableField(bundle, bindManifestSurface(bundle)), undefined);
     });
 
     test('buildExecutableField dispatches to the explicit bin builder for an explicit surface', function () {
-        assert.deepStrictEqual(buildExecutableField(explicitCommandLineInterfaceBundle), {
-            'package-a-cli': './cli.js'
-        });
+        assert.deepStrictEqual(
+            buildExecutableField(
+                explicitCommandLineInterfaceBundle,
+                bindManifestSurface(explicitCommandLineInterfaceBundle)
+            ),
+            {
+                'package-a-cli': './cli.js'
+            }
+        );
     });
 
     test('buildExecutableField dispatches to the implicit bin builder for an implicit surface', function () {
-        assert.deepStrictEqual(buildExecutableField(implicitCommandLineInterfaceBundle), { 'package-a': './cli.js' });
+        assert.deepStrictEqual(
+            buildExecutableField(
+                implicitCommandLineInterfaceBundle,
+                bindManifestSurface(implicitCommandLineInterfaceBundle)
+            ),
+            { 'package-a': './cli.js' }
+        );
     });
 });

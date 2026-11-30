@@ -13,19 +13,16 @@ export type FakeClock = Clock & {
     readonly tick: (delayInMilliseconds: number) => void;
 };
 
-type TimerHandle = ReturnType<typeof globalThis.setTimeout>;
-
 export function createFakeClock(options: FakeClockOptions = {}): FakeClock {
     const { initialTimestamp = 0 } = options;
 
     let currentTimestamp = initialTimestamp;
-    let currentHandlerIndex = -1;
-    const handlers = new Map<number, HandlerInformation>();
+    const handlers = new Set<HandlerInformation>();
 
     function runScheduledHandlers(): void {
-        Array.from(handlers).forEach(function ([ identifier, handlerInformation ]) {
+        Array.from(handlers).forEach(function (handlerInformation) {
             if (currentTimestamp >= handlerInformation.executionTimestamp) {
-                handlers.delete(identifier);
+                handlers.delete(handlerInformation);
                 handlerInformation.handler();
             }
         });
@@ -49,21 +46,20 @@ export function createFakeClock(options: FakeClockOptions = {}): FakeClock {
                 throw new TypeError('Invalid delay, must be a finite number');
             }
 
-            currentHandlerIndex += 1;
-            const executionTimestamp = currentTimestamp + delayInMilliseconds;
-            handlers.set(currentHandlerIndex, {
-                executionTimestamp,
+            const scheduledHandler = {
+                executionTimestamp: currentTimestamp + delayInMilliseconds,
                 handler() {
                     handler(...timerArguments);
                 }
-            });
-
+            };
+            handlers.add(scheduledHandler);
             runScheduledHandlers();
-            return currentHandlerIndex as unknown as TimerHandle;
-        },
 
-        clearTimeout(identifier) {
-            handlers.delete(Number(identifier));
+            return {
+                [Symbol.dispose]() {
+                    handlers.delete(scheduledHandler);
+                }
+            };
         },
 
         tick(delayInMilliseconds) {

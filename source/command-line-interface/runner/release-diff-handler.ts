@@ -19,8 +19,8 @@ type ReleaseDiffFlags = {
 export type ReleaseDiffHandlerDependencies = {
     readonly log: Logger;
     readonly pageOutput: (content: string) => Promise<void>;
-    readonly packtory: Packtory;
-    readonly spinnerRenderer: TerminalSpinnerRenderer;
+    readonly packtory: Pick<Packtory, 'diffAgainstLatestPublished'>;
+    readonly spinnerRenderer: Pick<TerminalSpinnerRenderer, 'stopAll'>;
     readonly configurationLoader: ConfigurationLoader;
     readonly flags: ReleaseDiffFlags;
 };

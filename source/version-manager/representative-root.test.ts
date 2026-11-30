@@ -1,8 +1,9 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { PackageInterface } from '../configuration/package-interface.ts';
 import type { RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
-import { resolveRepresentativeRoot } from './representative-root.ts';
+import { bindManifestSurface } from '../package-surface/manifest-surface.ts';
+import type { PackageSurface } from '../package-surface/surface.ts';
+import { resolveRepresentativeRoot as representativeRoot } from './representative-root.ts';
 
 const indexRoot: RootFileDescription = {
     javaScript: { inputFilePath: '/source/index.js', targetFilePath: 'index.js', content: '', isExecutable: false }
@@ -26,6 +27,16 @@ const commandLineInterfaceRoot: RootFileDescription = {
         isExecutable: true
     }
 };
+
+type BundleWithRoots = {
+    readonly name: string;
+    readonly roots: Readonly<Record<string, RootFileDescription>>;
+    readonly surface: PackageSurface;
+};
+
+function resolveRepresentativeRoot(bundle: BundleWithRoots): RootFileDescription | undefined {
+    return representativeRoot(bindManifestSurface(bundle));
+}
 
 suite('representative-root', function () {
     test('file-only packages have no representative code root', function () {
@@ -72,41 +83,6 @@ suite('representative-root', function () {
             }),
             commandLineInterfaceRoot
         );
-    });
-
-    test('resolveRepresentativeRoot falls back to executables when the modules array is empty', function () {
-        const packageInterface = {
-            modules: [],
-            executables: [ { root: 'commandLineInterface', name: 'package-a' } ]
-        } as unknown as PackageInterface;
-        assert.deepStrictEqual(
-            resolveRepresentativeRoot({
-                name: 'package-a',
-                roots: { commandLineInterface: commandLineInterfaceRoot },
-                surface: { mode: 'explicit', packageInterface }
-            }),
-            commandLineInterfaceRoot
-        );
-    });
-
-    test('resolveRepresentativeRoot throws when an explicit surface declares neither modules nor executables', function () {
-        try {
-            resolveRepresentativeRoot({
-                name: 'package-a',
-                roots: {},
-                surface: {
-                    mode: 'explicit',
-
-                    packageInterface: {}
-                }
-            });
-            assert.fail('Expected resolveRepresentativeRoot() to throw but it did not');
-        } catch (error: unknown) {
-            assert.strictEqual(
-                (error as Error).message,
-                'Package "package-a" explicit surface declares neither modules nor executables'
-            );
-        }
     });
 
     test('resolveRepresentativeRoot throws when the selected representative root is missing', function () {

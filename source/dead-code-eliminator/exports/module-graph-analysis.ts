@@ -1,6 +1,5 @@
-import type { Identifier, SourceFile, Statement } from 'ts-morph';
-import type { SideEffectClassifier } from '../side-effect-classifier.ts';
-import { localBindingIdentifiers, type FileBindings } from '../reachability/binding-identifier.ts';
+import type { Identifier, SourceFile } from 'ts-morph';
+import { localBindingIdentifiers, type ClassifiedFileBindings } from '../reachability/binding-identifier.ts';
 import { observeReachableBindings } from '../reachability/binding-observation.ts';
 import { readModuleExportModel, type ModuleExportModel } from './module-export-model.ts';
 import { createModuleExportIndex, type ModuleExportIndex } from './module-export-index.ts';
@@ -9,13 +8,12 @@ import { createNamespaceDemandAnalysis, type NamespaceDemandAnalysis } from './n
 import { createNamespaceReceiverDemand } from './namespace-receiver-demand.ts';
 
 export type ExportGraphInput = {
-    readonly files: readonly FileBindings[];
+    readonly files: readonly ClassifiedFileBindings[];
     readonly publicPaths: ReadonlySet<string>;
-    readonly classifySideEffects: SideEffectClassifier;
     readonly observedBindings: ReadonlySet<string> | undefined;
 };
 export type ModuleGraphRecord = {
-    readonly file: FileBindings;
+    readonly file: ClassifiedFileBindings;
     readonly model: ModuleExportModel;
     readonly bindingIdentifiers: ReadonlyMap<string, string>;
 };
@@ -24,7 +22,6 @@ export type ModuleGraphAnalysis = {
     readonly index: ModuleExportIndex;
     readonly demand: NamespaceDemandAnalysis;
     readonly resolveModule: ExportTargetResolver;
-    readonly effects: (source: SourceFile) => ReadonlySet<Statement>;
 };
 
 export function createModuleGraphAnalysis(
@@ -43,9 +40,7 @@ export function createModuleGraphAnalysis(
         return [ file.targetFilePath, file.sourceFile.getSourceFile() ];
     }));
     const resolveModule: ExportTargetResolver = function (source, specifier) {
-        const reference = records.get(source)?.file.moduleReferences.find(function (candidate) {
-            return candidate.emittedSpecifier === specifier;
-        });
+        const reference = records.get(source)?.file.referencesBySpecifier.get(specifier);
         return reference?.type === 'local-code' ? byTarget.get(reference.targetFilePath) : undefined;
     };
     const index = createModuleExportIndex(
@@ -64,7 +59,6 @@ export function createModuleGraphAnalysis(
                 return file.sourceFile.getSourceFile();
             })
     );
-    const effects = new Map<SourceFile, ReadonlySet<Statement>>();
     let demand: NamespaceDemandAnalysis | null = null;
     return {
         records,
@@ -76,18 +70,6 @@ export function createModuleGraphAnalysis(
             });
             return demand;
         },
-        resolveModule,
-        effects(source) {
-            let statements = effects.get(source);
-            if (statements === undefined) {
-                statements = new Set(
-                    input.classifySideEffects(source).map(function (effect) {
-                        return effect.statement;
-                    })
-                );
-                effects.set(source, statements);
-            }
-            return statements;
-        }
+        resolveModule
     };
 }

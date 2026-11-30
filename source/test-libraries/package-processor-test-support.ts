@@ -4,8 +4,13 @@ import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts'
 import type { LinkedBundle } from '../linker/linked-bundle.ts';
 import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
 import type { BuildAndPublishOptions, ResolveAndLinkOptions } from '../packtory/map-configuration.ts';
-import { createPackageProcessor, type PackageProcessor } from '../packtory/package-processor.ts';
+import {
+    createPackageProcessor,
+    type PackageProcessor,
+    type PackageProcessorDependencies
+} from '../packtory/package-processor.ts';
 import { inspectWorkspace } from './workspace-inspector.ts';
+import { versionedBundleWithManifest } from './bundle-fixtures.ts';
 
 export type TransferableFile = {
     readonly inputFilePath: string;
@@ -44,6 +49,13 @@ export function createLinkedBundle(name = 'package-a'): LinkedBundle {
     };
 }
 
+type ResolvedBundle = Awaited<ReturnType<PackageProcessorDependencies['resourceResolver']['resolve']>>;
+
+export function createResolvedBundle(): ResolvedBundle {
+    const { name, roots, surface, externalDependencies } = createLinkedBundle();
+    return { name, roots, surface, externalDependencies, contents: [] };
+}
+
 export function createAnalyzedBundle(name = 'package-a'): AnalyzedBundle {
     return {
         ...createLinkedBundle(name),
@@ -57,26 +69,20 @@ export function createVersionedBundle(
     version = '1.2.3',
     overrides: VersionedBundleOverrides = {}
 ): VersionedBundleWithManifest {
-    return {
+    const javaScript = createTransferableFile('/entry.js');
+    return versionedBundleWithManifest({
         name,
         version,
-        contents: [],
-        roots: { main: { javaScript: createTransferableFile('/entry.js') } } as const,
-        surface: { mode: 'implicit', defaultModuleRoot: 'main' } as const,
-        dependencies: {},
-        peerDependencies: {},
-        additionalAttributes: {},
+        roots: { main: { javaScript } },
         exportsField: { '.': { import: './entry.js' } },
-        mainFile: createTransferableFile('/entry.js'),
-        packageType: 'module' as const,
-        sideEffectsField: undefined,
+        mainFile: javaScript,
         packageManifest: {
             name,
             version,
             ...overrides.dependencies === undefined ? {} : { dependencies: overrides.dependencies }
         },
         manifestFile: { filePath: 'package.json', content: '{}', isExecutable: false }
-    };
+    });
 }
 
 export type ProcessorOverrides = {
@@ -142,10 +148,7 @@ function createDefaultProcessorSpies(): ProcessorSpies {
         linkBundle: fake.resolves(createLinkedBundle()),
         determineCurrentVersion: fake.resolves(Maybe.nothing()),
         findCurrentHeadPublishedVersion: fake.resolves(undefined),
-        verifyBundlePublishTarget: fake.resolves({
-            alreadyPublished: false,
-            publishedArtifacts: Maybe.nothing()
-        }),
+        verifyBundlePublishTarget: fake.resolves(Maybe.nothing()),
         addVersion: fake.returns(createVersionedBundle()),
         increaseVersion: fake.returns(createVersionedBundle('package-a', '1.2.4')),
         checkBundleAlreadyPublished: fake.resolves({
@@ -155,11 +158,8 @@ function createDefaultProcessorSpies(): ProcessorSpies {
         publish: fake.resolves(undefined),
         generateSoftwareBillOfMaterials: fake.resolves(undefined),
         smokePublishedArtifact: fake.resolves(undefined),
-        eliminate: fake(async function (eliminationInputs: readonly EliminationInput[]) {
-            return eliminationInputs.map(function (input) {
-                const bundle: AnalyzedBundle = { ...input.bundle, contents: [], sideEffectsField: undefined };
-                return bundle;
-            });
+        eliminate: fake(async function (input: EliminationInput): Promise<AnalyzedBundle> {
+            return { ...input.bundle, contents: [], sideEffectsField: undefined };
         })
     };
 }
@@ -217,7 +217,7 @@ export function createProcessor(overrides: ProcessorOverrides = {}): ProcessorCo
         versionManager: { addVersion: spies.addVersion, increaseVersion: spies.increaseVersion },
         softwareBillOfMaterialsFileBuilder: { generate: spies.generateSoftwareBillOfMaterials },
         publishedArtifactSmokeGate: { verify: spies.smokePublishedArtifact },
-        deadCodeEliminator: { eliminate: spies.eliminate },
+        eliminateBundle: spies.eliminate,
         fileManager: {
             async checkReadability() {
                 return { isReadable: true };
@@ -251,6 +251,7 @@ export function createResolveOptions(): ResolveAndLinkOptions {
         name: 'package-a',
         sourcesFolder: '/source',
         roots: { main: { javaScript: '/source/index.js' } } as const,
+        surface: { mode: 'implicit', defaultModuleRoot: 'main' },
         includeSourceMapFiles: true,
         additionalFiles: [ { inputFilePath: '/source/readme.md', targetFilePath: 'readme.md' } ],
         mainPackageManifest: { type: 'module' as const, dependencies: { dependency: '^1.0.0' } },

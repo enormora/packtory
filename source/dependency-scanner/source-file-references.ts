@@ -33,9 +33,11 @@ type ManifestReference = {
     readonly emittedSpecifier: string;
 };
 
+type LocalAssetPath = `${string}.json` | `${string}.wasm`;
+
 type AssetReference = {
     readonly kind: typeof moduleReferenceKind.localAsset;
-    readonly filePath: string;
+    readonly filePath: LocalAssetPath;
     readonly sourceSpecifier: string;
     readonly emittedSpecifier: string;
 };
@@ -105,7 +107,7 @@ function externalPackageNameForResolvedImport(
     return packageNameFromSpecifier(importValue);
 }
 
-function isLocalAssetReference(filePath: string): boolean {
+function isLocalAssetReference(filePath: string): filePath is LocalAssetPath {
     const extension = path.extname(filePath);
     return extension === '.json' || extension === '.wasm';
 }
@@ -175,8 +177,7 @@ function resolveModuleReferenceForImport(
     const resolvedFilePath = resolveTypescriptModuleFilePath({
         moduleSpecifier: importValue,
         containingSourceFile,
-        containingFilePath: containingSourceFile.getFilePath(),
-        resolutionMode: 'type'
+        containingFilePath: containingSourceFile.getFilePath()
     });
     if (resolvedFilePath !== undefined) {
         if (!isRelativeOrAbsoluteSpecifier(importValue) && !isHashSpecifier(importValue)) {

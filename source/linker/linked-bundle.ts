@@ -1,12 +1,21 @@
+import type { DistributedOmit, Except } from 'type-fest';
 import type { ExternalDependencies } from '../dependency-scanner/external-dependencies.ts';
-import type { SourceMapTransform } from '../source-transformation/text-edits.ts';
+import type { SourceMapTransformSequence } from '../source-transformation/text-edits.ts';
 import type { TransferableFileDescription } from '../file-manager/file-description.ts';
 import type { PackageSurface } from '../package-surface/surface.ts';
-import type { BundleResource, RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
+import type { BundleResource, ResolvedContent, RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
 
-export type LinkedBundleResource = BundleResource & {
+type LeafMarker = { readonly isExplicitlyIncluded: true; } | { readonly isGeneratedManifest: true; };
+type ResolvedLeaf = Extract<ResolvedContent, LeafMarker>;
+type ResolvedDiscoveredFile = Exclude<ResolvedContent, LeafMarker>;
+type LinkedLeafFile = Pick<BundleResource, 'fileDescription'> & { readonly isSubstituted: false; };
+type LinkedLeafResource = DistributedOmit<ResolvedLeaf, 'fileDescription' | 'project'> & LinkedLeafFile;
+export type LinkedDiscoveredResource = Except<ResolvedDiscoveredFile, 'moduleReferences' | 'project'> & {
+    readonly moduleReferences: BundleResource['moduleReferences'];
     readonly isSubstituted: boolean;
 };
+
+export type LinkedBundleResource = LinkedDiscoveredResource | LinkedLeafResource;
 
 export type LinkedBundle = {
     readonly name: string;
@@ -16,7 +25,7 @@ export type LinkedBundle = {
     readonly exportPackageManifest?: true | undefined;
     readonly linkedBundleDependencies: ExternalDependencies;
     readonly substitutedInputFilePathsByPackageName: ReadonlyMap<string, ReadonlySet<string>>;
-    readonly sourceMapTransformsByTargetPath: ReadonlyMap<string, readonly SourceMapTransform[]>;
+    readonly sourceMapTransformsByTargetPath: ReadonlyMap<string, SourceMapTransformSequence>;
     readonly externalDependencies: ExternalDependencies;
 };
 
@@ -33,10 +42,12 @@ type BundleWithContents<TResource extends { readonly isSubstituted: boolean; }> 
     readonly contents: readonly TResource[];
 };
 
+type Substituted<TResource> = TResource & { readonly isSubstituted: true; };
+
 export function getSubstitutedResources<TResource extends { readonly isSubstituted: boolean; }>(
     bundle: BundleWithContents<TResource>
-): readonly TResource[] {
-    return bundle.contents.filter(function (resource) {
+): readonly Substituted<TResource>[] {
+    return bundle.contents.filter(function (resource): resource is Substituted<TResource> {
         return resource.isSubstituted;
     });
 }

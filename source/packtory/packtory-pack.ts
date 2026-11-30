@@ -1,16 +1,13 @@
 /* eslint-disable import/max-dependencies -- the pack orchestrator wires resolve+link, version manager, vendor materializer, file checks, and pack emitter */
 import { Result } from 'true-myth';
-import { groupBy } from 'remeda';
-import { z } from 'zod/mini';
-import { safeParse } from '../common/schema-validation.ts';
+import { groupBy, hasAtLeast, omit } from 'remeda';
 import { bundledInstalledDependencyPath } from '../common/package-layout.ts';
 import { collectPublicModuleUsage } from '../package-surface/public-module-usage.ts';
-import { packageNameMap } from '../common/package-name-map.ts';
-import { serializeStableJavaScriptObjectNotation } from '../common/stable-structured-data.ts';
 import type { FileDescription } from '../file-manager/file-description.ts';
 import type { FileManager } from '../file-manager/file-manager.ts';
 import type { PackEmitter, PackFormat } from '../pack-emitter/pack-emitter.ts';
 import type { VersionManager } from '../version-manager/manager.ts';
+import { serializePackageManifest } from '../version-manager/manifest/serialize.ts';
 import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
 import type { ValidConfigurationWithoutRegistryResult } from '../configuration/validation.ts';
 import {
@@ -22,7 +19,7 @@ import {
     type MaterializedExternals
 } from '../vendor-materializer/vendor-materializer.ts';
 import type { VendorEntry } from '../vendor-materializer/vendor-entry.ts';
-import type { ResolvedPackage } from './resolved-package.ts';
+import { resolvedPackagesByName, type ResolvedPackage } from './resolved-package.ts';
 import type { InternalResolveAndLinkFailure } from './packtory-resolve.ts';
 import { preflightBatchOutputs, preflightSingleOutput, type BatchOutputTarget } from './pack-output-preflight.ts';
 import {
@@ -52,28 +49,28 @@ type ResolveAndLinkAllValidated = (
     configuration: ValidConfigurationWithoutRegistryResult
 ) => Promise<Result<readonly ResolvedPackage[], InternalResolveAndLinkFailure>>;
 
-type ArtifactDependencies = {
-    readonly versionManager: VersionManager;
+type PackVersionManager = Pick<VersionManager, 'addVersion'>;
+
+type PackDependencies = {
+    readonly versionManager: PackVersionManager;
     readonly packEmitter: PackEmitter;
-    readonly vendorMaterializer: VendorMaterializationSession;
     readonly fileManager: Pick<FileManager, 'checkDirectory' | 'checkReadability'>;
 };
 
-export type PackRunDependencies = ArtifactDependencies & {
-    readonly vendorMaterializer: VendorMaterializer;
+type ArtifactDependencies = Pick<PackDependencies, 'versionManager'> & {
+    readonly vendorMaterializer: VendorMaterializationSession;
 };
 
-const manifestSchema = z.record(z.string(), z.unknown());
+export type SinglePackagePackDependencies = ArtifactDependencies & PackDependencies;
+
+export type BatchPackDependencies = PackDependencies & {
+    readonly vendorMaterializer: Pick<VendorMaterializer, 'createSession'>;
+};
 
 type VersionedDependency = {
     readonly name: string;
     readonly version: string;
 };
-
-function shouldPreservePackageManifestArrayOrder(propertyPath: readonly string[]): boolean {
-    const [ topLevelKey ] = propertyPath;
-    return topLevelKey === 'imports' || topLevelKey === 'exports';
-}
 
 function versionedDependenciesForPack(
     dependencies: readonly { readonly name: string; }[],
@@ -85,7 +82,7 @@ function versionedDependenciesForPack(
 }
 
 function buildVersionedBundle(
-    versionManager: VersionManager,
+    versionManager: PackVersionManager,
     target: ResolvedPackage,
     version: string,
     resolvedPackages: readonly ResolvedPackage[]
@@ -101,7 +98,7 @@ function buildVersionedBundle(
         substitutionPublicModuleSourcePaths: collectPublicModuleUsage(resolvedPackages.map(function (entry) {
             return entry.analyzedBundle;
         }))
-            .get(target.name)
+            .get(target.resolveOptions.name)
     });
 }
 
@@ -127,12 +124,13 @@ function externalDependencySourcesFor(packages: readonly ResolvedPackage[]): rea
 function collectBundleDependencies(
     target: ResolvedPackage,
     resolvedPackages: readonly ResolvedPackage[],
-    versionManager: VersionManager,
+    versionManager: PackVersionManager,
     fallbackVersion: string
 ): BundleDependencyClosure {
-    const resolvedByName = new Map(packageNameMap(resolvedPackages));
+    const resolvedByName = resolvedPackagesByName(resolvedPackages);
+    const extraFiles: FileDescription[] = [];
     const closure = {
-        extraFiles: [] as FileDescription[],
+        extraFiles,
         packageNames: new Set<string>(),
         peerRequirements: new Map<string, readonly string[]>(),
         packages: [ target ],
@@ -141,7 +139,7 @@ function collectBundleDependencies(
 
     function appendBundleDependency(resolvedPackage: ResolvedPackage): void {
         const versioned = buildVersionedBundle(versionManager, resolvedPackage, fallbackVersion, resolvedPackages);
-        closure.packageNames.add(resolvedPackage.name);
+        closure.packageNames.add(resolvedPackage.resolveOptions.name);
         closure.extraFiles.push({
             filePath: bundledInstalledDependencyPath(versioned.name, versioned.manifestFile.filePath),
             content: versioned.manifestFile.content,
@@ -156,7 +154,7 @@ function collectBundleDependencies(
                 });
             }
         }
-        closure.peerRequirements.set(resolvedPackage.name, Object.keys(versioned.peerDependencies));
+        closure.peerRequirements.set(resolvedPackage.resolveOptions.name, Object.keys(versioned.peerDependencies));
         closure.packages.push(resolvedPackage);
         for (const name of resolvedPackage.analyzedBundle.linkedBundleDependencies.keys()) {
             closure.pendingDependencyNames.add(name);
@@ -183,11 +181,6 @@ type VendoredInputs = {
     readonly resolved: readonly ResolvedPackage[];
     readonly built: VersionedBundleWithManifest;
     readonly version: string;
-};
-
-type VendoredClosureCheck = {
-    readonly closurePackageNames: ReadonlySet<string>;
-    readonly unsatisfiedPeers: readonly UnsatisfiedPeerDependency[];
 };
 
 function mapMaterializerFailure(packageName: string, error: VendorMaterializerFailure): PackPackageFailure {
@@ -235,12 +228,12 @@ function buildUnsatisfiedPeers(
     return unsatisfiedPeers;
 }
 
-function buildVendoredClosureCheck(
+function unsatisfiedPeersForVendoredClosure(
     bundleClosure: BundleDependencyClosure,
     built: VersionedBundleWithManifest,
     target: ResolvedPackage,
     materializedExternals: MaterializedExternals
-): VendoredClosureCheck {
+): readonly UnsatisfiedPeerDependency[] {
     const closurePackageNames = new Set<string>([
         built.name,
         ...Object.keys(built.peerDependencies),
@@ -253,56 +246,16 @@ function buildVendoredClosureCheck(
         ...materializedExternals.peerRequirements
     ]);
 
-    return {
-        closurePackageNames,
-        unsatisfiedPeers: buildUnsatisfiedPeers(allPeerRequirements, closurePackageNames)
-    };
-}
-
-function stripVendoredManifestFields(manifest: Readonly<Record<string, unknown>>): Record<string, unknown> {
-    const slimManifest: Record<string, unknown> = {};
-
-    for (const [ key, value ] of Object.entries(manifest)) {
-        if (key !== 'dependencies') {
-            slimManifest[key] = value;
-        }
-    }
-
-    return slimManifest;
-}
-
-function serializeVendoredManifest(bundle: VersionedBundleWithManifest): string | undefined {
-    const parsedManifest = safeParse(manifestSchema, JSON.parse(bundle.manifestFile.content));
-    if (!parsedManifest.success) {
-        return undefined;
-    }
-
-    return serializeStableJavaScriptObjectNotation(stripVendoredManifestFields(parsedManifest.data), {
-        shouldPreserveArrayOrder: shouldPreservePackageManifestArrayOrder
-    });
+    return buildUnsatisfiedPeers(allPeerRequirements, closurePackageNames);
 }
 
 function slimManifestForVendoredArtifact(bundle: VersionedBundleWithManifest): VersionedBundleWithManifest {
-    const serializedManifest = serializeVendoredManifest(bundle);
-    if (serializedManifest === undefined) {
-        return bundle;
-    }
-
+    const packageManifest = omit(bundle.packageManifest, [ 'dependencies' ]);
     return {
         ...bundle,
-        manifestFile: { ...bundle.manifestFile, content: serializedManifest }
+        packageManifest,
+        manifestFile: { ...bundle.manifestFile, content: serializePackageManifest(packageManifest) }
     };
-}
-
-function prepareVendoredArtifactFailure(
-    target: ResolvedPackage,
-    unsatisfiedPeers: readonly UnsatisfiedPeerDependency[]
-): Result<PreparedArtifact, PackPackageFailure> {
-    return Result.err({
-        type: packPackageFailureType.peerDependenciesUnsatisfied,
-        packageName: target.name,
-        items: unsatisfiedPeers
-    });
 }
 
 function prepareVendoredArtifactSuccess(
@@ -327,13 +280,17 @@ async function prepareVendoredArtifact(
         dependencySources: bundleClosure.externalDependencySources
     });
     if (materializationResult.isErr) {
-        return Result.err(mapMaterializerFailure(target.name, materializationResult.error));
+        return Result.err(mapMaterializerFailure(target.resolveOptions.name, materializationResult.error));
     }
 
     const materializedExternals = materializationResult.value;
-    const closureCheck = buildVendoredClosureCheck(bundleClosure, built, target, materializedExternals);
-    if (closureCheck.unsatisfiedPeers.length > 0) {
-        return prepareVendoredArtifactFailure(target, closureCheck.unsatisfiedPeers);
+    const unsatisfiedPeers = unsatisfiedPeersForVendoredClosure(bundleClosure, built, target, materializedExternals);
+    if (hasAtLeast(unsatisfiedPeers, 1)) {
+        return Result.err({
+            type: packPackageFailureType.peerDependenciesUnsatisfied,
+            packageName: target.resolveOptions.name,
+            items: unsatisfiedPeers
+        });
     }
 
     return prepareVendoredArtifactSuccess(built, bundleClosure, materializedExternals);
@@ -368,14 +325,17 @@ async function prepareArtifact(
     }
 
     if (target.resolveOptions.bundleDependencies.length > 0) {
-        return Result.err({ type: packPackageFailureType.bundleDependenciesUnsupported, packageName: target.name });
+        return Result.err({
+            type: packPackageFailureType.bundleDependenciesUnsupported,
+            packageName: target.resolveOptions.name
+        });
     }
 
     return Result.ok({ bundle: built, vendorEntries: [], extraFiles: [] });
 }
 
 async function emitPreparedArtifact(
-    dependencies: PackRunDependencies,
+    dependencies: PackDependencies,
     artifact: PreparedArtifact,
     options: PackOptions
 ): Promise<void> {
@@ -393,7 +353,7 @@ function targetByPackageName(
     packageName: string
 ): Result<ResolvedPackage, PackPackageFailure> {
     const target = resolved.find(function (resolvedPackage) {
-        return resolvedPackage.name === packageName;
+        return resolvedPackage.resolveOptions.name === packageName;
     });
     if (target === undefined) {
         return Result.err({ type: packPackageFailureType.packageNotFound, packageName });
@@ -403,7 +363,7 @@ function targetByPackageName(
 }
 
 async function prepareSinglePackageArtifact(
-    dependencies: PackRunDependencies,
+    dependencies: SinglePackagePackDependencies,
     target: ResolvedPackage,
     resolved: readonly ResolvedPackage[],
     options: PackOptions
@@ -417,7 +377,7 @@ async function prepareSinglePackageArtifact(
 }
 
 async function packWithResolved(
-    dependencies: PackRunDependencies,
+    dependencies: SinglePackagePackDependencies,
     resolved: readonly ResolvedPackage[],
     options: PackOptions
 ): Promise<Result<undefined, InternalPackFailure>> {
@@ -462,7 +422,7 @@ async function prepareBatchArtifacts(
 }
 
 async function emitPreparedFolders(
-    dependencies: PackRunDependencies,
+    dependencies: PackDependencies,
     prepared: readonly PreparedPackageArtifact[]
 ): Promise<void> {
     for (const artifact of prepared) {
@@ -477,7 +437,7 @@ async function emitPreparedFolders(
 }
 
 async function packAllWithResolved(
-    dependencies: PackRunDependencies,
+    dependencies: BatchPackDependencies,
     resolved: readonly ResolvedPackage[],
     outputTargets: readonly BatchOutputTarget[],
     options: PackAllOptions
@@ -504,7 +464,7 @@ async function packAllWithResolved(
 }
 
 export function createRunPackValidated(
-    dependencies: PackRunDependencies
+    dependencies: SinglePackagePackDependencies
 ): (
     validated: ValidConfigurationWithoutRegistryResult,
     options: PackOptions,
@@ -520,7 +480,7 @@ export function createRunPackValidated(
 }
 
 export function createRunPackAllValidated(
-    dependencies: PackRunDependencies
+    dependencies: BatchPackDependencies
 ): (
     validated: ValidConfigurationWithoutRegistryResult,
     options: PackAllOptions,

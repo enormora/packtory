@@ -3,8 +3,8 @@ import { suite, test } from 'mocha';
 import type { ArtifactEntry } from '../../progress/progress-broadcaster.ts';
 import { buildArtifactTree, type PreviewArtifact, type PreviewArtifactNode } from './artifact-tree-builder.ts';
 
-function artifact(path: string, overrides: Partial<ArtifactEntry> = {}): PreviewArtifact {
-    return { path, sizeBytes: 0, kind: 'additional', status: 'unchanged', badges: [], ...overrides };
+function artifact(path: string, kind: ArtifactEntry['kind'] = 'additional'): PreviewArtifact {
+    return { path, sizeBytes: 0, kind, status: 'generated', badges: [] };
 }
 
 function expectFirstNode(nodes: readonly PreviewArtifactNode[]): PreviewArtifactNode {
@@ -21,7 +21,7 @@ suite('artifact-tree-builder', function () {
     });
 
     test('buildArtifactTree returns a single file node for an artifact at the root', function () {
-        const nodes = buildArtifactTree([ artifact('package.json', { kind: 'manifest' }) ]);
+        const nodes = buildArtifactTree([ artifact('package.json', 'manifest') ]);
         const [ , ...rest ] = nodes;
         const node = expectFirstNode(nodes);
         assert.partialDeepStrictEqual(node, {
@@ -34,7 +34,7 @@ suite('artifact-tree-builder', function () {
     test('buildArtifactTree orders the root package.json before directories and nested files', function () {
         const nodes = buildArtifactTree([
             artifact('source/index.js'),
-            artifact('package.json', { kind: 'manifest' })
+            artifact('package.json', 'manifest')
         ]);
 
         const types = nodes.map(function (node) {

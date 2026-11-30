@@ -1,21 +1,20 @@
 import type { DependencyScanner } from '../dependency-scanner/scanner.ts';
-import {
-    mergeExternalDependencyReference,
-    type ExternalDependencies,
-    type ExternalDependency,
-    type NamedDependencySpecifierReference
-} from '../dependency-scanner/external-dependencies.ts';
+import type { LocalFile } from '../dependency-scanner/dependency-graph.ts';
 import type { FileManager } from '../file-manager/file-manager.ts';
-import { declarationCompanionCandidates } from '../common/declaration-companion-paths.ts';
-import { combineAllBundleFiles } from './content.ts';
-import { buildResolvedRoots } from './bundle-resource-lookup.ts';
+import type { TransferableFileDescription } from '../file-manager/file-description.ts';
+import type { DeclarationCompanionCandidates, DeclarationPromotions } from '../common/declaration-companion-paths.ts';
+import {
+    combineAllBundleFiles,
+    createBundleFileLocations,
+    type ResolvedBundleFile
+} from './content.ts';
 import { resolveDependenciesForAllRoots } from './dependency-resolution-walker.ts';
 import { rootHasDeclarationFile, type ResolvedBundle, type ResolvedContent } from './resolved-bundle.ts';
-import { resolveRootsAndSurface, type ResourceResolveOptions } from './resource-resolve-options.ts';
+import type { ResourceResolveOptions } from './resource-resolve-options.ts';
 
 export type ResourceResolverDependencies = {
-    readonly dependencyScanner: DependencyScanner;
-    readonly fileManager: FileManager;
+    readonly dependencyScanner: Pick<DependencyScanner, 'scanEntries'>;
+    readonly fileManager: Pick<FileManager, 'checkReadability' | 'isExecutable' | 'readFile'>;
 };
 
 export type ResourceResolver = {
@@ -26,32 +25,25 @@ export type ResourceResolver = {
     ) => Promise<ResolvedBundle>;
     resolveWithPromotedDeclarationCompanions: (
         options: ResourceResolveOptions,
-        substitutedInputFilePaths: ReadonlySet<string>
+        promotions: DeclarationPromotions
     ) => Promise<ResolvedBundle>;
 };
 
 const packageManifestIndentationSpaces = 4;
-
-type BundleFileDescriptionInput = {
-    readonly isGeneratedManifest?: true | undefined;
-    readonly inputFilePath: string;
-    readonly targetFilePath: string;
-};
 
 function serializeVirtualManifest(mainPackageManifest: ResourceResolveOptions['mainPackageManifest']): string {
     return `${JSON.stringify(mainPackageManifest, null, packageManifestIndentationSpaces)}\n`;
 }
 
 function hasDeclarationRoots(options: ResourceResolveOptions): boolean {
-    const normalized = resolveRootsAndSurface(options);
-    return Object.values(normalized.roots).some(rootHasDeclarationFile);
+    return Object.values(options.roots).some(rootHasDeclarationFile);
 }
 
 async function findReadableDeclarationCompanion(
     fileManager: Pick<FileManager, 'checkReadability'>,
-    inputFilePath: string
+    candidates: DeclarationCompanionCandidates
 ): Promise<string | undefined> {
-    for (const candidate of declarationCompanionCandidates(inputFilePath)) {
+    for (const candidate of candidates) {
         const readability = await fileManager.checkReadability(candidate);
         if (readability.isReadable) {
             return candidate;
@@ -62,11 +54,11 @@ async function findReadableDeclarationCompanion(
 
 async function findReadableDeclarationCompanions(
     fileManager: Pick<FileManager, 'checkReadability'>,
-    substitutedInputFilePaths: ReadonlySet<string>
+    promotions: DeclarationPromotions
 ): Promise<readonly string[]> {
     const companions: string[] = [];
-    for (const inputFilePath of substitutedInputFilePaths) {
-        const companion = await findReadableDeclarationCompanion(fileManager, inputFilePath);
+    for (const candidates of promotions) {
+        const companion = await findReadableDeclarationCompanion(fileManager, candidates);
         if (companion !== undefined) {
             companions.push(companion);
         }
@@ -74,139 +66,126 @@ async function findReadableDeclarationCompanions(
     return companions;
 }
 
-async function resolveFileDescription(
-    fileManager: FileManager,
-    bundleFile: BundleFileDescriptionInput,
+type LoadPhysicalFile = (inputFilePath: string, targetFilePath: string) => Promise<TransferableFileDescription>;
+type ManifestFileDescription = Extract<ResolvedContent, { readonly isGeneratedManifest: true; }>['fileDescription'];
+
+function describeGeneratedManifest(
+    inputFilePath: string,
+    targetFilePath: ManifestFileDescription['targetFilePath'],
     mainPackageManifest: ResourceResolveOptions['mainPackageManifest']
-): Promise<ResolvedContent['fileDescription']> {
+): ManifestFileDescription {
+    return {
+        content: serializeVirtualManifest(mainPackageManifest),
+        isExecutable: false,
+        inputFilePath,
+        targetFilePath
+    };
+}
+
+async function resolveBundleContent(
+    loadPhysicalFile: LoadPhysicalFile,
+    bundleFile: ResolvedBundleFile,
+    mainPackageManifest: ResourceResolveOptions['mainPackageManifest']
+): Promise<ResolvedContent> {
     if (bundleFile.isGeneratedManifest) {
         return {
-            content: serializeVirtualManifest(mainPackageManifest),
-            isExecutable: false,
-            inputFilePath: bundleFile.inputFilePath,
-            targetFilePath: bundleFile.targetFilePath
+            fileDescription: describeGeneratedManifest(
+                bundleFile.inputFilePath,
+                bundleFile.targetFilePath,
+                mainPackageManifest
+            ),
+            directDependencies: bundleFile.directDependencies,
+            moduleReferences: bundleFile.moduleReferences,
+            isExplicitlyIncluded: false,
+            isGeneratedManifest: true
         };
     }
-
-    return await fileManager.getTransferableFileDescriptionFromPath(
-        bundleFile.inputFilePath,
-        bundleFile.targetFilePath
-    );
+    const { inputFilePath, targetFilePath, ...metadata } = bundleFile;
+    return {
+        fileDescription: await loadPhysicalFile(inputFilePath, targetFilePath),
+        ...metadata
+    };
 }
 
-function targetPathByInputPath(resources: readonly ResolvedContent[]): ReadonlyMap<string, string> {
-    return new Map(
-        resources.map(function (resource) {
-            return [ resource.fileDescription.inputFilePath, resource.fileDescription.targetFilePath ];
-        })
-    );
-}
+type RootFileLoader = {
+    readonly loadRoot: (entry: LocalFile) => Promise<TransferableFileDescription>;
+    readonly loadPhysicalFile: LoadPhysicalFile;
+};
 
-function targetFilePathFor(
-    targetByInputPath: ReadonlyMap<string, string>,
-    inputFilePath: string
-): string {
-    return targetByInputPath.get(inputFilePath) ?? inputFilePath;
-}
-
-function dependencySpecifierReferences(
-    dependency: ExternalDependency
-): readonly (NamedDependencySpecifierReference & { readonly targetFilePath: string; })[] {
-    if (dependency.references !== undefined) {
-        return dependency.references.map(function (reference) {
-            return {
-                name: dependency.name,
-                targetFilePath: reference.targetFilePath,
-                sourceSpecifier: reference.sourceSpecifier,
-                emittedSpecifier: reference.emittedSpecifier
-            };
-        });
-    }
-    return dependency.referencedFrom.map(function (targetFilePath) {
-        return {
-            name: dependency.name,
-            targetFilePath,
-            sourceSpecifier: dependency.name,
-            emittedSpecifier: dependency.name
-        };
-    });
-}
-
-function externalDependenciesWithTargetPaths(
-    dependencies: ExternalDependencies,
-    targetByInputPath: ReadonlyMap<string, string>
-): ExternalDependencies {
-    const dependenciesByName = new Map<string, ExternalDependency>();
-    for (const dependency of dependencies.values()) {
-        for (const reference of dependencySpecifierReferences(dependency)) {
-            const existing = dependenciesByName.get(reference.name);
-            dependenciesByName.set(
-                reference.name,
-                mergeExternalDependencyReference(
-                    {
-                        name: reference.name,
-                        sourceSpecifier: reference.sourceSpecifier,
-                        emittedSpecifier: reference.emittedSpecifier
-                    },
-                    targetFilePathFor(targetByInputPath, reference.targetFilePath),
-                    existing
-                )
-            );
+function createRootFileLoader(
+    readPhysicalFile: LoadPhysicalFile,
+    mainPackageManifest: ResourceResolveOptions['mainPackageManifest']
+): RootFileLoader {
+    const physicalRoots = new Map<string, {
+        readonly targetFilePath: string;
+        readonly file: Promise<TransferableFileDescription>;
+    }>();
+    return {
+        async loadRoot(entry) {
+            if (entry.isGeneratedManifest) {
+                return describeGeneratedManifest(entry.filePath, entry.targetFilePath, mainPackageManifest);
+            }
+            const cached = physicalRoots.get(entry.filePath);
+            if (cached !== undefined) {
+                return cached.file;
+            }
+            const { targetFilePath } = entry;
+            const file = readPhysicalFile(entry.filePath, targetFilePath);
+            physicalRoots.set(entry.filePath, { targetFilePath, file });
+            return file;
+        },
+        async loadPhysicalFile(inputFilePath, targetFilePath) {
+            const cached = physicalRoots.get(inputFilePath);
+            return cached?.targetFilePath === targetFilePath
+                ? cached.file
+                : readPhysicalFile(inputFilePath, targetFilePath);
         }
-    }
-    return dependenciesByName;
+    };
 }
 
 export function createResourceResolver(dependencies: ResourceResolverDependencies): ResourceResolver {
     const { dependencyScanner, fileManager } = dependencies;
 
+    async function readPhysicalFile(
+        inputFilePath: string,
+        targetFilePath: string
+    ): Promise<TransferableFileDescription> {
+        const isExecutable = await fileManager.isExecutable(inputFilePath);
+        return { inputFilePath, targetFilePath, content: await fileManager.readFile(inputFilePath), isExecutable };
+    }
+
     async function resolveWithPromotedDeclarations(
         options: ResourceResolveOptions,
         promotedDeclarationEntryFiles: readonly string[]
     ): Promise<ResolvedBundle> {
-        const normalized = resolveRootsAndSurface(options);
+        const locations = createBundleFileLocations(options.sourcesFolder);
         const resolvedDependencies = await resolveDependenciesForAllRoots(
-            { dependencyScanner, fileManager },
+            dependencyScanner,
             options,
-            promotedDeclarationEntryFiles
+            promotedDeclarationEntryFiles,
+            locations
         );
 
         const bundleFiles = combineAllBundleFiles(
-            options.sourcesFolder,
+            locations.sourcesFolder,
             resolvedDependencies.localFiles,
             options.additionalFiles
         );
 
-        const contents = await Promise.all(
-            bundleFiles.map(async function (bundleFile): Promise<ResolvedContent> {
-                const fileDescription = await resolveFileDescription(
-                    fileManager,
-                    bundleFile,
-                    options.mainPackageManifest
-                );
+        const loader = createRootFileLoader(readPhysicalFile, options.mainPackageManifest);
+        const roots = resolvedDependencies.loadRoots(loader.loadRoot);
+        const contents = Promise.all(bundleFiles.map(async function (bundleFile) {
+            return resolveBundleContent(loader.loadPhysicalFile, bundleFile, options.mainPackageManifest);
+        }));
+        const [ resolvedContents, resolvedRoots ] = await Promise.all([ contents, roots ]);
 
-                return {
-                    fileDescription,
-                    directDependencies: bundleFile.directDependencies,
-                    moduleReferences: bundleFile.moduleReferences,
-                    project: bundleFile.project,
-                    isExplicitlyIncluded: bundleFile.isExplicitlyIncluded,
-                    ...bundleFile.isGeneratedManifest ? { isGeneratedManifest: true } : {}
-                };
-            })
-        );
-
-        const targetByInputPath = targetPathByInputPath(contents);
         return {
-            contents,
+            contents: resolvedContents,
             name: options.name,
             exportPackageManifest: options.exportPackageManifest,
-            surface: normalized.surface,
-            externalDependencies: externalDependenciesWithTargetPaths(
-                resolvedDependencies.externalDependencies,
-                targetByInputPath
-            ),
-            roots: buildResolvedRoots(normalized, contents)
+            surface: options.surface,
+            externalDependencies: resolvedDependencies.externalDependencies,
+            roots: resolvedRoots
         };
     }
 
@@ -217,9 +196,9 @@ export function createResourceResolver(dependencies: ResourceResolverDependencie
 
         resolveWithPromotedDeclarations,
 
-        async resolveWithPromotedDeclarationCompanions(options, substitutedInputFilePaths) {
+        async resolveWithPromotedDeclarationCompanions(options, promotions) {
             const promotedDeclarationEntryFiles = hasDeclarationRoots(options)
-                ? await findReadableDeclarationCompanions(fileManager, substitutedInputFilePaths)
+                ? await findReadableDeclarationCompanions(fileManager, promotions)
                 : [];
             return await resolveWithPromotedDeclarations(options, promotedDeclarationEntryFiles);
         }

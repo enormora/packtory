@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import path from 'node:path';
 import { suite, test } from 'mocha';
-import { InMemoryFileSystemHost, type FileSystemHost } from 'ts-morph';
+import { createInMemoryFileSystemHost } from '../test-libraries/delegating-file-system-host.ts';
 import { createFakeFileManager } from '../test-libraries/fake-file-manager.ts';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import {
@@ -16,16 +16,25 @@ import {
     type CompilerInputs
 } from './compiler-inputs.ts';
 
-function invoke(host: FileSystemHost, method: string, parameters: readonly unknown[]): unknown {
-    const member: unknown = Reflect.get(host, method);
-    if (typeof member !== 'function') {
-        throw new TypeError('Expected a host method');
-    }
-    return Reflect.apply(member, host, parameters);
+const synchronousReads = [
+    'readFileSync',
+    'fileExistsSync',
+    'directoryExistsSync',
+    'readDirSync',
+    'realpathSync'
+] as const;
+
+function readCompilerInput(
+    observation: CompilerInputObservation,
+    method: (typeof synchronousReads)[number],
+    filePath: string
+): void {
+    observation.fileSystemHost[method](filePath);
 }
+
 function observeDirectory(workspace: InMemoryCompilerWorkspace, folder: string): CompilerInputs {
     const observed = observeCompilerInputs(workspace.fileSystemHost);
-    invoke(observed.fileSystemHost, 'readDirSync', [ folder ]);
+    readCompilerInput(observed, 'readDirSync', folder);
     const snapshot = observed.snapshot() ?? undefined;
     assertDefined(snapshot);
     assert.strictEqual(compilerInputsSchema.safeParse(snapshot).success, true);
@@ -38,7 +47,7 @@ type SourceObservation = {
 async function observeSource(workspace: InMemoryCompilerWorkspace): Promise<SourceObservation> {
     const file = await workspace.write('source.js', 'first');
     const observed = observeCompilerInputs(workspace.fileSystemHost);
-    invoke(observed.fileSystemHost, 'readFileSync', [ file ]);
+    readCompilerInput(observed, 'readFileSync', file);
     return {
         file,
         observed
@@ -46,7 +55,7 @@ async function observeSource(workspace: InMemoryCompilerWorkspace): Promise<Sour
 }
 
 suite('compiler input freshness', function () {
-    suite('unsupported metadata and symlink changes', function () {
+    suite('filesystem failures and writes', function () {
         test('rejects previously readable inputs after a filesystem failure', async function () {
             await withInMemoryCompilerWorkspace(async function (workspace) {
                 const {
@@ -75,50 +84,6 @@ suite('compiler input freshness', function () {
                 assert.deepStrictEqual(observed.snapshot(), []);
             });
         });
-
-        test('preserves invalid-path errors without recording invalid compiler inputs', function () {
-            const observed = observeCompilerInputs(new InMemoryFileSystemHost());
-            assert.throws(function () {
-                invoke(observed.fileSystemHost, 'fileExistsSync', []);
-            }, TypeError);
-            assert.deepStrictEqual(observed.snapshot(), []);
-        });
-
-        test('declines reuse when a host returns source contents as binary data', function () {
-            const content = Buffer.from('export const value = 1;');
-            const host = new Proxy(new InMemoryFileSystemHost(), {
-                get(target, property) {
-                    return property === 'readFileSync'
-                        ? function () {
-                            return content;
-                        }
-                        : Reflect.get(target, property) as unknown;
-                }
-            });
-            const observed = observeCompilerInputs(host);
-            assert.strictEqual(invoke(observed.fileSystemHost, 'readFileSync', [ '/source.js' ]), content);
-            assert.strictEqual(observed.snapshot(), null);
-        });
-
-        test('preserves host results when their metadata cannot be cached', function () {
-            const entries = [ {
-                name: '/virtual/file',
-                isDirectory: false,
-                isSymlink: false
-            } ];
-            const host = new Proxy(new InMemoryFileSystemHost(), {
-                get(target, property) {
-                    return property === 'readDirSync'
-                        ? function () {
-                            return entries;
-                        }
-                        : Reflect.get(target, property) as unknown;
-                }
-            });
-            const observed = observeCompilerInputs(host);
-            assert.strictEqual(invoke(observed.fileSystemHost, 'readDirSync', [ '/virtual' ]), entries);
-            assert.strictEqual(observed.snapshot(), null);
-        });
     });
 
     test('compares directory contents independently of enumeration order', async function () {
@@ -137,14 +102,12 @@ suite('compiler input freshness', function () {
             );
         });
     });
-    for (const method of [ 'readFileSync', 'fileExistsSync', 'directoryExistsSync', 'readDirSync', 'realpathSync' ]) {
+    for (const method of synchronousReads) {
         test(`validates the observed ${method} result`, async function () {
             await withInMemoryCompilerWorkspace(async function (workspace) {
                 const file = await workspace.write('source.js', 'export const value = 1;');
                 const observed = observeCompilerInputs(workspace.fileSystemHost);
-                invoke(observed.fileSystemHost, method, [
-                    method.toLowerCase().includes('dir') ? workspace.folder : file
-                ]);
+                readCompilerInput(observed, method, method.toLowerCase().includes('dir') ? workspace.folder : file);
                 const snapshot = observed.snapshot() ?? undefined;
                 assertDefined(snapshot);
                 assert.strictEqual(snapshot.length, 1);
@@ -158,8 +121,8 @@ suite('compiler input freshness', function () {
             const {
                 observed
             } = await observeSource(workspace);
-            invoke(observed.fileSystemHost, 'fileExistsSync', [ path.join(workspace.folder, 'missing.js') ]);
-            invoke(observed.fileSystemHost, 'directoryExistsSync', [ path.join(workspace.folder, 'missing') ]);
+            readCompilerInput(observed, 'fileExistsSync', path.join(workspace.folder, 'missing.js'));
+            readCompilerInput(observed, 'directoryExistsSync', path.join(workspace.folder, 'missing'));
             await workspace.write('source.js', 'second');
             const snapshot = observed.snapshot() ?? undefined;
             assertDefined(snapshot);
@@ -174,7 +137,7 @@ suite('compiler input freshness', function () {
                 observed
             } = await observeSource(workspace);
             await workspace.write('source.js', 'second');
-            invoke(observed.fileSystemHost, 'readFileSync', [ file ]);
+            readCompilerInput(observed, 'readFileSync', file);
             assert.strictEqual(observed.snapshot(), null);
         });
     });
@@ -184,7 +147,7 @@ suite('compiler input freshness', function () {
             const file = path.join(workspace.folder, 'missing.js');
             const observed = observeCompilerInputs(workspace.fileSystemHost);
             assert.throws(function () {
-                invoke(observed.fileSystemHost, 'readFileSync', [ file ]);
+                readCompilerInput(observed, 'readFileSync', file);
             }, /not found/u);
             const snapshot = observed.snapshot() ?? undefined;
             assertDefined(snapshot);
@@ -195,32 +158,31 @@ suite('compiler input freshness', function () {
     });
 
     suite('unsupported observations', function () {
-        for (const method of [ 'readFile', 'fileExists', 'directoryExists' ]) {
+        for (const method of [ 'readFile', 'fileExists', 'directoryExists' ] as const) {
             test(`declines reuse for asynchronous ${method}`, async function () {
                 await withInMemoryCompilerWorkspace(async function (workspace) {
                     const file = await workspace.write('source.js', 'first');
                     const observed = observeCompilerInputs(workspace.fileSystemHost);
-                    const parameters = [ method.toLowerCase().includes('dir') ? workspace.folder : file ];
+                    const filePath = method === 'directoryExists' ? workspace.folder : file;
                     assert.deepStrictEqual(
-                        await invoke(observed.fileSystemHost, method, parameters),
-                        await invoke(workspace.fileSystemHost, method, parameters)
+                        await observed.fileSystemHost[method](filePath),
+                        await workspace.fileSystemHost[method](filePath)
                     );
                     assert.strictEqual(observed.snapshot(), null);
                 });
             });
         }
-        for (const method of [ 'glob', 'globSync' ]) {
+        for (const method of [ 'glob', 'globSync' ] as const) {
             test(`declines reuse for ${method} observations`, async function () {
                 await withInMemoryCompilerWorkspace(async function (workspace) {
                     await workspace.write('source.js', 'first');
                     const observed = observeCompilerInputs(workspace.fileSystemHost);
-                    assert.strictEqual(Reflect.get(observed.fileSystemHost, 'missing-property'), undefined);
                     assert.strictEqual(
                         observed.fileSystemHost.isCaseSensitive(),
                         workspace.fileSystemHost.isCaseSensitive()
                     );
                     assert.deepStrictEqual(observed.snapshot(), []);
-                    await invoke(observed.fileSystemHost, method, [ [ `${workspace.folder}/*.js` ] ]);
+                    await observed.fileSystemHost[method]([ `${workspace.folder}/*.js` ]);
                     assert.strictEqual(observed.snapshot(), null);
                 });
             });
@@ -229,24 +191,18 @@ suite('compiler input freshness', function () {
 
     suite('recorded observations', function () {
         test('records symlink target existence independently of its directory entry', function () {
-            const host = new Proxy(new InMemoryFileSystemHost(), {
-                get(target, property) {
-                    if (property === 'readDirSync') {
-                        return function () {
+            const host = createInMemoryFileSystemHost({
+                readDirSync() {
                             return [ {
                                 name: '/virtual/link.js',
                                 isFile: true,
                                 isDirectory: false,
                                 isSymlink: true
                             } ];
-                        };
-                    }
-                    const member: unknown = Reflect.get(target, property);
-                    return member;
                 }
             });
             const observed = observeCompilerInputs(host);
-            invoke(observed.fileSystemHost, 'readDirSync', [ '/virtual' ]);
+            readCompilerInput(observed, 'readDirSync', '/virtual');
             assert.deepStrictEqual(observed.snapshot(), [ {
                 operation: 'fileExists',
                 filePath: '/virtual/link.js',

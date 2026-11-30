@@ -7,7 +7,11 @@ import {
     type InMemoryCompilerWorkspace
 } from '../../test-libraries/in-memory-compiler-workspace.ts';
 import { createProjectWithUntrackedInputs } from '../../test-libraries/compiler-workspace.ts';
-import { createDeclarationValidation, type DeclarationValidation } from './declaration-validation.ts';
+import {
+    createDeclarationValidation,
+    type DeclarationValidation,
+    type ValidationDependencies
+} from './declaration-validation.ts';
 
 const manifest = '{"name":"example","version":"1.0.0","types":"./index.d.ts"}';
 type ValidationFixture = {
@@ -22,8 +26,11 @@ async function withValidation(run: (fixture: ValidationFixture) => Promise<void>
         const published = checkPublishedPackage('example', manifest, {
             'index.d.ts': 'export declare const value: number;'
         });
-        const dependencies = {
+        const dependencies: ValidationDependencies = {
             ...workspace,
+            createProject(options) {
+                return new workspace.Project(options);
+            },
             packageResolutionBaseFolder: workspace.folder
         };
         await run({
@@ -48,10 +55,13 @@ suite('reusable declaration validation', function () {
     test('recomputes unsupported compiler observations without persisting them', async function () {
         await withValidation(async function (fixture) {
             let writes = 0;
+            const Project = createProjectWithUntrackedInputs(fixture.workspace.Project);
             const validate = createDeclarationValidation({
                 ...fixture.workspace,
                 packageResolutionBaseFolder: fixture.workspace.folder,
-                Project: createProjectWithUntrackedInputs(fixture.workspace.Project),
+                createProject(options) {
+                    return new Project(options);
+                },
                 storage: {
                     read: fixture.workspace.storage.read,
                     async write() {

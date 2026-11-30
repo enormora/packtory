@@ -1,4 +1,5 @@
 import assert from 'node:assert';
+import type { Except } from 'type-fest';
 import { fake, type SinonSpy } from 'sinon';
 import { Result } from 'true-myth';
 import type { PullRequestChangedFile, PullRequestLogEngine } from '../changelog/pull-request-log.ts';
@@ -6,11 +7,21 @@ import {
     runReleaseHandler,
     type ReleaseHandlerDependencies
 } from '../command-line-interface/runner/release-handler.ts';
-import type { BuildAndPublishResult } from '../packtory/package-processor.ts';
-import type { Packtory, ReleasePlanOutcome, ReleasePlanPackage, ReleasePlanResult } from '../packtory/packtory.ts';
-import { createReleasePlanOutcome } from './changelog-handler-fixtures.ts';
-import { createBuildReportFixture } from './preview-fixtures.ts';
+import type {
+    Packtory,
+    PublishAllResult,
+    ReleasePlanOutcome,
+    ReleasePlanPackage,
+    ReleasePlanResult
+} from '../packtory/packtory.ts';
+import { createBuildReportFixture, createBuildResultFixture } from './preview-fixtures.ts';
 import { createGitHubReleaseClientFixture } from './runner-test-support.ts';
+import {
+    releasePlanArtifactsFixture,
+    type ReleasePlanPackageOverrides
+} from './release-plan-artifact-fixtures.ts';
+
+type BuildAndPublishResult = Extract<PublishAllResult, { readonly isOk: true; }>['value'][number];
 
 export const validConfiguration = {
     packages: [
@@ -25,48 +36,54 @@ export const validConfiguration = {
     changelog: { outputs: [ { kind: 'github-release' } ] }
 } as const;
 
-export function releasePackage(overrides: Partial<ReleasePlanPackage> = {}): ReleasePlanPackage {
+export function releasePackage(overrides: ReleasePlanPackageOverrides = {}): ReleasePlanPackage {
     return {
         name: 'package-a',
-        previousVersion: '1.0.0',
         nextVersion: '1.0.1',
-        artifactState: 'changed',
         releaseClassification: 'substantive',
-        changed: true,
-        previousGitHead: 'old-head',
         currentGitHead: 'release-head',
-        latestRegistryMetadata: { version: '1.0.0', publishedAt: undefined, gitHead: 'old-head' },
         artifactFiles: [ 'index.js' ],
-        changedArtifactFiles: [ 'index.js' ],
         sourceFiles: [ 'source/package-a/index.ts' ],
         changelogDependencyNames: [],
         changelogDependencyUpdates: [],
         changelogSourceFiles: [ 'source/package-a/index.ts' ],
-        ...overrides
+        ...overrides,
+        ...releasePlanArtifactsFixture(overrides, {
+            latestRegistryMetadata: { version: '1.0.0', gitHead: 'old-head', publishedAt: undefined },
+            changedArtifactFiles: [ 'index.js' ]
+        })
     };
 }
 
-export function currentHeadPublishedPackage(overrides: Partial<ReleasePlanPackage> = {}): ReleasePlanPackage {
+export function currentHeadPublishedPackage(
+    overrides: Except<ReleasePlanPackageOverrides, 'artifactState' | 'changedArtifactFiles'> = {}
+): ReleasePlanPackage {
     return releasePackage({
+        ...overrides,
         artifactState: 'unchanged',
-        changed: false,
-        latestRegistryMetadata: { version: '1.0.1', publishedAt: undefined, gitHead: 'release-head' },
-        ...overrides
+        latestRegistryMetadata: overrides.latestRegistryMetadata ?? {
+            version: '1.0.1',
+            publishedAt: undefined,
+            gitHead: 'release-head'
+        }
     });
 }
 
+function releasePlanOutcomeFrom(result: ReleasePlanResult): ReleasePlanOutcome {
+    return {
+        result,
+        getReport() {
+            return createBuildReportFixture();
+        }
+    };
+}
+
 function releasePlanOutcome(packages: readonly ReleasePlanPackage[]): ReleasePlanOutcome {
-    return createReleasePlanOutcome(Result.ok({ packages }));
+    return releasePlanOutcomeFrom(Result.ok({ packages }));
 }
 
 export function publishResult(name: string, version: string): BuildAndPublishResult {
-    return {
-        status: 'new-version',
-        bundle: { name, version },
-        publication: { type: 'published' },
-        extraFiles: [],
-        previousReleaseArtifacts: { isJust: false }
-    } as unknown as BuildAndPublishResult;
+    return createBuildResultFixture({ packageName: name, version, publication: { type: 'published' } });
 }
 
 export function successfulPublish(results: readonly BuildAndPublishResult[]): SinonSpy {
@@ -108,7 +125,7 @@ export function failedPartialPublish(): SinonSpy {
 
 export function failedReleasePlan(): SinonSpy {
     return fake.resolves(
-        createReleasePlanOutcome(
+        releasePlanOutcomeFrom(
             Result.err({ type: 'configuration', issues: [ 'invalid release plan' ] }) as ReleasePlanResult
         )
     );
@@ -168,14 +185,13 @@ function createPlanRelease(packages: readonly ReleasePlanPackage[]): SinonSpy {
     return fake.resolves(releasePlanOutcome(packages));
 }
 
-async function unusedPacktoryMethod(): Promise<never> {
-    throw new Error('unused packtory method');
-}
-
 function createPacktory(
     buildAndPublishAll: SinonSpy,
     planReleaseAgainstLatestPublished: SinonSpy
 ): Packtory {
+    async function unusedPacktoryMethod(): Promise<never> {
+        throw new Error('unused packtory method');
+    }
     return {
         analyzeReleaseAgainstLatestPublished: unusedPacktoryMethod,
         buildAndPublishAll,

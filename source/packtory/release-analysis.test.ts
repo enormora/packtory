@@ -1,9 +1,9 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { Maybe } from 'true-myth';
 import type { FileDescription } from '../file-manager/file-description.ts';
+import { publishedReleaseArtifactsFixture } from '../test-libraries/published-release-artifact-fixtures.ts';
 import { createBuildResultFixture } from '../test-libraries/preview-fixtures.ts';
-import type { BuildAndPublishResult } from './package-processor.ts';
+import type { BuildAndPublishResult } from './package-publication.ts';
 import { classifyPackageRelease, summarizeReleaseAnalysis } from './release-analysis.ts';
 
 function file(filePath: string, content: string): FileDescription {
@@ -27,7 +27,7 @@ function buildResultWithPublishedFiles(
     return createBuildResultFixture({
         status,
         packageName: 'package-a',
-        previousReleaseArtifacts: Maybe.just({
+        previousReleaseArtifacts: publishedReleaseArtifactsFixture({
             version: '1.0.0',
             publishedAt,
             gitHead: undefined,

@@ -1,22 +1,108 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import {
+    bundleResource,
+    externalDependencyAtPaths,
+    generatedManifestResource
+} from '../test-libraries/bundle-fixtures.ts';
 import type { TransferableFileDescription } from '../file-manager/file-description.ts';
-import { createGraphFromResolvedBundle } from './resource-graph.ts';
+import { createGraphFromResolvedBundle, type ResourceGraph } from './resource-graph.ts';
 
-function createFileDescription(inputFilePath: string, content: string): TransferableFileDescription {
+function createFileDescription(inputFilePath: string): TransferableFileDescription {
     const targetFilePath = inputFilePath.slice(1);
 
     return {
         inputFilePath,
         targetFilePath,
-        content,
+        content: '',
         isExecutable: false
     };
 }
 
-const entryDescription = createFileDescription('/entry.js', '');
+const entryDescription = createFileDescription('/entry.js');
 
 suite('resource-graph', function () {
+    test('binds edges and module references to the last owner of an asset target', function () {
+        const reference = {
+            type: 'local-asset',
+            sourceSpecifier: './data.json',
+            emittedSpecifier: './data.json',
+            targetFilePath: 'data.json'
+        } as const;
+        const entry = bundleResource('/entry.js', {
+            directDependencies: new Set([ 'data.json', 'missing.json' ]),
+            moduleReferences: [ reference ]
+        });
+        const graph = createGraphFromResolvedBundle({
+            name: 'package-a',
+            contents: [
+                entry,
+                bundleResource('/data.json', { targetFilePath: 'data.json', content: '{"original":true}' }),
+                bundleResource('/override.json', {
+                    targetFilePath: 'data.json',
+                    content: '{"override":true}',
+                    isExplicitlyIncluded: true
+                })
+            ],
+            roots: { main: { javaScript: entry.fileDescription } },
+            surface: { mode: 'implicit', defaultModuleRoot: 'main' },
+            externalDependencies: new Map()
+        });
+
+        const visited: Parameters<Parameters<ResourceGraph['traverse']>[0]>[0][] = [];
+        graph.traverse(function (node) {
+            visited.push(node);
+        });
+        const root = visited.find(function ({ identifier }) {
+            return identifier === '/entry.js';
+        });
+
+        assert.deepStrictEqual({
+            directDependencies: root?.adjacentNodeIdentifiers,
+            moduleReferences: root?.data.moduleReferences
+        }, {
+            directDependencies: new Set([ '/override.json' ]),
+            moduleReferences: [ { artifactReference: reference, replacementSourcePath: '/override.json' } ]
+        });
+    });
+
+    test('visits shared and cyclic references once in breadth-first order', function () {
+        const entry = bundleResource('/entry.js', { directDependencies: new Set([ 'left.js', 'right.js' ]) });
+        const graph = createGraphFromResolvedBundle({
+            name: 'package-a',
+            contents: [
+                entry,
+                bundleResource('/left.js', { directDependencies: new Set([ 'shared.js', 'right.js' ]) }),
+                bundleResource('/right.js', { directDependencies: new Set([ 'shared.js', 'left.js' ]) }),
+                bundleResource('/shared.js')
+            ],
+            roots: { main: { javaScript: entry.fileDescription } },
+            surface: { mode: 'implicit', defaultModuleRoot: 'main' },
+            externalDependencies: new Map()
+        });
+
+        const visited: string[] = [];
+        graph.traverse(function ({ identifier }) {
+            visited.push(identifier);
+        });
+
+        assert.deepStrictEqual(visited, [ '/entry.js', '/left.js', '/right.js', '/shared.js' ]);
+    });
+
+    test('rejects one input file registered under multiple targets', function () {
+        const original = bundleResource('/data.json');
+        const copy = bundleResource('/data.json', { isExplicitlyIncluded: true, targetFilePath: 'copy.json' });
+        assert.throws(function () {
+            return createGraphFromResolvedBundle({
+                name: 'package-a',
+                contents: [ original, copy ],
+                roots: { main: { json: original.fileDescription } },
+                surface: { mode: 'implicit', defaultModuleRoot: 'main' },
+                externalDependencies: new Map()
+            });
+        }, { message: 'Node with id "/data.json" already exists' });
+    });
+
     test('createGraphFromResolvedBundle() keeps only external dependencies referenced by each resource', function () {
         const root = {
             javaScript: entryDescription
@@ -31,7 +117,7 @@ suite('resource-graph', function () {
                     isExplicitlyIncluded: false
                 },
                 {
-                    fileDescription: createFileDescription('/other.js', ''),
+                    fileDescription: createFileDescription('/other.js'),
                     directDependencies: new Set(),
                     moduleReferences: [],
                     isExplicitlyIncluded: false
@@ -40,12 +126,12 @@ suite('resource-graph', function () {
             roots: { main: root },
             surface: { mode: 'implicit', defaultModuleRoot: 'main' } as const,
             externalDependencies: new Map([
-                [ 'left-pad', { name: 'left-pad', referencedFrom: [ 'entry.js' ] as const } ],
+                [ 'left-pad', externalDependencyAtPaths('left-pad', [ 'entry.js' ]) ],
                 [
                     'referenced',
                     {
                         name: 'referenced',
-                        referencedFrom: [ '/entry.js', '/other.js' ],
+
                         references: [
                             {
                                 targetFilePath: 'entry.js',
@@ -64,7 +150,7 @@ suite('resource-graph', function () {
                     'stale-reference',
                     {
                         name: 'stale-reference',
-                        referencedFrom: [ 'entry.js' ],
+
                         references: [
                             {
                                 targetFilePath: 'not-entry.js',
@@ -74,15 +160,15 @@ suite('resource-graph', function () {
                         ]
                     }
                 ],
-                [ 'unused', { name: 'unused', referencedFrom: [ 'not-used.js' ] as const } ]
+                [ 'unused', externalDependencyAtPaths('unused', [ 'not-used.js' ]) ]
             ])
         });
         const visited: {
             readonly identifier: string;
-            readonly externalDependencies: readonly { readonly name: string; }[];
+            readonly externalDependencies: readonly { readonly name: string; }[] | undefined;
         }[] = [];
 
-        graph.visitBreadthFirstSearch('/entry.js', function (node) {
+        graph.traverse(function (node) {
             visited.push({ identifier: node.identifier, externalDependencies: node.data.externalDependencies });
         });
 
@@ -116,13 +202,7 @@ suite('resource-graph', function () {
                     moduleReferences: [],
                     isExplicitlyIncluded: false
                 },
-                {
-                    fileDescription: createFileDescription('/package.json', '{}'),
-                    directDependencies: new Set(),
-                    moduleReferences: [],
-                    isExplicitlyIncluded: false,
-                    isGeneratedManifest: true
-                }
+                generatedManifestResource('/package.json', '{}')
             ],
             roots: { main: root },
             surface: { mode: 'implicit', defaultModuleRoot: 'main' } as const,
@@ -130,7 +210,7 @@ suite('resource-graph', function () {
         });
         const manifestNodeData: { readonly isGeneratedManifest?: true | undefined; }[] = [];
 
-        graph.visitBreadthFirstSearch('/entry.js', function (node) {
+        graph.traverse(function (node) {
             if (node.identifier === '/package.json') {
                 manifestNodeData.push(node.data);
             }
@@ -144,11 +224,9 @@ suite('resource-graph', function () {
                     inputFilePath: '/package.json',
                     targetFilePath: 'package.json'
                 },
-                externalDependencies: [],
                 isExplicitlyIncluded: false,
                 isGeneratedManifest: true,
-                moduleReferences: [],
-                project: undefined
+                moduleReferences: []
             }
         ]);
     });

@@ -1,13 +1,21 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { plainRoot, rootWithSource, shebangRoot } from '../test-libraries/package-surface-fixtures.ts';
-import { buildExplicitExecutableField } from './explicit-executable.ts';
-import type { ExplicitSurface } from './package-shape.ts';
+import { bindManifestSurface } from './manifest-surface.ts';
+import type { BundleLike, ExplicitSurface } from './package-shape.ts';
+import { buildExplicitExecutableField as renderSurface } from './explicit-executable.ts';
 
 const commandLineInterfaceExecutable: ExplicitSurface = {
     mode: 'explicit',
     packageInterface: { executables: [ { root: 'commandLineInterface', name: 'package-a' } ] }
 };
+
+function buildExplicitExecutableField(
+    bundle: Pick<BundleLike, 'name' | 'roots'>,
+    surface: ExplicitSurface
+): ReturnType<typeof renderSurface> {
+    return renderSurface(bundle.name, bindManifestSurface({ ...bundle, surface }));
+}
 
 suite('explicit-bin', function () {
     test('rejects JSON and declaration-only roots as executable targets', function () {
@@ -44,7 +52,10 @@ suite('explicit-bin', function () {
             packageInterface: { modules: [ { root: 'main', export: '.' } ] }
         };
 
-        assert.strictEqual(buildExplicitExecutableField({ name: 'package-a', roots: {} }, modulesOnly), undefined);
+        assert.strictEqual(
+            buildExplicitExecutableField({ name: 'package-a', roots: { main: plainRoot('index.js') } }, modulesOnly),
+            undefined
+        );
     });
 
     test("maps a single bin to the root's import target", function () {

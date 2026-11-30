@@ -1,13 +1,13 @@
-import type { PreviewPackage } from '../preview/preview-package.ts';
+import type { EliminatedSourceFile } from '../../progress/progress-broadcaster.ts';
 import { escapeHypertextMarkupLanguage } from './hypertext-markup-language-escaping.ts';
 import { formatBytes } from './hypertext-markup-language-primitives.ts';
 
-export function renderEliminatedFiles(previewPackage: PreviewPackage): string {
-    if (previewPackage.eliminatedSourceFiles.length === 0) {
+export function renderEliminatedFiles(eliminatedSourceFiles: readonly EliminatedSourceFile[]): string {
+    if (eliminatedSourceFiles.length === 0) {
         return '';
     }
     let items = '';
-    for (const file of previewPackage.eliminatedSourceFiles) {
+    for (const file of eliminatedSourceFiles) {
         items += `<li><code>${escapeHypertextMarkupLanguage(file.path)}</code> <span class="tree-meta">${
             escapeHypertextMarkupLanguage(formatBytes(file.sourceBytes))
         }</span></li>`;

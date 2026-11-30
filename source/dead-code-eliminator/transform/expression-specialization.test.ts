@@ -13,7 +13,7 @@ function preparedResource(content: string): LoadedCodeResource {
     const [ loaded ] = loadResources(createProject, [ {
         ...bundleResource('/source/index.js', { content, targetFilePath: 'index.js' }),
         isSubstituted: false
-    } ], undefined);
+    } ], []);
     if (loaded?.sourceFile === undefined) {
         assert.fail('Expected a runtime source');
     }
@@ -37,7 +37,7 @@ suite('prepared source mappings', function () {
         assert.strictEqual(output.includes('identity'), false);
         assert.strictEqual(output.includes('(0, {answer:42})'), true);
         assert.strictEqual(
-            result.transforms.reduce<number | undefined>(function (offset, { textTransform }) {
+            result.transforms.reduce<number | undefined>(function (offset, textTransform) {
                 return translateGeneratedOffset(offset ?? assert.fail('Missing retained offset'), textTransform.atoms);
             }, content.indexOf('answer')),
             output.indexOf('answer')
@@ -56,13 +56,13 @@ suite('prepared source mappings', function () {
             classifySideEffects,
             trace: undefined
         });
-        const firstTransform = result.transforms[0]?.textTransform ?? assert.fail('Missing transformation');
+        const firstTransform = result.transforms[0] ?? assert.fail('Missing transformation');
         assert.strictEqual(result.resource.fileDescription.content.includes('compute'), false);
         assert.strictEqual(result.resource.fileDescription.content.includes('unreachable'), false);
         assert.strictEqual(result.resource.fileDescription.content.includes('(42)'), true);
         assert.strictEqual(firstTransform.originalCode, content);
         assert.strictEqual(
-            result.transforms.reduce<number | undefined>(function (offset, { textTransform }) {
+            result.transforms.reduce<number | undefined>(function (offset, textTransform) {
                 return translateGeneratedOffset(offset ?? assert.fail('Missing retained offset'), textTransform.atoms);
             }, content.indexOf('tail')),
             result.resource.fileDescription.content.indexOf('tail')

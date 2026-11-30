@@ -12,6 +12,7 @@ import {
 } from 'ts-morph';
 import { errorMessage } from '../../common/error-normalization.ts';
 import type { FileManager } from '../../file-manager/file-manager.ts';
+import type { ExecutableField } from '../../package-surface/package-shape.ts';
 import {
     executableTargetsFromExecutableField,
     runtimeExportsFromExportsField
@@ -86,7 +87,7 @@ type RuntimeNames = {
 };
 
 type Manifest = {
-    readonly bin: unknown;
+    readonly bin: ExecutableField | undefined;
     readonly exports: unknown;
     readonly name: string;
     readonly types: unknown;
@@ -98,13 +99,27 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
     return typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype;
 }
 
+function executableFieldFromManifest(value: unknown): ExecutableField | undefined {
+    if (typeof value === 'string') {
+        return value;
+    }
+    if (!isRecord(value)) {
+        return undefined;
+    }
+    return Object.fromEntries(
+        Object.entries(value).flatMap(function ([ name, target ]) {
+            return typeof target === 'string' ? [ [ name, target ] as const ] : [];
+        })
+    );
+}
+
 function parseManifest(content: string, manifestPath: string): Manifest {
     const parsed: unknown = JSON.parse(content);
     if (!isRecord(parsed) || typeof parsed.name !== 'string') {
         throw new Error(`Package manifest "${manifestPath}" is missing a string name`);
     }
     return {
-        bin: parsed.bin,
+        bin: executableFieldFromManifest(parsed.bin),
         exports: parsed.exports,
         name: parsed.name,
         types: parsed.types

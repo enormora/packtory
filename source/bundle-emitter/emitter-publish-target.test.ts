@@ -132,10 +132,7 @@ suite('emitter publish target verification', function () {
             bundle: versionedNamedBundle()
         });
 
-        assert.deepStrictEqual(result, {
-            alreadyPublished: false,
-            publishedArtifacts: Maybe.nothing()
-        });
+        assert.deepStrictEqual(result, Maybe.nothing());
         assert.strictEqual(fetchTarball.callCount, 0);
         assert.strictEqual(collectContents.callCount, 0);
     });
@@ -145,11 +142,8 @@ suite('emitter publish target verification', function () {
         const collectContents = fake.returns([]);
         const result = await verifyTarget({ metadata: targetReleaseMetadata, fetchTarball, collectContents });
 
-        assert.strictEqual(result.alreadyPublished, true);
-        if (result.publishedArtifacts.isNothing) {
-            assert.fail('expected exact published artifacts');
-        }
-        assert.deepStrictEqual(result.publishedArtifacts.value, {
+        assert.ok(result.isJust, 'expected exact published artifacts');
+        assert.deepStrictEqual(result.value, {
             version: '1.2.4',
             publishedAt,
             gitHead: undefined,

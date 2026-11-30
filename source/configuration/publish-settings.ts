@@ -33,5 +33,11 @@ const publishSettingsVariantsSchema = z.discriminatedUnion('access', [
 ]);
 export const publishSettingsSchema = z.readonly(publishSettingsVariantsSchema);
 
-export type PublishSettings = z.infer<typeof publishSettingsSchema>;
-export type PublicPublishSettings = Extract<PublishSettings, { readonly access: 'public'; }>;
+type ParsedPublishSettings = z.infer<typeof publishSettingsSchema>;
+
+export type PublicPublishSettings = Extract<ParsedPublishSettings, { readonly access: 'public'; }>;
+type RestrictedPublishSettings = Extract<ParsedPublishSettings, { readonly access: 'restricted'; }> & {
+    readonly provenance?: never;
+};
+
+export type PublishSettings = PublicPublishSettings | RestrictedPublishSettings;

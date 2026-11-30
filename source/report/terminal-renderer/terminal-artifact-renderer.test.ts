@@ -26,6 +26,7 @@ suite('terminal-artifact-renderer', function () {
                 sizeBytes: 42,
                 kind: 'source',
                 status: 'changed',
+                sourcePath: '/workspace/source/index.js',
                 badges: [ 'import-path-rewrite' ]
             }
         };
@@ -39,7 +40,14 @@ suite('terminal-artifact-renderer', function () {
             name: 'file.txt',
             path: 'file.txt',
             depth: 0,
-            artifact: { path: 'file.txt', sizeBytes: 0, kind: 'additional', status: 'unchanged', badges: [] }
+            artifact: {
+                path: 'file.txt',
+                sizeBytes: 0,
+                kind: 'additional',
+                sourcePath: '/workspace/file.txt',
+                status: 'unchanged',
+                badges: []
+            }
         };
 
         assert.strictEqual(renderArtifactNode(node, colors()).endsWith(' '), false);

@@ -9,7 +9,9 @@ import {
     resolvedPackagesFor,
     validatedReleaseConfigurationFor
 } from '../test-libraries/release-orchestrator-fixtures.ts';
+import { resolvePartialFailure } from './packtory-results.ts';
 import { prepareRelease } from './prepared-release.ts';
+import { completedPackageAnalysis } from './stages/package-analysis-stage.ts';
 import { createScheduler } from './scheduler.ts';
 
 suite('prepared release', function () {
@@ -31,7 +33,7 @@ suite('prepared release', function () {
             dependencies,
             validatedReleaseConfigurationFor([ 'package-a' ]),
             async function (configuration) {
-                return Result.ok(resolvedPackagesFor(configuration));
+                return Result.ok(await resolvedPackagesFor(configuration));
             }
         );
         assert.strictEqual(prepared.isOk, true);
@@ -50,7 +52,7 @@ suite('prepared release', function () {
             dependencies,
             validatedReleaseConfigurationFor(names),
             async function (configuration) {
-                return Result.ok(resolvedPackagesFor(configuration));
+                return Result.ok(await resolvedPackagesFor(configuration));
             }
         );
         if (prepared.isErr) {
@@ -89,7 +91,7 @@ suite('prepared release', function () {
             dependencies,
             validatedReleaseConfigurationFor(names),
             async function (configuration) {
-                return Result.ok(resolvedPackagesFor(configuration));
+                return Result.ok(await resolvedPackagesFor(configuration));
             }
         );
         if (prepared.isErr) {
@@ -111,14 +113,12 @@ suite('prepared release', function () {
             dependencies,
             validatedReleaseConfigurationFor([ 'package-a', 'package-b' ]),
             async function (configuration) {
-                return Result.err({
-                    type: 'partial',
-                    error: {
-                        skipped: [],
-                        succeeded: resolvedPackagesFor(configuration).slice(0, 1),
-                        failures: [ failure ]
-                    }
-                });
+                const resolved = await resolvedPackagesFor(configuration);
+                return Result.err(resolvePartialFailure({
+                    skipped: [],
+                    succeeded: completedPackageAnalysis(resolved).generations.flat().slice(0, 1),
+                    failures: [ failure ]
+                }));
             }
         );
         assert.deepStrictEqual(

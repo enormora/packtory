@@ -1,21 +1,35 @@
-import { isString } from 'remeda';
-import type { PackageJson as PackageManifest, SetRequired } from 'type-fest';
+import type {
+    DistributedOmit,
+    Except,
+    JsonValue as JavaScriptObjectNotationValue,
+    PackageJson as PackageManifest,
+    SetRequired
+} from 'type-fest';
 import type { AdditionalPackageManifestAttributes, MainPackageManifest } from '../configuration/package-manifest.ts';
 import type { FileDescription, TransferableFileDescription } from '../file-manager/file-description.ts';
+import type { LinkedBundleResource } from '../linker/linked-bundle.ts';
+import type { ExecutableTargets } from '../package-surface/package-shape.ts';
 import type { PackageSurface } from '../package-surface/surface.ts';
 import type { RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
 
-export type PublishedPackageManifest = Readonly<SetRequired<PackageManifest, 'name' | 'version'>>;
 type PublishedImportsField = NonNullable<MainPackageManifest['imports']>;
+type PublishedDependencyVersions = Readonly<Record<string, string>>;
+type PublishedManifestFields = Readonly<
+    SetRequired<
+        Except<PackageManifest, 'bin' | 'dependencies' | 'imports' | 'optionalDependencies' | 'peerDependencies'>,
+        'name' | 'version'
+    >
+>;
+export type PublishedPackageManifest = PublishedManifestFields & {
+    readonly bin?: ExecutableTargets;
+    readonly dependencies?: PublishedDependencyVersions;
+    readonly imports?: PublishedImportsField;
+    readonly optionalDependencies?: JavaScriptObjectNotationValue;
+    readonly peerDependencies?: PublishedDependencyVersions;
+};
 type PublishedPackageExportsField = NonNullable<PackageManifest['exports']>;
 type PublishedSideEffectsField = readonly string[] | false | undefined;
-type PublishedPackageContent = {
-    readonly directDependencies: ReadonlySet<string>;
-    readonly fileDescription: TransferableFileDescription;
-    readonly isExplicitlyIncluded: boolean;
-    readonly isSubstituted: boolean;
-    readonly isGeneratedManifest?: true | undefined;
-};
+type PublishedPackageContent = DistributedOmit<LinkedBundleResource, 'moduleReferences'>;
 
 export type PublishedPackage = {
     readonly contents: readonly PublishedPackageContent[];
@@ -24,11 +38,11 @@ export type PublishedPackage = {
     readonly sideEffectsField: PublishedSideEffectsField;
     readonly surface: PackageSurface;
     readonly version: string;
-    readonly dependencies: Readonly<Record<string, string>>;
-    readonly peerDependencies: Readonly<Record<string, string>>;
+    readonly dependencies: PublishedDependencyVersions;
+    readonly peerDependencies: PublishedDependencyVersions;
     readonly importsField?: PublishedImportsField | undefined;
     readonly exportsField: PublishedPackageExportsField;
-    readonly executableField?: PackageManifest['bin'] | undefined;
+    readonly executableField?: ExecutableTargets | undefined;
     readonly additionalAttributes: AdditionalPackageManifestAttributes;
     readonly mainFile: FileDescription | TransferableFileDescription | undefined;
     readonly typesMainFile?: FileDescription | TransferableFileDescription | undefined;
@@ -62,12 +76,9 @@ export function explicitExecutableTargetPaths(
         return new Set<string>();
     }
 
-    const targets = isString(sourcePackage.executableField)
-        ? [ sourcePackage.executableField ]
-        : Object.values(sourcePackage.executableField).filter(isString);
     return new Set(
-        targets.map(function (target) {
-            return target.replace(/^\.\//u, '');
+        Object.values(sourcePackage.executableField).map(function (target) {
+            return target.slice('./'.length);
         })
     );
 }

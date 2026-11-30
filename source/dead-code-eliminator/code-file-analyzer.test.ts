@@ -17,9 +17,9 @@ function loadedCodeResource(content: string): LoadedCodeResource {
         },
         directDependencies: new Set<string>(),
         moduleReferences: [],
-        isExplicitlyIncluded: true,
+        isExplicitlyIncluded: false,
         isSubstituted: false
-    } ], undefined);
+    } ], []);
     if (loaded?.sourceFile === undefined) {
         assert.fail('Expected a code resource');
     }
@@ -35,7 +35,7 @@ function nonCodeResource(targetFilePath: string, content: string): LoadedResourc
                 content,
                 isExecutable: false
             },
-            directDependencies: new Set<string>(),
+            directDependencies: new Set<never>(),
             moduleReferences: [],
             isExplicitlyIncluded: true,
             isSubstituted: false
@@ -46,11 +46,16 @@ function nonCodeResource(targetFilePath: string, content: string): LoadedResourc
 
 const baseContext: AnalysisContext = {
     bundleName: 'package',
-    reachable: new Set<string>(),
-    survivingExports: new Map<string, ReadonlySet<string>>(),
     transformationsEnabled: false,
     classifySideEffects,
     trace: undefined
+};
+
+const transformationContext: AnalysisContext = {
+    ...baseContext,
+    transformationsEnabled: true,
+    reachable: new Set<string>(),
+    survivingExports: new Map<string, ReadonlySet<string>>()
 };
 
 suite('code-file-analyzer', function () {
@@ -101,7 +106,7 @@ suite('code-file-analyzer', function () {
         const loaded = loadedCodeResource(`${prefix}console.log(1);\n`);
         loaded.applyEdits([ { start: 0, end: prefix.length, content: '' } ]);
 
-        const result = buildAnalyzedResource(loaded, { ...baseContext, transformationsEnabled: true });
+        const result = buildAnalyzedResource(loaded, transformationContext);
 
         assert.deepStrictEqual(result.resource.analysis.sideEffectStatements, [
             { line: 2, kind: 'expression statement' }
@@ -114,9 +119,8 @@ suite('code-file-analyzer', function () {
         );
 
         const result = buildAnalyzedResource(loaded, {
-            ...baseContext,
-            reachable: new Set([ bindingIdentifier('a.ts', 'foo') ]),
-            transformationsEnabled: true
+            ...transformationContext,
+            reachable: new Set([ bindingIdentifier('a.ts', 'foo') ])
         });
 
         assertDeepSubset(result, {
@@ -135,9 +139,8 @@ suite('code-file-analyzer', function () {
     test('buildAnalyzedResource omits transform records when enabled transformations leave source unchanged', function () {
         const loaded = loadedCodeResource('export const foo = 1;\n');
         const result = buildAnalyzedResource(loaded, {
-            ...baseContext,
-            reachable: new Set([ bindingIdentifier('a.ts', 'foo') ]),
-            transformationsEnabled: true
+            ...transformationContext,
+            reachable: new Set([ bindingIdentifier('a.ts', 'foo') ])
         });
 
         assert.deepStrictEqual(result, {
@@ -167,14 +170,13 @@ suite('code-file-analyzer', function () {
         const loaded = loadedCodeResource(prefix + content);
         loaded.applyEdits([ { start: 0, end: prefix.length, content: '' } ]);
         const result = buildAnalyzedResource(loaded, {
-            ...baseContext,
-            reachable: new Set([ bindingIdentifier('a.ts', 'foo') ]),
-            transformationsEnabled: true
+            ...transformationContext,
+            reachable: new Set([ bindingIdentifier('a.ts', 'foo') ])
         });
 
         assert.strictEqual(result.transforms.length, 2);
-        assert.strictEqual(result.transforms[0]?.textTransform, loaded.transformations[0]);
-        assert.deepStrictEqual(result.transforms[1]?.textTransform, {
+        assert.strictEqual(result.transforms[0], loaded.transformations[0]);
+        assert.deepStrictEqual(result.transforms[1], {
             originalCode: content,
             transformedCode: content,
             atoms: [ { newStart: 0, originalStart: 0, originalEnd: content.length } ]

@@ -15,7 +15,7 @@ function integrityOf(...contents: readonly string[]): IntrinsicIntegrity {
     const sources = contents.map(function (content, index) {
         return project.createSourceFile(`/module-${index}.js`, content);
     });
-    establishEvaluationEnvironment(sources, undefined, resolveRuntimeModule);
+    establishEvaluationEnvironment(sources, [], resolveRuntimeModule);
     return intrinsicIntegrityOf(sources[0] ?? project.createSourceFile('/empty.js', ''));
 }
 
@@ -149,7 +149,7 @@ suite('intrinsic-integrity', function () {
         test('keeps the established bundle integrity instead of scanning files added later', function () {
             const project = createProject();
             const reader = project.createSourceFile('/reader.js', 'export const key = Symbol("x");');
-            establishEvaluationEnvironment([ reader ], undefined, resolveRuntimeModule);
+            establishEvaluationEnvironment([ reader ], [], resolveRuntimeModule);
             project.createSourceFile('/external.js', 'globalThis.Symbol = replacement; export {};');
 
             assert.strictEqual(intrinsicIntegrityOf(reader).isIntact(symbolConstructor), true);

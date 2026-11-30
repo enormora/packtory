@@ -1,11 +1,12 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { externalDependencyAtPaths } from '../../test-libraries/bundle-fixtures.ts';
 import type { ExternalDependency } from '../../dependency-scanner/external-dependencies.ts';
 import type { MainPackageManifest } from '../../configuration/package-manifest.ts';
 import { groupExternalDependencies } from './external-dependency-classification.ts';
 
 function externalDependency(name: string): ExternalDependency {
-    return { name, referencedFrom: [ '/source/a.ts' ] };
+    return externalDependencyAtPaths(name, [ '/source/a.ts' ]);
 }
 
 const baseMainPackageManifest: MainPackageManifest = { type: 'module' };
@@ -64,20 +65,28 @@ function registerExternalDependencyGroupingTests(): void {
         );
     });
 
-    test('groupExternalDependencies throws when an external dependency is missing from the main package.json', function () {
-        try {
-            groupExternalDependencies(
-                { externalDependencies: new Map([ [ 'left-pad', externalDependency('left-pad') ] ]) },
-                baseMainPackageManifest,
-                []
-            );
-            assert.fail('Expected groupExternalDependencies() to throw but it did not');
-        } catch (error: unknown) {
-            assert.strictEqual(
-                (error as Error).message,
-                'Couldn’t determine version number of left-pad, because it is not listed in the main package.json'
-            );
-        }
+    test('groupExternalDependencies uses a declared dependency even when its name exists on the prototype', function () {
+        const externalDependencies = new Map([ [ 'constructor', externalDependency('constructor') ] ]);
+        const manifest: MainPackageManifest = {
+            ...baseMainPackageManifest,
+            dependencies: { constructor: '^1.0.0' },
+            peerDependencies: {}
+        };
+        assert.deepStrictEqual(groupExternalDependencies({ externalDependencies }, manifest, []), {
+            dependencies: { constructor: '^1.0.0' },
+            peerDependencies: {}
+        });
+    });
+
+    test('groupExternalDependencies throws when the main package.json does not declare the dependency', function () {
+        const externalDependencies = new Map([ [ 'constructor', externalDependency('constructor') ] ]);
+        const manifest: MainPackageManifest = { ...baseMainPackageManifest, dependencies: {}, peerDependencies: {} };
+        assert.throws(function () {
+            groupExternalDependencies({ externalDependencies }, manifest, []);
+        }, {
+            message:
+                'Couldn’t determine version number of constructor, because it is not listed in the main package.json'
+        });
     });
 }
 

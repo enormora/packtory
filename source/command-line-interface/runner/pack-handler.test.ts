@@ -2,13 +2,12 @@ import assert from 'node:assert';
 import { stripVTControlCharacters } from 'node:util';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
-import type { Packtory } from '../../packtory/packtory.ts';
-import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';
+import { Result } from 'true-myth';
+import { createPackOutcome, type PackFailure, type PackOutcome } from '../../packtory/packtory-results.ts';
 import { runPackHandler, type PackHandlerDependencies } from './pack-handler.ts';
 
 type PackFlags = PackHandlerDependencies['flags'];
 
-type PackOutcome = Awaited<ReturnType<Packtory['packPackage']>>;
 type PackHandlerFixture = {
     readonly dependencies: PackHandlerDependencies;
     readonly logSpy: SinonSpy;
@@ -17,11 +16,19 @@ type PackHandlerFixture = {
     readonly configurationLoadSpy: SinonSpy;
 };
 
-function spinnerRendererCapturing(stopAll: SinonSpy): TerminalSpinnerRenderer {
-    return { stopAll } as unknown as TerminalSpinnerRenderer;
+function spinnerRendererCapturing(stopAll: SinonSpy): PackHandlerDependencies['spinnerRenderer'] {
+    return {
+        stopAll() {
+            stopAll();
+        }
+    };
 }
 
-function packtoryStub(outcome: Readonly<PackOutcome>, spy: SinonSpy, flags: PackFlags): Packtory {
+function packtoryStub(
+    outcome: Readonly<PackOutcome>,
+    spy: SinonSpy,
+    flags: PackFlags
+): PackHandlerDependencies['packtory'] {
     return {
         async packPackage(...packageArguments: readonly unknown[]) {
             if (flags.all) {
@@ -35,13 +42,13 @@ function packtoryStub(outcome: Readonly<PackOutcome>, spy: SinonSpy, flags: Pack
                 throw new Error('packAllPackages called for single-package pack');
             }
             spy(...packageArguments);
-            return outcome;
+            return {
+                result: outcome.result.map(function () {
+                    return { packageNames: [] };
+                })
+            };
         }
-    } as unknown as Packtory;
-}
-
-function makeOutcome(result: Readonly<PackOutcome['result']>): PackOutcome {
-    return { result };
+    };
 }
 
 function defaultFlags(overrides: Readonly<Partial<PackFlags>> = {}): PackFlags {
@@ -83,48 +90,10 @@ function setup(
     };
 }
 
-async function expectInvalidMode(
-    overrides: Readonly<Partial<PackFlags>>,
-    messagePattern: RegExp
-): Promise<void> {
-    const { dependencies, logSpy, stopAllSpy, packPackageSpy, configurationLoadSpy } = setup(
-        makeOutcome({ isOk: true, isErr: false, value: undefined } as PackOutcome['result']),
-        overrides
-    );
-
-    const code = await runPackHandler(dependencies);
-
-    assert.strictEqual(code, 1);
-    assert.strictEqual(logSpy.callCount, 1);
-    assert.match(logSpy.firstCall.args[0] as string, messagePattern);
-    assert.strictEqual(configurationLoadSpy.callCount, 0);
-    assert.strictEqual(packPackageSpy.callCount, 0);
-    assert.strictEqual(stopAllSpy.callCount, 0);
-}
-
-async function expectFailure(
-    error: unknown,
-    patterns: readonly RegExp[],
-    overrides: Readonly<Partial<PackFlags>> = {}
-): Promise<void> {
-    const { dependencies, logSpy } = setup(
-        makeOutcome({ isOk: false, isErr: true, error } as unknown as PackOutcome['result']),
-        overrides
-    );
-
-    const code = await runPackHandler(dependencies);
-
-    assert.strictEqual(code, 1);
-    const message = logSpy.firstCall.args[0] as string;
-    for (const pattern of patterns) {
-        assert.match(message, pattern);
-    }
-}
-
 suite('pack-handler', function () {
     test('returns 0 and logs a success line when the pack outcome is Ok', async function () {
         const { dependencies, logSpy } = setup(
-            makeOutcome({ isOk: true, isErr: false, value: undefined } as PackOutcome['result'])
+            createPackOutcome(Result.ok(undefined))
         );
 
         const code = await runPackHandler(dependencies);
@@ -136,7 +105,7 @@ suite('pack-handler', function () {
 
     test('forwards the flag values into packtory.packPackage', async function () {
         const { dependencies, packPackageSpy } = setup(
-            makeOutcome({ isOk: true, isErr: false, value: undefined } as PackOutcome['result']),
+            createPackOutcome(Result.ok(undefined)),
             { packageName: 'package-b', format: 'tar', outputPath: '/out/package-b.tgz', version: '1.2.3' }
         );
 
@@ -153,6 +122,25 @@ suite('pack-handler', function () {
             vendorDependencies: false
         });
     });
+
+    async function expectInvalidMode(
+        overrides: Readonly<Partial<PackFlags>>,
+        messagePattern: RegExp
+    ): Promise<void> {
+        const { dependencies, logSpy, stopAllSpy, packPackageSpy, configurationLoadSpy } = setup(
+            createPackOutcome(Result.ok(undefined)),
+            overrides
+        );
+
+        const code = await runPackHandler(dependencies);
+
+        assert.strictEqual(code, 1);
+        assert.strictEqual(logSpy.callCount, 1);
+        assert.match(logSpy.firstCall.args[0] as string, messagePattern);
+        assert.strictEqual(configurationLoadSpy.callCount, 0);
+        assert.strictEqual(packPackageSpy.callCount, 0);
+        assert.strictEqual(stopAllSpy.callCount, 0);
+    }
 
     suite('invalid modes', function () {
         test('rejects --all together with a package argument before loading config', async function () {
@@ -176,6 +164,25 @@ suite('pack-handler', function () {
             );
         });
     });
+
+    async function expectFailure(
+        error: PackFailure,
+        patterns: readonly RegExp[],
+        overrides: Readonly<Partial<PackFlags>> = {}
+    ): Promise<void> {
+        const { dependencies, logSpy } = setup(
+            createPackOutcome(Result.err(error)),
+            overrides
+        );
+
+        const code = await runPackHandler(dependencies);
+
+        assert.strictEqual(code, 1);
+        const message = logSpy.firstCall.args[0] as string;
+        for (const pattern of patterns) {
+            assert.match(message, pattern);
+        }
+    }
 
     suite('failures', function () {
         suite('issue failures', function () {
@@ -343,20 +350,14 @@ suite('pack-handler', function () {
         });
 
         test('includes partial resolve failure stack traces when trace is enabled', async function () {
-            const outcome = makeOutcome(
-                {
-                    isOk: false,
-                    isErr: true,
-                    error: {
+            const outcome = createPackOutcome(Result.err({
                         type: 'partial',
                         error: {
                             skipped: [],
                             succeeded: [],
                             failures: [ new Error('resolve A', { cause: new Error('read failed') }) ]
                         }
-                    }
-                } as unknown as PackOutcome['result']
-            );
+            }));
             const { dependencies, logSpy } = setup(outcome, { trace: true });
 
             const code = await runPackHandler(dependencies);
@@ -370,7 +371,7 @@ suite('pack-handler', function () {
 
     test('stops spinners in the finally block', async function () {
         const { dependencies, stopAllSpy } = setup(
-            makeOutcome({ isOk: true, isErr: false, value: undefined } as PackOutcome['result'])
+            createPackOutcome(Result.ok(undefined))
         );
 
         await runPackHandler(dependencies);

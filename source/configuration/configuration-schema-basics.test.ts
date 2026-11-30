@@ -9,23 +9,11 @@ import {
     packageConfiguration,
     validConfiguration
 } from '../test-libraries/configuration-schema-test-support.ts';
-import { getBundledDependencies } from './configuration.ts';
 import { packtoryConfigurationSchema } from './packtory-configuration-schema.ts';
 import { packtoryConfigurationWithoutRegistrySchema } from './packtory-configuration-without-registry-schema.ts';
 
 suite('config schema basics', function () {
     suite('basic registry and package settings', function () {
-        test('getBundledDependencies combines direct and peer bundled dependencies', function () {
-            assert.deepStrictEqual(
-                getBundledDependencies({ bundleDependencies: [ 'bar' ], bundlePeerDependencies: [ 'baz' ] }),
-                [ 'bar', 'baz' ]
-            );
-        });
-
-        test('getBundledDependencies returns an empty list when no bundled dependencies are defined', function () {
-            assert.deepStrictEqual(getBundledDependencies({}), []);
-        });
-
         test('config schema accepts a valid config', function () {
             assert.strictEqual(safeParse(packtoryConfigurationSchema, configurationWith({})).success, true);
         });

@@ -4,7 +4,6 @@ import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Result } from 'true-myth';
 import type { Packtory } from '../../packtory/packtory.ts';
-import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';
 import { createConfigurationLoaderStub } from '../../test-libraries/handler-stub-fixtures.ts';
 import {
     runPackageDependenciesHandler,
@@ -19,20 +18,24 @@ type PackageDependenciesHandlerFixture = {
     readonly stopAll: SinonSpy;
 };
 
-function spinnerRenderer(stopAll: SinonSpy): TerminalSpinnerRenderer {
-    return { stopAll } as unknown as TerminalSpinnerRenderer;
+function spinnerRenderer(stopAll: SinonSpy): PackageDependenciesHandlerDependencies['spinnerRenderer'] {
+    return {
+        stopAll() {
+            stopAll();
+        }
+    };
 }
 
 function packtoryStub(
     outcome: PackageDependenciesOutcome,
     inspectPackageDependencies: SinonSpy
-): Packtory {
+): PackageDependenciesHandlerDependencies['packtory'] {
     return {
         async inspectPackageDependencies(...commandArguments: readonly unknown[]) {
             inspectPackageDependencies(...commandArguments);
             return outcome;
         }
-    } as unknown as Packtory;
+    };
 }
 
 function setup(outcome: PackageDependenciesOutcome, trace = false): PackageDependenciesHandlerFixture {

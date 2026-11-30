@@ -4,7 +4,7 @@ import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
-import { maximumEvaluationDepth } from './evaluation-context.ts';
+import { maximumEvaluationDepth, readOnlyBinding, writableBinding } from './evaluation-context.ts';
 import { initializeLocalBinding } from './binding-evaluation.ts';
 
 suite('local binding evaluation bounds', function () {
@@ -22,7 +22,10 @@ suite('local binding evaluation bounds', function () {
             const context = createBoundedEvaluationContext(0, 100);
             const value = context.evaluate(declaration.getInitializerOrThrow(), context);
             assertDefined(value);
-            assert.strictEqual(initializeLocalBinding(declaration, value, false, { ...context, depth }), expected);
+            assert.strictEqual(
+                initializeLocalBinding(declaration, value, readOnlyBinding, { ...context, depth }),
+                expected
+            );
         });
     }
 
@@ -39,7 +42,7 @@ suite('local binding evaluation bounds', function () {
                         }
                     }
                 },
-                false,
+                readOnlyBinding,
                 createBoundedEvaluationContext(0, 100)
             ),
             false
@@ -50,7 +53,7 @@ suite('local binding evaluation bounds', function () {
             const source = createProject().createSourceFile('index.ts', 'const value=42;');
             const declaration = source.getVariableDeclarationOrThrow('value');
             const context = createBoundedEvaluationContext(depth, fuel);
-            assert.strictEqual(initializeLocalBinding(declaration, { value: 42 }, false, context), false);
+            assert.strictEqual(initializeLocalBinding(declaration, { value: 42 }, readOnlyBinding, context), false);
             assert.strictEqual(context.locals.get(declaration), undefined);
         });
     }
@@ -60,10 +63,11 @@ suite('local binding evaluation bounds', function () {
             const source = createProject().createSourceFile('index.ts', 'let value=21;');
             const declaration = source.getVariableDeclarationOrThrow('value');
             const context = createBoundedEvaluationContext(0, 100);
-            assert.strictEqual(initializeLocalBinding(declaration, { value: 21 }, writable, context), true);
+            const createReference = writable ? writableBinding : readOnlyBinding;
+            assert.strictEqual(initializeLocalBinding(declaration, { value: 21 }, createReference, context), true);
             const reference = context.locals.get(declaration);
             assertDefined(reference);
-            assert.deepStrictEqual(reference.assign({ value: 42 }), writable ? { value: 42 } : undefined);
+            assert.deepStrictEqual(reference.assign?.({ value: 42 }), writable ? { value: 42 } : undefined);
             assert.deepStrictEqual(reference.value, { value: writable ? 42 : 21 });
         });
     }
@@ -73,7 +77,12 @@ suite('local binding evaluation bounds', function () {
             const source = createProject().createSourceFile('index.ts', `const ${pattern}=42;`);
             const declaration = source.getFirstDescendantByKindOrThrow(SyntaxKind.VariableDeclaration);
             assert.strictEqual(
-                initializeLocalBinding(declaration, { value: 42 }, false, createBoundedEvaluationContext(0, 100)),
+                initializeLocalBinding(
+                    declaration,
+                    { value: 42 },
+                    readOnlyBinding,
+                    createBoundedEvaluationContext(0, 100)
+                ),
                 false
             );
         });

@@ -13,11 +13,6 @@ export const bundledDependencyGroup = {
     }
 } as const;
 
-type BundledDependencySource<T> = {
-    readonly bundleDependencies?: readonly T[] | undefined;
-    readonly bundlePeerDependencies?: readonly T[] | undefined;
-};
-
 export function bundledDependencyGroups(): readonly [
     typeof bundledDependencyGroup['bundle'],
     typeof bundledDependencyGroup['peer']
@@ -30,14 +25,4 @@ export function bundledDependencyLookupOrder(): readonly [
     typeof bundledDependencyGroup['bundle']
 ] {
     return [ bundledDependencyGroup.peer, bundledDependencyGroup.bundle ];
-}
-
-export function bundledDependenciesFrom<T>(source: BundledDependencySource<T>): readonly T[] {
-    const dependencies: T[] = [];
-
-    for (const group of bundledDependencyGroups()) {
-        dependencies.push(...source[group.propertyName] ?? []);
-    }
-
-    return dependencies;
 }

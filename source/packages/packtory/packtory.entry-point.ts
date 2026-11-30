@@ -42,7 +42,7 @@ import type {
     ResolveAndLinkAllResult as PublicResolveAndLinkAllResult,
     ResolveAndLinkFailure as PublicResolveAndLinkFailure
 } from '../../packtory/packtory.ts';
-import type { ResolvedPackage as PublicResolvedPackage } from '../../packtory/resolved-package.ts';
+import type { PublicResolvedPackage } from '../../packtory/resolved-package.ts';
 import { readContinuousIntegrationEnvironment } from '../../bundle-emitter/repository-coherence.ts';
 import type { PublicProgressBroadcastConsumer } from '../../progress/progress-broadcaster.ts';
 import { buildPacktoryComposition } from '../packtory.composition.ts';

@@ -45,7 +45,7 @@ function forwardedModules(source: SourceFile): ReadonlySet<SourceFile | undefine
 function exportsAreResolved(source: SourceFile): boolean {
     const remaining = new Set(source.getProject().getSourceFiles());
     const pending = createWorklist([ source ]);
-    for (let current = pending.takeNext(); current !== undefined; current = pending.takeNext()) {
+    for (const current of pending) {
         remaining.delete(current);
         const targets = forwardedModules(current);
         if (current.getFilePath().endsWith('.cjs') || targets.has(undefined)) {

@@ -1,4 +1,5 @@
 import type { LinkedBundle } from '../../linker/linked-bundle.ts';
+import { indexLinkedArtifactReferences } from '../../dependency-scanner/artifact-module-reference.ts';
 import type { DeadCodeEliminationTrace } from '../trace.ts';
 import type { FileBindings } from '../reachability/binding-identifier.ts';
 import { indexBundles } from './bundle-index.ts';
@@ -13,21 +14,24 @@ export type CrossBundleInput = {
 
 export function buildCrossBundleSeeds(inputs: readonly CrossBundleInput[], trace: DeadCodeEliminationTrace): SeedMap {
     const indexed = indexBundles(inputs);
-    let seeds = createSeedStore();
+    const seedStore = createSeedStore();
     for (const input of inputs) {
         for (const file of input.fileBindings) {
-            seeds = walkCrossBundleStatements(file.sourceFile, {
-                indexed,
-                originalLineFor: file.originalLineFor,
-                seeds,
-                sourceBundleName: input.bundle.name,
-                inputFilePath: file.inputFilePath,
-                sourceTargetFilePath: file.targetFilePath,
-                moduleReferences: file.moduleReferences,
-                localReachable: input.localReachable,
-                trace
-            });
+            const linkedReferences = indexLinkedArtifactReferences(file.moduleReferences);
+            if (linkedReferences.size > 0) {
+                walkCrossBundleStatements(file.sourceFile, {
+                    indexed,
+                    originalLineFor: file.originalLineFor,
+                    registerSeed: seedStore.register,
+                    sourceBundleName: input.bundle.name,
+                    inputFilePath: file.inputFilePath,
+                    sourceTargetFilePath: file.targetFilePath,
+                    linkedReferences,
+                    localReachable: input.localReachable,
+                    trace
+                });
+            }
         }
     }
-    return seeds;
+    return seedStore.seeds;
 }

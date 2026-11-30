@@ -1,4 +1,4 @@
-import { Node as TypeScriptMorphNode, type Expression, type VariableDeclaration } from 'ts-morph';
+import { Node as TypeScriptMorphNode, type Expression, type Identifier, type VariableDeclaration } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { isRecordResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { bindingIsMutated } from './binding-mutation.ts';
@@ -12,16 +12,17 @@ export function objectLiteralIsSpreadSafe(initializer: Expression): boolean {
         });
 }
 
-function recordShape(declaration: VariableDeclaration, initializer: Expression): AbstractValue {
-    if (TypeScriptMorphNode.isArrayLiteralExpression(initializer) && constantArrayStaysIterable(declaration)) {
+function recordShape(name: Identifier, initializer: Expression): AbstractValue {
+    if (TypeScriptMorphNode.isArrayLiteralExpression(initializer) && constantArrayStaysIterable(name)) {
         return opaqueResult('array');
     }
-    const spreadSafe = objectLiteralIsSpreadSafe(initializer) && constantObjectStaysSpreadSafe(declaration);
+    const spreadSafe = objectLiteralIsSpreadSafe(initializer) && constantObjectStaysSpreadSafe(name);
     return opaqueResult(spreadSafe ? 'object' : 'value');
 }
 
 export function shareableConstantValue(
     declaration: VariableDeclaration,
+    initializer: Expression,
     value: AbstractValue | undefined
 ): AbstractValue | undefined {
     const name = declaration.getNameNode();
@@ -32,6 +33,6 @@ export function shareableConstantValue(
         return opaqueResult('value');
     }
     return isRecordResult(value)
-        ? recordShape(declaration, unwrapExpression(declaration.getInitializerOrThrow()))
+        ? recordShape(name, unwrapExpression(initializer))
         : value;
 }

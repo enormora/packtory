@@ -14,6 +14,18 @@ import {
 import { validateConfiguration, validateConfigurationWithoutRegistry } from './validation.ts';
 
 suite('validation publish settings', function () {
+    test('reports invalid roots alongside missing publish settings', function () {
+        const result = validateConfiguration(withCommonWithoutPublishSettings([ {
+            name: 'foo',
+            roots: { main: { javaScript: 'index.js' }, secondary: { javaScript: 'other.js' } }
+        } ]));
+        assert.ok(result.isErr);
+        assert.deepStrictEqual(result.error, [
+            placementErrorMessage,
+            'Package "foo" must define defaultModuleRoot when multiple roots exist'
+        ]);
+    });
+
     suite('explicit package interface validation', function () {
         test('returns issues when explicit executables reference unknown roots, reuse names, or leave roots unused', function () {
             const result = validateConfiguration(

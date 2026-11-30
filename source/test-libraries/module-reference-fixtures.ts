@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { ArtifactModuleReference } from '../resource-resolver/resolved-bundle.ts';
+import type { ScannedArtifactReference } from '../dependency-scanner/artifact-module-reference.ts';
 import { getModuleReferenceLiterals } from '../dependency-scanner/source-file-references.ts';
 import { createProject } from './typescript-project.ts';
 
@@ -24,7 +24,7 @@ function localTargetFilePath(importerTargetFilePath: string, specifier: string):
     return path.posix.extname(resolved) === '' ? `${resolved}.js` : resolved;
 }
 
-function moduleReference(importerTargetFilePath: string, specifier: string): ArtifactModuleReference {
+function moduleReference(importerTargetFilePath: string, specifier: string): ScannedArtifactReference {
     if (specifier.startsWith('.') || path.posix.isAbsolute(specifier)) {
         return {
             type: 'local-code',
@@ -51,7 +51,7 @@ export function inferredModuleReferences(
     inputFilePath: string,
     targetFilePath: string,
     content: string
-): readonly ArtifactModuleReference[] {
+): readonly ScannedArtifactReference[] {
     if (!codeTargetPattern.test(targetFilePath) || !mayContainModuleReferences(content)) {
         return [];
     }

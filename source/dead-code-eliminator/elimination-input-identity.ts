@@ -1,10 +1,12 @@
 import { contentDigest, valueFingerprint } from '../common/value-fingerprint.ts';
+import { mapDependencyGenerations, type NonEmptyDependencyGenerations } from '../directed-graph/graph.ts';
 import type { EliminationInput } from './analyzed-bundle.ts';
 
 function bundleInputIdentity(input: EliminationInput): string {
-    const { bundle } = input;
+    const { bundle, entryPointFilePaths, deadCodeElimination } = input;
     return valueFingerprint({
-        ...input,
+        entryPointFilePaths,
+        deadCodeElimination,
         bundle: {
             ...bundle,
             contents: bundle.contents.map(function (resource) {
@@ -31,9 +33,9 @@ function bundleInputIdentity(input: EliminationInput): string {
     });
 }
 
-export function eliminationInputIdentity(inputs: readonly EliminationInput[]): string | null {
+export function eliminationInputIdentity(generations: NonEmptyDependencyGenerations<EliminationInput>): string | null {
     try {
-        return valueFingerprint(inputs.map(bundleInputIdentity));
+        return valueFingerprint(mapDependencyGenerations(generations, bundleInputIdentity));
     } catch {
         return null;
     }

@@ -27,7 +27,7 @@ function createReleasePackage(): ReleasePlanPackage {
         changed: true,
         previousGitHead: undefined,
         currentGitHead: 'current-head',
-        latestRegistryMetadata: undefined,
+        latestRegistryMetadata: { version: '1.0.0', publishedAt: undefined, gitHead: undefined },
         artifactFiles: [ 'dist/index.js' ],
         changedArtifactFiles: [ 'dist/index.js' ],
         sourceFiles: [ 'source/index.ts' ],

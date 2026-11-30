@@ -1,5 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { constant } from 'remeda';
+import { externalDependencyAtPaths, generatedManifestResource } from '../test-libraries/bundle-fixtures.ts';
 import { buildLineIndex } from '../source-transformation/line-index.ts';
 import type { SourceMapTransform } from '../source-transformation/text-edits.ts';
 import type { TransferableFileDescription } from '../file-manager/file-description.ts';
@@ -21,10 +23,6 @@ function emptySubstitutedInputFilePaths(): ReadonlyMap<string, ReadonlySet<strin
     return new Map<string, ReadonlySet<string>>();
 }
 
-function emptySourceMapTransforms(): ReadonlyMap<string, readonly []> {
-    return new Map<string, readonly []>();
-}
-
 type DependencyReferenceFixture = {
     readonly name: string;
     readonly sourceSpecifier: string;
@@ -44,36 +42,31 @@ function sourceMapTransform(marker: number): SourceMapTransform {
 }
 
 suite('substituted-resource-graph', function () {
-    test('flatten() deduplicates visited files, merges repeated dependency references, and keeps explicitly included files', function () {
+    test('flatten() adds supplemental roots before explicit files and collects each resource once', function () {
         const graph = createSubstitutedResourceGraph();
-        graph.add('/entry.js', {
+        const connectEntryTo = graph.add('/entry.js', {
             fileDescription: createFileDescription('/entry.js', 'entry.js'),
             externalDependencies: [ dependency('left-pad') ],
             bundleDependencies: [ dependency('bundle-dependency') ],
             moduleReferences: [],
             substitutedInputFilePathsByPackageName: new Map([ [ 'bundle-dependency', new Set([ '/dep.js' ]) ] ]),
-            sourceMapTransformsByTargetPath: emptySourceMapTransforms(),
+            sourceMapTransformsByTargetPath: new Map(),
             isSubstituted: true,
             isExplicitlyIncluded: false
         });
-        graph.add('/shared.js', {
+        const connectSharedTo = graph.add('/shared.js', {
             fileDescription: createFileDescription('/shared.js', 'shared.js'),
             externalDependencies: [ dependency('left-pad') ],
             bundleDependencies: [ dependency('bundle-dependency') ],
             moduleReferences: [],
             substitutedInputFilePathsByPackageName: new Map([ [ 'bundle-dependency', new Set([ '/other.js' ]) ] ]),
-            sourceMapTransformsByTargetPath: emptySourceMapTransforms(),
+            sourceMapTransformsByTargetPath: new Map(),
             isSubstituted: false,
             isExplicitlyIncluded: false
         });
-        graph.add('/extra.txt', {
+        graph.addLeaf('/extra.txt', {
             fileDescription: createFileDescription('/extra.txt', 'extra.txt'),
-            externalDependencies: [],
-            bundleDependencies: [],
             moduleReferences: [],
-            substitutedInputFilePathsByPackageName: emptySubstitutedInputFilePaths(),
-            sourceMapTransformsByTargetPath: emptySourceMapTransforms(),
-            isSubstituted: false,
             isExplicitlyIncluded: true
         });
         graph.add('/unreachable.txt', {
@@ -82,57 +75,52 @@ suite('substituted-resource-graph', function () {
             bundleDependencies: [],
             moduleReferences: [],
             substitutedInputFilePathsByPackageName: emptySubstitutedInputFilePaths(),
-            sourceMapTransformsByTargetPath: emptySourceMapTransforms(),
+            sourceMapTransformsByTargetPath: new Map(),
             isSubstituted: false,
             isExplicitlyIncluded: false
         });
-        graph.connect('/entry.js', '/shared.js');
-        graph.connect('/shared.js', '/entry.js');
+        connectEntryTo('/shared.js');
+        connectSharedTo('/entry.js');
 
-        const result = graph.flatten([ '/entry.js', '/shared.js' ]);
+        const result = graph.flatten([ '/entry.js', '/shared.js' ], function (retained) {
+            assert.deepStrictEqual(retained.inputFilePaths, new Set([ '/extra.txt', '/entry.js', '/shared.js' ]));
+            return [ '/shared.js', '/unreachable.txt' ];
+        });
 
         assert.deepStrictEqual(
             result
                 .contents
                 .map(function (resource) {
                     return resource.fileDescription.inputFilePath;
-                })
-                .toSorted(function (left, right) {
-                    return left.localeCompare(right);
                 }),
-            [ '/entry.js', '/extra.txt', '/shared.js' ]
+            [ '/entry.js', '/shared.js', '/unreachable.txt', '/extra.txt' ]
         );
         assert.partialDeepStrictEqual(result, {
-            linkedBundleDependencies: new Map([ [ 'bundle-dependency', {
-                name: 'bundle-dependency',
-                referencedFrom: [ 'entry.js', 'shared.js' ]
-            } ] ]),
+            linkedBundleDependencies: new Map([ [
+                'bundle-dependency',
+                externalDependencyAtPaths('bundle-dependency', [ 'entry.js', 'shared.js' ])
+            ] ]),
             substitutedInputFilePathsByPackageName: new Map([ [
                 'bundle-dependency',
                 new Set([ '/dep.js', '/other.js' ])
             ] ]),
-            externalDependencies: new Map([ [ 'left-pad', {
-                name: 'left-pad',
-                referencedFrom: [ 'entry.js', 'shared.js' ]
-            } ] ])
+            externalDependencies: new Map([ [
+                'left-pad',
+                externalDependencyAtPaths('left-pad', [ 'entry.js', 'shared.js' ])
+            ] ])
         });
     });
 
     test('flatten() preserves the generated-manifest marker on collected resources', function () {
         const graph = createSubstitutedResourceGraph();
-        graph.add('/package.json', {
-            fileDescription: createFileDescription('/package.json', 'package.json'),
-            externalDependencies: [],
-            bundleDependencies: [],
+        graph.addLeaf('/package.json', {
+            fileDescription: generatedManifestResource('/package.json', '{}').fileDescription,
             moduleReferences: [],
-            substitutedInputFilePathsByPackageName: emptySubstitutedInputFilePaths(),
-            sourceMapTransformsByTargetPath: emptySourceMapTransforms(),
-            isSubstituted: false,
             isExplicitlyIncluded: false,
             isGeneratedManifest: true
         });
 
-        const result = graph.flatten([ '/package.json' ]);
+        const result = graph.flatten([ '/package.json' ], constant([]));
 
         assert.strictEqual(result.contents[0]?.isGeneratedManifest, true);
     });
@@ -141,7 +129,7 @@ suite('substituted-resource-graph', function () {
         const graph = createSubstitutedResourceGraph();
         const first = sourceMapTransform(0);
         const second = sourceMapTransform(1);
-        graph.add('/entry.js', {
+        const connectEntryTo = graph.add('/entry.js', {
             fileDescription: createFileDescription('/entry.js', 'entry.js'),
             externalDependencies: [],
             bundleDependencies: [],
@@ -161,9 +149,9 @@ suite('substituted-resource-graph', function () {
             isSubstituted: false,
             isExplicitlyIncluded: false
         });
-        graph.connect('/entry.js', '/shared.js');
+        connectEntryTo('/shared.js');
 
-        const result = graph.flatten([ '/entry.js' ]);
+        const result = graph.flatten([ '/entry.js' ], constant([]));
 
         assert.deepStrictEqual(result.sourceMapTransformsByTargetPath.get('shared.js'), [ first, second ]);
     });

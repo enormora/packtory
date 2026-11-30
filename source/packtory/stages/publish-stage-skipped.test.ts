@@ -9,13 +9,12 @@ import {
 import { stubPackageProcessor } from '../../test-libraries/orchestrator-stub-fixtures.ts';
 import {
     buildAndPublishResultFixture,
-    resolvedPublishPackageFixture,
+    resolvedPublishScheduleFixture,
     versionedPublishBundleFixture
 } from '../../test-libraries/publish-stage-fixtures.ts';
 import { getErrorResult } from '../../test-libraries/result-helpers.ts';
-import type { BuildAndPublishResult } from '../package-processor.ts';
-import { createScheduler, type PartialError } from '../scheduler.ts';
-import { determineVersionAndPublishAll } from './publish-stage.ts';
+import { createScheduler } from '../scheduler.ts';
+import { determineVersionAndPublishAll, type PublishStageResult } from './publish-stage.ts';
 
 type FailureStage = 'preparation' | 'publication';
 type PackageTerminalStatus = {
@@ -23,7 +22,7 @@ type PackageTerminalStatus = {
     readonly status: 'done' | 'error' | 'skipped';
 };
 type PublishFailureScenario = {
-    readonly failure: PartialError<BuildAndPublishResult>;
+    readonly failure: Extract<PublishStageResult, { readonly isErr: true; }>['error'];
     readonly events: readonly PackageTerminalStatus[];
     readonly published: readonly string[];
 };
@@ -63,17 +62,16 @@ async function publishWithFailureAt(failureStage: FailureStage, dryRun: boolean)
                     if (failureStage === 'publication' && name === 'failed') {
                         throw new Error('publication failed');
                     }
-                    return prepared;
+                    return prepared.status === 'already-published'
+                        ? prepared
+                        : { ...prepared, publication: { type: 'published' } };
                 }
             },
             scheduler: createScheduler({ progressBroadcastProvider: broadcaster.provider }),
             progressBroadcaster: broadcaster,
             repositoryFolder: '/'
         },
-        configuration,
-        configuration.packtoryConfiguration.packages.map(function (entry) {
-            return resolvedPublishPackageFixture(entry.name);
-        }),
+        await resolvedPublishScheduleFixture(configuration),
         { dryRun, stage: false }
     );
     return { failure: getErrorResult(result, 'Expected a partial failure'), events, published };
@@ -102,7 +100,7 @@ suite('publish-stage skipped packages', function () {
             const { failure, events, published } = await publishWithFailureAt('preparation', dryRun);
 
             assert.deepStrictEqual(published, []);
-            assert.strictEqual(failure.failures[0]?.message, 'preparation failed');
+            assert.strictEqual(failure.failures[0].message, 'preparation failed');
             assert.deepStrictEqual(
                 failure.succeeded.map(function (entry) {
                     return entry.bundle.name;
@@ -129,7 +127,7 @@ suite('publish-stage skipped packages', function () {
         const { failure, events, published } = await publishWithFailureAt('publication', false);
 
         assert.deepStrictEqual(published, [ 'root', 'healthy', 'failed' ]);
-        assert.strictEqual(failure.failures[0]?.message, 'publication failed');
+        assert.strictEqual(failure.failures[0].message, 'publication failed');
         assert.deepStrictEqual(
             failure.succeeded.map(function (entry) {
                 return entry.bundle.name;

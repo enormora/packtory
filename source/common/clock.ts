@@ -1,4 +1,8 @@
-import { clearTimeout as clearTimer, setTimeout as setTimer } from 'node:timers';
+import { setTimeout as setTimer } from 'node:timers';
+
+type TimerCancellation = {
+    readonly [Symbol.dispose]: () => void;
+};
 
 export type Clock = {
     readonly getCurrentTimeInMilliseconds: () => number;
@@ -6,16 +10,13 @@ export type Clock = {
         handler: (...timerArguments: Arguments) => void,
         delayInMilliseconds: number,
         ...timerArguments: Arguments
-    ) => ReturnType<typeof globalThis.setTimeout>;
-    readonly clearTimeout: (identifier: ReturnType<typeof globalThis.setTimeout>) => void;
+    ) => TimerCancellation;
 };
 
 export function createClock(): Clock {
     return {
         getCurrentTimeInMilliseconds: Date.now,
 
-        setTimeout: setTimer,
-
-        clearTimeout: clearTimer
+        setTimeout: setTimer
     };
 }

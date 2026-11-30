@@ -5,7 +5,7 @@ import type {
     ReleasePlanPackage,
     ReleasePlanResult
 } from './packtory-results.ts';
-import type { BuildAndPublishResult } from './package-processor.ts';
+import type { BuildAndPublishResult } from './package-publication.ts';
 import { prepareRelease, type ResolveReleasePackages } from './prepared-release.ts';
 import {
     createReleasePlanPackage,
@@ -25,31 +25,17 @@ type ReleasePlanDependencies = ReleasePlanOrchestratorDependencies & {
     readonly readCurrentGitHead: CurrentGitHeadReader;
 };
 
-function resolvedPackagesByNameFrom(
-    resolvedPackages: readonly ResolvedPackage[]
-): ReadonlyMap<string, ResolvedPackage> {
-    return new Map(
-        resolvedPackages.map(function (resolvedPackage) {
-            return [ resolvedPackage.name, resolvedPackage ] as const;
-        })
-    );
-}
-
 type CreatePackagePlanInput = {
     readonly artifactsBuilder: ReleasePlanOrchestratorDependencies['artifactsBuilder'];
     readonly buildResult: BuildAndPublishResult;
     readonly currentGitHead: string | undefined;
     readonly fileManager: ReleasePlanOrchestratorDependencies['fileManager'];
     readonly repositoryFolder: string;
-    readonly resolvedPackagesByName: ReadonlyMap<string, ResolvedPackage>;
+    readonly resolvedPackage: ResolvedPackage;
 };
 
 async function createPackagePlan(input: CreatePackagePlanInput): Promise<ReleasePlanPackage> {
-    const packageName = input.buildResult.bundle.name;
-    const resolvedPackage = input.resolvedPackagesByName.get(packageName);
-    if (resolvedPackage === undefined) {
-        throw new Error(`Resolved package "${packageName}" is missing`);
-    }
+    const { resolvedPackage } = input;
     const releaseArtifactFiles = input.artifactsBuilder.collectContents(
         input.buildResult.bundle,
         'package',
@@ -75,9 +61,8 @@ export function createPlanReleaseAgainstLatestPublishedValidated(
             return Result.err(prepared.error);
         }
         const currentGitHead = await dependencies.readCurrentGitHead();
-        const resolvedPackagesByName = resolvedPackagesByNameFrom(prepared.value.resolvedPackages);
-        const plan = await prepared.value.project(async function (buildResult) {
-            return createPackagePlan({ ...dependencies, buildResult, currentGitHead, resolvedPackagesByName });
+        const plan = await prepared.value.project(async function (buildResult, resolvedPackage) {
+            return createPackagePlan({ ...dependencies, buildResult, currentGitHead, resolvedPackage });
         });
         return plan.map(function (packages) {
             return { packages };

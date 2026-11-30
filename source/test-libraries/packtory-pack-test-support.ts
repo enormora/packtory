@@ -1,45 +1,81 @@
 import assert from 'node:assert';
+import { isDefined, pickBy } from 'remeda';
 import { fake, type SinonSpy } from 'sinon';
 import { Result } from 'true-myth';
-import type { ValidConfigurationWithoutRegistryResult } from '../configuration/validation.ts';
-import type { PackEmitter } from '../pack-emitter/pack-emitter.ts';
-import type { VersionManager } from '../version-manager/manager.ts';
+import {
+    validateConfigurationWithoutRegistry,
+    type ValidConfigurationWithoutRegistryResult
+} from '../configuration/validation.ts';
 import {
     createRunPackValidated,
+    type BatchPackDependencies,
     type InternalPackFailure,
     type PackOptions,
-    type PackRunDependencies
+    type SinglePackagePackDependencies
 } from '../packtory/packtory-pack.ts';
 import type { InternalResolveAndLinkFailure } from '../packtory/packtory-resolve.ts';
 import type { ResolvedPackage } from '../packtory/resolved-package.ts';
+import {
+    analyzedBundle,
+    analyzedBundleResource,
+    externalDependencyAtPaths,
+    linkedBundle,
+    type BundleFixtureLinkedBundle,
+    versionedBundleWithManifest
+} from './bundle-fixtures.ts';
 import { createFakeFileManager, type FakeFileManager } from './fake-file-manager.ts';
 
-export const validatedConfiguration = {} as unknown as ValidConfigurationWithoutRegistryResult;
+export function validatedWithPackages(packageNames: readonly string[]): ValidConfigurationWithoutRegistryResult {
+    const configuration = validateConfigurationWithoutRegistry({
+        packages: packageNames.map(function (name) {
+            return { name, roots: { main: { javaScript: 'index.js' } } };
+        }),
+        commonPackageSettings: {
+            sourcesFolder: '/repo',
+            mainPackageManifest: { type: 'module' },
+            publishSettings: { access: 'public' }
+        }
+    });
+    assert.ok(configuration.isOk);
+    return configuration.value;
+}
 
-export type FakeVersionedBundle = {
-    readonly name: string;
-    readonly version: string;
-    readonly manifestFile: { readonly content: string; readonly isExecutable: boolean; readonly filePath: string; };
-    readonly contents: readonly {
-        readonly isGeneratedManifest?: true;
-        readonly fileDescription: {
-            readonly targetFilePath: string;
-            readonly content: string;
-            readonly isExecutable: boolean;
-        };
-    }[];
-    readonly peerDependencies: Readonly<Record<string, string>>;
-};
+export const validatedConfiguration = validatedWithPackages([ 'package-a' ]);
+
+type PackRunDependencies = BatchPackDependencies & SinglePackagePackDependencies;
+
+type PackFixtureDependencies = PackRunDependencies & { readonly fileManager: FakeFileManager; };
+
+type AddVersion = PackRunDependencies['versionManager']['addVersion'];
+type VersionedPackBundle = ReturnType<AddVersion>;
+
+export function packBundle(
+    packageManifest: VersionedPackBundle['packageManifest'],
+    contents: VersionedPackBundle['contents'] = []
+): VersionedPackBundle {
+    return {
+        ...versionedBundleWithManifest({
+            name: packageManifest.name,
+            version: packageManifest.version,
+            manifestFile: { content: JSON.stringify(packageManifest), isExecutable: false, filePath: 'package.json' },
+            peerDependencies: pickBy(packageManifest.peerDependencies ?? {}, isDefined),
+            contents
+        }),
+        packageManifest
+    };
+}
+
+type NamedBundle = Pick<BundleFixtureLinkedBundle, 'name'>;
 
 type ResolvedPackageOverrides = {
     readonly name?: string;
-    readonly bundleDependencies?: readonly unknown[];
-    readonly bundlePeerDependencies?: readonly unknown[];
+    readonly bundleDependencies?: readonly NamedBundle[];
+    readonly bundlePeerDependencies?: readonly NamedBundle[];
     readonly externalDependencyNames?: readonly string[];
     readonly bundleDependencyNames?: readonly string[];
     readonly mainPackageManifest?: ResolvedPackage['resolveOptions']['mainPackageManifest'];
     readonly sourcesFolder?: string;
-    readonly contents?: readonly unknown[];
+    readonly contents?: ResolvedPackage['analyzedBundle']['contents'];
 };
 
 type VendorEntryFixture = {
@@ -51,7 +87,7 @@ type VendorEntryFixture = {
 
 type DependencyOverrides = {
     readonly fileManager?: FakeFileManager;
-    readonly versionedBundle?: unknown;
+    readonly versionedBundle?: VersionedPackBundle;
     readonly resolveResult?: Result<readonly ResolvedPackage[], InternalResolveAndLinkFailure>;
     readonly materializerSpy?: SinonSpy;
     readonly vendorEntries?: readonly VendorEntryFixture[];
@@ -90,33 +126,40 @@ function valueOrFallback<TValue>(value: TValue | undefined, fallback: TValue): T
 export function makeResolvedPackage(overrides: ResolvedPackageOverrides = {}): ResolvedPackage {
     const externalDependencies = new Map(
         valueOrFallback(overrides.externalDependencyNames, []).map(function (name) {
-            return [ name, { name, referencedFrom: [ '/x' ] as const } ];
+            return [ name, externalDependencyAtPaths(name, [ '/x' ]) ];
         })
     );
     const linkedBundleDependencies = new Map(
         valueOrFallback(overrides.bundleDependencyNames, []).map(function (name) {
-            return [ name, { name, referencedFrom: [ '/x' ] as const } ];
+            return [ name, externalDependencyAtPaths(name, [ '/x' ]) ];
         })
     );
     const packageName = valueOrFallback(overrides.name, 'package-a');
     return {
-        name: packageName,
-        analyzedBundle: {
+        analyzedBundle: analyzedBundle({
             name: packageName,
             contents: valueOrFallback(overrides.contents, []),
             externalDependencies,
             linkedBundleDependencies
-        } as unknown as ResolvedPackage['analyzedBundle'],
+        }),
         resolveOptions: {
+            name: packageName,
+            includeSourceMapFiles: false,
+            additionalFiles: [],
+            additionalChangelogSourceFiles: { packageFiles: [], sharedFiles: [] },
             mainPackageManifest: valueOrFallback(overrides.mainPackageManifest, { type: 'module' }),
             additionalPackageManifestAttributes: {},
             allowMutableSpecifiers: [],
-            bundleDependencies: valueOrFallback(overrides.bundleDependencies, []),
-            bundlePeerDependencies: valueOrFallback(overrides.bundlePeerDependencies, []),
+            bundleDependencies: (overrides.bundleDependencies ?? []).map(function ({ name }) {
+                return linkedBundle({ name });
+            }),
+            bundlePeerDependencies: (overrides.bundlePeerDependencies ?? []).map(function ({ name }) {
+                return linkedBundle({ name });
+            }),
             roots: { main: { javaScript: 'index.js' } },
-            surface: { kind: 'implicit' },
+            surface: { mode: 'implicit', defaultModuleRoot: 'main' },
             sourcesFolder: valueOrFallback(overrides.sourcesFolder, '/repo')
-        } as unknown as ResolvedPackage['resolveOptions']
+        }
     };
 }
 
@@ -127,30 +170,16 @@ type RunPackDependenciesFakes = {
 };
 
 export function createDependencies(overrides: DependencyOverrides): CreatedDependencies {
-    const versionedBundle = overrides.versionedBundle ?? {
+    const versionedBundle = overrides.versionedBundle ?? packBundle({
         name: 'package-a',
         version: '0.0.0',
-        contents: [],
-        manifestFile: {
-            content: JSON.stringify({
-                name: 'package-a',
-                dependencies: { left: '1.0.0' },
-                peerDependencies: { right: '1.0.0' }
-            }),
-            isExecutable: false,
-            filePath: 'package.json'
-        },
-        peerDependencies: {}
-    };
+        dependencies: { left: '1.0.0' },
+        peerDependencies: { right: '1.0.0' }
+    });
     const versionManagerAddVersion = fake.returns(versionedBundle);
     const packEmitterPack = fake.resolves(undefined);
-    const versionManager: VersionManager = {
-        addVersion: versionManagerAddVersion as unknown as VersionManager['addVersion'],
-        increaseVersion: fake.returns(versionedBundle) as unknown as VersionManager['increaseVersion']
-    };
-    const packEmitter: PackEmitter = {
-        pack: packEmitterPack
-    };
+    const versionManager = { addVersion: versionManagerAddVersion };
+    const packEmitter = { pack: packEmitterPack };
     const fileManager = overrides.fileManager ?? createFakeFileManager({
         simulatedCheckReadabilityResponses: [
             { value: { isReadable: false } },
@@ -170,10 +199,9 @@ export function createDependencies(overrides: DependencyOverrides): CreatedDepen
         );
     const vendorMaterializer = {
         createSession() {
-            return { materializeExternals: materializeExternals as never };
+            return { materializeExternals };
         },
-        materializeExternals:
-            materializeExternals as unknown as PackRunDependencies['vendorMaterializer']['materializeExternals']
+        materializeExternals
     };
     return {
         dependencies: { versionManager, packEmitter, vendorMaterializer, fileManager },
@@ -190,32 +218,21 @@ export function expectError<TValue>(result: Result<TValue, InternalPackFailure>)
 }
 
 export function buildDependenciesWith(
-    addVersionFake: SinonSpy,
-    packEmitterPackFake: SinonSpy,
+    addVersion: AddVersion,
+    pack: PackRunDependencies['packEmitter']['pack'],
     materializerOverride?: SinonSpy
-): PackRunDependencies {
+): PackFixtureDependencies {
+    const materializeExternals = materializerOverride ?? fake.resolves(
+        Result.ok({ entries: [], packageNames: [], peerRequirements: new Map() })
+    );
     return {
-        versionManager: {
-            addVersion: addVersionFake as never,
-            increaseVersion: fake() as never
-        },
-        packEmitter: { pack: packEmitterPackFake as never },
+        versionManager: { addVersion },
+        packEmitter: { pack },
         vendorMaterializer: {
             createSession() {
-                return {
-                    materializeExternals: (materializerOverride ?? fake
-                        .resolves(Result
-                            .ok({ entries: [], packageNames: [], peerRequirements: new Map() }))) as never
-                };
+                return { materializeExternals };
             },
-            materializeExternals: (materializerOverride ??
-                fake.resolves(
-                    Result.ok({
-                        entries: [],
-                        packageNames: [],
-                        peerRequirements: new Map<string, readonly string[]>()
-                    })
-                )) as never
+            materializeExternals
         },
         fileManager: createFakeFileManager({
             simulatedCheckReadabilityResponses: [
@@ -228,14 +245,8 @@ export function buildDependenciesWith(
     };
 }
 
-function makeBareVersionedBundle(name: string): FakeVersionedBundle {
-    return {
-        name,
-        version: '0.0.0',
-        manifestFile: { content: '{}', isExecutable: false, filePath: 'package.json' },
-        contents: [],
-        peerDependencies: {}
-    };
+function makeBareVersionedBundle(name: string): VersionedPackBundle {
+    return packBundle({ name, version: '0.0.0' });
 }
 
 export async function runVendorAndExpectExtraFiles(
@@ -263,29 +274,13 @@ type PackClosureScenario = {
 
 export function createTransitiveBundleClosureScenario(): PackClosureScenario {
     const versionedTarget = makeBareVersionedBundle('package-a');
-    const versionedShared: FakeVersionedBundle = {
-        ...makeBareVersionedBundle('shared'),
-        manifestFile: {
-            content: JSON.stringify({ name: 'shared', version: '0.0.0' }),
-            isExecutable: false,
-            filePath: 'package.json'
-        },
-        contents: [
-            { fileDescription: { targetFilePath: 'index.js', content: 'export const x = 1;', isExecutable: false } }
-        ]
-    };
-    const versionedTooling: FakeVersionedBundle = {
-        ...makeBareVersionedBundle('tooling'),
-        manifestFile: {
-            content: JSON.stringify({ name: 'tooling', version: '0.0.0' }),
-            isExecutable: false,
-            filePath: 'package.json'
-        },
-        contents: [ {
-            fileDescription: { targetFilePath: 'lib.js', content: 'export const y = 2;', isExecutable: false }
-        } ]
-    };
-    const lookup = new Map<string, FakeVersionedBundle>([
+    const versionedShared = packBundle({ name: 'shared', version: '0.0.0' }, [
+        analyzedBundleResource('/index.js', { content: 'export const x = 1;' })
+    ]);
+    const versionedTooling = packBundle({ name: 'tooling', version: '0.0.0' }, [
+        analyzedBundleResource('/lib.js', { content: 'export const y = 2;' })
+    ]);
+    const lookup = new Map<string, VersionedPackBundle>([
         [ 'package-a', versionedTarget ],
         [ 'shared', versionedShared ],
         [ 'tooling', versionedTooling ]
@@ -309,13 +304,11 @@ export function createTransitiveBundleClosureScenario(): PackClosureScenario {
 export function createDeduplicatedBundleClosureScenario(): PackClosureScenario {
     const versionedBundle = makeBareVersionedBundle('package-a');
     const versionedShared = makeBareVersionedBundle('shared');
-    const versionedLeftAndRight: FakeVersionedBundle = {
+    const versionedLeftAndRight: VersionedPackBundle = {
         ...versionedShared,
-        contents: [ {
-            fileDescription: { targetFilePath: 'index.js', content: 'export {};', isExecutable: false }
-        } ]
+        contents: [ analyzedBundleResource('/index.js', { content: 'export {};' }) ]
     };
-    const lookup = new Map<string, FakeVersionedBundle>([
+    const lookup = new Map<string, VersionedPackBundle>([
         [ 'package-a', versionedBundle ],
         [ 'left', { ...versionedLeftAndRight, name: 'left' } ],
         [ 'right', { ...versionedLeftAndRight, name: 'right' } ],

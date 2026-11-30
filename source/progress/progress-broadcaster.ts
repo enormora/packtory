@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { WorkspaceSnapshot } from '../report/inspectors/inspect-workspace.ts';
-import type { PublicationOutcome } from '../bundle-emitter/publication-outcome.ts';
+import type { ReleasePublicationState } from '../bundle-emitter/publication-outcome.ts';
 
 export type StageName = 'build' | 'eliminate' | 'publish' | 'resolveAndLink' | 'tryPublish';
 
@@ -21,17 +21,27 @@ export type ImportRewrite = {
     readonly targetBundle: string;
 };
 
-export type ArtifactStatus = 'changed' | 'generated' | 'unchanged';
+export type ArtifactStatus = ArtifactEntry['status'];
 
 export type ArtifactBadge = 'dead-code-elimination' | 'import-path-rewrite';
 
-export type FileDecision = {
+type FileDecisionDetails = {
     readonly path: string;
-    readonly decision: 'eliminated' | 'kept' | 'transformed';
     readonly reason: string;
     readonly sourceBytes: number;
-    readonly outputBytes?: number;
 };
+
+type EliminatedFileDecision = FileDecisionDetails & {
+    readonly decision: 'eliminated';
+    readonly outputBytes?: never;
+};
+
+type KeptFile = { readonly decision: 'kept'; readonly outputBytes?: never; };
+type TransformedFile = { readonly decision: 'transformed'; readonly outputBytes: number; };
+type RetainedFile = KeptFile | TransformedFile;
+export type RetainedFileDecision = FileDecisionDetails & RetainedFile;
+
+export type FileDecision = EliminatedFileDecision | RetainedFileDecision;
 
 export type DroppedSymbol = {
     readonly file: string;
@@ -61,20 +71,31 @@ export type FieldProvenance = {
     readonly note?: string;
 };
 
-export type ArtifactEntry = {
+type ArtifactEntryDetails = {
     readonly path: string;
     readonly sizeBytes: number;
     readonly kind: 'additional' | 'manifest' | 'software-bill-of-materials' | 'source';
-    readonly sourcePath?: string | undefined;
-    readonly status: ArtifactStatus;
+};
+
+type GeneratedArtifactEntry = {
+    readonly sourcePath?: never;
+    readonly status: 'generated';
+    readonly badges: readonly [];
+};
+
+type SourcedArtifactEntry = {
+    readonly sourcePath: string;
+    readonly status: 'changed' | 'unchanged';
     readonly badges: readonly ArtifactBadge[];
 };
+
+export type ArtifactEntry = ArtifactEntryDetails & (GeneratedArtifactEntry | SourcedArtifactEntry);
 
 export type EliminatedSourceFile = {
     readonly path: string;
     readonly reason: string;
     readonly sourceBytes: number;
-    readonly outputBytes?: number | undefined;
+    readonly outputBytes?: never;
 };
 
 export type RedactedConfiguration = Readonly<Record<string, unknown>>;
@@ -101,12 +122,9 @@ type ErrorPayload = {
     readonly error: Error;
 };
 
-type DonePayload = {
-    readonly packageName: string;
-    readonly version: string;
-    readonly status: 'already-published' | 'initial-version' | 'new-version';
-    readonly publication: PublicationOutcome;
-};
+export type PackagePublicationProgress = ReleasePublicationState & { readonly version: string; };
+
+type DonePayload = PackagePublicationProgress & { readonly packageName: string; };
 
 type InputsResolvedPayload = {
     readonly packageName: string;

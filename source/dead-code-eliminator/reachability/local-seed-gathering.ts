@@ -1,45 +1,43 @@
 import { Node as TypeScriptMorphNode, type Statement } from 'ts-morph';
 import type { ExportGraph } from '../exports/export-graph.ts';
-import type { SideEffectClassifier } from '../side-effect-classifier.ts';
-import type { DeadCodeEliminationTrace, LocalSeedReason } from '../trace.ts';
-import { bindingIdentifier, type FileBindings, type DeclarationNodeIndex } from './binding-identifier.ts';
+import { emitRetentionSeed, type DeadCodeEliminationTrace, type LocalSeedReason } from '../trace.ts';
+import {
+    bindingIdentifier,
+    type ClassifiedFileBindings,
+    type DeclarationNodeIndex
+} from './binding-identifier.ts';
 import { collectIdentifierTargets } from './identifier-target-collector.ts';
 import { collectImpureStatements } from './impure-statements.ts';
 
 type LocalSeed = {
     readonly bindingIdentifier: string;
-    readonly inputFilePath: string;
-    readonly line: number;
+    readonly statement: Statement;
     readonly reason: LocalSeedReason;
 };
 
 type SeedCollectionContext = {
-    readonly exportGraph: ExportGraph | undefined;
+    readonly exportGraph: ExportGraph;
     readonly declarationIndex: DeclarationNodeIndex;
-    readonly classifySideEffects: SideEffectClassifier;
-    readonly trace: DeadCodeEliminationTrace;
 };
 
 export type LocalSeedGatheringInput = {
-    readonly files: readonly FileBindings[];
+    readonly files: readonly ClassifiedFileBindings[];
     readonly entryPointFilePaths: ReadonlySet<string>;
     readonly declarationIndex: DeclarationNodeIndex;
-    readonly classifySideEffects: SideEffectClassifier;
     readonly bundleName: string;
     readonly trace: DeadCodeEliminationTrace;
 };
 
 function statementSeeds(
-    file: FileBindings,
     statements: readonly Statement[],
-    context: Pick<SeedCollectionContext, 'declarationIndex' | 'exportGraph'>,
+    context: SeedCollectionContext,
     reason: LocalSeedReason
 ): readonly LocalSeed[] {
     return statements.flatMap(function (statement) {
         const targets = collectIdentifierTargets(statement, context.declarationIndex, context.exportGraph);
         const seeds = new Set(
             Array.from(targets).flatMap(function (target) {
-                return [ target, ...context.exportGraph?.bindingDependencies(target) ?? [] ];
+                return [ target, ...context.exportGraph.bindingDependencies(target) ];
             })
         );
         return Array.from(
@@ -47,8 +45,7 @@ function statementSeeds(
             function (seed) {
                 return {
                     bindingIdentifier: seed,
-                    inputFilePath: file.inputFilePath,
-                    line: file.originalLineFor(statement),
+                    statement,
                     reason
                 };
             }
@@ -57,41 +54,22 @@ function statementSeeds(
 }
 
 function entryPointExportDeclarationSeeds(
-    file: FileBindings,
+    file: ClassifiedFileBindings,
     context: SeedCollectionContext
 ): readonly LocalSeed[] {
     return file.sourceFile.getStatements().flatMap(function (statement) {
         return TypeScriptMorphNode.isExportDeclaration(statement)
-            ? statementSeeds(file, [ statement ], context, 'entry-export-declaration')
+            ? statementSeeds([ statement ], context, 'entry-export-declaration')
             : [];
     });
 }
 
-function bindingLine(
-    file: FileBindings,
-    binding: FileBindings['bindings'][number],
-    trace: DeadCodeEliminationTrace
-): number {
-    if (trace === undefined) {
-        return 0;
-    }
-    return file.originalLineFor(binding.statement);
-}
-
-function exportedBindingSeeds(
-    file: FileBindings,
-    isEntry: boolean,
-    trace: DeadCodeEliminationTrace
-): readonly LocalSeed[] {
-    if (!isEntry) {
-        return [];
-    }
-    return file.bindings.flatMap(function (binding) {
+function exportedBindingSeeds(file: ClassifiedFileBindings): readonly LocalSeed[] {
+    return file.bindings.flatMap<LocalSeed>(function (binding) {
         return binding.isExported
             ? {
                 bindingIdentifier: bindingIdentifier(file.targetFilePath, binding.name),
-                inputFilePath: file.inputFilePath,
-                line: bindingLine(file, binding, trace),
+                statement: binding.statement,
                 reason: 'entry-export'
             }
             : [];
@@ -99,87 +77,73 @@ function exportedBindingSeeds(
 }
 
 function seedsForFile(
-    file: FileBindings,
+    file: ClassifiedFileBindings,
     isEntry: boolean,
     context: SeedCollectionContext
 ): readonly LocalSeed[] {
-    const impureStatements = collectImpureStatements(file.sourceFile, context.classifySideEffects);
+    const impureStatements = collectImpureStatements(file.effectStatements);
     return [
-        ...exportedBindingSeeds(file, isEntry, context.trace),
-        ...isEntry ? entryPointExportDeclarationSeeds(file, context) : [],
-        ...statementSeeds(file, impureStatements, context, 'impure-statement')
+        ...isEntry ? [ ...exportedBindingSeeds(file), ...entryPointExportDeclarationSeeds(file, context) ] : [],
+        ...statementSeeds(impureStatements, context, 'impure-statement')
     ];
 }
 
-type AddSeedInput = {
-    readonly seeds: ReadonlySet<string>;
-    readonly seed: LocalSeed;
+type SeedRecording = {
     readonly bundleName: string;
     readonly trace: DeadCodeEliminationTrace;
-    readonly exportGraph: ExportGraph | undefined;
+    readonly exportGraph: ExportGraph;
 };
 
-function addSeed(input: AddSeedInput): Set<string> {
-    const { bundleName, seed, seeds, trace } = input;
-    const alreadyAdded = seeds.has(seed.bindingIdentifier);
-    const nextSeeds = new Set(seeds);
-    nextSeeds.add(seed.bindingIdentifier);
-    if (!alreadyAdded && trace !== undefined && input.exportGraph?.nodes.has(seed.bindingIdentifier) !== true) {
-        trace.collector.record({
+type GatheredSeeds = Readonly<Pick<Set<string>, 'add' | 'has'>>;
+
+function addSeed(seeds: GatheredSeeds, file: ClassifiedFileBindings, seed: LocalSeed, recording: SeedRecording): void {
+    const { bundleName, exportGraph, trace } = recording;
+    if (seeds.has(seed.bindingIdentifier)) {
+        return;
+    }
+    seeds.add(seed.bindingIdentifier);
+    if (trace !== undefined && !exportGraph.nodes.has(seed.bindingIdentifier)) {
+        emitRetentionSeed(trace, {
             type: 'local-seed-added',
             bundleName,
             bindingIdentifier: seed.bindingIdentifier,
-            inputFilePath: seed.inputFilePath,
-            line: seed.line,
+            inputFilePath: file.inputFilePath,
+            line: file.originalLineFor(seed.statement),
             reason: seed.reason
         });
     }
-    return nextSeeds;
 }
 
-function moduleEvaluationSeeds(input: LocalSeedGatheringInput, graph: ExportGraph): readonly LocalSeed[] {
-    const bindings = new Set(graph.roots().flatMap(graph.bindingDependencies));
-    return input.files.flatMap(function (file) {
-        return file.bindings.flatMap(function (binding): readonly LocalSeed[] {
-            const identifier = bindingIdentifier(file.targetFilePath, binding.name);
-            return bindings.has(identifier)
-                ? [ {
-                    bindingIdentifier: identifier,
-                    inputFilePath: file.inputFilePath,
-                    line: bindingLine(file, binding, input.trace),
-                    reason: 'module-evaluation'
-                } ]
-                : [];
-        });
+function moduleEvaluationSeeds(
+    file: ClassifiedFileBindings,
+    evaluationBindings: ReadonlySet<string>
+): readonly LocalSeed[] {
+    return file.bindings.flatMap<LocalSeed>(function (binding) {
+        const identifier = bindingIdentifier(file.targetFilePath, binding.name);
+        return evaluationBindings.has(identifier)
+            ? { bindingIdentifier: identifier, statement: binding.statement, reason: 'module-evaluation' }
+            : [];
     });
 }
 
 export function gatherLocalSeeds(
     input: LocalSeedGatheringInput,
-    exportGraph: ExportGraph | undefined
+    exportGraph: ExportGraph
 ): Set<string> {
-    let seeds = new Set<string>();
+    const seeds = new Set<string>();
+    const context = { exportGraph, declarationIndex: input.declarationIndex };
+    const recording = { bundleName: input.bundleName, trace: input.trace, exportGraph };
     for (const file of input.files) {
         const isEntry = input.entryPointFilePaths.has(file.targetFilePath);
-        const fileSeeds = seedsForFile(file, isEntry, {
-            exportGraph,
-            declarationIndex: input.declarationIndex,
-            classifySideEffects: input.classifySideEffects,
-            trace: input.trace
+        seedsForFile(file, isEntry, context).forEach(function (seed) {
+            addSeed(seeds, file, seed, recording);
         });
-        for (const seed of fileSeeds) {
-            seeds = addSeed({
-                seeds,
-                seed,
-                bundleName: input.bundleName,
-                trace: input.trace,
-                exportGraph
-            });
-        }
     }
-    const evaluationSeeds = exportGraph === undefined ? [] : moduleEvaluationSeeds(input, exportGraph);
-    for (const seed of evaluationSeeds) {
-        seeds = addSeed({ seeds, seed, bundleName: input.bundleName, trace: input.trace, exportGraph });
+    const evaluationBindings = new Set(exportGraph.roots().flatMap(exportGraph.bindingDependencies));
+    for (const file of input.files) {
+        moduleEvaluationSeeds(file, evaluationBindings).forEach(function (seed) {
+            addSeed(seeds, file, seed, recording);
+        });
     }
     return seeds;
 }

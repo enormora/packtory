@@ -3,7 +3,12 @@ import { suite, test } from 'mocha';
 import type { Project } from 'ts-morph';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
-import { bundleForCodeFile, inputs, inputWithoutTransformations } from '../test-libraries/eliminator-test-support.ts';
+import {
+    bundleForCodeFile,
+    inputForBundle,
+    inputWithoutTransformations,
+    type CodeFileBundle
+} from '../test-libraries/eliminator-test-support.ts';
 import type { EliminationInput } from './analyzed-bundle.ts';
 import { createDeadCodeEliminator } from './eliminator.ts';
 
@@ -30,15 +35,17 @@ function dependencyProject(): Project {
     });
 }
 
-function packageInput(inputFilePath: string): EliminationInput {
-    const [ input ] = inputs(bundleForCodeFile({
+function packageBundle(inputFilePath: string): CodeFileBundle {
+    return bundleForCodeFile({
         name: inputFilePath,
         inputFilePath,
         targetFilePath: 'index.js',
         content: entryContent
-    }));
-    assertDefined(input);
-    return input;
+    });
+}
+
+function packageInput(inputFilePath: string): EliminationInput {
+    return inputForBundle(packageBundle(inputFilePath));
 }
 
 async function eliminatePackages(packages: readonly EliminationInput[]): Promise<readonly string[]> {
@@ -101,21 +108,20 @@ suite('external dependency purity during elimination', function () {
     });
 
     test('does not use installed dependency summaries for linked sibling imports', async function () {
-        const input = packageInput('/repo/build/index.js');
-        const contents = input.bundle.contents.map(function (resource) {
-            return {
-                ...resource,
-                moduleReferences: resource.moduleReferences.map(function (reference) {
-                    return {
-                        ...reference,
-                        type: 'linked-code' as const,
-                        packageName: 'schema-lib',
-                        targetFilePath: 'index.js'
-                    };
-                })
-            };
-        });
-        const [ content ] = await eliminatePackages([ { ...input, bundle: { ...input.bundle, contents } } ]);
+        const bundle = packageBundle('/repo/build/index.js');
+        const [ entry ] = bundle.contents;
+        const contents = [ {
+            ...entry,
+            moduleReferences: entry.moduleReferences.map(function (reference) {
+                return {
+                    ...reference,
+                    type: 'linked-code' as const,
+                    packageName: 'schema-lib',
+                    targetFilePath: 'index.js'
+                };
+            })
+        } ];
+        const [ content ] = await eliminatePackages([ inputForBundle({ ...bundle, contents }) ]);
 
         assertDefined(content);
         assert.strictEqual(content.includes('unused'), false);

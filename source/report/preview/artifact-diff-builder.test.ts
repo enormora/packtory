@@ -1,19 +1,18 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
-import type { ArtifactEntry } from '../../progress/progress-broadcaster.ts';
 import { buildDiffForArtifact } from './artifact-diff-builder.ts';
 import type { BundleArtifactIndex } from './bundle-artifact-index.ts';
+import type { DiffableArtifact } from './preview-document-diff.ts';
 
-function diffableArtifact(overrides: Partial<ArtifactEntry> = {}): ArtifactEntry {
+function diffableArtifact(): DiffableArtifact {
     return {
         path: 'a.js',
         sizeBytes: 0,
         kind: 'source',
         sourcePath: '/source/a.js',
         status: 'changed',
-        badges: [ 'import-path-rewrite' ],
-        ...overrides
+        badges: [ 'import-path-rewrite' ]
     };
 }
 
@@ -30,15 +29,6 @@ async function alwaysRead(originalContent: string): Promise<(filePath: string) =
 }
 
 suite('artifact-diff-builder', function () {
-    test('buildDiffForArtifact returns undefined when the artifact is not diffable', async function () {
-        const nonDiffable = diffableArtifact({ status: 'unchanged', badges: [] });
-        const result = await buildDiffForArtifact('package-a', nonDiffable, new Map(), async function () {
-            return '';
-        });
-
-        assert.strictEqual(result, undefined);
-    });
-
     test('buildDiffForArtifact returns undefined when the source path no longer matches the indexed artifact', async function () {
         const index = bundleIndex(
             new Map([ [ 'a.js', { content: 'final', sourcePath: '/source/other.js' } ] ])

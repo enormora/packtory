@@ -6,11 +6,14 @@ import { buildFileSetDiff } from '../report/release-diff/file-set-diff.ts';
 import { canonicalizeReleaseArtifactFiles } from '../bundle-emitter/release-artifact-canonicalizer.ts';
 import {
     releaseAnalysisClassification,
-    type ReleasePlanPackage,
-    type ReleasePlanRegistryMetadata
+    type ReleasePlanArtifacts,
+    type ReleasePlanPackage
 } from './packtory-results.ts';
-import type { BuildAndPublishResult } from './package-processor.ts';
-import { publishedReleaseArtifactsOf, wasAlreadyPublished } from './package-publication.ts';
+import {
+    type BuildAndPublishResult,
+    releaseArtifactComparisonOf,
+    type ReleaseArtifactComparison
+} from './package-publication.ts';
 import {
     attributeSelectedChangelogSourceFiles,
     attributeChangelogSourceFiles,
@@ -20,7 +23,6 @@ import {
     type ChangelogSourceAttributionDependencies
 } from './changelog-source-attribution.ts';
 
-type ReleasePlanArtifactState = ReleasePlanPackage['artifactState'];
 export type CollectReleaseArtifactFiles = (
     bundle: BuildAndPublishResult['bundle'],
     prefix: string | undefined,
@@ -90,39 +92,12 @@ function sourceFilesFrom(analyzedBundle: AnalyzedBundle): readonly string[] {
     );
 }
 
-function registryMetadataFrom(buildResult: BuildAndPublishResult): ReleasePlanRegistryMetadata | undefined {
-    const publishedReleaseArtifacts = publishedReleaseArtifactsOf(buildResult);
-    if (publishedReleaseArtifacts === undefined) {
-        return undefined;
-    }
-    return {
-        version: publishedReleaseArtifacts.version,
-        publishedAt: publishedReleaseArtifacts.publishedAt,
-        gitHead: publishedReleaseArtifacts.gitHead
-    };
-}
-
-function artifactStateFrom(buildResult: BuildAndPublishResult): ReleasePlanArtifactState {
-    if (wasAlreadyPublished(buildResult)) {
-        return 'unchanged';
-    }
-    return publishedReleaseArtifactsOf(buildResult) === undefined ? 'first-publish' : 'changed';
-}
-
-function changedArtifactFilesFrom(
-    artifactState: ReleasePlanArtifactState,
-    buildResult: BuildAndPublishResult,
+function diffArtifactFiles(
+    previousFiles: readonly FileDescription[],
     newFiles: readonly FileDescription[]
 ): readonly string[] {
-    if (artifactState === 'unchanged') {
-        return [];
-    }
-    const publishedReleaseArtifacts = publishedReleaseArtifactsOf(buildResult);
-    if (publishedReleaseArtifacts === undefined) {
-        return packageRelativeFiles(newFiles);
-    }
     const diff = buildFileSetDiff(
-        canonicalizeReleaseArtifactFiles(publishedReleaseArtifacts.files),
+        canonicalizeReleaseArtifactFiles(previousFiles),
         canonicalizeReleaseArtifactFiles(newFiles)
     );
     return sortedUnique([
@@ -138,37 +113,42 @@ function changedArtifactFilesFrom(
     ]);
 }
 
-function manifestArtifactContentFrom(files: readonly FileDescription[]): string | undefined {
-    const manifestFile = files.find(function (file) {
-        return bundleRelativePath(file.filePath) === packageManifestFilePath;
-    });
-    return manifestFile === undefined ? undefined : manifestFile.content;
+function releasePlanArtifactsFrom(
+    comparison: ReleaseArtifactComparison,
+    newFiles: readonly FileDescription[]
+): ReleasePlanArtifacts {
+    if (comparison.state === 'first-publish') {
+        return {
+            artifactState: comparison.state,
+            changed: true,
+            previousVersion: undefined,
+            previousGitHead: undefined,
+            latestRegistryMetadata: undefined,
+            changedArtifactFiles: packageRelativeFiles(newFiles)
+        };
+    }
+    const { version, gitHead, publishedAt } = comparison.previous;
+    const previousRelease = {
+        previousVersion: version,
+        previousGitHead: gitHead,
+        latestRegistryMetadata: { version, gitHead, publishedAt }
+    };
+    return comparison.state === 'unchanged'
+        ? { ...previousRelease, artifactState: comparison.state, changed: false, changedArtifactFiles: [] }
+        : {
+            ...previousRelease,
+            artifactState: comparison.state,
+            changed: true,
+            changedArtifactFiles: diffArtifactFiles(comparison.previous.files, newFiles)
+        };
 }
 
-function collectReleasePlanChangelogDependencyNames(
-    buildResult: BuildAndPublishResult,
-    currentFiles: readonly FileDescription[]
-): readonly string[] {
-    const previousFiles = publishedReleaseArtifactsOf(buildResult)?.files;
-    const previousManifest = previousFiles === undefined ? undefined : manifestArtifactContentFrom(previousFiles);
-    const currentManifest = manifestArtifactContentFrom(currentFiles);
-    if (previousManifest === undefined || currentManifest === undefined) {
-        return [];
-    }
-
-    return changedPackageManifestDependencyNames(previousManifest, currentManifest);
-}
-
-function collectReleasePlanChangelogDependencyUpdates(
-    currentFiles: readonly FileDescription[],
-    changelogDependencyNames: readonly string[]
-): ReleasePlanPackage['changelogDependencyUpdates'] {
-    const currentManifest = manifestArtifactContentFrom(currentFiles);
-    if (currentManifest === undefined) {
-        return [];
-    }
-
-    return packageManifestDependencyVersions(currentManifest, changelogDependencyNames);
+function previousManifestContent(files: readonly FileDescription[] | undefined): string | undefined {
+    return files
+        ?.find(function (file) {
+            return bundleRelativePath(file.filePath) === packageManifestFilePath;
+        })
+        ?.content;
 }
 
 function shouldAttributeAllBundleSources(releaseClassification: ReleasePlanPackage['releaseClassification']): boolean {
@@ -194,36 +174,28 @@ export async function createReleasePlanPackage(
     buildResult: BuildAndPublishResult,
     input: ReleasePlanPackageInput
 ): Promise<ReleasePlanPackage> {
-    const artifactState = artifactStateFrom(buildResult);
-    const latestRegistryMetadata = registryMetadataFrom(buildResult);
-    const changedArtifactFiles = changedArtifactFilesFrom(artifactState, buildResult, input.releaseArtifactFiles);
+    const comparison = releaseArtifactComparisonOf(buildResult);
+    const artifacts = releasePlanArtifactsFrom(comparison, input.releaseArtifactFiles);
     const changelogSourceFiles = collectReleasePlanManifestChangelogSourceFiles(input.changelogSourceOptions);
-    const changelogDependencyNames = collectReleasePlanChangelogDependencyNames(
-        buildResult,
-        input.releaseArtifactFiles
-    );
-    const changelogDependencyUpdates = collectReleasePlanChangelogDependencyUpdates(
-        input.releaseArtifactFiles,
-        changelogDependencyNames
-    );
+    const previousManifest = previousManifestContent(comparison.previous?.files);
+    const { packageManifest } = buildResult.bundle;
+    const changelogDependencyNames = previousManifest === undefined
+        ? []
+        : changedPackageManifestDependencyNames(previousManifest, packageManifest);
+    const changelogDependencyUpdates = packageManifestDependencyVersions(packageManifest, changelogDependencyNames);
     return {
         name: buildResult.bundle.name,
-        previousVersion: latestRegistryMetadata?.version,
         nextVersion: buildResult.bundle.version,
-        artifactState,
         releaseClassification: input.releaseClassification,
-        changed: artifactState !== 'unchanged',
-        previousGitHead: latestRegistryMetadata?.gitHead,
         currentGitHead: input.currentGitHead,
-        latestRegistryMetadata,
+        ...artifacts,
         artifactFiles: packageRelativeFiles(input.releaseArtifactFiles),
-        changedArtifactFiles,
         sourceFiles: sourceFilesFrom(analyzedBundle),
         changelogDependencyNames,
         changelogDependencyUpdates,
         changelogSourceFiles: await attributedChangelogSourceFiles({
             analyzedBundle,
-            changedArtifactFiles,
+            changedArtifactFiles: artifacts.changedArtifactFiles,
             changelogSourceFiles,
             dependencies,
             releaseClassification: input.releaseClassification

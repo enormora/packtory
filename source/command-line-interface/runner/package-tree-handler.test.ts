@@ -5,7 +5,6 @@ import { fake, type SinonSpy } from 'sinon';
 import { Result } from 'true-myth';
 import type { Packtory } from '../../packtory/packtory.ts';
 import { createConfigurationLoaderStub } from '../../test-libraries/handler-stub-fixtures.ts';
-import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';
 import { runPackageTreeHandler, type PackageTreeHandlerDependencies } from './package-tree-handler.ts';
 
 type PackageTreeOutcome = Awaited<ReturnType<Packtory['inspectPackageTree']>>;
@@ -16,17 +15,24 @@ type PackageTreeHandlerFixture = {
     readonly stopAll: SinonSpy;
 };
 
-function spinnerRendererCapturing(stopAll: SinonSpy): TerminalSpinnerRenderer {
-    return { stopAll } as unknown as TerminalSpinnerRenderer;
+function spinnerRendererCapturing(stopAll: SinonSpy): PackageTreeHandlerDependencies['spinnerRenderer'] {
+    return {
+        stopAll() {
+            stopAll();
+        }
+    };
 }
 
-function packtoryStub(outcome: PackageTreeOutcome, inspectPackageTree: SinonSpy): Packtory {
+function packtoryStub(
+    outcome: PackageTreeOutcome,
+    inspectPackageTree: SinonSpy
+): PackageTreeHandlerDependencies['packtory'] {
     return {
         async inspectPackageTree(...commandArguments: readonly unknown[]) {
             inspectPackageTree(...commandArguments);
             return outcome;
         }
-    } as unknown as Packtory;
+    };
 }
 
 function setup(outcome: PackageTreeOutcome, trace = false): PackageTreeHandlerFixture {

@@ -1,29 +1,20 @@
-import type zlib from 'node:zlib';
-import type tar from 'tar-stream';
+import type { Gzip } from 'node:zlib';
 
 const gzipHeaderOperatingSystemFieldIndex = 9;
 const gzipHeaderOperatingSystemUnknown = 255;
 
-function normalizeGzipHeader(data: Buffer): Buffer {
-    const normalized = Buffer.from(data);
-    normalized[gzipHeaderOperatingSystemFieldIndex] = gzipHeaderOperatingSystemUnknown;
-    return normalized;
-}
+type CompressedChunk = Uint8Array | string;
 
-function gzipStreamChunkToBuffer(chunk: unknown): Buffer {
-    if (typeof chunk === 'string' || chunk instanceof Uint8Array) {
-        return Buffer.from(chunk);
-    }
-    throw new TypeError('Expected gzip stream to yield Buffer, Uint8Array, or string chunks');
-}
+type GzipPack = {
+    readonly pipe: (gzip: Gzip) => AsyncIterable<CompressedChunk>;
+};
 
-export async function collectGzippedPack(
-    pack: Readonly<tar.Pack>,
-    gzip: ReturnType<typeof zlib.createGzip>
-): Promise<Buffer> {
-    const chunks: Buffer[] = [];
+export async function collectGzippedPack(pack: GzipPack, gzip: Gzip): Promise<Buffer> {
+    const chunks: Uint8Array[] = [];
     for await (const chunk of pack.pipe(gzip)) {
-        chunks.push(gzipStreamChunkToBuffer(chunk));
+        chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
     }
-    return normalizeGzipHeader(Buffer.concat(chunks));
+    const output = Buffer.concat(chunks);
+    output[gzipHeaderOperatingSystemFieldIndex] = gzipHeaderOperatingSystemUnknown;
+    return output;
 }

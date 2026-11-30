@@ -11,15 +11,6 @@ import { createVendorMaterializer } from '../../source/vendor-materializer/vendo
 const fileManager = createFileManager({
     hostFileSystem: fileSystem.promises
 });
-type FlushModule = {
-    readonly default: new () => FlushInstance;
-};
-type FlushInstance = {
-    readonly value: number;
-};
-type ValueModule = {
-    readonly default: number;
-};
 type InstalledPackage = {
     readonly directory: string;
     readonly dependencies: Readonly<Record<string, string>>;
@@ -79,14 +70,21 @@ async function linkInstalledPackage(root: string, name: string, sourceDirectory:
     });
     await fileSystem.promises.symlink(path.join(root, sourceDirectory), linkPath, 'dir');
 }
+async function importMaterializedPackage(output: string, name: string): Promise<unknown> {
+    const entrypoint = pathToFileAddress(path.join(output, 'node_modules', name, 'index.cjs'));
+    const imported: unknown = await import(entrypoint.href);
+    assert.ok(typeof imported === 'object' && imported !== null && Object.hasOwn(imported, 'default'));
+    const value: unknown = Object.getOwnPropertyDescriptor(imported, 'default')?.value;
+    return value;
+}
+
 async function assertFlushValue(output: string, name: string): Promise<void> {
-    const {
-        default: Flush
-    } = (await import(
-        pathToFileAddress(path.join(output, 'node_modules', name, 'index.cjs')).href
-    )) as unknown as FlushModule;
-    const flush = new Flush();
-    assert.strictEqual(flush.value, 42);
+    const constructFlush = await importMaterializedPackage(output, name);
+    if (typeof constructFlush !== 'function') {
+        assert.fail('Expected the materialized package to export a constructor');
+    }
+    const flush: unknown = Reflect.construct(constructFlush, []);
+    assert.partialDeepStrictEqual(flush, { value: 42 });
 }
 
 suite('vendor-materializer installed versions', function () {
@@ -113,13 +111,7 @@ suite('vendor-materializer installed versions', function () {
             source: 'module.exports = 42;'
         } ], async function (root) {
             const output = await vendorPackages(root, [ 'versioned-stream', 'flush' ]);
-            const {
-                default: Flush
-            } = (await import(
-                pathToFileAddress(path.join(output, 'node_modules/flush/index.cjs')).href
-            )) as unknown as FlushModule;
-            const flush = new Flush();
-            assert.strictEqual(flush.value, 42);
+            await assertFlushValue(output, 'flush');
             assert.strictEqual(
                 await fileManager.readFile(path.join(output, 'node_modules/flush/node_modules/linked/index.cjs')),
                 'module.exports = 42;'
@@ -221,11 +213,7 @@ suite('vendor-materializer installed versions', function () {
         } ], async function (root) {
             await linkInstalledPackage(root, 'alias', 'node_modules/physical');
             const output = await vendorPackages(root, [ 'alias' ]);
-            const imported = (await import(
-                pathToFileAddress(path.join(output, 'node_modules/alias/index.cjs'))
-                    .href
-            )) as unknown as ValueModule;
-            assert.strictEqual(imported.default, 42);
+            assert.strictEqual(await importMaterializedPackage(output, 'alias'), 42);
         });
     });
 
@@ -242,14 +230,7 @@ suite('vendor-materializer installed versions', function () {
             source: 'module.exports = 42;'
         } ], async function (root) {
             const output = await vendorPackages(root, [ 'parent', 'shared' ]);
-            const {
-                default: value
-            }: {
-                readonly default: number;
-            } = (await import(
-                pathToFileAddress(path.join(output, 'node_modules/parent/index.cjs')).href
-            )) as unknown as ValueModule;
-            assert.strictEqual(value, 42);
+            assert.strictEqual(await importMaterializedPackage(output, 'parent'), 42);
         });
     });
 
@@ -261,11 +242,7 @@ suite('vendor-materializer installed versions', function () {
         } ], async function (root) {
             await linkInstalledPackage(root, 'alias', 'node_modules/original');
             const output = await vendorPackages(root, [ 'original', 'alias' ]);
-            const imported = (await import(
-                pathToFileAddress(path.join(output, 'node_modules/alias/index.cjs'))
-                    .href
-            )) as unknown as ValueModule;
-            assert.strictEqual(imported.default, 42);
+            assert.strictEqual(await importMaterializedPackage(output, 'alias'), 42);
             assert.strictEqual(
                 await fileManager.readFile(path.join(output, 'node_modules/original/index.cjs')),
                 'module.exports = 42;'

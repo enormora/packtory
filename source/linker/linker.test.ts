@@ -58,12 +58,17 @@ function testBundleDependency(
     };
 }
 
+type DiscoveredContent = Extract<ResolvedBundle['contents'][number], {
+    readonly isGeneratedManifest?: never;
+    readonly isExplicitlyIncluded: false;
+}>;
+
 function testResource(
     inputFilePath: string,
     targetFilePath: string,
     content: string,
     directDependencies: readonly string[]
-): ResolvedBundle['contents'][number] {
+): DiscoveredContent {
     return {
         fileDescription: testFileDescription(inputFilePath, targetFilePath, content),
         directDependencies: new Set(directDependencies.map(sourceTargetFilePath)),

@@ -1,20 +1,54 @@
 /* eslint-disable import/max-dependencies -- release diff tests cover scheduler, artifacts, SBOM, and result fixtures together */
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { hasAtLeast } from 'remeda';
 import { fake, type SinonSpy } from 'sinon';
 import { Maybe, Result } from 'true-myth';
-import { assertDeepSubset } from '../../test-libraries/deep-subset-assertion.ts';
+import {
+    publicationStateFixture,
+    publishedReleaseArtifactsFixture,
+    type PublicationFixtureOverrides
+} from '../../test-libraries/published-release-artifact-fixtures.ts';
 import { noPublication } from '../../bundle-emitter/publication-outcome.ts';
+import { assertDeepSubset } from '../../test-libraries/deep-subset-assertion.ts';
 import { packageConfigurationFixture, validConfigurationFixture } from '../../test-libraries/configuration-fixtures.ts';
 import type { FileDescription } from '../../file-manager/file-description.ts';
 import type { ValidConfigurationResult } from '../../configuration/validation.ts';
-import { createIteratingScheduler, type IteratingSchedulerCapture } from '../../test-libraries/iterating-scheduler.ts';
+import { createIteratingScheduler } from '../../test-libraries/iterating-scheduler.ts';
 import { buildSoftwareBillOfMaterialsFixtureContent } from '../../test-libraries/software-bill-of-materials-fixtures.ts';
 import { versionedBundleWithManifest } from '../../test-libraries/bundle-fixtures.ts';
-import type { BuildAndPublishResult } from '../package-processor.ts';
+import type { PreparedBuildResult } from '../package-publication.ts';
 import type { Scheduler as PackageScheduler } from '../scheduler.ts';
 import type { FileSetDiff, PackageReleaseDiff } from '../../report/release-diff/file-set-diff.ts';
-import { runReleaseDiffStage, type ReleaseDiffStageResult } from './release-diff-stage.ts';
+import { resolvedPublishScheduleFixture } from '../../test-libraries/publish-stage-fixtures.ts';
+import { completedPackageAnalysis } from './package-analysis-stage.ts';
+import {
+    runReleaseDiffStage as runPreparedReleaseDiff,
+    type ReleaseDiffStageDependencies,
+    type ReleaseDiffStageResult
+} from './release-diff-stage.ts';
+
+async function runReleaseDiffStage(
+    dependencies: ReleaseDiffStageDependencies,
+    configuration: ValidConfigurationResult,
+    results: readonly PreparedBuildResult[]
+): Promise<ReleaseDiffStageResult> {
+    const byName = new Map(results.map(function (result) {
+        return [ result.bundle.name, result ] as const;
+    }));
+    const resolved = await resolvedPublishScheduleFixture(configuration);
+    const generations = completedPackageAnalysis(resolved).generations.flatMap(
+        function (generation) {
+            const prepared = generation.flatMap(function (resolvedPackage) {
+                const result = byName.get(resolvedPackage.resolveOptions.name);
+                return result === undefined ? [] : { result, resolvedPackage };
+            });
+            return hasAtLeast(prepared, 1) ? [ prepared ] : [];
+        }
+    );
+    assert.strictEqual(generations.flat().length, results.length);
+    return runPreparedReleaseDiff(dependencies, generations);
+}
 
 type ArtifactsBuilderStub = {
     readonly collectContents: SinonSpy;
@@ -28,18 +62,20 @@ function configurationFor(packageNames: readonly string[]): ValidConfigurationRe
     });
 }
 
-function buildResultFor(name: string, overrides: Partial<BuildAndPublishResult> = {}): BuildAndPublishResult {
+type PreparedReleaseFields = Partial<Pick<PreparedBuildResult, 'bundle' | 'extraFiles' | 'publication'>>;
+type PreparedReleaseOverrides = PreparedReleaseFields & PublicationFixtureOverrides;
+
+function packageAResult(overrides: PreparedReleaseOverrides = {}): PreparedBuildResult {
+    const name = 'package-a';
     return {
-        status: 'new-version',
+        ...publicationStateFixture(overrides),
         publication: noPublication,
-        bundle: versionedBundleWithManifest({
+        bundle: overrides.bundle ?? versionedBundleWithManifest({
             name,
             version: '1.0.0',
             manifestFile: { filePath: 'package.json', content: `{"name":"${name}","version":"1.0.0"}\n` }
         }),
-        extraFiles: [],
-        previousReleaseArtifacts: Maybe.nothing(),
-        ...overrides
+        extraFiles: overrides.extraFiles ?? []
     };
 }
 
@@ -56,7 +92,7 @@ async function runPackageAStage(
             scheduler: createIteratingScheduler([ 'package-a' ])
         },
         configurationFor([ 'package-a' ]),
-        [ buildResultFor('package-a', {}) ]
+        [ packageAResult({}) ]
     );
 }
 
@@ -100,7 +136,7 @@ async function runSoftwareBillOfMaterialsDiff(
         },
         configurationFor([ 'package-a' ]),
         [
-            buildResultFor('package-a', {
+            packageAResult({
                 previousReleaseArtifacts: Maybe.just({ version: '1.0.0', gitHead: undefined, files: previousFiles })
             })
         ]
@@ -122,23 +158,27 @@ async function runAlreadyPublishedPackageAStage(
         },
         configurationFor([ 'package-a' ]),
         [
-            buildResultFor('package-a', {
+            packageAResult({
                 status: 'already-published',
-                previousReleaseArtifacts: Maybe.just({ version: '1.0.0', gitHead: undefined, files: [] })
+                previousReleaseArtifacts: publishedReleaseArtifactsFixture({
+                    version: '1.0.0',
+                    gitHead: undefined,
+                    files: []
+                })
             })
         ]
     );
 }
 
 function registerBasicDiffTests(): void {
-    test('skips packages whose BuildAndPublishResult is missing (publish-stage failed earlier)', async function () {
+    test('projects the successful packages after partial preparation', async function () {
         const result = await runReleaseDiffStage(
             {
                 artifactsBuilder: artifactsBuilderReturning([]),
-                scheduler: createIteratingScheduler([ 'package-a', 'package-broken' ])
+                scheduler: createIteratingScheduler([ 'package-a' ])
             },
             configurationFor([ 'package-a', 'package-broken' ]),
-            [ buildResultFor('package-a') ]
+            [ packageAResult() ]
         );
 
         const names = expectOk(result).map(function (entry) {
@@ -238,15 +278,15 @@ function registerBasicDiffTests(): void {
 function registerSchedulerTests(): void {
     test('forwards a scheduler partial failure as a release-diff partial failure with diff successes', async function () {
         const failingError = new Error('something exploded');
-        const failingScheduler = {
+        const failingScheduler: PackageScheduler = {
             async runForEachScheduledPackage() {
                 return Result.err({
                     skipped: [ { packageName: 'later', reason: 'An earlier dependency generation failed' } ],
-                    succeeded: [],
+                    succeededGenerations: [],
                     failures: [ failingError ]
                 });
             }
-        } as unknown as PackageScheduler;
+        };
 
         const result = await runReleaseDiffStage(
             {
@@ -254,7 +294,7 @@ function registerSchedulerTests(): void {
                 scheduler: failingScheduler
             },
             configurationFor([ 'package-a' ]),
-            [ buildResultFor('package-a') ]
+            [ packageAResult() ]
         );
 
         if (result.isOk) {
@@ -267,36 +307,6 @@ function registerSchedulerTests(): void {
                 succeeded: []
             }
         });
-    });
-
-    test('passes emitScheduledEvents=false to the scheduler so it does not re-emit `scheduled` events the publish-stage already emitted', async function () {
-        const events: unknown[] = [];
-        const selected: unknown[] = [];
-        const capture: IteratingSchedulerCapture = { events, selected };
-        await runReleaseDiffStage(
-            {
-                artifactsBuilder: artifactsBuilderReturning([]),
-                scheduler: createIteratingScheduler([ 'package-a' ], capture)
-            },
-            configurationFor([ 'package-a' ]),
-            [ buildResultFor('package-a') ]
-        );
-        assert.strictEqual(capture.emitScheduledEvents, false);
-    });
-
-    test("selectNext yields each package's name so the scheduler can thread package identity into later generations", async function () {
-        const events: unknown[] = [];
-        const selected: unknown[] = [];
-        const capture: IteratingSchedulerCapture = { events, selected };
-        await runReleaseDiffStage(
-            {
-                artifactsBuilder: artifactsBuilderReturning([]),
-                scheduler: createIteratingScheduler([ 'package-a', 'package-b' ], capture)
-            },
-            configurationFor([ 'package-a', 'package-b' ]),
-            [ buildResultFor('package-a'), buildResultFor('package-b') ]
-        );
-        assert.deepStrictEqual(capture.selected, [ 'package-a', 'package-b' ]);
     });
 }
 
@@ -319,7 +329,7 @@ function registerChangedDiffTests(): void {
             },
             configurationFor([ 'package-a' ]),
             [
-                buildResultFor('package-a', {
+                packageAResult({
                     bundle: {
                         ...versionedBundleWithManifest({ name: 'package-a', version: '1.0.1' }),
                         manifestFile: {

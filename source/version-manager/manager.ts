@@ -2,6 +2,7 @@ import semver from 'semver';
 import type { WorkspaceInspector } from '../report/inspectors/inspect-workspace.ts';
 import { packageManifestFilePath } from '../common/package-layout.ts';
 import type { ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
+import { bindManifestSurface, type ManifestSurface } from '../package-surface/manifest-surface.ts';
 import { inspectPackageManifestProvenance } from '../report/inspectors/inspect-package-manifest-provenance.ts';
 import { buildPackageManifest } from './manifest/builder.ts';
 import { serializePackageManifest } from './manifest/serialize.ts';
@@ -19,7 +20,13 @@ export type VersionManagerDependencies = {
 
 export type VersionManager = {
     addVersion: (options: BuildVersionedBundleOptions) => VersionedBundleWithManifest;
+    addVersionWithSurface: (options: BuildVersionedBundleOptions) => VersionedPackageWithSurface;
     increaseVersion: (bundle: VersionedBundle) => VersionedBundleWithManifest;
+};
+
+type VersionedPackageWithSurface = {
+    readonly bundle: VersionedBundleWithManifest;
+    readonly manifestSurface: ManifestSurface;
 };
 
 function toVersionedBundleWithManifest(versionedBundle: VersionedBundle): VersionedBundleWithManifest {
@@ -40,41 +47,41 @@ function toVersionedBundleWithManifest(versionedBundle: VersionedBundle): Versio
 export function createVersionManager(dependencies: VersionManagerDependencies): VersionManager {
     const { progressBroadcaster } = dependencies;
 
-    function capturePackage(bundle: VersionedBundleWithManifest): VersionedBundleWithManifest {
+    function capturePackage(bundle: VersionedBundleWithManifest, manifestSurface: ManifestSurface | undefined): void {
         if (progressBroadcaster.hasSubscribers('packageCaptured')) {
             const snapshot = dependencies.inspectWorkspace(bundle, {
+                surface: manifestSurface ?? bindManifestSurface(bundle),
                 dependencies: bundle.dependencies,
-                peerDependencies: bundle.peerDependencies
+                peerDependencies: bundle.peerDependencies,
+                exports: JSON.stringify(bundle.exportsField),
+                executables: JSON.stringify(bundle.packageManifest.bin ?? {})
             });
-            progressBroadcaster.emit('packageCaptured', {
-                packageName: bundle.name,
-                snapshot: {
-                    ...snapshot,
-                    exports: JSON.stringify(bundle.packageManifest.exports),
-                    executables: JSON.stringify(bundle.packageManifest.bin ?? {})
-                }
+            progressBroadcaster.emit('packageCaptured', { packageName: bundle.name, snapshot });
+        }
+    }
+    function addVersionWithSurface(options: BuildVersionedBundleOptions): VersionedPackageWithSurface {
+        const { bundle, manifestSurface } = buildVersionedBundle(options);
+        const materializedBundle = toVersionedBundleWithManifest(bundle);
+
+        if (progressBroadcaster.hasSubscribers('packageManifestAssembled')) {
+            progressBroadcaster.emit('packageManifestAssembled', {
+                packageName: materializedBundle.name,
+                fields: inspectPackageManifestProvenance(
+                    materializedBundle.packageManifest,
+                    options.mainPackageManifest,
+                    options.additionalPackageManifestAttributes
+                )
             });
         }
-        return bundle;
+
+        capturePackage(materializedBundle, manifestSurface);
+        return { bundle: materializedBundle, manifestSurface };
     }
     return {
         addVersion(options) {
-            const versionedBundle = buildVersionedBundle(options);
-            const materializedBundle = toVersionedBundleWithManifest(versionedBundle);
-
-            if (progressBroadcaster.hasSubscribers('packageManifestAssembled')) {
-                progressBroadcaster.emit('packageManifestAssembled', {
-                    packageName: materializedBundle.name,
-                    fields: inspectPackageManifestProvenance(
-                        materializedBundle.packageManifest as Readonly<Record<string, unknown>>,
-                        options.mainPackageManifest as Readonly<Record<string, unknown>>,
-                        options.additionalPackageManifestAttributes as Readonly<Record<string, unknown>> | undefined
-                    )
-                });
-            }
-
-            return capturePackage(materializedBundle);
+            return addVersionWithSurface(options).bundle;
         },
+        addVersionWithSurface,
 
         increaseVersion(versionedBundle) {
             const newVersion = semver.inc(versionedBundle.version, 'patch');
@@ -87,7 +94,9 @@ export function createVersionManager(dependencies: VersionManagerDependencies): 
                 version: newVersion
             };
 
-            return capturePackage(toVersionedBundleWithManifest(newVersionedBundle));
+            const materializedBundle = toVersionedBundleWithManifest(newVersionedBundle);
+            capturePackage(materializedBundle, undefined);
+            return materializedBundle;
         }
     };
 }

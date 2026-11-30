@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import sinon from 'sinon';
-import { zip as fflateZip } from 'fflate';
+import { zip as fflateZip, type FlateCallback } from 'fflate';
 import { extractZipEntries } from '../test-libraries/extract-zip.ts';
 import { withPromiseDeadline } from '../test-libraries/promise-with-deadline.ts';
 import { createZipBuilder, type ZipBuilder } from './zip-builder.ts';
@@ -10,13 +10,11 @@ type ZipEntryOptions = {
     readonly os: number;
     readonly attrs: number;
     readonly mtime: number;
-    readonly level: number;
+    readonly level: typeof maximumCompressionLevel;
 };
 
-type ZippableFileMap = Readonly<Record<string, readonly [Uint8Array, ZipEntryOptions]>>;
-type ZipCallback = (error: unknown, data: unknown) => void;
+type ZippableFileMap = Readonly<Record<string, [Uint8Array, ZipEntryOptions]>>;
 type ZipFileDescriptions = Parameters<ZipBuilder['build']>[0];
-type ZipVendorEntries = Parameters<ZipBuilder['build']>[1];
 
 const nonExecutableUnixMode = 0o10_0644;
 const executableUnixMode = 0o10_0755;
@@ -26,12 +24,8 @@ const maximumCompressionLevel = 9;
 const highBytesScale = 65_536;
 const zipBuildDeadlineMilliseconds = 50;
 
-function runFflateZip(data: ZippableFileMap, options: Readonly<Record<string, never>>, callback: ZipCallback): void {
-    const zipValue: unknown = fflateZip;
-    if (typeof zipValue !== 'function') {
-        throw new TypeError('fflate zip export is not callable');
-    }
-    Reflect.apply(zipValue, undefined, [ data, options, callback ]);
+function runFflateZip(data: ZippableFileMap, options: Readonly<Record<string, never>>, callback: FlateCallback): void {
+    fflateZip(data, options, callback);
 }
 
 function encodeText(content: string): Uint8Array {
@@ -41,25 +35,14 @@ function encodeText(content: string): Uint8Array {
 
 async function buildZipWithDeadline(
     builder: ZipBuilder,
-    fileDescriptions: ZipFileDescriptions,
-    vendorEntries?: ZipVendorEntries
+    fileDescriptions: ZipFileDescriptions
 ): Promise<Buffer> {
     return await withPromiseDeadline(
-        builder.build(fileDescriptions, vendorEntries),
+        builder.build(fileDescriptions),
         'zip builder completion',
         zipBuildDeadlineMilliseconds
     );
 }
-
-const invalidZip = function (
-    _data: ZippableFileMap,
-    _options: Readonly<Record<string, never>>,
-    callback: ZipCallback
-): void {
-    queueMicrotask(function () {
-        callback(undefined, 'not-bytes');
-    });
-};
 
 suite('zip-builder', function () {
     suite('file entries', function () {
@@ -151,12 +134,12 @@ suite('zip-builder', function () {
                 function (
                     data: ZippableFileMap,
                     options: Readonly<Record<string, never>>,
-                    callback: ZipCallback
+                    callback: FlateCallback
                 ): void {
                     runFflateZip(data, options, callback);
                 }
             );
-            const builder = createZipBuilder({ zip });
+            const builder = createZipBuilder(zip);
 
             await buildZipWithDeadline(builder, [ { filePath: 'foo.txt', content: 'bar', isExecutable: false } ]);
 
@@ -176,31 +159,17 @@ suite('zip-builder', function () {
         });
     });
 
-    suite('vendor entries', function () {
-        test('includes vendor entries with raw bytes from the file manager alongside inline file descriptions', async function () {
-            const builder = createZipBuilder({
-                fileManager: {
-                    async getRealPath(filePath: string) {
-                        return filePath;
-                    },
-                    async readFileBytes() {
-                        return Buffer.from('vendored-bytes', 'utf8');
-                    }
+    suite('binary files', function () {
+        test('includes raw bytes alongside inline file descriptions', async function () {
+            const builder = createZipBuilder();
+            const zipBuffer = await buildZipWithDeadline(builder, [
+                { filePath: 'index.js', content: 'console.log(0);', isExecutable: false },
+                {
+                    filePath: 'node_modules/package/main.js',
+                    content: Buffer.from('vendored-bytes', 'utf8'),
+                    isExecutable: false
                 }
-            });
-
-            const zipBuffer = await buildZipWithDeadline(
-                builder,
-                [ { filePath: 'index.js', content: 'console.log(0);', isExecutable: false } ],
-                [
-                    {
-                        sourceAbsolutePath: '/repo/node_modules/package/dist/main.js',
-                        sourcePackageRootPath: '/repo/node_modules/package',
-                        targetRelativePath: 'node_modules/package/main.js',
-                        isExecutable: false
-                    }
-                ]
-            );
+            ]);
             const entries = await extractZipEntries(zipBuffer);
 
             assert.deepStrictEqual(entries, [
@@ -219,30 +188,13 @@ suite('zip-builder', function () {
             ]);
         });
 
-        test('marks executable vendor entries with the executable unix mode in the zip output', async function () {
-            const builder = createZipBuilder({
-                fileManager: {
-                    async getRealPath(filePath: string) {
-                        return filePath;
-                    },
-                    async readFileBytes() {
-                        return Buffer.from('#!/bin/sh\necho hi', 'utf8');
-                    }
-                }
-            });
-
-            const zipBuffer = await buildZipWithDeadline(
-                builder,
-                [],
-                [
-                    {
-                        sourceAbsolutePath: '/repo/node_modules/package/bin/run.sh',
-                        sourcePackageRootPath: '/repo/node_modules/package',
-                        targetRelativePath: 'node_modules/package/bin/run.sh',
-                        isExecutable: true
-                    }
-                ]
-            );
+        test('uses executable unix mode for binary archive files', async function () {
+            const builder = createZipBuilder();
+            const zipBuffer = await buildZipWithDeadline(builder, [ {
+                filePath: 'node_modules/package/bin/run.sh',
+                content: Buffer.from('#!/bin/sh\necho hi', 'utf8'),
+                isExecutable: true
+            } ]);
             const entries = await extractZipEntries(zipBuffer);
 
             assert.deepStrictEqual(entries, [
@@ -257,30 +209,6 @@ suite('zip-builder', function () {
     });
 
     suite('failure handling', function () {
-        test('throws a clear error when vendor entries are requested without a configured file manager', async function () {
-            const builder = createZipBuilder();
-            try {
-                await buildZipWithDeadline(
-                    builder,
-                    [],
-                    [
-                        {
-                            sourceAbsolutePath: '/anywhere',
-                            sourcePackageRootPath: '/anywhere',
-                            targetRelativePath: 'node_modules/package/index.js',
-                            isExecutable: false
-                        }
-                    ]
-                );
-                assert.fail('expected build() to reject because readFileBytes is not configured');
-            } catch (error: unknown) {
-                assert.strictEqual(
-                    (error as Error).message,
-                    'readFileBytes is required to materialize vendor entries into the zip'
-                );
-            }
-        });
-
         test('rejects when fflate reports an error', async function () {
             const errorFromFflate = Object.assign(new Error('fflate-failure'), {
                 code: 99
@@ -288,13 +216,13 @@ suite('zip-builder', function () {
             const failingZip = function (
                 _data: ZippableFileMap,
                 _options: Readonly<Record<string, never>>,
-                callback: ZipCallback
+                callback: FlateCallback
             ): void {
                 queueMicrotask(function () {
                     callback(errorFromFflate, new Uint8Array());
                 });
             };
-            const builder = createZipBuilder({ zip: failingZip });
+            const builder = createZipBuilder(failingZip);
 
             try {
                 await buildZipWithDeadline(builder, [ { filePath: 'foo.txt', content: 'bar', isExecutable: false } ]);
@@ -302,68 +230,6 @@ suite('zip-builder', function () {
             } catch (error: unknown) {
                 assert.strictEqual(error, errorFromFflate);
             }
-        });
-
-        test('wraps non-Error zip failures into an Error', async function () {
-            const nonErrorFailure: unknown = 'fflate-failure';
-            const failingZip = function (
-                _data: ZippableFileMap,
-                _options: Readonly<Record<string, never>>,
-                callback: ZipCallback
-            ): void {
-                queueMicrotask(function () {
-                    callback(nonErrorFailure, new Uint8Array());
-                });
-            };
-            const builder = createZipBuilder({ zip: failingZip });
-
-            await assert.rejects(
-                async function () {
-                    return buildZipWithDeadline(builder, [ {
-                        filePath: 'foo.txt',
-                        content: 'bar',
-                        isExecutable: false
-                    } ]);
-                },
-                {
-                    message: '"fflate-failure"'
-                }
-            );
-        });
-
-        test('throws a clear error when the configured zip implementation is not callable', async function () {
-            assert.throws(
-                function () {
-                    return createZipBuilder({
-                        zip: 123 as unknown as (
-                            data: ZippableFileMap,
-                            options: Readonly<Record<string, never>>,
-                            callback: ZipCallback
-                        ) => void
-                    });
-                },
-                {
-                    name: 'TypeError',
-                    message: 'fflate zip export is not callable'
-                }
-            );
-        });
-
-        test('rejects when the zip implementation returns a non-binary payload', async function () {
-            const builder = createZipBuilder({ zip: invalidZip });
-
-            await assert.rejects(
-                async function () {
-                    return buildZipWithDeadline(builder, [ {
-                        filePath: 'foo.txt',
-                        content: 'bar',
-                        isExecutable: false
-                    } ]);
-                },
-                {
-                    message: 'fflate zip returned a non-binary payload'
-                }
-            );
         });
     });
 });

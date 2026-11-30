@@ -87,7 +87,16 @@ export const changelogSettingsSchema = z.readonly(
     z.strictObject(changelogSettingsFields)
 );
 
-export type ChangelogOutput = z.infer<typeof changelogOutputSchema>;
+type SharedPackageFileOutput = z.infer<typeof packageFileOutputSchema> & { readonly paths?: never; };
+type ExplicitPackageFileOutput = z.infer<typeof explicitPackageFileOutputSchema> & { readonly path?: never; };
+type RepositoryChangelogOutput = z.infer<typeof repositoryFileOutputSchema> & { readonly paths?: never; };
+type GitHubReleaseOutput = z.infer<typeof githubReleaseOutputSchema> & {
+    readonly path?: never;
+    readonly paths?: never;
+};
+
+type PackageFileOutput = ExplicitPackageFileOutput | SharedPackageFileOutput;
+export type ChangelogOutput = GitHubReleaseOutput | PackageFileOutput | RepositoryChangelogOutput;
 type PullRequestLogCollapseRuleSettings = {
     readonly label: string;
     readonly pattern: string;
@@ -135,8 +144,6 @@ type ChangelogValidationConfiguration = {
     readonly packages: readonly PackageChangelogValidationConfiguration[];
 };
 
-type ExplicitPackageFileOutput = z.infer<typeof explicitPackageFileOutputSchema>;
-
 function normalizeRelativePath(filePath: string): string {
     return filePath.replaceAll(/[/\\]/gu, '/');
 }
@@ -168,10 +175,6 @@ function collectDuplicateValueIssues(
     return issues;
 }
 
-function hasExplicitPackageFilePaths(output: ChangelogOutput): output is ExplicitPackageFileOutput {
-    return Object.hasOwn(output, 'paths');
-}
-
 function resolveSourcesFolder(
     packageConfiguration: PackageChangelogValidationConfiguration,
     packtoryConfiguration: ChangelogValidationConfiguration
@@ -186,7 +189,7 @@ function collectPackageFileDestinationPaths(
     if (output.kind !== 'package-file') {
         return [];
     }
-    if (hasExplicitPackageFilePaths(output)) {
+    if (output.paths !== undefined) {
         return Object.values(output.paths).map(normalizeChangelogOutputPath);
     }
     return packtoryConfiguration.packages.flatMap(function (packageConfiguration) {

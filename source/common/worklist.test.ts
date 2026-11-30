@@ -3,40 +3,37 @@ import { suite, test } from 'mocha';
 import { createWorklist } from './worklist.ts';
 
 suite('worklist', function () {
-    test('takeNext returns undefined for an empty worklist', function () {
+    test('an empty worklist yields no items', function () {
         const worklist = createWorklist<number>([]);
 
-        assert.strictEqual(worklist.takeNext(), undefined);
+        assert.deepStrictEqual(Array.from(worklist), []);
     });
 
-    test('takeNext yields initial and scheduled items in order', function () {
+    test('yields initial and scheduled items in order', function () {
         const worklist = createWorklist([ 1 ]);
         worklist.schedule(2);
         worklist.scheduleAll([ 3, 4 ]);
 
-        assert.deepStrictEqual(
-            [ worklist.takeNext(), worklist.takeNext(), worklist.takeNext(), worklist.takeNext() ],
-            [ 1, 2, 3, 4 ]
-        );
+        assert.deepStrictEqual(Array.from(worklist), [ 1, 2, 3, 4 ]);
     });
 
-    test('takeNext returns undefined once all items are consumed', function () {
-        const worklist = createWorklist([ 'main' ]);
+    test('consumes undefined and preserves pending work after a traversal stops early', function () {
+        const worklist = createWorklist([ undefined, 'main' ]);
+        const first = Iterator.from(worklist).take(1);
+        assert.deepStrictEqual(Array.from(first), [ undefined ]);
         worklist.schedule('worker');
 
-        assert.strictEqual(worklist.takeNext(), 'main');
-        assert.strictEqual(worklist.takeNext(), 'worker');
-        assert.strictEqual(worklist.takeNext(), undefined);
+        assert.deepStrictEqual(Array.from(worklist), [ 'main', 'worker' ]);
+        assert.deepStrictEqual(Array.from(worklist), []);
     });
 
     test('schedule can add more work after the current queue is exhausted', function () {
         const worklist = createWorklist([ 'main' ]);
 
-        assert.strictEqual(worklist.takeNext(), 'main');
-        assert.strictEqual(worklist.takeNext(), undefined);
+        assert.deepStrictEqual(Array.from(worklist), [ 'main' ]);
 
         worklist.schedule('late');
 
-        assert.strictEqual(worklist.takeNext(), 'late');
+        assert.deepStrictEqual(Array.from(worklist), [ 'late' ]);
     });
 });

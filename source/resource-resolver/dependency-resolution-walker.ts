@@ -1,70 +1,148 @@
-import { mergeDependencyFiles, type DependencyFiles } from '../dependency-scanner/dependency-graph.ts';
+import { hasAtLeast, identity, map } from 'remeda';
+import type { PackageRoot } from '../common/package-root.ts';
+import {
+    mergeDependencyFiles,
+    type DependencyFiles,
+    type DependencyReferencePath,
+    type LocalFile
+} from '../dependency-scanner/dependency-graph.ts';
 import type { DependencyScanner } from '../dependency-scanner/scanner.ts';
-import type { FileManager } from '../file-manager/file-manager.ts';
-import { resolveRootsAndSurface, type ResourceResolveOptions } from './resource-resolve-options.ts';
+import { requestBundleRoots, type LoadBundleRoots } from './bundle-resource-lookup.ts';
+import type { BundleFileLocations } from './content.ts';
+import type { ResourceResolveOptions } from './resource-resolve-options.ts';
 
-type DependencyResolutionDependencies = {
-    readonly dependencyScanner: DependencyScanner;
-    readonly fileManager: Pick<FileManager, 'checkReadability'>;
+type EntryScanner = Pick<DependencyScanner, 'scanEntries'>;
+type PendingRoot = Readonly<PromiseWithResolvers<LocalFile>>;
+type RequestedRoot = Pick<PendingRoot, 'promise'>;
+type ScheduledRoot = readonly [filePath: string, entry: PendingRoot];
+type RootEntries<TResolveDeclarations extends boolean> = {
+    readonly entries: ReadonlyMap<string, PendingRoot>;
+    readonly resolveDeclarationFiles: TResolveDeclarations;
+    readonly request: (filePath: string) => RequestedRoot;
+};
+type RootDependencies = DependencyFiles & { readonly loadRoots: LoadBundleRoots; };
+type RootScanSettings = Pick<ResourceResolveOptions, 'includeSourceMapFiles' | 'mainPackageManifest'>;
+export type RootScanRequest = Pick<ResourceResolveOptions, 'roots'> & RootScanSettings;
+type RootScanOptions = RootScanSettings & {
+    readonly sourcesFolder: string;
+    readonly referencePathFor: DependencyReferencePath;
 };
 
-function emptyDependencyFiles(): DependencyFiles {
-    return { externalDependencies: new Map(), localFiles: [] };
+function planRootEntries<TResolveDeclarations extends boolean>(
+    resolveDeclarationFiles: TResolveDeclarations
+): RootEntries<TResolveDeclarations> {
+    const entries = new Map<string, PendingRoot>();
+    return {
+        entries,
+        resolveDeclarationFiles,
+        request(filePath) {
+            const existing = entries.get(filePath);
+            if (existing !== undefined) {
+                return existing;
+            }
+            const pending = Promise.withResolvers<LocalFile>();
+            entries.set(filePath, pending);
+            return pending;
+        }
+    };
 }
 
 async function scanRootFiles(
-    dependencies: DependencyResolutionDependencies,
-    options: ResourceResolveOptions,
-    entries: readonly string[],
-    resolveDeclarationFiles: boolean
-): Promise<DependencyFiles> {
-    const uniqueEntries = Array.from(new Set(entries));
-    if (uniqueEntries.length === 0) {
-        return emptyDependencyFiles();
+    scanner: EntryScanner,
+    options: RootScanOptions,
+    group: RootEntries<boolean>
+): Promise<readonly [] | readonly [DependencyFiles]> {
+    const entries = Array.from(group.entries);
+    if (!hasAtLeast(entries, 1)) {
+        return [];
     }
-    const graph = await dependencies.dependencyScanner.scanEntries(uniqueEntries, options.sourcesFolder, {
-        includeSourceMapFiles: options.includeSourceMapFiles,
-        resolveDeclarationFiles,
-        mainPackageManifest: options.mainPackageManifest
-    });
-    return uniqueEntries.reduce(function (files, entry) {
-        return mergeDependencyFiles(files, graph.flatten(entry));
-    }, emptyDependencyFiles());
+    const graph = await scanner.scanEntries(
+        map(entries, function ([ filePath ]) {
+            return filePath;
+        }),
+        options.sourcesFolder,
+        {
+            includeSourceMapFiles: options.includeSourceMapFiles,
+            resolveDeclarationFiles: group.resolveDeclarationFiles,
+            mainPackageManifest: options.mainPackageManifest
+        },
+        options.referencePathFor
+    );
+    function collectEntry([ filePath, entry ]: ScheduledRoot): DependencyFiles {
+        const dependencies = graph.flatten(filePath);
+        entry.resolve(dependencies.entryFile);
+        return dependencies;
+    }
+    const [ first, ...rest ] = entries;
+    return [ mergeDependencyFiles(collectEntry(first), rest.values().map(collectEntry)) ];
 }
 
-function jsonRootFiles(roots: ResourceResolveOptions['roots']): DependencyFiles {
-    const localFiles = Object.values(roots).flatMap(function (root) {
-        if (root.json === undefined) {
-            return [];
+type RootScans = {
+    readonly jsonFiles: DependencyFiles;
+    readonly runtime: RootEntries<false>;
+    readonly declarations: RootEntries<true>;
+    readonly resolveRoots: () => Promise<Readonly<Record<string, PackageRoot<LocalFile>>>>;
+};
+
+function prepareRoots(
+    roots: ResourceResolveOptions['roots'],
+    promotedDeclarationEntryFiles: readonly string[],
+    referencePathFor: DependencyReferencePath
+): RootScans {
+    const runtime = planRootEntries(false);
+    const declarations = planRootEntries(true);
+    const localFiles: LocalFile[] = [];
+    const plannedRoots = requestBundleRoots<string, RequestedRoot>(roots, {
+        javaScript: runtime.request,
+        declaration: declarations.request,
+        json(filePath) {
+            const file = {
+                filePath,
+                targetFilePath: referencePathFor({ filePath }),
+                directDependencies: new Set<string>(),
+                moduleReferences: []
+            };
+            localFiles.push(file);
+            return { promise: Promise.resolve(file) };
         }
-        if (!root.json.endsWith('.json')) {
-            throw new Error('JSON roots must use the .json extension');
-        }
-        return { filePath: root.json, directDependencies: new Set<string>(), moduleReferences: [] };
     });
-    return { externalDependencies: new Map(), localFiles };
+    for (const filePath of promotedDeclarationEntryFiles) {
+        declarations.request(filePath);
+    }
+    return {
+        runtime,
+        declarations,
+        jsonFiles: { externalDependencies: new Map(), localFiles },
+        async resolveRoots() {
+            return plannedRoots(async function (entry) {
+                return entry.promise;
+            });
+        }
+    };
 }
 
 export async function resolveDependenciesForAllRoots(
-    dependencies: DependencyResolutionDependencies,
-    options: ResourceResolveOptions,
-    promotedDeclarationEntryFiles: readonly string[]
-): Promise<DependencyFiles> {
-    const { roots } = resolveRootsAndSurface(options);
-    const jsonFiles = jsonRootFiles(roots);
-    const runtimeFiles = await scanRootFiles(
-        dependencies,
-        options,
-        Object.values(roots).flatMap(function (root) {
-            return root.javaScript ?? [];
-        }),
-        false
-    );
-    const declarationFiles = await scanRootFiles(dependencies, options, [
-        ...Object.values(roots).flatMap(function (root) {
-            return root.declarationFile ?? [];
-        }),
-        ...promotedDeclarationEntryFiles
-    ], true);
-    return mergeDependencyFiles(mergeDependencyFiles(jsonFiles, runtimeFiles), declarationFiles);
+    scanner: EntryScanner,
+    options: RootScanRequest,
+    promotedDeclarationEntryFiles: readonly string[],
+    locations: BundleFileLocations
+): Promise<RootDependencies> {
+    const plan = prepareRoots(options.roots, promotedDeclarationEntryFiles, locations.targetFor);
+    const scanOptions: RootScanOptions = {
+        sourcesFolder: locations.sourcesFolder,
+        includeSourceMapFiles: options.includeSourceMapFiles,
+        mainPackageManifest: options.mainPackageManifest,
+        referencePathFor: locations.targetFor
+    };
+    const runtimeFiles = await scanRootFiles(scanner, scanOptions, plan.runtime);
+    const declarationFiles = await scanRootFiles(scanner, scanOptions, plan.declarations);
+    const roots = await plan.resolveRoots();
+    const keepRoot = identity();
+    return {
+        ...mergeDependencyFiles(plan.jsonFiles, [ ...runtimeFiles, ...declarationFiles ]),
+        loadRoots: requestBundleRoots<LocalFile, LocalFile>(
+            roots,
+            { javaScript: keepRoot, declaration: keepRoot, json: keepRoot }
+        )
+    };
 }

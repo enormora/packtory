@@ -1,11 +1,12 @@
-import type { ProgressBroadcastProvider } from '../../progress/progress-broadcaster.ts';
-import { toPackageReport } from './package-report-materialization.ts';
+import type { ArtifactEntry, ProgressBroadcastProvider } from '../../progress/progress-broadcaster.ts';
+import { decorateArtifactEntries, toPackageReport } from './package-report-materialization.ts';
 import { createReportEventHandlers, type AggregatorState } from './report-event-handlers.ts';
 import type { BuildReport, PackageReport } from './report-types.ts';
 
 export type ReportAggregator = {
     readonly provider: ProgressBroadcastProvider;
     readonly build: () => BuildReport;
+    readonly decoratePackageArtifacts: (name: string, entries: readonly ArtifactEntry[]) => readonly ArtifactEntry[];
 };
 
 function materialize(state: AggregatorState): BuildReport {
@@ -28,6 +29,9 @@ export function createReportAggregator(): ReportAggregator {
     const memo: BuildReport[] = [];
     return {
         provider,
+        decoratePackageArtifacts(name, entries) {
+            return decorateArtifactEntries(entries, state.packages.get(name)?.decisions);
+        },
         build() {
             const [ cached ] = memo;
             if (cached !== undefined) {

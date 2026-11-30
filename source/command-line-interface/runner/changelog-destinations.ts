@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { PullRequestLogConfiguration, PullRequestLogEngine } from '../../changelog/pull-request-log.ts';
 import { safeParse } from '../../common/schema-validation.ts';
 import type { ChangelogOutput, ChangelogSettings } from '../../configuration/changelog-settings.ts';
-import { packtoryConfigurationSchema } from '../../configuration/packtory-configuration-schema.ts';
+import { configurationWithRegistryAndPackageSourcesSchema } from '../../configuration/packtory-configuration-schema.ts';
 import type { FileManager } from '../../file-manager/file-manager.ts';
 import {
     collectGeneratedAttributionPaths as collectRepositoryAttributionPaths
@@ -12,12 +12,11 @@ import { createPullRequestLogConfiguration } from './changelog-pull-request-log-
 
 type PackagePathConfiguration = {
     readonly name: string;
-    readonly sourcesFolder?: string | undefined;
+    readonly sourcesFolder: string;
 };
 
 export type ChangelogConfiguration = {
     readonly changelog?: ChangelogSettings | undefined;
-    readonly commonPackageSettings?: { readonly sourcesFolder?: string | undefined; } | undefined;
     readonly packages: readonly PackagePathConfiguration[];
 };
 
@@ -43,11 +42,7 @@ type ChangelogOutputFilePath = {
     readonly packageName: string | undefined;
 };
 
-type PackageChangelogOutput = Extract<ChangelogOutput, { readonly kind: 'package-file'; }>;
-type PackageChangelogOutputWithSharedPath = PackageChangelogOutput & { readonly path: string; };
-type PackageChangelogOutputWithExplicitPaths = PackageChangelogOutput & {
-    readonly paths: Readonly<Record<string, string>>;
-};
+type PackageChangelogPaths = Readonly<Record<string, string>>;
 export type ChangelogGenerationOptions = {
     readonly explicitBaseReference: string | undefined;
     readonly packageTagFormat: string | undefined;
@@ -56,14 +51,15 @@ export type ChangelogGenerationOptions = {
 };
 
 export function parseValidConfiguration(configuration: unknown): ChangelogConfiguration | undefined {
-    const result = safeParse(packtoryConfigurationSchema, configuration);
+    const result = safeParse(configurationWithRegistryAndPackageSourcesSchema, configuration);
     if (!result.success) {
         return undefined;
     }
     return {
-        changelog: result.data.changelog,
-        commonPackageSettings: result.data.commonPackageSettings,
-        packages: result.data.packages
+        changelog: result.data.settings.changelog,
+        packages: result.data.packagesWithSources.map(function ({ packageConfiguration, sourcesFolder }) {
+            return { name: packageConfiguration.name, sourcesFolder };
+        })
     };
 }
 
@@ -91,24 +87,13 @@ function toRepositoryRelativePath(workingDirectory: string, filePath: string): s
     return path.relative(workingDirectory, filePath).split(path.sep).join('/');
 }
 
-function resolvePackageSourcesFolder(
-    packageConfiguration: PackagePathConfiguration,
-    configuration: ChangelogConfiguration
-): string {
-    const sourcesFolder = packageConfiguration.sourcesFolder ?? configuration.commonPackageSettings?.sourcesFolder;
-    if (sourcesFolder === undefined) {
-        throw new Error(`Config for package "${packageConfiguration.name}" is missing the sources folder`);
-    }
-    return sourcesFolder;
-}
-
 export function collectChangelogSourceFileRoots(
     dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
     configuration: ChangelogConfiguration
 ): ReadonlyMap<string, readonly string[]> {
     return new Map(
         configuration.packages.map(function (packageConfiguration) {
-            const sourcesFolder = resolvePackageSourcesFolder(packageConfiguration, configuration);
+            const { sourcesFolder } = packageConfiguration;
             const absoluteSourceFolder = resolveRepositoryPath(dependencies, sourcesFolder);
             return [
                 packageConfiguration.name,
@@ -130,38 +115,39 @@ function mapPackageConfigurationByName(
 
 function resolvePackageFilePath(
     dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
-    configuration: ChangelogConfiguration,
     packageConfiguration: PackagePathConfiguration,
     outputPath: string
 ): string {
     return path.resolve(
         dependencies.workingDirectory,
-        normalizeConfiguredPath(resolvePackageSourcesFolder(packageConfiguration, configuration)),
+        normalizeConfiguredPath(packageConfiguration.sourcesFolder),
         normalizeConfiguredPath(outputPath)
     );
 }
 
 function resolveExplicitPackageFilePath(
     dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
-    output: PackageChangelogOutputWithExplicitPaths,
+    outputPaths: PackageChangelogPaths,
     packageName: string
 ): string {
-    const outputPath = output.paths[packageName];
+    const outputPath = outputPaths[packageName];
     if (outputPath === undefined) {
         throw new Error(`Changelog output path for package "${packageName}" is missing`);
     }
     return resolveRepositoryPath(dependencies, outputPath);
 }
 
-function hasSharedPackagePath(output: PackageChangelogOutput): output is PackageChangelogOutputWithSharedPath {
-    return Object.hasOwn(output, 'path');
-}
-
 export function collectGeneratedAttributionPaths(
     dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
     configuration: ChangelogConfiguration
 ): readonly string[] {
-    return collectRepositoryAttributionPaths(dependencies.workingDirectory, configuration);
+    return collectRepositoryAttributionPaths(
+        dependencies.workingDirectory,
+        configuration.changelog?.outputs ?? [],
+        configuration.packages.map(function (entry) {
+            return entry.sourcesFolder;
+        })
+    );
 }
 
 export function shouldPageGroupedChangelog(outputs: readonly ChangelogOutput[] | undefined): boolean {
@@ -204,7 +190,7 @@ function collectRepositoryOutputFilePaths(
 function collectPackageDestinationsWithSharedPath(
     dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
     configuration: ChangelogConfiguration,
-    output: PackageChangelogOutputWithSharedPath,
+    outputPath: string,
     changelog: GeneratedChangelog
 ): readonly FileChangelogDestination[] {
     const packageConfigurationsByName = mapPackageConfigurationByName(configuration);
@@ -214,7 +200,7 @@ function collectPackageDestinationsWithSharedPath(
             throw new Error(`Config for package "${packageName}" is missing`);
         }
         return {
-            filePath: resolvePackageFilePath(dependencies, configuration, packageConfiguration, output.path),
+            filePath: resolvePackageFilePath(dependencies, packageConfiguration, outputPath),
             generatedMarkdown
         };
     });
@@ -223,11 +209,11 @@ function collectPackageDestinationsWithSharedPath(
 function collectPackageOutputFilePathsWithSharedPath(
     dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
     configuration: ChangelogConfiguration,
-    output: PackageChangelogOutputWithSharedPath
+    outputPath: string
 ): readonly ChangelogOutputFilePath[] {
     return configuration.packages.map(function (packageConfiguration) {
         return {
-            filePath: resolvePackageFilePath(dependencies, configuration, packageConfiguration, output.path),
+            filePath: resolvePackageFilePath(dependencies, packageConfiguration, outputPath),
             packageName: packageConfiguration.name
         };
     });
@@ -235,19 +221,19 @@ function collectPackageOutputFilePathsWithSharedPath(
 
 function collectPackageDestinationsWithExplicitPaths(
     dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
-    output: PackageChangelogOutputWithExplicitPaths,
+    outputPaths: PackageChangelogPaths,
     changelog: GeneratedChangelog
 ): readonly FileChangelogDestination[] {
     return Array.from(changelog.packageMarkdownByName, function ([ packageName, generatedMarkdown ]) {
-        return { filePath: resolveExplicitPackageFilePath(dependencies, output, packageName), generatedMarkdown };
+        return { filePath: resolveExplicitPackageFilePath(dependencies, outputPaths, packageName), generatedMarkdown };
     });
 }
 
 function collectPackageOutputFilePathsWithExplicitPaths(
     dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
-    output: PackageChangelogOutputWithExplicitPaths
+    outputPaths: PackageChangelogPaths
 ): readonly ChangelogOutputFilePath[] {
-    return Object.entries(output.paths).map(function ([ packageName, outputPath ]) {
+    return Object.entries(outputPaths).map(function ([ packageName, outputPath ]) {
         return { filePath: resolveRepositoryPath(dependencies, outputPath), packageName };
     });
 }
@@ -262,10 +248,10 @@ function collectPackageDestinations(
         if (output.kind !== 'package-file') {
             return [];
         }
-        if (hasSharedPackagePath(output)) {
-            return collectPackageDestinationsWithSharedPath(dependencies, configuration, output, changelog);
+        if (output.path !== undefined) {
+            return collectPackageDestinationsWithSharedPath(dependencies, configuration, output.path, changelog);
         }
-        return collectPackageDestinationsWithExplicitPaths(dependencies, output, changelog);
+        return collectPackageDestinationsWithExplicitPaths(dependencies, output.paths, changelog);
     });
 }
 
@@ -278,10 +264,10 @@ function collectPackageOutputFilePaths(
         if (output.kind !== 'package-file') {
             return [];
         }
-        if (hasSharedPackagePath(output)) {
-            return collectPackageOutputFilePathsWithSharedPath(dependencies, configuration, output);
+        if (output.path !== undefined) {
+            return collectPackageOutputFilePathsWithSharedPath(dependencies, configuration, output.path);
         }
-        return collectPackageOutputFilePathsWithExplicitPaths(dependencies, output);
+        return collectPackageOutputFilePathsWithExplicitPaths(dependencies, output.paths);
     });
 }
 

@@ -1,5 +1,5 @@
 import type { StructuredPatch } from 'diff';
-import { isCodeFile } from '../../common/code-files.ts';
+import { isCodeFile, type CodeFilePath } from '../../common/code-files.ts';
 import type { ArtifactEntry } from '../../progress/progress-broadcaster.ts';
 
 export const previewDiffLineType = {
@@ -22,13 +22,15 @@ export type PreviewDiffHunk = {
 
 type StructuredHunk = Readonly<StructuredPatch['hunks'][number]>;
 
-export function isDiffableArtifact(entry: ArtifactEntry): entry is ArtifactEntry & { readonly sourcePath: string; } {
-    return (
-        entry.sourcePath !== undefined &&
-        entry.status === 'changed' &&
-        entry.kind === 'source' &&
-        isCodeFile(entry.path)
-    );
+export type DiffableArtifact = ArtifactEntry & {
+    readonly kind: 'source';
+    readonly path: CodeFilePath;
+    readonly sourcePath: string;
+    readonly status: 'changed';
+};
+
+export function isDiffableArtifact(entry: ArtifactEntry): entry is DiffableArtifact {
+    return entry.status === 'changed' && entry.kind === 'source' && isCodeFile(entry.path);
 }
 
 function toDiffLineType(line: string): PreviewDiffLineType {

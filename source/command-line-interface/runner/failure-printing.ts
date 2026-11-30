@@ -1,14 +1,9 @@
 import { match } from 'ts-pattern';
 import { bold, dim, green, red } from 'yoctocolors';
 import type { PublicationOutcome } from '../../bundle-emitter/publication-outcome.ts';
-import {
-    checksErrorType,
-    configurationErrorType,
-    partialFailureType,
-    type PublishFailure
-} from '../../packtory/packtory-results.ts';
-import type { BuildAndPublishResult } from '../../packtory/package-processor.ts';
-import type { PartialError } from '../../packtory/scheduler.ts';
+import { configurationErrorType, partialFailureType, type PartialError } from '../../packtory/operation-failures.ts';
+import { checksErrorType, type PublishFailure } from '../../packtory/packtory-results.ts';
+import type { BuildAndPublishResult } from '../../packtory/package-publication.ts';
 import { getErrorSymbol, getSuccessSymbol, getWarningSymbol } from './runner-symbols.ts';
 import { formatTerminalErrorBullet, formatTerminalErrorTraceBullet } from './terminal-error-chain.ts';
 

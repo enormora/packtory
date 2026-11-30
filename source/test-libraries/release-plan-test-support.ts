@@ -1,15 +1,14 @@
 import assert from 'node:assert';
 import { Result } from 'true-myth';
-import type { BuildAndPublishResult } from '../packtory/package-processor.ts';
+import type { PreparedBuildResult } from '../packtory/package-publication.ts';
+import type { partialFailureType } from '../packtory/operation-failures.ts';
 import type {
-    partialFailureType,
     ReleasePlan,
     ReleasePlanFailure,
     ReleasePlanPackage,
-    ReleasePlanResult,
-    ResolveAndLinkFailure
+    ReleasePlanResult
 } from '../packtory/packtory-results.ts';
-import type { ResolvedPackage } from '../packtory/resolved-package.ts';
+import type { ResolvedPackageForBuild } from '../packtory/resolved-package.ts';
 import { createPlanReleaseAgainstLatestPublishedValidated } from '../packtory/packtory-release-plan.ts';
 import { analyzedBundleResource } from './bundle-fixtures.ts';
 import {
@@ -30,7 +29,7 @@ type ValidatedReleaseConfiguration = Parameters<ReleasePlanner>[0];
 export type ReleasePackageResolver = Parameters<ReleasePlanner>[1];
 type ReleasePlannerSpecification = {
     readonly packageNames: readonly string[];
-    readonly buildResults?: readonly BuildAndPublishResult[];
+    readonly buildResults?: readonly PreparedBuildResult[];
     readonly collectContents?: FileCollection;
     readonly currentGitHead?: string | undefined;
     readonly fileManager?: ReleasePlanFileManager | undefined;
@@ -39,9 +38,9 @@ type ReleasePlannerSpecification = {
 };
 type ReleasePlanSpecification = {
     readonly packageNames: readonly string[];
-    readonly buildResults: readonly BuildAndPublishResult[];
+    readonly buildResults: readonly PreparedBuildResult[];
     readonly collectContents: FileCollection;
-    readonly bundleContents?: Readonly<Record<string, ResolvedPackage['analyzedBundle']['contents']>>;
+    readonly bundleContents?: Readonly<Record<string, ResolvedPackageForBuild['analyzedBundle']['contents']>>;
     readonly currentGitHead?: string | undefined;
     readonly fileManager?: ReleasePlanFileManager | undefined;
     readonly repositoryFolder?: string | undefined;
@@ -57,10 +56,10 @@ export function createPlanner(input: ReleasePlannerSpecification): ReleasePlanne
     return createPlanReleaseAgainstLatestPublishedValidated(createReleaseTestDependencies(input));
 }
 
-export function resolvedPackagesFor(
+export async function resolvedPackagesFor(
     validated: ValidatedReleaseConfiguration,
-    bundleContents: Readonly<Record<string, ResolvedPackage['analyzedBundle']['contents']>> = {}
-): readonly ResolvedPackage[] {
+    bundleContents: Readonly<Record<string, ResolvedPackageForBuild['analyzedBundle']['contents']>> = {}
+): ReturnType<typeof sharedResolvedPackagesFor> {
     return sharedResolvedPackagesFor(validated, {
         bundleContents,
         defaultContents(packageName) {
@@ -81,15 +80,15 @@ export async function planFor(input: ReleasePlanSpecification): Promise<ReleaseP
     });
 
     return plan(validated, async function () {
-        return Result.ok<readonly ResolvedPackage[], ResolveAndLinkFailure>(
-            resolvedPackagesFor(validated, input.bundleContents)
+        return Result.ok(
+            await resolvedPackagesFor(validated, input.bundleContents)
         );
     });
 }
 
 export function publishedBuildResultFor(
-    status: BuildAndPublishResult['status'] = 'new-version'
-): BuildAndPublishResult {
+    status: PreparedBuildResult['status'] = 'new-version'
+): PreparedBuildResult {
     return buildResultFor({
         status,
         packageName: 'package-a',

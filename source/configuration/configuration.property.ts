@@ -1,11 +1,11 @@
 import assert from 'node:assert';
-import { safeParse } from '@schema-hub/zod-error-formatter';
 import fastCheck from 'fast-check';
 import { suite, test } from 'mocha';
-import type { LinkedBundle } from '../linker/linked-bundle.ts';
 import { configurationToResolveAndLinkOptions, type ResolveAndLinkOptions } from '../packtory/map-configuration.ts';
-import { linkedBundle } from '../test-libraries/bundle-fixtures.ts';
-import type { PackageConfiguration, PackageConfigurationsByName, PacktoryConfiguration } from './configuration.ts';
+import { linkedBundle, type BundleFixtureLinkedBundle } from '../test-libraries/bundle-fixtures.ts';
+import type { PackageConfiguration, PackageForBuild, PacktoryConfiguration } from './configuration.ts';
+import { validateConfiguration } from './validation.ts';
+import { additionalPackageManifestAttributesSchema } from './additional-package-manifest-attributes-schema.ts';
 import { packtoryConfigurationSchema } from './packtory-configuration-schema.ts';
 import {
     isForbiddenAdditionalPackageManifestAttributeName,
@@ -32,8 +32,8 @@ type GeneratedConfigurationInput = {
     readonly commonMainType: 'module' | undefined;
     readonly commonIncludeSourceMaps: boolean | undefined;
     readonly packageIncludeSourceMaps: boolean | undefined;
-    readonly commonAdditionalAttributes: Readonly<Record<string, unknown>>;
-    readonly packageAdditionalAttributes: Readonly<Record<string, unknown>>;
+    readonly commonAdditionalAttributes: AdditionalPackageManifestAttributes;
+    readonly packageAdditionalAttributes: AdditionalPackageManifestAttributes;
     readonly commonAdditionalFileName: string | undefined;
     readonly packageAdditionalFileName: string | undefined;
     readonly entryBaseName: string;
@@ -66,16 +66,17 @@ function additionalFilesFor(baseName: string | undefined, extension: string): Co
     };
 }
 
-function additionalAttributesFor(attributes: Readonly<Record<string, unknown>>): CommonPackageSettings {
+function additionalAttributesFor(attributes: AdditionalPackageManifestAttributes): CommonPackageSettings {
     return {
         additionalPackageManifestAttributes: hasEntries(attributes)
-            ? attributes as AdditionalPackageManifestAttributes
+            ? attributes
             : undefined
     };
 }
 
 function commonPackageSettingsFor(configuration: GeneratedConfigurationInput): CommonPackageSettings {
     return {
+        publishSettings: { access: 'public' },
         sourcesFolder: configuration.commonSourcesFolder,
         mainPackageManifest: configuration.commonMainType === undefined
             ? undefined
@@ -132,6 +133,12 @@ function generatedConfigurationFor(configuration: GeneratedConfigurationInput): 
     };
 }
 
+const additionalAttributesArbitrary = fastCheck
+    .dictionary(additionalAttributeKeyArbitrary, fastCheck.jsonValue(), { maxKeys: 2 })
+    .map(function (attributes) {
+        return additionalPackageManifestAttributesSchema.parse(attributes);
+    });
+
 const validConfigurationArbitrary = fastCheck
     .record({
         packageName: packageNameArbitrary,
@@ -141,12 +148,8 @@ const validConfigurationArbitrary = fastCheck
         commonMainType: fastCheck.option(fastCheck.constant<'module'>('module'), { nil: undefined }),
         commonIncludeSourceMaps: fastCheck.option(fastCheck.boolean(), { nil: undefined }),
         packageIncludeSourceMaps: fastCheck.option(fastCheck.boolean(), { nil: undefined }),
-        commonAdditionalAttributes: fastCheck.dictionary(additionalAttributeKeyArbitrary, fastCheck.jsonValue(), {
-            maxKeys: 2
-        }),
-        packageAdditionalAttributes: fastCheck.dictionary(additionalAttributeKeyArbitrary, fastCheck.jsonValue(), {
-            maxKeys: 2
-        }),
+        commonAdditionalAttributes: additionalAttributesArbitrary,
+        packageAdditionalAttributes: additionalAttributesArbitrary,
         commonAdditionalFileName: fastCheck.option(fileNameArbitrary, { nil: undefined }),
         packageAdditionalFileName: fastCheck.option(fileNameArbitrary, { nil: undefined }),
         entryBaseName: fileNameArbitrary,
@@ -215,18 +218,10 @@ function assertParsedConfigurationMatchesInput(
     );
 }
 
-function existingBundlesFor(packageConfiguration: PackageConfiguration): readonly LinkedBundle[] {
+function existingBundlesFor(packageConfiguration: PackageConfiguration): readonly BundleFixtureLinkedBundle[] {
     return (packageConfiguration.bundleDependencies ?? []).map(function (dependencyName) {
         return linkedBundle({ name: dependencyName, contents: [] });
     });
-}
-
-function packageConfigurationsByName(configuration: PacktoryConfiguration): PackageConfigurationsByName {
-    return Object.fromEntries(
-        configuration.packages.map(function (entry) {
-            return [ entry.name, entry ];
-        })
-    );
 }
 
 function assertResolveOptionsMatchConfiguration(
@@ -249,11 +244,25 @@ function assertResolveOptionsMatchConfiguration(
     }
 }
 
+function scheduledPackage(configuration: PacktoryConfiguration, packageName: string): PackageForBuild {
+    const validated = validateConfiguration(configuration);
+    if (validated.isErr) {
+        assert.fail(validated.error.join('\n'));
+    }
+    const scheduled = validated.value.packageGenerations.flat().find(function (entry) {
+        return entry.name === packageName;
+    });
+    if (scheduled === undefined) {
+        assert.fail('Expected a scheduled package');
+    }
+    return scheduled;
+}
+
 suite('configuration', function () {
     test('packtoryConfigurationSchema accepts generated valid config shapes unchanged', function () {
         fastCheck.assert(
             fastCheck.property(validConfigurationArbitrary, function (configuration) {
-                const result = safeParse(packtoryConfigurationSchema, configuration);
+                const result = packtoryConfigurationSchema.safeParse(configuration);
 
                 if (!result.success) {
                     assert.fail(`Validation failed with: ${result.error.message}`);
@@ -271,12 +280,11 @@ suite('configuration', function () {
                     assert.fail('Expected a package configuration');
                 }
 
-                const result = configurationToResolveAndLinkOptions(
-                    packageConfiguration.name,
-                    packageConfigurationsByName(configuration),
-                    configuration,
-                    existingBundlesFor(packageConfiguration)
-                );
+                const scheduled = scheduledPackage(configuration, packageConfiguration.name);
+                const result = configurationToResolveAndLinkOptions(scheduled, configuration, {
+                    bundleDependencies: existingBundlesFor(packageConfiguration),
+                    bundlePeerDependencies: []
+                });
 
                 assertResolveOptionsMatchConfiguration(result, packageConfiguration, configuration);
             })

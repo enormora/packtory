@@ -1,18 +1,21 @@
+import { hasAtLeast, map } from 'remeda';
 import { Result } from 'true-myth';
-import type { ZodMiniType } from 'zod/mini';
+import type { $ZodType } from 'zod/v4/core';
 import { safeParse } from '../common/schema-validation.ts';
-import type { DirectedGraph } from '../directed-graph/graph.ts';
-import type {
-    PackageConfiguration,
-    PackageConfigurationsByName,
-    PacktoryConfiguration,
-    PacktoryConfigurationWithoutRegistry
+import {
+    packageListToRecord,
+    type PackageConfiguration,
+    type PackageConfigurationsByName,
+    type PacktoryConfiguration,
+    type PacktoryConfigurationWithoutRegistry,
+    type PackageSourceConfiguration,
+    type PacktoryConfigurationSettings
 } from './configuration.ts';
-import { validateCyclicDependencies, validateDuplicatePackages } from './cross-package-validation.ts';
-import { buildPackageGraph } from './package-graph-builder.ts';
-import { packtoryConfigurationSchema } from './packtory-configuration-schema.ts';
-import { packtoryConfigurationWithoutRegistrySchema } from './packtory-configuration-without-registry-schema.ts';
-import { collectPreGraphIssues, packageListToRecord } from './pre-graph-validation.ts';
+import { prependConfigurationIssues, type ConfigurationIssues } from './configuration-issues.ts';
+import { schedulePackageGenerations, type ScheduledPackageGraph } from './package-graph-builder.ts';
+import { configurationWithRegistryAndPackageSourcesSchema } from './packtory-configuration-schema.ts';
+import { configurationWithPackageSourcesSchema } from './packtory-configuration-without-registry-schema.ts';
+import { preparePackagesForGraph, type PreparedPackages } from './pre-graph-validation.ts';
 
 type PackagedConfiguration = {
     readonly packages: readonly PackageConfiguration[];
@@ -20,13 +23,15 @@ type PackagedConfiguration = {
 
 type GraphGenerationPossibleResult<TConfiguration extends PackagedConfiguration> = {
     readonly packtoryConfiguration: TConfiguration;
-    readonly packageConfigurations: PackageConfigurationsByName;
+    readonly packageSourceFolders: readonly [string, ...(readonly string[])];
+    readonly packagesForScheduling: PreparedPackages['packagesForScheduling'];
+    readonly duplicateIssues: readonly string[];
 };
 
-type ConfigurationWithGraphInternal<TConfiguration extends PackagedConfiguration> = {
+export type ValidatedConfiguration<TConfiguration extends PackagedConfiguration> = ScheduledPackageGraph & {
     readonly packtoryConfiguration: TConfiguration;
+    readonly packageSourceFolders: readonly [string, ...(readonly string[])];
     readonly packageConfigurations: PackageConfigurationsByName;
-    readonly packageGraph: DirectedGraph<string, undefined>;
 };
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -74,67 +79,80 @@ function normalizeConfigurationAliases(configuration: unknown): unknown {
     };
 }
 
-function validatePreGraphGenerationWithSchema<TConfiguration extends PacktoryConfigurationWithoutRegistry>(
-    schema: ZodMiniType,
+type ResolvedConfiguration<TSettings extends PacktoryConfigurationSettings> = PackagedConfiguration & TSettings;
+
+type ParsedConfigurationWithSources<TSettings extends PacktoryConfigurationSettings> = {
+    readonly settings: TSettings;
+    readonly packagesWithSources: readonly [PackageSourceConfiguration, ...(readonly PackageSourceConfiguration[])];
+};
+
+function validatePreGraphGenerationWithSchema<TSettings extends PacktoryConfigurationSettings>(
+    schema: Readonly<$ZodType<ParsedConfigurationWithSources<TSettings>>>,
     configuration: unknown
-): Result<GraphGenerationPossibleResult<TConfiguration>, readonly string[]> {
+): Result<GraphGenerationPossibleResult<ResolvedConfiguration<TSettings>>, ConfigurationIssues> {
     const schemaValidationResult = safeParse(schema, normalizeConfigurationAliases(configuration));
     if (!schemaValidationResult.success) {
         return Result.err(schemaValidationResult.error.issues);
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- inferred schema output is narrower than the exported config type and validated before use
-    const packtoryConfiguration = schemaValidationResult.data as TConfiguration;
-    const packageConfigurations = packageListToRecord(packtoryConfiguration.packages);
-
-    const preGraphIssues = collectPreGraphIssues(packtoryConfiguration);
-    if (preGraphIssues.length > 0) {
-        return Result.err([ ...validateDuplicatePackages(packtoryConfiguration.packages), ...preGraphIssues ]);
+    const { settings, packagesWithSources } = schemaValidationResult.data;
+    const { duplicateIssues, prepared } = preparePackagesForGraph(settings, packagesWithSources);
+    if (prepared.isErr) {
+        return Result.err(prependConfigurationIssues(duplicateIssues, prepared.error));
     }
 
-    return Result.ok({ packtoryConfiguration, packageConfigurations });
+    return Result.ok({
+        packtoryConfiguration: { ...settings, packages: prepared.value.configurations },
+        duplicateIssues,
+        packagesForScheduling: prepared.value.packagesForScheduling,
+        packageSourceFolders: map(packagesWithSources, function (entry) {
+            return entry.sourcesFolder;
+        })
+    });
 }
 
 function finalizeValidation<TConfiguration extends { readonly packages: readonly PackageConfiguration[]; }>(
-    result: Result<GraphGenerationPossibleResult<TConfiguration>, readonly string[]>
-): Result<ConfigurationWithGraphInternal<TConfiguration>, readonly string[]> {
+    result: Result<GraphGenerationPossibleResult<TConfiguration>, ConfigurationIssues>
+): Result<ValidatedConfiguration<TConfiguration>, ConfigurationIssues> {
     if (result.isErr) {
         return Result.err(result.error);
     }
 
-    const { packageConfigurations, packtoryConfiguration } = result.value;
-    const packageGraph = buildPackageGraph(packageConfigurations);
-
-    const issues = [
-        ...validateDuplicatePackages(packtoryConfiguration.packages),
-        ...validateCyclicDependencies(packageGraph)
-    ];
-    if (issues.length > 0) {
-        return Result.err(issues);
+    const { duplicateIssues, packagesForScheduling, packageSourceFolders, packtoryConfiguration } = result.value;
+    const generations = schedulePackageGenerations(packagesForScheduling);
+    if (generations.isErr) {
+        return Result.err(prependConfigurationIssues(duplicateIssues, generations.error));
+    }
+    if (hasAtLeast(duplicateIssues, 1)) {
+        return Result.err(duplicateIssues);
     }
 
-    return Result.ok({ packtoryConfiguration, packageConfigurations, packageGraph });
+    return Result.ok({
+        packtoryConfiguration,
+        packageConfigurations: packageListToRecord(packtoryConfiguration.packages),
+        ...generations.value,
+        packageSourceFolders
+    });
 }
 
-export type ConfigurationWithGraph<TConfiguration extends { readonly packages: readonly PackageConfiguration[]; }> =
-    ConfigurationWithGraphInternal<
-        TConfiguration
-    >;
-export type ValidConfigurationResult = ConfigurationWithGraph<PacktoryConfiguration>;
-export type ValidConfigurationWithoutRegistryResult = ConfigurationWithGraph<PacktoryConfigurationWithoutRegistry>;
+export type ValidConfigurationResult = ValidatedConfiguration<PacktoryConfiguration>;
+export type ValidConfigurationWithoutRegistryResult = ValidatedConfiguration<PacktoryConfigurationWithoutRegistry>;
 
-export function validateConfiguration(configuration: unknown): Result<ValidConfigurationResult, readonly string[]> {
+export function validateConfiguration(configuration: unknown): Result<ValidConfigurationResult, ConfigurationIssues> {
     return finalizeValidation(
-        validatePreGraphGenerationWithSchema<PacktoryConfiguration>(packtoryConfigurationSchema, configuration)
+        validatePreGraphGenerationWithSchema(
+            configurationWithRegistryAndPackageSourcesSchema,
+            configuration
+        )
     );
 }
 
 export function validateConfigurationWithoutRegistry(
     configuration: unknown
-): Result<ValidConfigurationWithoutRegistryResult, readonly string[]> {
+): Result<ValidConfigurationWithoutRegistryResult, ConfigurationIssues> {
     return finalizeValidation(
-        validatePreGraphGenerationWithSchema<PacktoryConfigurationWithoutRegistry>(
-            packtoryConfigurationWithoutRegistrySchema,
+        validatePreGraphGenerationWithSchema(
+            configurationWithPackageSourcesSchema,
             configuration
         )
     );

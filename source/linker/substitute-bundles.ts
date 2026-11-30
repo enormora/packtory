@@ -1,11 +1,12 @@
-import type { ArtifactModuleReference } from '../resource-resolver/resolved-bundle.ts';
+import type { ArtifactModuleReference } from '../dependency-scanner/artifact-module-reference.ts';
+import type { SourceMapTransformSequence } from '../source-transformation/text-edits.ts';
 import type { BundleSubstitutionSource } from './linked-bundle.ts';
 import {
     createPathReplacementLookup,
     ownsSourcePath,
     type Replacements
 } from './replacement-lookup.ts';
-import type { ResourceGraph } from './resource-graph.ts';
+import type { ResourceGraph, ResourceModuleReference } from './resource-graph.ts';
 import { collectImportRequirements } from './import-requirements.ts';
 import {
     replaceImportPathsWithTransform,
@@ -15,32 +16,21 @@ import {
 import { createSubstitutedResourceGraph, type SubstitutedResourceGraph } from './substituted-resource-graph.ts';
 
 type ResourceGraphNode = Parameters<Parameters<ResourceGraph['traverse']>[0]>[0];
-type OutstandingConnection = { readonly from: string; readonly to: string; };
-type OutstandingConnectionSink = {
-    readonly push: (connection: OutstandingConnection) => unknown;
-};
-
-function recordUnreplacedConnections(
-    outstandingConnections: OutstandingConnectionSink,
-    fromNodeIdentifier: string,
-    directDependencies: readonly string[],
-    replacedPaths: Pick<Replacements['importPathReplacements'], 'has'>
-): void {
-    for (const file of directDependencies) {
-        if (!replacedPaths.has(file)) {
-            outstandingConnections.push({ from: fromNodeIdentifier, to: file });
-        }
-    }
-}
+type DiscoveredResourceData = Extract<ResourceGraphNode['data'], {
+    readonly isGeneratedManifest?: never;
+    readonly isExplicitlyIncluded: false;
+}>;
+type ConnectTo = ReturnType<SubstitutedResourceGraph['add']>;
+type OutstandingConnections = { readonly connectTo: ConnectTo; readonly targets: readonly string[]; };
 
 function contentWithReplacements(
-    node: ResourceGraphNode,
+    data: DiscoveredResourceData,
     replacements: Replacements
 ): ImportPathReplacementResult {
     return replaceImportPathsWithTransform(
-        node.data.project,
-        node.data.fileDescription.inputFilePath,
-        node.data.fileDescription.content,
+        data.project,
+        data.fileDescription.inputFilePath,
+        data.fileDescription.content,
         replacements.importPathReplacements
     );
 }
@@ -56,20 +46,14 @@ function fallbackDependencyReferences(replacements: Replacements): readonly Impo
 }
 
 function referenceWithReplacement(
-    reference: ArtifactModuleReference,
-    replacements: Replacements,
-    inputFilePathByTargetFilePath: ReadonlyMap<string, string>
+    binding: ResourceModuleReference,
+    replacements: Replacements
 ): ArtifactModuleReference {
-    if (
-        reference.type !== 'local-code' &&
-        reference.type !== 'local-asset' &&
-        reference.type !== 'generated-manifest'
-    ) {
-        return reference;
+    if (binding.type !== undefined) {
+        return binding;
     }
-    const inputFilePath = inputFilePathByTargetFilePath.get(reference.targetFilePath);
-    const replacementLookupPath = inputFilePath ?? reference.targetFilePath;
-    const replacement = replacements.importPathReplacements.get(replacementLookupPath);
+    const { artifactReference: reference, replacementSourcePath } = binding;
+    const replacement = replacements.importPathReplacements.get(replacementSourcePath);
     if (replacement === undefined) {
         return reference;
     }
@@ -82,40 +66,33 @@ function referenceWithReplacement(
     };
 }
 
-function moduleReferencesWithReplacements(
-    node: ResourceGraphNode,
-    replacements: Replacements,
-    inputFilePathByTargetFilePath: ReadonlyMap<string, string>
-): readonly ArtifactModuleReference[] {
-    return node.data.moduleReferences.map(function (reference) {
-        return referenceWithReplacement(reference, replacements, inputFilePathByTargetFilePath);
-    });
-}
-
 function addNodeWithReplacements(
     substitutedGraph: SubstitutedResourceGraph,
-    node: ResourceGraphNode,
-    replacements: Replacements,
-    inputFilePathByTargetFilePath: ReadonlyMap<string, string>
-): void {
+    identifier: string,
+    data: DiscoveredResourceData,
+    replacements: Replacements
+): ConnectTo {
     const isSubstituted = replacements.importPathReplacements.size > 0;
-    const replacementResult = contentWithReplacements(node, replacements);
-    const dependencyReferences = replacementResult.dependencyReferences.length === 0
+    const replacementResult = contentWithReplacements(data, replacements);
+    const dependencyReferences = replacementResult.sourceMapTransform === undefined
         ? fallbackDependencyReferences(replacements)
         : replacementResult.dependencyReferences;
     const sourceMapTransformsByTargetPath = replacementResult.sourceMapTransform === undefined
-        ? new Map()
-        : new Map([ [ node.data.fileDescription.targetFilePath, [ replacementResult.sourceMapTransform ] ] ]);
-    substitutedGraph.add(node.identifier, {
-        fileDescription: { ...node.data.fileDescription, content: replacementResult.content },
-        moduleReferences: moduleReferencesWithReplacements(node, replacements, inputFilePathByTargetFilePath),
-        externalDependencies: node.data.externalDependencies,
-        bundleDependencies: isSubstituted ? dependencyReferences : [],
+        ? new Map<string, SourceMapTransformSequence>()
+        : new Map<string, SourceMapTransformSequence>([
+            [ data.fileDescription.targetFilePath, [ replacementResult.sourceMapTransform ] ]
+        ]);
+    return substitutedGraph.add(identifier, {
+        fileDescription: { ...data.fileDescription, content: replacementResult.content },
+        moduleReferences: data.moduleReferences.map(function (reference) {
+            return referenceWithReplacement(reference, replacements);
+        }),
+        externalDependencies: data.externalDependencies,
+        bundleDependencies: dependencyReferences,
         substitutedInputFilePathsByPackageName: replacements.substitutedInputFilePathsByPackageName,
         sourceMapTransformsByTargetPath,
         isSubstituted,
-        isExplicitlyIncluded: node.data.isExplicitlyIncluded,
-        ...node.data.isGeneratedManifest ? { isGeneratedManifest: true } : {}
+        isExplicitlyIncluded: data.isExplicitlyIncluded
     });
 }
 
@@ -126,14 +103,22 @@ export function substituteDependencies(
 ): SubstitutedResourceGraph {
     const findPathReplacements = createPathReplacementLookup(bundleDependencies, bundlePeerDependencies);
     const substitutedGraph = createSubstitutedResourceGraph();
-    const outstandingConnections: OutstandingConnection[] = [];
-    const visited = new Set<string>();
+    const outstandingConnections: OutstandingConnections[] = [];
+    function substituteDiscoveredFile(
+        filePath: string,
+        data: DiscoveredResourceData,
+        adjacentNodeIdentifiers: ReadonlySet<string>
+    ): OutstandingConnections {
+        const sourceFile = data.project?.getSourceFile(data.fileDescription.inputFilePath);
+        const replacements = findPathReplacements(collectImportRequirements(sourceFile, adjacentNodeIdentifiers));
+        const connectTo = addNodeWithReplacements(substitutedGraph, filePath, data, replacements);
+        const targets = Array.from(adjacentNodeIdentifiers).filter(function (file) {
+            return !replacements.importPathReplacements.has(file);
+        });
+        return { connectTo, targets };
+    }
 
     function substituteNode(node: ResourceGraphNode): void {
-        if (visited.has(node.identifier)) {
-            return;
-        }
-        visited.add(node.identifier);
         if (
             !node.data.isExplicitlyIncluded && bundlePeerDependencies.some(function (peer) {
                 return ownsSourcePath(node.identifier, peer);
@@ -142,27 +127,21 @@ export function substituteDependencies(
             return;
         }
 
-        const directDependencies = Array.from(node.adjacentNodeIdentifiers);
-        const sourceFile = node.data.project?.getSourceFile(node.data.fileDescription.inputFilePath);
-        const replacements = findPathReplacements(collectImportRequirements(sourceFile, node.adjacentNodeIdentifiers));
-        recordUnreplacedConnections(
-            outstandingConnections,
-            node.identifier,
-            directDependencies,
-            replacements.importPathReplacements
-        );
-        addNodeWithReplacements(
-            substitutedGraph,
-            node,
-            replacements,
-            resourceGraph.inputFilePathByTargetFilePath
-        );
+        const { data } = node;
+        if (data.isGeneratedManifest || data.isExplicitlyIncluded) {
+            substitutedGraph.addLeaf(node.identifier, data);
+            return;
+        }
+
+        outstandingConnections.push(substituteDiscoveredFile(node.identifier, data, node.adjacentNodeIdentifiers));
     }
 
     resourceGraph.traverse(substituteNode);
 
-    for (const connection of outstandingConnections) {
-        substitutedGraph.connect(connection.from, connection.to);
+    for (const { connectTo, targets } of outstandingConnections) {
+        for (const target of targets) {
+            connectTo(target);
+        }
     }
 
     return substitutedGraph;

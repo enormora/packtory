@@ -18,6 +18,7 @@ import {
     validConfiguration,
     type Spies
 } from '../../test-libraries/changelog-handler-fixtures.ts';
+import { rejectWithNonError } from '../../test-libraries/non-error-failures.ts';
 import { runChangelogHandler } from './changelog-handler.ts';
 
 suite('changelog-handler', function () {
@@ -317,18 +318,13 @@ suite('changelog-handler', function () {
                     return 'prefix Error: bad config';
                 }
             };
-            const rejectedConfigurationLoad = {
-                then(_resolve: (value: unknown) => void, reject: (reason: unknown) => void) {
-                    reject(rejection);
-                }
-            } as unknown as Promise<unknown>;
 
             const code = await runChangelogHandler(
                 dependenciesWith({
                     spies,
                     configurationLoader: {
                         async load() {
-                            return await rejectedConfigurationLoad;
+                            return await rejectWithNonError(rejection);
                         }
                     }
                 })

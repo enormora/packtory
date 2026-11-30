@@ -49,25 +49,16 @@ export function createBundleLinker(): BundleLinker {
             const substitutedGraph = substituteDependencies(resourceGraph, bundleDependencies, bundlePeerDependencies);
 
             const rootFilePaths = flattenRoots(bundle.roots);
-            const retained = substitutedGraph.flatten(rootFilePaths);
-            const retainedInputFilePaths = new Set(
-                retained.contents.map(function (content) {
-                    return content.fileDescription.inputFilePath;
-                })
-            );
-            const substitutedInputFilePaths = new Set(
-                Array.from(retained.substitutedInputFilePathsByPackageName.values()).flatMap(function (inputFilePaths) {
-                    return Array.from(inputFilePaths);
-                })
-            );
-            const companionRoots = declarationCompanionRoots(
-                bundle.contents,
-                retainedInputFilePaths,
-                substitutedInputFilePaths
-            );
-
+            const linked = substitutedGraph.flatten(rootFilePaths, function (retained) {
+                const substitutedInputFilePaths = new Set(
+                    retained.substitutedInputFilePathsByPackageName.values().flatMap(function (inputFilePaths) {
+                        return inputFilePaths;
+                    })
+                );
+                return declarationCompanionRoots(bundle.contents, retained.inputFilePaths, substitutedInputFilePaths);
+            });
             return {
-                ...substitutedGraph.flatten([ ...rootFilePaths, ...companionRoots ]),
+                ...linked,
                 name: bundle.name,
                 exportPackageManifest: bundle.exportPackageManifest,
                 roots: bundle.roots,

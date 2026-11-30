@@ -20,9 +20,9 @@ function workspacePackage(): PreviewPackage {
         tree: buildArtifactTree([ manifest, visible, hidden ]),
         sourceTree: buildArtifactTree([ visible, hidden ]),
         comparisonRows: [
-            { label: 'dep', before: '^1', after: '^2' },
-            { label: 'same', before: '^1', after: '^1' },
-            { label: 'unresolved', before: 'unknown exports', after: 'unknown exports' }
+            { label: 'dep', before: '^1', after: '^2', status: 'changed' },
+            { label: 'same', before: '^1', after: '^1', status: 'unchanged' },
+            { label: 'unresolved', before: 'unknown exports', after: 'unknown exports', status: 'unresolved' }
         ]
     });
 }

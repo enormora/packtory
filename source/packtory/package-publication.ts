@@ -1,10 +1,14 @@
+import { pick } from 'remeda';
 import type { BundleEmitter } from '../bundle-emitter/emitter.ts';
-import type { ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
-import type {
-    SoftwareBillOfMaterialsFileBuilder
-} from '../software-bill-of-materials/software-bill-of-materials-file.ts';
+import type { PackagePublicationProgress, ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
+import type * as inventory from '../software-bill-of-materials/software-bill-of-materials-file.ts';
 import type { VersionManager } from '../version-manager/manager.ts';
-import type { PublicationOutcome } from '../bundle-emitter/publication-outcome.ts';
+import {
+    type noPublication,
+    publishedReleaseStatus,
+    type RegistryPublicationOutcome,
+    type ReleasePublicationState
+} from '../bundle-emitter/publication-outcome.ts';
 import type { PublishedReleaseArtifacts } from '../bundle-emitter/fetch-published-artifacts.ts';
 import type { PublishedArtifactSmokeGate } from './published-artifact-smoke-gate.ts';
 import type { BuildAndPublishOptions } from './map-configuration.ts';
@@ -18,8 +22,8 @@ export type PublishDependencies = {
     readonly progressBroadcaster: ProgressBroadcastProvider;
     readonly publishedArtifactSmokeGate: PublishedArtifactSmokeGate;
     readonly repositoryFolder: string;
-    readonly softwareBillOfMaterialsFileBuilder: SoftwareBillOfMaterialsFileBuilder;
-    readonly versionManager: VersionManager;
+    readonly softwareBillOfMaterialsFileBuilder: inventory.SoftwareBillOfMaterialsFileBuilder;
+    readonly versionManager: Pick<VersionManager, 'addVersion' | 'increaseVersion'>;
 };
 
 export type VersionedBundleWithManifest = Awaited<ReturnType<PublishDependencies['versionManager']['addVersion']>>;
@@ -30,7 +34,7 @@ type PublishedCheckResult = Awaited<
 export type CurrentHeadPublishedVersion = Awaited<
     ReturnType<PublishDependencies['bundleEmitter']['findCurrentHeadPublishedVersion']>
 >;
-export type PreviousReleaseArtifacts = Readonly<PublishedCheckResult['previousReleaseArtifacts']>;
+type PreviousReleaseArtifacts = Readonly<PublishedCheckResult['previousReleaseArtifacts']>;
 export type ExtraFiles = Exclude<
     Awaited<ReturnType<PublishDependencies['softwareBillOfMaterialsFileBuilder']['generate']>>,
     undefined
@@ -40,13 +44,26 @@ export type SiblingPackage = Parameters<
 >[1][number];
 export type AnalyzedBundle = Parameters<PublishDependencies['versionManager']['addVersion']>[0]['bundle'];
 
-export type BuildAndPublishResult = {
-    readonly status: PublishedReleaseStatus;
+type BuiltPackage = {
     readonly bundle: VersionedBundleWithManifest;
-    readonly publication: PublicationOutcome;
     readonly extraFiles: ExtraFiles;
+};
+
+type AlreadyPublishedStatus = typeof publishedReleaseStatus.alreadyPublished;
+type AlreadyPublishedState = Extract<ReleasePublicationState, { readonly status: AlreadyPublishedStatus; }>;
+type AlreadyPublishedBuildResult = AlreadyPublishedState & BuiltPackage & {
+    readonly previousReleaseArtifacts: Extract<PreviousReleaseArtifacts, { readonly isJust: true; }>;
+};
+
+type NewBuildResult = BuiltPackage & Exclude<ReleasePublicationState, AlreadyPublishedState> & {
     readonly previousReleaseArtifacts: PreviousReleaseArtifacts;
 };
+
+export type PublishableBuildResult = NewBuildResult & { readonly publication: typeof noPublication; };
+export type PreparedBuildResult = AlreadyPublishedBuildResult | PublishableBuildResult;
+type SentBuildResult = NewBuildResult & { readonly publication: RegistryPublicationOutcome; };
+export type FinalizedBuildResult = AlreadyPublishedBuildResult | SentBuildResult;
+export type BuildAndPublishResult = AlreadyPublishedBuildResult | NewBuildResult;
 
 export type DetermineVersionAndPublishOptions = {
     readonly analyzedBundle: AnalyzedBundle;
@@ -55,33 +72,31 @@ export type DetermineVersionAndPublishOptions = {
     readonly substitutionPublicModuleSourcePaths?: ReadonlySet<string> | undefined;
 };
 
-export const publishedReleaseStatus = {
-    alreadyPublished: 'already-published',
-    initialVersion: 'initial-version',
-    newVersion: 'new-version'
-} as const;
-
-export type PublishedReleaseStatus = typeof publishedReleaseStatus[keyof typeof publishedReleaseStatus];
-
-type BuildResultWithPublishedState = {
-    readonly previousReleaseArtifacts: PublishedReleaseArtifactsMaybe;
-    readonly status: PublishedReleaseStatus;
+export type ReleaseArtifactComparison = {
+    readonly state: 'changed' | 'unchanged';
+    readonly previous: PublishedReleaseArtifacts;
+} | {
+    readonly state: 'first-publish';
+    readonly previous: undefined;
 };
 
-type NoPublishedReleaseArtifacts = { readonly isJust: false; };
-type PublishedReleaseArtifactsValue = { readonly isJust: true; readonly value: PublishedReleaseArtifacts; };
-type PublishedReleaseArtifactStates = readonly [
-    NoPublishedReleaseArtifacts,
-    PublishedReleaseArtifactsValue
-];
-type PublishedReleaseArtifactsMaybe = PublishedReleaseArtifactStates[number];
+export function publicationProgressOf(buildResult: BuildAndPublishResult): PackagePublicationProgress {
+    return {
+        version: buildResult.bundle.packageManifest.version,
+        ...pick(buildResult, [ 'status', 'publication' ])
+    };
+}
 
-export function wasAlreadyPublished(buildResult: BuildResultWithPublishedState): boolean {
+export function wasAlreadyPublished(buildResult: BuildAndPublishResult): buildResult is AlreadyPublishedBuildResult {
     return buildResult.status === publishedReleaseStatus.alreadyPublished;
 }
 
-export function publishedReleaseArtifactsOf(
-    buildResult: BuildResultWithPublishedState
-): PublishedReleaseArtifacts | undefined {
-    return buildResult.previousReleaseArtifacts.isJust ? buildResult.previousReleaseArtifacts.value : undefined;
+export function releaseArtifactComparisonOf(buildResult: BuildAndPublishResult): ReleaseArtifactComparison {
+    if (wasAlreadyPublished(buildResult)) {
+        return { state: 'unchanged', previous: buildResult.previousReleaseArtifacts.value };
+    }
+    const { previousReleaseArtifacts } = buildResult;
+    return previousReleaseArtifacts.isJust
+        ? { state: 'changed', previous: previousReleaseArtifacts.value }
+        : { state: 'first-publish', previous: undefined };
 }

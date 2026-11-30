@@ -2,8 +2,8 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Maybe } from 'true-myth';
+import { publishedReleaseArtifactsFixture } from '../test-libraries/published-release-artifact-fixtures.ts';
 import { noPublication, publishedToRegistry, stagedForApproval } from '../bundle-emitter/publication-outcome.ts';
-import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
 import {
     createAnalyzedBundle,
@@ -15,14 +15,13 @@ import {
     type ProcessorContext,
     type TransferableFile
 } from '../test-libraries/package-processor-test-support.ts';
-import type { BuildAndPublishOptions } from './map-configuration.ts';
-import type {
-    BuildAndPublishResult,
-    PackageProcessor
-} from './package-processor.ts';
+import type { PackageProcessor } from './package-processor.ts';
+import type { BuildAndPublishResult } from './package-publication.ts';
 
 type SoftwareBillOfMaterialsResult = readonly TransferableFile[] | undefined;
 type DetermineVersionAndPublishOptions = Parameters<PackageProcessor['tryBuildAndPublish']>[0];
+type BuildAndPublishOptions = DetermineVersionAndPublishOptions['buildOptions'];
+type AnalyzedBundle = DetermineVersionAndPublishOptions['analyzedBundle'];
 
 type SoftwareBillOfMaterialsScenario = {
     readonly bundle: VersionedBundleWithManifest;
@@ -36,10 +35,6 @@ type CurrentHeadRetryScenario = {
     readonly artifactGitHead: string;
     readonly artifactVersion: string;
 };
-
-function nonEcmaScriptModuleMainPackageManifest(): BuildAndPublishOptions['mainPackageManifest'] {
-    return JSON.parse('{"type":"commonjs"}') as BuildAndPublishOptions['mainPackageManifest'];
-}
 
 function publishedArtifacts(version: string, gitHead: string): BuildAndPublishResult['previousReleaseArtifacts'] {
     return Maybe.just({
@@ -126,26 +121,6 @@ function assertGeneratedSoftwareBillOfMaterials(
 }
 
 suite('package-processor publish', function () {
-    suite('main package validation', function () {
-        test('tryBuildAndPublish() rejects non-ESM main package json before registry reads', async function () {
-            const determineCurrentVersion = fake.resolves(Maybe.nothing());
-            const { processor } = createProcessor({ determineCurrentVersion });
-
-            await assert.rejects(
-                processor.tryBuildAndPublish({
-                    analyzedBundle: createAnalyzedBundle(),
-                    buildOptions: {
-                        ...createBuildAndPublishOptions(),
-                        mainPackageManifest: nonEcmaScriptModuleMainPackageManifest()
-                    },
-                    stage: false
-                }),
-                { message: 'mainPackageManifest.type must be "module"' }
-            );
-            assert.strictEqual(determineCurrentVersion.callCount, 0);
-        });
-    });
-
     suite('current-head retry publishing', function () {
         test('tryBuildAndPublish() finalizes current-head registry packages before provider versioning', async function () {
             const publish = fake.resolves(undefined);
@@ -244,14 +219,22 @@ suite('package-processor publish', function () {
                 status: 'already-published',
                 publication: noPublication,
                 extraFiles: [],
-                previousReleaseArtifacts: Maybe.nothing()
+                previousReleaseArtifacts: publishedReleaseArtifactsFixture({
+                    version: '1.2.3',
+                    gitHead: undefined,
+                    files: []
+                })
             };
             const { processor, emit } = createProcessor({
                 determineCurrentVersion: fake.resolves(Maybe.just('1.2.3')),
                 addVersion: fake.returns(createVersionedBundle()),
                 checkBundleAlreadyPublished: fake.resolves({
                     alreadyPublishedAsLatest: true,
-                    previousReleaseArtifacts: Maybe.nothing()
+                    previousReleaseArtifacts: publishedReleaseArtifactsFixture({
+                        version: '1.2.3',
+                        gitHead: undefined,
+                        files: []
+                    })
                 }),
                 publish
             });

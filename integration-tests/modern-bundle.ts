@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { getModuleReferenceLiterals } from '../source/dependency-scanner/source-file-references.ts';
-import type { ArtifactModuleReference } from '../source/resource-resolver/resolved-bundle.ts';
+import type { ArtifactModuleReference } from '../source/dependency-scanner/artifact-module-reference.ts';
 import { createProject } from '../source/test-libraries/typescript-project.ts';
 import { serializePackageManifest } from '../source/version-manager/manifest/serialize.ts';
 
@@ -22,11 +22,6 @@ type BundleContentExpectation = {
     readonly fileDescription: TransferableFile;
     readonly moduleReferences?: readonly ArtifactModuleReference[] | undefined;
 };
-type LocalModuleReference = Extract<
-    ArtifactModuleReference,
-    { readonly type: 'generated-manifest' | 'local-asset' | 'local-code'; }
->;
-
 type LegacyImplicitBundleExpectation = {
     readonly name: string;
     readonly packageManifest: Readonly<Record<string, unknown>>;
@@ -86,15 +81,6 @@ function externalPackageName(specifier: string, importerTargetFilePath: string):
     return specifier.split('/', 1)[0] ?? specifier;
 }
 
-function localReferenceType(
-    targetFilePath: string
-): LocalModuleReference['type'] {
-    if (targetFilePath === 'package.json') {
-        return 'generated-manifest';
-    }
-    return codeTargetPattern.test(targetFilePath) ? 'local-code' : 'local-asset';
-}
-
 function localTargetFilePath(importerTargetFilePath: string, specifier: string): string {
     const unresolved = path.posix.isAbsolute(specifier)
         ? specifier.slice(1)
@@ -112,8 +98,16 @@ function moduleReference(importerTargetFilePath: string, specifier: string): Art
     }
     if (specifier.startsWith('.') || path.posix.isAbsolute(specifier)) {
         const targetFilePath = localTargetFilePath(importerTargetFilePath, specifier);
+        if (targetFilePath === 'package.json') {
+            return {
+                type: 'generated-manifest',
+                sourceSpecifier: specifier,
+                emittedSpecifier: specifier,
+                targetFilePath
+            };
+        }
         return {
-            type: localReferenceType(targetFilePath),
+            type: codeTargetPattern.test(targetFilePath) ? 'local-code' : 'local-asset',
             sourceSpecifier: specifier,
             emittedSpecifier: specifier,
             targetFilePath

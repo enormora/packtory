@@ -13,21 +13,19 @@ export type ResourceResolveOptions = {
     readonly additionalFiles: readonly (AdditionalFileDescription | string)[];
     readonly mainPackageManifest: MainPackageManifest;
     readonly roots: Roots;
-    readonly surface?: PackageSurface | undefined;
-};
-
-export type ResolvedRootsAndSurface = {
-    readonly roots: Roots;
     readonly surface: PackageSurface;
 };
 
-export function resolveRootsAndSurface(options: ResourceResolveOptions): ResolvedRootsAndSurface {
-    const [ firstRootIdentifier ] = Object.keys(options.roots);
-    const defaultSurface: PackageSurface = firstRootIdentifier === undefined
-        ? { mode: 'files' }
-        : implicitPackageSurface(firstRootIdentifier);
-    return {
-        roots: options.roots,
-        surface: options.surface ?? defaultSurface
-    };
+export type PackageSurfaceRequest = Pick<ResourceResolveOptions, 'roots'> & {
+    readonly surface?: PackageSurface | undefined;
+};
+
+function defaultPackageSurface(roots: Roots): PackageSurface {
+    const [ firstRootIdentifier ] = Object.keys(roots);
+    return firstRootIdentifier === undefined ? { mode: 'files' } : implicitPackageSurface(firstRootIdentifier);
+}
+
+export function resolvePackageSurface(options: PackageSurfaceRequest): PackageSurface {
+    const { roots, surface } = options;
+    return surface ?? defaultPackageSurface(roots);
 }

@@ -1,5 +1,5 @@
 import type { ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
-import type { SkippedPackage } from './scheduler.ts';
+import type { SkippedPackage } from './operation-failures.ts';
 import type { PublishFailure, ResolveAndLinkFailure } from './packtory-results.ts';
 
 export function mapResolveFailureToPublishFailure(

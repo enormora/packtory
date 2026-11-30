@@ -17,7 +17,7 @@ function createMinimalConfiguration(packageNames: readonly string[]): PacktoryCo
                 roots: { main: { javaScript: `${name}/index.js` } }
             };
         })
-    } as unknown as PacktoryConfiguration;
+    };
 }
 
 function registerAggregatorAttachmentTests(): void {

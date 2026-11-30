@@ -1,10 +1,24 @@
 import type { WorkspaceImport } from '../inspectors/workspace-imports.ts';
 
-export type ComparisonRow = {
+type ComparisonValues = {
     readonly label: string;
     readonly before: string;
     readonly after: string;
 };
+
+type ResolvedComparisonRow = ComparisonValues & { readonly status: 'changed' | 'unchanged'; };
+type UnresolvedComparisonRow = {
+    readonly label: string;
+    readonly before: 'unknown exports';
+    readonly after: 'unknown exports';
+    readonly status: 'unresolved';
+};
+
+export type ComparisonRow = ResolvedComparisonRow | UnresolvedComparisonRow;
+
+export function compareWorkspaceValues(label: string, before: string, after: string): ResolvedComparisonRow {
+    return { label, before, after, status: before === after ? 'unchanged' : 'changed' };
+}
 
 function describeImports(imports: readonly WorkspaceImport[], packageName: string, emitted: boolean): string {
     const references = imports.filter(function (reference) {
@@ -33,10 +47,10 @@ export function compareWorkspaceImports(
             return left.localeCompare(right);
         })
         .map(function (name) {
-            return {
-                label: `${name} imports`,
-                before: describeImports(before, name, false),
-                after: describeImports(after, name, true)
-            };
+            return compareWorkspaceValues(
+                `${name} imports`,
+                describeImports(before, name, false),
+                describeImports(after, name, true)
+            );
         });
 }

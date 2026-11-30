@@ -10,15 +10,17 @@ import {
     type ShorthandPropertyAssignment,
     type SourceFile
 } from 'ts-morph';
-import type { ArtifactModuleReference } from '../../resource-resolver/resolved-bundle.ts';
 import type { ExportGraph } from '../exports/export-graph.ts';
 import { visitBindingDependencies } from '../exports/binding-dependencies.ts';
 import { callsEvalIdentifier } from '../dynamic-scope.ts';
 import { hasTypeAncestor } from '../../source-transformation/type-ancestors.composition.ts';
 import { readBindingSyntax } from './binding-syntax.ts';
 import { dynamicImportProperties } from './dynamic-import-properties.ts';
-
-import { buildDeclarationNodeIndex, type DeclarationNodeIndex, type FileBindings } from './binding-identifier.ts';
+import {
+    buildDeclarationNodeIndex,
+    type DeclarationNodeIndex,
+    type IndexedFileBindings
+} from './binding-identifier.ts';
 
 type IdentifierTargetIndex = DeclarationNodeIndex & {
     readonly exportGraph: ExportGraph | undefined;
@@ -38,55 +40,17 @@ function declarationPathTargets(
     return declarationIndex.identifiersByFileAndName.get(declaration.getSourceFile().getFilePath())?.get(name) ?? [];
 }
 
-function importerTargetFilePath(
-    node: TypeScriptMorphNode,
-    declarationIndex: IdentifierTargetIndex
-): string | undefined {
-    const inputFilePath = node.getSourceFile().getFilePath();
-    return declarationIndex.targetFilePathByInputFilePath.get(inputFilePath);
-}
-
 function isRelativeImport(importDeclaration: ImportDeclaration): boolean {
     return importDeclaration.getModuleSpecifierValue().startsWith('.');
-}
-
-function resolvedModuleReference(
-    node: TypeScriptMorphNode,
-    specifier: string,
-    declarationIndex: IdentifierTargetIndex
-): ArtifactModuleReference | undefined {
-    const importerPath = importerTargetFilePath(node, declarationIndex);
-    if (importerPath === undefined) {
-        return undefined;
-    }
-    return declarationIndex.moduleReferencesByTargetFilePath.get(importerPath)?.find(function (reference) {
-        return reference.emittedSpecifier === specifier;
-    });
-}
-
-function missingReferenceError(importDeclaration: ImportDeclaration, importerPath: string): Error {
-    return new Error(
-        `Missing resolved module reference for "${importDeclaration.getModuleSpecifierValue()}" in "${importerPath}"`
-    );
 }
 
 function relativeImportTargetPath(
     importDeclaration: ImportDeclaration,
     declarationIndex: IdentifierTargetIndex
 ): string | undefined {
-    const importerPath = importerTargetFilePath(importDeclaration, declarationIndex);
-    const reference = resolvedModuleReference(
-        importDeclaration,
-        importDeclaration.getModuleSpecifierValue(),
-        declarationIndex
-    );
-    if (reference === undefined) {
-        if (importerPath !== undefined) {
-            throw missingReferenceError(importDeclaration, importerPath);
-        }
-        return undefined;
-    }
-    return reference.type === 'local-code' ? reference.targetFilePath : undefined;
+    const importer = declarationIndex.boundFileByParsedPath.get(importDeclaration.getSourceFile().getFilePath());
+    const reference = importer?.referencesBySpecifier.get(importDeclaration.getModuleSpecifierValue());
+    return reference?.type === 'local-code' ? reference.targetFilePath : undefined;
 }
 
 function targetsByFileAndName(
@@ -288,24 +252,33 @@ function observedDynamicExports(
     ];
 }
 
+function dynamicImportSource(
+    call: CallExpression,
+    declarationIndex: IdentifierTargetIndex
+): SourceFile | undefined {
+    if (call.getExpression().getKind() !== SyntaxKind.ImportKeyword) {
+        return undefined;
+    }
+    const [ argument ] = call.getArguments();
+    if (!TypeScriptMorphNode.isStringLiteral(argument)) {
+        return undefined;
+    }
+    const importer = declarationIndex.boundFileByParsedPath.get(call.getSourceFile().getFilePath());
+    const reference = importer?.referencesBySpecifier.get(argument.getLiteralValue());
+    if (reference?.type !== 'local-code') {
+        return undefined;
+    }
+    return call.getProject().getSourceFiles().find(function (candidate) {
+        return declarationIndex.boundFileByParsedPath.get(candidate.getFilePath())?.targetFilePath ===
+            reference.targetFilePath;
+    });
+}
+
 function dynamicImportTargets(
     call: CallExpression,
     declarationIndex: IdentifierTargetIndex
 ): readonly string[] {
-    if (call.getExpression().getKind() !== SyntaxKind.ImportKeyword) {
-        return [];
-    }
-    const [ argument ] = call.getArguments();
-    if (!TypeScriptMorphNode.isStringLiteral(argument)) {
-        return [];
-    }
-    const reference = resolvedModuleReference(call, argument.getLiteralValue(), declarationIndex);
-    if (reference?.type !== 'local-code') {
-        return [];
-    }
-    const sourceFile = call.getProject().getSourceFiles().find(function (candidate) {
-        return declarationIndex.targetFilePathByInputFilePath.get(candidate.getFilePath()) === reference.targetFilePath;
-    });
+    const sourceFile = dynamicImportSource(call, declarationIndex);
     return sourceFile === undefined ? [] : observedDynamicExports(call, sourceFile, declarationIndex);
 }
 
@@ -335,7 +308,7 @@ export function collectIdentifierTargets(
 }
 
 export function survivingDeclarationExports(
-    files: readonly FileBindings[],
+    files: readonly IndexedFileBindings[],
     reachable: ReadonlySet<string>
 ): ReadonlyMap<string, ReadonlySet<string>> {
     const declarations = files.filter(function (file) {

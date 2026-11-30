@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { bundleResource } from '../../test-libraries/bundle-fixtures.ts';
+import { analyzedBundleResource } from '../../test-libraries/bundle-fixtures.ts';
 import { inspectWorkspaceImports } from '../inspectors/workspace-imports.ts';
 import { compareWorkspaceImports } from './workspace-import-comparison.ts';
 
@@ -27,18 +27,25 @@ suite('workspace import comparison', function () {
                 } ]
             ),
             [
-                { label: 'external imports', before: 'old.js: external', after: 'no retained import' },
+                {
+                    label: 'external imports',
+                    before: 'old.js: external',
+                    after: 'no retained import',
+                    status: 'changed'
+                },
                 {
                     label: 'sibling imports',
                     before: 'another.js: ../sibling.js, index.js: ../sibling.js',
-                    after: 'another.js: sibling/subpath, index.js: sibling/subpath'
+                    after: 'another.js: sibling/subpath, index.js: sibling/subpath',
+                    status: 'changed'
                 }
             ]
         );
     });
 
     test('records package and sibling references and excludes local references', function () {
-        const contents = [ bundleResource('/source/index.js', {
+        const contents = [ analyzedBundleResource('/source/index.js', {
+            isSubstituted: true,
             moduleReferences: [
                 { type: 'external-package', sourceSpecifier: 'pkg', emittedSpecifier: 'pkg', packageName: 'pkg' },
                 {
