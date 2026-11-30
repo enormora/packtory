@@ -22,15 +22,10 @@ export type PublicRootModule = PublicRootPaths & {
     readonly contents: readonly BundleContent[];
 };
 
-type PublicRootModules = {
-    readonly modules: readonly PublicRootModule[];
-    readonly subpathFallback: boolean;
-};
-
 export type SubstitutionSourceIndex = {
     readonly contentBySourcePath: ReadonlyMap<string, BundleContent>;
     readonly exportsOf: (content: BundleContent) => ExportDeclarations;
-    readonly publicRootModules: () => PublicRootModules;
+    readonly publicRootModules: () => readonly PublicRootModule[];
     readonly publicSpecifierFor: (inputFilePath: string) => string | undefined;
     readonly rootPaths: ReadonlySet<string>;
     readonly contentsForExport: (source: BundleContent, reExport: RelativeReExport) => readonly BundleContent[];
@@ -149,20 +144,17 @@ function buildPublicRootModules(
     bundle: BundleSubstitutionSource,
     surface: PublicModuleSurface,
     contentBySourcePath: ReadonlyMap<string, BundleContent>
-): PublicRootModules {
+): readonly PublicRootModule[] {
     const roots = selectPublicRootModules(bundle, surface).toSorted(function (left, right) {
         return left.specifier.length - right.specifier.length;
     });
-    return {
-        modules: roots.map(function (root) {
-            const contents = root.inputFilePaths.flatMap(function (inputFilePath) {
-                const content = contentBySourcePath.get(inputFilePath);
-                return content === undefined ? [] : [ content ];
-            });
-            return { ...root, contents };
-        }),
-        subpathFallback: surface.mode !== 'explicit'
-    };
+    return roots.map(function (root) {
+        const contents = root.inputFilePaths.flatMap(function (inputFilePath) {
+            const content = contentBySourcePath.get(inputFilePath);
+            return content === undefined ? [] : [ content ];
+        });
+        return { ...root, contents };
+    });
 }
 
 function publicModuleReaders(
@@ -175,7 +167,7 @@ function publicModuleReaders(
         return surface;
     }
     let publicModules: PublicModuleIndex | null = null;
-    let publicRootModules: PublicRootModules | null = null;
+    let publicRootModules: readonly PublicRootModule[] | null = null;
     return {
         publicRootModules() {
             publicRootModules = publicRootModules ??

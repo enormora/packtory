@@ -155,9 +155,8 @@ function getExistingPublicModuleSpecifierForSourcePath(
     lookup: SubstitutionSourceIndex,
     request: ImportPathReplacementRequest
 ): string | undefined {
-    const { modules, subpathFallback } = lookup.publicRootModules();
-    return matchingPublicModuleSpecifier(modules, lookup, request) ??
-        (subpathFallback ? lookup.publicSpecifierFor(request.inputFilePath) : undefined);
+    return matchingPublicModuleSpecifier(lookup.publicRootModules(), lookup, request) ??
+        lookup.publicSpecifierFor(request.inputFilePath);
 }
 
 function findReplacementInBundles(
