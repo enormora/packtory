@@ -158,7 +158,9 @@ function getElapsedFlags(
     };
 }
 
-const branchActivityEvents: ReadonlySet<string | undefined> = new Set([
+type BranchActivityEvent = 'committed' | 'head_ref_deleted' | 'head_ref_force_pushed' | 'head_ref_restored';
+
+const branchActivityEvents: ReadonlySet<string | undefined> = new Set<BranchActivityEvent>([
     'committed',
     'head_ref_deleted',
     'head_ref_force_pushed',
