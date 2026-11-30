@@ -73,7 +73,7 @@ jobs:
             - name: Run mutation tests
               env:
                   MUTATION_SHARD: ${{ matrix.shard }}
-                  MUTATION_SHARD_COUNT: '4'
+                  MUTATION_SHARD_COUNT: "4"
               run: |
                   mutation_files=$(node --experimental-strip-types ./source/build-support/mutation-timeout/mutation-shard.entry-point.ts "$MUTATION_SHARD" "$MUTATION_SHARD_COUNT")
                   npx just test-mutation --mutate "$mutation_files"
