@@ -33,9 +33,7 @@ function inspectTreePackage(
     });
     const entries = describeArtifactEntries(versionedBundle, undefined, []);
     const { provider } = dependencies.progressBroadcaster;
-    if (provider.hasSubscribers('artifactsCollected')) {
-        provider.emit('artifactsCollected', { packageName: target.resolveOptions.name, entries });
-    }
+    provider.emit('artifactsCollected', { packageName: target.resolveOptions.name, entries });
     return entries;
 }
 
