@@ -6,7 +6,7 @@ import type { PacktoryConfigurationWithoutRegistry } from '../configuration/conf
 import type { ValidConfigurationWithoutRegistryResult } from '../configuration/validation.ts';
 import { collectPublicModuleUsage } from '../package-surface/public-module-usage.ts';
 import type { VersionManager } from '../version-manager/manager.ts';
-import type { CheckError, ResolvedPackage } from './resolved-package.ts';
+import { versionOptionsForResolvedPackage, type CheckError, type ResolvedPackage } from './resolved-package.ts';
 
 export type CheckEvaluationDependencies = {
     readonly versionManager: Pick<VersionManager, 'addVersionWithSurface'>;
@@ -32,17 +32,7 @@ function buildPublishedPackagesForChecks(
             const { analyzedBundle, resolveOptions } = resolvedPackage;
             const substitutionPublicModuleSourcePaths = publicModuleUsageByName.get(resolveOptions.name);
             const { bundle: publishedPackage, manifestSurface } = dependencies.versionManager.addVersionWithSurface({
-                bundle: analyzedBundle,
-                version: checkManifestVersion,
-                mainPackageManifest: resolveOptions.mainPackageManifest,
-                bundleDependencies: resolveOptions.bundleDependencies.map(function (bundleDependency) {
-                    return { name: bundleDependency.name, version: checkManifestVersion };
-                }),
-                bundlePeerDependencies: resolveOptions.bundlePeerDependencies.map(function (bundleDependency) {
-                    return { name: bundleDependency.name, version: checkManifestVersion };
-                }),
-                additionalPackageManifestAttributes: resolveOptions.additionalPackageManifestAttributes,
-                allowMutableSpecifiers: resolveOptions.allowMutableSpecifiers,
+                ...versionOptionsForResolvedPackage(resolvedPackage, checkManifestVersion),
                 ...substitutionPublicModuleSourcePaths === undefined
                     ? {}
                     : { substitutionPublicModuleSourcePaths }

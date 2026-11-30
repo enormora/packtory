@@ -19,7 +19,7 @@ import {
     type MaterializedExternals
 } from '../vendor-materializer/vendor-materializer.ts';
 import type { VendorEntry } from '../vendor-materializer/vendor-entry.ts';
-import { resolvedPackagesByName, type ResolvedPackage } from './resolved-package.ts';
+import { resolvedPackagesByName, versionOptionsForResolvedPackage, type ResolvedPackage } from './resolved-package.ts';
 import type { InternalResolveAndLinkFailure } from './packtory-resolve.ts';
 import { preflightBatchOutputs, preflightSingleOutput, type BatchOutputTarget } from './pack-output-preflight.ts';
 import {
@@ -67,20 +67,6 @@ export type BatchPackDependencies = PackDependencies & {
     readonly vendorMaterializer: Pick<VendorMaterializer, 'createSession'>;
 };
 
-type VersionedDependency = {
-    readonly name: string;
-    readonly version: string;
-};
-
-function versionedDependenciesForPack(
-    dependencies: readonly { readonly name: string; }[],
-    version: string
-): readonly VersionedDependency[] {
-    return dependencies.map(function (dependency) {
-        return { name: dependency.name, version };
-    });
-}
-
 function buildVersionedBundle(
     versionManager: PackVersionManager,
     target: ResolvedPackage,
@@ -88,13 +74,7 @@ function buildVersionedBundle(
     resolvedPackages: readonly ResolvedPackage[]
 ): VersionedBundleWithManifest {
     return versionManager.addVersion({
-        bundle: target.analyzedBundle,
-        version,
-        mainPackageManifest: target.resolveOptions.mainPackageManifest,
-        bundleDependencies: versionedDependenciesForPack(target.resolveOptions.bundleDependencies, version),
-        bundlePeerDependencies: versionedDependenciesForPack(target.resolveOptions.bundlePeerDependencies, version),
-        additionalPackageManifestAttributes: target.resolveOptions.additionalPackageManifestAttributes,
-        allowMutableSpecifiers: target.resolveOptions.allowMutableSpecifiers,
+        ...versionOptionsForResolvedPackage(target, version),
         substitutionPublicModuleSourcePaths: collectPublicModuleUsage(resolvedPackages.map(function (entry) {
             return entry.analyzedBundle;
         }))

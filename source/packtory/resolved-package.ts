@@ -2,6 +2,7 @@ import type { Except } from 'type-fest';
 import type { PackageWithPlan } from '../configuration/package-graph-builder.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { ExternalDependency } from '../dependency-scanner/external-dependencies.ts';
+import type { BuildVersionedBundleOptions } from '../version-manager/versioned-bundle.ts';
 import type { ResolveAndLinkOptions } from './map-configuration.ts';
 
 export type ResolvedPackage = {
@@ -29,6 +30,31 @@ export type CheckError = {
     readonly type: 'checks';
     readonly issues: readonly [string, ...(readonly string[])];
 };
+
+function versionedDependencies(
+    dependencies: ResolveAndLinkOptions['bundleDependencies'],
+    version: string
+): BuildVersionedBundleOptions['bundleDependencies'] {
+    return dependencies.map(function ({ name }) {
+        return { name, version };
+    });
+}
+
+export function versionOptionsForResolvedPackage(
+    target: ResolvedPackage,
+    version: string
+): Except<BuildVersionedBundleOptions, 'substitutionPublicModuleSourcePaths'> {
+    const { analyzedBundle, resolveOptions } = target;
+    return {
+        bundle: analyzedBundle,
+        version,
+        mainPackageManifest: resolveOptions.mainPackageManifest,
+        bundleDependencies: versionedDependencies(resolveOptions.bundleDependencies, version),
+        bundlePeerDependencies: versionedDependencies(resolveOptions.bundlePeerDependencies, version),
+        additionalPackageManifestAttributes: resolveOptions.additionalPackageManifestAttributes,
+        allowMutableSpecifiers: resolveOptions.allowMutableSpecifiers
+    };
+}
 
 export function resolvedPackagesByName(packages: readonly ResolvedPackage[]): ReadonlyMap<string, ResolvedPackage> {
     return new Map(
