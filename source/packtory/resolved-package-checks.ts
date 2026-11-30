@@ -20,13 +20,12 @@ type StaticCheckInputs = Pick<
 
 type PublishedPackagesForChecks = NonNullable<Parameters<CheckRunner>[0]['publishedPackages']>;
 
-const checkManifestVersion = '0.0.0';
-
 function buildPublishedPackagesForChecks(
     dependencies: CheckEvaluationDependencies,
     resolvedPackages: readonly ResolvedPackage[],
     publicModuleUsageByName: ReadonlyMap<string, ReadonlySet<string>>
 ): PublishedPackagesForChecks {
+    const checkManifestVersion = '0.0.0';
     return new Map(
         resolvedPackages.map(function (resolvedPackage) {
             const { analyzedBundle, resolveOptions } = resolvedPackage;
