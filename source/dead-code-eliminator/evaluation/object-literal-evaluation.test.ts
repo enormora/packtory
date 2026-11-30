@@ -35,6 +35,7 @@ suite('object literal evaluation', function () {
             [ 'return { ...{ get a() { return 1; } } }.a;', 1 ],
             [ 'return [ , 1 ][0];', undefined ],
             [ 'const set = new Set(); set.added = 1; return set.added;', 1 ],
+            [ 'const target = {}; target.a = 1; return "a" in target;', true ],
             [ 'return new Set()[0];', undefined ],
             [ 'return typeof [ 1 ].map;', 'function' ],
             [ 'return ({ __proto__: null }).toString;', undefined ],

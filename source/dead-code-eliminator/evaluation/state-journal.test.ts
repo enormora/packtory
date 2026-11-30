@@ -230,6 +230,7 @@ suite('state journal', function () {
             journal.defineSlot(record, 'value', dataSlot({ value: 2 }));
             assert.deepStrictEqual(journal.changes(), {
                 altersExistingState: true,
+                cellChanges: [],
                 slotAdditions: [],
                 entryAdditions: []
             });
@@ -244,6 +245,7 @@ suite('state journal', function () {
             journal.defineSlot(record, 'read', dataSlot({ value: 2 }));
             assert.deepStrictEqual(journal.changes(), {
                 altersExistingState: false,
+                cellChanges: [],
                 slotAdditions: [
                     { record, key: 'added', writtenFirst: true },
                     { record, key: 'read', writtenFirst: false }
@@ -261,6 +263,7 @@ suite('state journal', function () {
             journal.noteFillGuard(collection, 'guarded', guard);
             assert.deepStrictEqual(journal.changes(), {
                 altersExistingState: false,
+                cellChanges: [],
                 slotAdditions: [],
                 entryAdditions: [
                     { collection, key: 'guarded', guard },
@@ -282,16 +285,40 @@ suite('state journal', function () {
                 journal.defineEntry(collection, 'kept', change);
                 assert.deepStrictEqual(journal.changes(), {
                     altersExistingState: true,
+                    cellChanges: [],
                     slotAdditions: [],
                     entryAdditions: []
                 });
             });
         }
 
-        test('reports a changed binding as a change to existing state', function () {
+        test('reports a changed binding with its new value', function () {
             const journal = createStateJournal();
-            journal.cell(writableBinding({ value: 1 }, persistent)).assign?.({ value: 2 });
-            assert.strictEqual(journal.changes().altersExistingState, true);
+            const cell = writableBinding({ value: 1 }, persistent);
+            const restored = writableBinding({ value: 1 }, persistent);
+            journal.cell(cell).assign?.({ value: 2 });
+            journal.cell(restored).assign?.({ value: 1 });
+            assert.deepStrictEqual(journal.changes(), {
+                altersExistingState: false,
+                cellChanges: [ { cell, value: { value: 2 } } ],
+                slotAdditions: [],
+                entryAdditions: []
+            });
+            assert.strictEqual(journal.isRestored(), false);
+        });
+
+        test('tests the presence of a slot without reading it', function () {
+            const record = recordWith({ kept: dataSlot({ value: 1 }) });
+            const journal = createStateJournal();
+            assert.deepStrictEqual([ journal.hasOwnSlot(record, 'added'), journal.hasOwnSlot(record, 'kept') ], [
+                false,
+                true
+            ]);
+            journal.defineSlot(record, 'added', dataSlot({ value: 2 }));
+            assert.deepStrictEqual(
+                [ journal.hasOwnSlot(record, 'added'), record.ownSlot('added'), journal.changes().slotAdditions ],
+                [ true, undefined, [ { record, key: 'added', writtenFirst: true } ] ]
+            );
         });
 
         test('notes no guard through a read-only journal', function () {

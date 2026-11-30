@@ -2,6 +2,7 @@ import type { AllocatedRecord } from './abstract-value.ts';
 
 export type SlotAccessOrder = {
     readonly read: (record: AllocatedRecord, key: string) => void;
+    readonly testPresence: () => void;
     readonly enumerate: (record: AllocatedRecord) => void;
     readonly write: (record: AllocatedRecord, key: string, enumerable: boolean) => void;
     readonly writtenFirst: (record: AllocatedRecord, key: string) => boolean;
@@ -29,6 +30,7 @@ export function createSlotAccessOrder(): SlotAccessOrder {
             settlePendingRead();
             pendingRead.set(record, key);
         },
+        testPresence: settlePendingRead,
         enumerate(record) {
             settlePendingRead();
             enumerated.add(record);

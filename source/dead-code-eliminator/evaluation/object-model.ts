@@ -117,6 +117,19 @@ type RecordState = {
     readonly collection: CollectionKind | undefined;
 };
 
+const installedPrototypes = new WeakSet<AllocatedRecord>();
+
+export function wasInstalledAsPrototype(record: AllocatedRecord): boolean {
+    return installedPrototypes.has(record);
+}
+
+function notePrototypeInstallation(owner: ObjectPrototype, key: string, slot: PropertySlot): void {
+    const installed = slot.value === undefined ? undefined : objectOfResult(slot.value);
+    if (key === 'prototype' && installed !== undefined && owner === 'function') {
+        installedPrototypes.add(installed);
+    }
+}
+
 function createSlotRecord(
     state: RecordState,
     initial: SlotEntries,
@@ -136,6 +149,7 @@ function createSlotRecord(
             return orderedEntries(slots);
         },
         defineSlot(key, slot) {
+            notePrototypeInstallation(state.prototype, key, slot);
             slots.set(key, slot);
             return true;
         },
@@ -236,7 +250,9 @@ function terminalRead(prototype: TerminalPrototype, access: PropertyAccess): Abs
         .exhaustive();
 }
 
-export type SlotStore = Pick<AllocatedRecord, 'defineEntry' | 'defineSlot' | 'entry' | 'ownEntries' | 'ownSlot'>;
+export type SlotStore = Pick<AllocatedRecord, 'defineEntry' | 'defineSlot' | 'entry' | 'ownEntries' | 'ownSlot'> & {
+    readonly hasOwnSlot: (key: string) => boolean;
+};
 
 function isFresh(record: AllocatedRecord, context: EvaluationContext): boolean {
     return record.allocation === context.allocation;
@@ -258,13 +274,29 @@ function journalStore(record: AllocatedRecord, context: EvaluationContext): Slot
         },
         defineEntry(key, value) {
             return context.journal.defineEntry(record, key, value);
+        },
+        hasOwnSlot(key) {
+            return context.journal.hasOwnSlot(record, key);
+        }
+    };
+}
+
+function recordStore(record: AllocatedRecord): SlotStore {
+    return {
+        ownSlot: record.ownSlot,
+        ownEntries: record.ownEntries,
+        defineSlot: record.defineSlot,
+        entry: record.entry,
+        defineEntry: record.defineEntry,
+        hasOwnSlot(key) {
+            return record.ownSlot(key) !== undefined;
         }
     };
 }
 
 export function slotStore(record: AllocatedRecord, context: EvaluationContext): SlotStore | undefined {
     if (isFresh(record, context) || !record.mutable) {
-        return record;
+        return recordStore(record);
     }
     return trustsAllocation(record.allocation, context) ? journalStore(record, context) : undefined;
 }
@@ -349,7 +381,7 @@ function recordPresence(record: AllocatedRecord, access: PropertyAccess): boolea
         if (store === undefined) {
             return undefined;
         }
-        if (store.ownSlot(access.key) !== undefined) {
+        if (store.hasOwnSlot(access.key)) {
             return true;
         }
     }

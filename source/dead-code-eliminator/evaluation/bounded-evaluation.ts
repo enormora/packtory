@@ -24,7 +24,7 @@ function createTrustingEvaluator(
             trustsPackageState: trustFor(expression)
         };
         const value = context.evaluate(expression, context);
-        return changesAreUnobservable(context.journal) ? value : undefined;
+        return changesAreUnobservable(context.journal, context.allocation) ? value : undefined;
     };
 }
 

@@ -1,32 +1,22 @@
 import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
-    VariableDeclarationKind,
-    type Expression,
     type Identifier,
     type IfStatement,
     type Node as TypeScriptMorphNodeType,
-    type SourceFile,
     type VariableDeclaration
 } from 'ts-morph';
+import { isDefined } from 'remeda';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { objectOfResult, type AllocatedRecord } from './abstract-value.ts';
+import type { Allocation } from './abstract-value.ts';
 import { declarationOf } from './evaluation-context.ts';
-import { resolvesToGlobal } from './global-reference.ts';
-import { isPackageSource } from './package-export.ts';
-import { packageRootOf } from './package-module-graph.ts';
+import { cellChangeIsUnobservable } from './identity-tracking-binding.ts';
+import { wasInstalledAsPrototype } from './object-model.ts';
 import type { FillGuard, StateJournal } from './state-journal.ts';
-import { createReachability } from './state-root-reachability.ts';
+import { constDeclarationOf } from './const-declaration.ts';
+import { prototypesStayPrivate } from './prototype-exposure.ts';
 
 type Membership = { readonly collection: VariableDeclaration; readonly key: VariableDeclaration; };
-
-function constDeclarationOf(node: TypeScriptMorphNodeType | undefined): VariableDeclaration | undefined {
-    const declaration = TypeScriptMorphNode.isIdentifier(node) ? declarationOf(node) : undefined;
-    const list = declaration?.getParent();
-    const isConst = TypeScriptMorphNode.isVariableDeclarationList(list) &&
-        list.getDeclarationKind() === VariableDeclarationKind.Const;
-    return isConst && TypeScriptMorphNode.isVariableDeclaration(declaration) ? declaration : undefined;
-}
 
 function membershipCall(node: TypeScriptMorphNodeType | undefined): Membership | undefined {
     if (!TypeScriptMorphNode.isCallExpression(node)) {
@@ -110,82 +100,21 @@ export function fillGuardAt(site: TypeScriptMorphNodeType): FillGuard | undefine
     return known.guard;
 }
 
-function isWriteTarget(access: TypeScriptMorphNodeType): boolean {
-    const parent = access.getParent();
-    return TypeScriptMorphNode.isBinaryExpression(parent) && parent.getLeft() === access &&
-        parent.getOperatorToken().getKind() === SyntaxKind.EqualsToken;
-}
-
-function isConstructorRead(node: Expression | undefined): boolean {
-    const read = unwrapExpression(node);
-    return TypeScriptMorphNode.isPropertyAccessExpression(read) && read.getName() === 'constructor';
-}
-
-function isInstanceConstructor(receiver: Expression): boolean {
-    return isConstructorRead(receiver) || isConstructorRead(constDeclarationOf(receiver)?.getInitializer());
-}
-
-function exposesPrototypeThrough(receiver: Expression): boolean {
-    const isBuiltIn = TypeScriptMorphNode.isIdentifier(receiver) && resolvesToGlobal(receiver);
-    return !isBuiltIn && !isInstanceConstructor(receiver);
-}
-
-function exposesPrototype(node: TypeScriptMorphNodeType): boolean {
-    if (TypeScriptMorphNode.isPropertyAccessExpression(node)) {
-        return node.getName() === 'prototype' && !isWriteTarget(node) && exposesPrototypeThrough(node.getExpression());
-    }
-    return TypeScriptMorphNode.isStringLiteral(node) && node.getLiteralValue() === 'prototype';
-}
-
-function scannedSources(guard: FillGuard): readonly SourceFile[] {
-    const root = packageRootOf(guard.scope.getSourceFile());
-    return guard.scope.getProject().getSourceFiles().filter(function (source) {
-        return !source.isDeclarationFile() && (!isPackageSource(source) || packageRootOf(source) === root);
+export function changesAreUnobservable(journal: StateJournal, allocation: Allocation): boolean {
+    const { altersExistingState, cellChanges, slotAdditions, entryAdditions } = journal.changes();
+    const guards = entryAdditions.map(function ({ guard }) {
+        return guard;
     });
-}
-
-function exposesPackagePrototype(
-    node: TypeScriptMorphNodeType,
-    source: SourceFile,
-    reachesPackage: (node: TypeScriptMorphNodeType) => boolean
-): boolean {
-    const exposure = TypeScriptMorphNode.isStringLiteral(node) ? node.getParentOrThrow() : node;
-    return exposesPrototype(node) && (isPackageSource(source) || reachesPackage(exposure));
-}
-
-function scanPrototypeExposure(guard: FillGuard): boolean {
-    const reachesPackage = createReachability(packageRootOf(guard.scope.getSourceFile()));
-    return scannedSources(guard).every(function (source) {
-        return source.getDescendants().every(function (node) {
-            return !exposesPackagePrototype(node, source, reachesPackage) || node.getAncestors().includes(guard.scope);
-        });
+    const scopes = guards.filter(isDefined).map(function ({ scope }) {
+        return scope;
     });
-}
-
-const privatePrototypes = new WeakMap<TypeScriptMorphNodeType, { readonly isPrivate: boolean; }>();
-
-function prototypesStayPrivate(guard: FillGuard): boolean {
-    const known = privatePrototypes.get(guard.scope) ?? { isPrivate: scanPrototypeExposure(guard) };
-    privatePrototypes.set(guard.scope, known);
-    return known.isPrivate;
-}
-
-function isConstructorPrototype(record: AllocatedRecord): boolean {
-    const owner = record.ownSlot('constructor')?.value;
-    const ownerObject = owner === undefined ? undefined : objectOfResult(owner);
-    const prototype = ownerObject?.ownSlot('prototype')?.value;
-    return prototype !== undefined && objectOfResult(prototype) === record;
-}
-
-export function changesAreUnobservable(journal: StateJournal): boolean {
-    const { altersExistingState, slotAdditions, entryAdditions } = journal.changes();
-    const guardedKeys = new Set(entryAdditions.map(function ({ key }) {
-        return key;
-    }));
-    const guardsHold = entryAdditions.every(function ({ guard }) {
-        return guard !== undefined && prototypesStayPrivate(guard);
+    const fills = [ ...slotAdditions, ...entryAdditions ];
+    const fillsStayPrivate = fills.length === 0 || guards.every(isDefined) && prototypesStayPrivate(scopes);
+    const slotsAreInstalledFirst = slotAdditions.every(function ({ record, writtenFirst }) {
+        return writtenFirst && wasInstalledAsPrototype(record);
     });
-    return !altersExistingState && guardsHold && slotAdditions.every(function ({ record, writtenFirst }) {
-        return writtenFirst && guardedKeys.has(record) && isConstructorPrototype(record);
+    const cellsStayUnobservable = cellChanges.every(function (change) {
+        return cellChangeIsUnobservable(change, allocation);
     });
+    return !altersExistingState && fillsStayPrivate && slotsAreInstalledFirst && cellsStayUnobservable;
 }

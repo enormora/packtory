@@ -175,6 +175,10 @@ suite('guarded fills', function () {
                 }
             ],
             [
+                'an unguarded entry next to a guarded fill',
+                { ...standardFill, fill: `${standardFill.fill}\nseen.add(value);`, extra: 'const seen = new Set();' }
+            ],
+            [
                 'a guard collection called directly',
                 { ...standardFill, extra: 'export const call = () => (initialized)(1);' }
             ],
@@ -276,34 +280,213 @@ suite('guarded fills', function () {
         });
     }
 
-    for (
-        const [ target, expected ] of [
-            [ 'Object.getPrototypeOf(inst)', evaluated(1) ],
-            [ 'registry', undefined ]
-        ] as const
-    ) {
-        for (
-            const registry of [
-                '{}',
-                '{ constructor: 1 }',
-                '{ constructor: () => 1 }',
-                '{ constructor: Thing }',
-                '{ get constructor() { return Thing; } }'
+    suite('lazy installs', function () {
+        function lazyPackage(install: string, extra: string): string {
+            return [
+                'const initialized = new WeakSet();',
+                'const internalsProto = {};',
+                'function Internals() {}',
+                'Internals.prototype = internalsProto;',
+                'let installing;',
+                'function Thing(value) { init(this, value); }',
+                'function init(inst, value) {',
+                'inst.value = value;',
+                'inst.internals = new Internals();',
+                'const target = Object.getPrototypeOf(inst);',
+                'if (!initialized.has(target)) {',
+                'initialized.add(target);',
+                'Object.defineProperty(target, "read", { value() { return this.value + this.internals.size; } });',
+                '}',
+                install,
+                '}',
+                'export function make(value) { return new Thing(value); }',
+                extra
             ]
+                .join('\n');
+        }
+
+        const presenceInstall = 'const proto = Object.getPrototypeOf(inst.internals);\n' +
+            'if (!("size" in proto)) { Object.defineProperty(proto, "size", { get() { return 1; } }); }';
+        const trackedInstall = 'const proto = Object.getPrototypeOf(inst.internals);\n' +
+            'if ("size" in proto && installing !== inst.internals) { return; }\ninstalling = inst.internals;\n' +
+            'Object.defineProperty(proto, "size", { get() { return 1; } });';
+
+        for (
+            const [ name, install, extra, expected ] of [
+                [ 'a presence-guarded install on an installed prototype', presenceInstall, '', evaluated(2) ],
+                [ 'an install tracked by a binding compared by identity', trackedInstall, '', evaluated(2) ],
+                [
+                    'an install tracked by a binding that is compared for identity elsewhere',
+                    trackedInstall,
+                    'export const same = (other) => installing === other;\nexport const reset = () => { installing = undefined; };',
+                    evaluated(2)
+                ],
+                [
+                    'an install tracked by a binding that is compared loosely',
+                    trackedInstall,
+                    'export const loose = (other) => installing == other;',
+                    undefined
+                ],
+                [
+                    'an install tracked by a binding that is copied',
+                    trackedInstall,
+                    'export const copy = () => { let held; held = installing; return held; };',
+                    undefined
+                ],
+                [
+                    'an install tracked by a binding that is assigned logically',
+                    trackedInstall,
+                    'export const reset = () => { installing ||= null; };',
+                    undefined
+                ],
+                [
+                    'an install tracked by a binding that is tested for truthiness',
+                    trackedInstall,
+                    'export const busy = () => installing ? 1 : 0;',
+                    undefined
+                ],
+                [
+                    'an install that stores a primitive in the tracking binding',
+                    trackedInstall.replace('installing = inst.internals;', 'installing = 1;'),
+                    '',
+                    undefined
+                ],
+                [
+                    'an install on an object that is not installed as a prototype',
+                    'const proto = shared;\n' +
+                    'if (!("size" in proto)) { Object.defineProperty(proto, "size", { value: 1 }); }',
+                    'const shared = {};',
+                    undefined
+                ],
+                [
+                    'an install on an object stored in another slot of a function',
+                    'const proto = shared;\n' +
+                    'if (!("size" in proto)) { Object.defineProperty(proto, "size", { value: 1 }); }',
+                    'const shared = {};\nfunction Holder() {}\nHolder.registry = shared;',
+                    undefined
+                ],
+                [
+                    'an install on an object stored as the prototype key of a plain object',
+                    'const proto = shared;\n' +
+                    'if (!("size" in proto)) { Object.defineProperty(proto, "size", { value: 1 }); }',
+                    'const shared = {};\nconst holder = {};\nholder.prototype = shared;',
+                    undefined
+                ],
+                [
+                    'an install after reading the installed key',
+                    `const early = Object.getPrototypeOf(inst.internals).size;\n${presenceInstall}`,
+                    '',
+                    undefined
+                ]
+            ] as const
         ) {
-            test(`decides whether filling ${target} next to registry ${registry} stays unobservable`, function () {
-                const parts = {
-                    guard: `const target = ${target};\nif (!initialized.has(target)) {\ninitialized.add(target);`,
-                    fill: 'Object.defineProperty(target, "extra", { value: 1 });\n}',
-                    extra: `const registry = ${registry};`
-                };
+            test(`decides whether ${name} stays unobservable`, function () {
                 assert.deepStrictEqual(
-                    valueWithPackage('all', 'import { make } from "color-lib";\nconst value = make(1).value;', {
-                        'index.js': packageWith(parts)
+                    valueWithPackage('all', 'import { make } from "color-lib";\nconst value = make(1).read();', {
+                        'index.js': lazyPackage(install, extra)
                     }),
                     expected
                 );
             });
         }
-    }
+
+        test('rejects a presence-guarded install without any guarded fill', function () {
+            const content = [
+                'const internalsProto = {};',
+                'function Internals() {}',
+                'Internals.prototype = internalsProto;',
+                'export function make() {',
+                'const internals = new Internals();',
+                'const proto = Object.getPrototypeOf(internals);',
+                'if (!("size" in proto)) { Object.defineProperty(proto, "size", { get() { return 1; } }); }',
+                'return internals.size;',
+                '}'
+            ]
+                .join('\n');
+            assert.strictEqual(
+                valueWithPackage('all', 'import { make } from "color-lib";\nconst value = make();', {
+                    'index.js': content
+                }),
+                undefined
+            );
+        });
+    });
+
+    suite('fill targets', function () {
+        for (
+            const [ target, expected ] of [
+                [ 'Object.getPrototypeOf(inst)', evaluated(1) ],
+                [ 'registry', undefined ]
+            ] as const
+        ) {
+            for (
+                const registry of [
+                    '{}',
+                    '{ constructor: 1 }',
+                    '{ constructor: () => 1 }',
+                    '{ constructor: Thing }',
+                    '{ get constructor() { return Thing; } }'
+                ]
+            ) {
+                test(`decides whether filling ${target} next to registry ${registry} stays unobservable`, function () {
+                    const parts = {
+                        guard: `const target = ${target};\nif (!initialized.has(target)) {\ninitialized.add(target);`,
+                        fill: 'Object.defineProperty(target, "extra", { value: 1 });\n}',
+                        extra: `const registry = ${registry};`
+                    };
+                    assert.deepStrictEqual(
+                        valueWithPackage('all', 'import { make } from "color-lib";\nconst value = make(1).value;', {
+                            'index.js': packageWith(parts)
+                        }),
+                        expected
+                    );
+                });
+            }
+        }
+
+        test('accepts fills from two packages that read their prototypes inside their guards', function () {
+            const reading = {
+                ...standardFill,
+                guard: standardFill.guard.replace('Object.getPrototypeOf(inst)', 'Thing.prototype')
+            };
+            const value = valueWithPackage(
+                'all',
+                [
+                    'import { make } from "color-lib";',
+                    'import { makeOther } from "other-lib";',
+                    'const value = make(1).read() + makeOther(1).read();'
+                ]
+                    .join('\n'),
+                {
+                    'index.js': packageWith(reading),
+                    '../other-lib/package.json': '{"type":"module","exports":"./index.js"}',
+                    '../other-lib/index.js': packageWith(reading).replace(
+                        'export function make(',
+                        'export function makeOther('
+                    )
+                }
+            );
+            assert.deepStrictEqual(value, evaluated(2));
+        });
+
+        test('rejects fills from two packages when only the second exposes its prototype', function () {
+            const second = packageWith({ ...standardFill, extra: 'export const proto = () => Thing.prototype;' })
+                .replace('export function make(', 'export function makeOther(');
+            const value = valueWithPackage(
+                'all',
+                [
+                    'import { make } from "color-lib";',
+                    'import { makeOther } from "other-lib";',
+                    'const value = make(1).read() + makeOther(1).read();'
+                ]
+                    .join('\n'),
+                {
+                    'index.js': packageWith(standardFill),
+                    '../other-lib/package.json': '{"type":"module","exports":"./index.js"}',
+                    '../other-lib/index.js': second
+                }
+            );
+            assert.strictEqual(value, undefined);
+        });
+    });
 });

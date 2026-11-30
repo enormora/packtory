@@ -9,16 +9,20 @@ const second = createOrdinaryRecord({}, null);
 
 type EnumerationAccess = readonly ['enumerate', AllocatedRecord];
 
+type PresenceAccess = readonly ['test'];
+
 type ReadAccess = readonly ['read', AllocatedRecord, string];
 
 type WriteAccess = readonly ['write', AllocatedRecord, string, boolean];
 
-type Access = EnumerationAccess | ReadAccess | WriteAccess;
+type Access = EnumerationAccess | PresenceAccess | ReadAccess | WriteAccess;
 
 function orderAfter(accesses: readonly Access[]): SlotAccessOrder {
     const order = createSlotAccessOrder();
     for (const access of accesses) {
-        if (access[0] === 'enumerate') {
+        if (access[0] === 'test') {
+            order.testPresence();
+        } else if (access[0] === 'enumerate') {
             order.enumerate(access[1]);
         } else if (access[0] === 'read') {
             order.read(access[1], access[2]);
@@ -61,7 +65,13 @@ suite('slot access order', function () {
                 [ [ 'write', first, 'a', true ], [ 'read', first, 'a' ], [ 'read', first, 'b' ] ],
                 true
             ],
-            [ 'no access', [], false ]
+            [ 'no access', [], false ],
+            [ 'a presence test before the write', [ [ 'test' ], [ 'write', first, 'a', true ] ], true ],
+            [
+                'a read separated by a presence test',
+                [ [ 'read', first, 'a' ], [ 'test' ], [ 'write', first, 'a', true ] ],
+                false
+            ]
         ] as const
     ) {
         test(`decides whether a slot is written first after ${name}`, function () {

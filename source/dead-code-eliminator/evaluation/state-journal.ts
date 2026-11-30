@@ -21,14 +21,18 @@ type EntryAddition = {
     readonly guard: FillGuard | undefined;
 };
 
+export type CellChange = { readonly cell: BindingCell; readonly value: AbstractValue; };
+
 type JournalChanges = {
     readonly altersExistingState: boolean;
+    readonly cellChanges: readonly CellChange[];
     readonly slotAdditions: readonly SlotAddition[];
     readonly entryAdditions: readonly EntryAddition[];
 };
 
 export type StateJournal = {
     readonly ownSlot: (record: AllocatedRecord, key: string) => PropertySlot | undefined;
+    readonly hasOwnSlot: (record: AllocatedRecord, key: string) => boolean;
     readonly ownEntries: (record: AllocatedRecord) => SlotEntries | undefined;
     readonly defineSlot: (record: AllocatedRecord, key: string, slot: PropertySlot) => boolean;
     readonly entry: (record: AllocatedRecord, key: unknown) => AbstractValue | undefined;
@@ -97,14 +101,20 @@ function changedEntries(writes: JournalWrites): readonly ChangedEntry[] {
 function journalChanges(writes: JournalWrites): JournalChanges {
     const slots = changedSlots(writes);
     const entries = changedEntries(writes);
-    const cellsChanged = Array.from(writes.cells).some(function ([ cell, current ]) {
-        return !valuesAgree(cell.value, current.value);
-    });
+    const cellChanges = Array
+        .from(writes.cells)
+        .filter(function ([ cell, current ]) {
+            return !valuesAgree(cell.value, current.value);
+        })
+        .map(function ([ cell, current ]) {
+            return { cell, value: current.value };
+        });
     const isAddition = function (change: ChangedEntry | ChangedSlot): boolean {
         return change.added;
     };
     return {
-        altersExistingState: cellsChanged || !slots.every(isAddition) || !entries.every(isAddition),
+        altersExistingState: !slots.every(isAddition) || !entries.every(isAddition),
+        cellChanges,
         slotAdditions: slots.filter(isAddition).map(function ({ record, key }) {
             return { record, key, writtenFirst: writes.order.writtenFirst(record, key) };
         }),
@@ -117,6 +127,7 @@ function journalChanges(writes: JournalWrites): JournalChanges {
 export function createReadOnlyJournal(journal: StateJournal): StateJournal {
     return {
         ownSlot: journal.ownSlot,
+        hasOwnSlot: journal.hasOwnSlot,
         ownEntries: journal.ownEntries,
         defineSlot: constant(false),
         entry: journal.entry,
@@ -177,6 +188,10 @@ export function createStateJournal(): StateJournal {
             order.read(record, key);
             return copies.current(record).ownSlot(key);
         },
+        hasOwnSlot(record, key) {
+            order.testPresence();
+            return copies.current(record).ownSlot(key) !== undefined;
+        },
         ownEntries(record) {
             order.enumerate(record);
             return copies.current(record).ownEntries();
@@ -233,14 +248,16 @@ export function createStateJournal(): StateJournal {
             return journalChanges({ slotWrites, entryWrites, cells, guards, order });
         },
         isRestored() {
-            const { altersExistingState, slotAdditions, entryAdditions } = journalChanges({
+            const { altersExistingState, cellChanges, slotAdditions, entryAdditions } = journalChanges({
                 slotWrites,
                 entryWrites,
                 cells,
                 guards,
                 order
             });
-            return !altersExistingState && slotAdditions.length === 0 && entryAdditions.length === 0;
+            return !altersExistingState && [ cellChanges, slotAdditions, entryAdditions ].every(function (changes) {
+                return changes.length === 0;
+            });
         }
     };
 }

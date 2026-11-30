@@ -11,6 +11,7 @@ import {
     createOrdinaryRecord,
     dataSlot,
     ownEntriesOf,
+    propertyPresence,
     propertyReference,
     readProperty
 } from './object-model.ts';
@@ -51,6 +52,18 @@ suite('object model state', function () {
                 value: 1
             });
             assert.strictEqual(context.journal.isRestored(), false);
+        });
+
+        test('tests the presence of slots through the journal', function () {
+            const context = trustingContext();
+            const record = recordWith({ plain: dataSlot({ value: 1 }) });
+            assert.deepStrictEqual(
+                [
+                    propertyPresence(record, 'plain', site(), context),
+                    propertyPresence(record, 'other', site(), context)
+                ],
+                [ true, false ]
+            );
         });
 
         test('inherits a missing slot from the prototype chain', function () {

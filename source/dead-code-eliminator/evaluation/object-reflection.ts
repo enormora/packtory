@@ -202,7 +202,7 @@ export function prototypeOf(
 
 export function ownSlotPresence(target: AbstractValue, key: string, context: EvaluationContext): boolean | undefined {
     const store = storeOf(target, context);
-    return store === undefined ? undefined : store.ownSlot(key) !== undefined;
+    return store?.hasOwnSlot(key);
 }
 
 function descriptorRecord(slot: PropertySlot, context: EvaluationContext): AbstractValue {

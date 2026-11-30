@@ -47,6 +47,12 @@ export function writableBinding(initial: AbstractValue, allocation: Allocation):
     };
 }
 
+const cellDeclarations = new WeakMap<BindingCell, TypeScriptMorphNodeType>();
+
+export function declarationOfCell(cell: BindingCell): TypeScriptMorphNodeType | undefined {
+    return cellDeclarations.get(cell);
+}
+
 export function createLocalScope(initial: ReadonlyMap<TypeScriptMorphNodeType, BindingCell>): LocalScope {
     const cells = new Map(initial);
     return {
@@ -54,6 +60,7 @@ export function createLocalScope(initial: ReadonlyMap<TypeScriptMorphNodeType, B
             return cells.get(key);
         },
         set(key, cell) {
+            cellDeclarations.set(cell, key);
             cells.set(key, cell);
             return cells;
         },
