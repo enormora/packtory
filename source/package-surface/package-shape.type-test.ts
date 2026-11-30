@@ -58,6 +58,14 @@ test('a root layout must come from binding the root table and surface', function
     }>();
 });
 
+test('a bound layout keeps its declared surface, manifest surface, and entry roots consistent', function () {
+    type ExplicitLayout = Extract<PackageRootLayout, { readonly declaredSurface: { readonly mode: 'explicit'; }; }>;
+    type FileLayout = Extract<PackageRootLayout, { readonly declaredSurface: { readonly mode: 'files'; }; }>;
+    expect<ExplicitLayout['manifestSurface']['mode']>().type.toBe<'explicit'>();
+    expect<FileLayout['manifestSurface']['mode']>().type.toBe<'files'>();
+    expect<FileLayout['entryRoots']>().type.toBe<readonly []>();
+});
+
 test('a checked executable script has a shebang', function () {
     expect<ShebangScript['content']>().type.toBe<`#!${string}`>();
     expect<ShebangScript['content']>().type.not.toBeAssignableFrom<'export {};'>();

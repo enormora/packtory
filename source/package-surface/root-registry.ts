@@ -22,14 +22,22 @@ export function getRoot<TRoot extends RootFileDescription>(bundle: NamedRoots<TR
     return root;
 }
 
-export function bindNamedRoots<TRoot extends RootFileDescription>(
-    bundle: NamedRoots<TRoot>
-): (identifier: string) => TRoot {
-    const boundRoots = new Map<string, TRoot>();
-    return function (identifier) {
-        const root = boundRoots.get(identifier) ?? getRoot(bundle, identifier);
-        boundRoots.set(identifier, root);
-        return root;
+type RootBindings<TRoot> = {
+    readonly bind: (identifier: string) => TRoot;
+    readonly boundRoots: () => readonly TRoot[];
+};
+
+export function bindNamedRoots<TRoot extends RootFileDescription>(bundle: NamedRoots<TRoot>): RootBindings<TRoot> {
+    const rootsByIdentifier = new Map<string, TRoot>();
+    return {
+        bind(identifier) {
+            const root = rootsByIdentifier.get(identifier) ?? getRoot(bundle, identifier);
+            rootsByIdentifier.set(identifier, root);
+            return root;
+        },
+        boundRoots() {
+            return Array.from(new Set(rootsByIdentifier.values()));
+        }
     };
 }
 
