@@ -176,7 +176,7 @@ suite('packtory-release-analysis', function () {
         }
 
         assert.strictEqual(result.value.classification, 'unchanged');
-        assert.strictEqual(result.value.packageAnalyses[0]?.classification, 'unchanged');
+        assert.strictEqual(result.value.packageAnalyses[0].classification, 'unchanged');
     });
 
     test('collects package files with the package artifact prefix for newly analyzed releases', async function () {
@@ -216,7 +216,7 @@ suite('packtory-release-analysis', function () {
             assert.fail(`Expected Ok, got ${result.error.type}`);
         }
 
-        assert.strictEqual(result.value.packageAnalyses[0]?.classification, 'unchanged');
+        assert.strictEqual(result.value.packageAnalyses[0].classification, 'unchanged');
     });
 
     test('returns a partial failure when release analysis of a published package throws after publish succeeds', async function () {

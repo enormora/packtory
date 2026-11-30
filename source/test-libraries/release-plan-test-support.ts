@@ -118,9 +118,5 @@ export function expectPartialFailure(result: ReleasePlanResult): ReleasePlanPart
 }
 
 export function expectFirstPackage(result: ReleasePlanResult): ReleasePlanPackage {
-    const [ packagePlan ] = expectPlan(result).packages;
-    if (packagePlan === undefined) {
-        assert.fail('Expected a package plan');
-    }
-    return packagePlan;
+    return expectPlan(result).packages[0];
 }

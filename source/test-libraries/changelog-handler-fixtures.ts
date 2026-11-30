@@ -13,7 +13,12 @@ import {
     runChangelogHandler,
     type ChangelogHandlerDependencies
 } from '../command-line-interface/runner/changelog-handler.ts';
-import type { ReleasePlanOutcome, ReleasePlanPackage, ReleasePlanResult } from '../packtory/packtory-results.ts';
+import type {
+    ReleasePlan,
+    ReleasePlanOutcome,
+    ReleasePlanPackage,
+    ReleasePlanResult
+} from '../packtory/packtory-results.ts';
 import { createFakeFileManager, type FakeFileManager } from './fake-file-manager.ts';
 import {
     releasePlanArtifactsFixture,
@@ -64,7 +69,7 @@ function releasePlanOutcomeFrom(result: ReleasePlanResult): ReleasePlanOutcome {
     };
 }
 
-function outcome(packages: readonly ReleasePlanPackage[]): ReleasePlanOutcome {
+function outcome(packages: ReleasePlan['packages']): ReleasePlanOutcome {
     return releasePlanOutcomeFrom(Result.ok({ packages }));
 }
 

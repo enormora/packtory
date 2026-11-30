@@ -1,9 +1,8 @@
-import type { Result } from 'true-myth';
 import type { ArtifactsBuilder } from '../../artifacts/artifacts-builder.ts';
 import type { PackageReleaseDiff } from '../../report/release-diff/file-set-diff.ts';
-import type { PartialError } from '../operation-failures.ts';
 import {
     flattenScheduledResult,
+    type FlattenedScheduledResult,
     type NonEmptyPackageGenerations,
     type Scheduler as PacktoryScheduler
 } from '../scheduler.ts';
@@ -15,7 +14,7 @@ export type ReleaseDiffStageDependencies = {
     readonly scheduler: Pick<PacktoryScheduler, 'runIndependentSchedule'>;
 };
 
-export type ReleaseDiffStageResult = Result<readonly PackageReleaseDiff[], PartialError<PackageReleaseDiff>>;
+export type ReleaseDiffStageResult = FlattenedScheduledResult<PackageReleaseDiff>;
 
 export async function runReleaseDiffStage(
     dependencies: ReleaseDiffStageDependencies,

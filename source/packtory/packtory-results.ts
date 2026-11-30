@@ -190,8 +190,10 @@ export function resolvePartialFailure(error: PartialError<ResolvedPackage>): Par
 export type ResolveAndLinkFailure = CheckError | ConfigurationError | PartialErrorResult;
 export type ResolveAndLinkAllResult = Result<readonly PublicResolvedPackage[], ResolveAndLinkFailure>;
 
+type ReleasePackages<T> = readonly [T, ...T[]];
+
 type ReleaseDiffFailure = ReportedOperationFailure<PackageReleaseDiff>;
-export type ReleaseDiffAllResult = Result<readonly PackageReleaseDiff[], ReleaseDiffFailure>;
+export type ReleaseDiffAllResult = Result<ReleasePackages<PackageReleaseDiff>, ReleaseDiffFailure>;
 
 export type ReleaseDiffAllOutcome = ReportedOutcome<ReleaseDiffAllResult, BuildReport>;
 
@@ -222,7 +224,7 @@ export type PackageReleaseAnalysis =
 export type ReleaseAnalysis = {
     readonly classification: PackageReleaseAnalysisClassification;
     readonly mostRecentPublishedAt?: Date | undefined;
-    readonly packageAnalyses: readonly PackageReleaseAnalysis[];
+    readonly packageAnalyses: ReleasePackages<PackageReleaseAnalysis>;
 };
 
 type ReleaseAnalysisFailure = ReportedOperationFailure<PackageReleaseAnalysis>;
@@ -291,7 +293,7 @@ export type ReleasePlanPackage = ReleasePlanArtifacts & {
 };
 
 export type ReleasePlan = {
-    readonly packages: readonly ReleasePlanPackage[];
+    readonly packages: ReleasePackages<ReleasePlanPackage>;
 };
 
 export type ReleasePlanFailure = ReportedOperationFailure<ReleasePlanPackage>;

@@ -66,11 +66,7 @@ async function assertDerivedTransition(input: DerivedTransitionSpecification): P
     if (result.isErr) {
         assert.fail(`expected Ok, got ${result.error.type}`);
     }
-    const [ entry ] = result.value;
-    if (entry === undefined) {
-        assert.fail('expected a release diff entry');
-    }
-    assert.partialDeepStrictEqual(entry, {
+    assert.partialDeepStrictEqual(result.value[0], {
         state: input.expectedState,
         versionTransition: input.expectedVersionTransition,
         previousVersionLabel: input.expectedPreviousVersionLabel

@@ -80,6 +80,43 @@ suite('prepared release', function () {
         );
     });
 
+    test('keeps processing packages and preserves failure order after the first projection fails', async function () {
+        const names = [ 'package-a', 'package-b', 'package-c' ];
+        const dependencies = createReleaseTestDependencies({
+            packageNames: names,
+            buildResults: names.map(function (packageName) {
+                return buildResultFor({ packageName });
+            })
+        });
+        const prepared = await prepareRelease(
+            dependencies,
+            validatedReleaseConfigurationFor(names),
+            async function (configuration) {
+                return Result.ok(await resolvedPackagesFor(configuration));
+            }
+        );
+        if (prepared.isErr) {
+            assert.fail('expected preparation to succeed');
+        }
+        const firstFailure = new Error('cannot project package-a');
+        const lastFailure = new Error('cannot project package-c');
+        const result = await prepared.value.project(function ({ bundle }) {
+            if (bundle.name !== 'package-b') {
+                throw bundle.name === 'package-a' ? firstFailure : lastFailure;
+            }
+            return bundle.name;
+        });
+        assert.deepStrictEqual(
+            result,
+            Result.err({
+                skipped: [],
+                type: 'partial',
+                succeeded: [ 'package-b' ],
+                failures: [ firstFailure, lastFailure ]
+            })
+        );
+    });
+
     test('preparation failures take precedence while successful package projections remain available', async function () {
         const names = [ 'package-a', 'package-b' ];
         const failure = new Error('cannot prepare package-b');

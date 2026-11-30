@@ -212,7 +212,7 @@ function mostRecentPublishedAt(publishedDates: readonly Date[]): Date | undefine
     }, undefined);
 }
 
-export function summarizeReleaseAnalysis(packageAnalyses: readonly PackageReleaseAnalysis[]): ReleaseAnalysis {
+export function summarizeReleaseAnalysis(packageAnalyses: ReleaseAnalysis['packageAnalyses']): ReleaseAnalysis {
     let classification: PackageReleaseAnalysisClassification = releaseAnalysisClassification.unchanged;
     const publishedDates: Date[] = [];
 

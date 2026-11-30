@@ -8,9 +8,9 @@ import {
     type CommandLineInterfaceRunner,
     type CommandLineInterfaceRunnerDependencies
 } from '../command-line-interface/runner/runner.ts';
-import { createBuildReportFixture } from './preview-fixtures.ts';
 import { createFakeFileManager, type FakeFileManager } from './fake-file-manager.ts';
-import { toOutcome, toReleaseAnalysisOutcome, toReleaseDiffOutcome } from './result-helpers.ts';
+import { unchangedReleaseDiffOutcome, unchangedReleasePlanOutcome } from './release-outcome-fixtures.ts';
+import { toOutcome, toReleaseAnalysisOutcome } from './result-helpers.ts';
 
 export const noPublicationOutcome = { type: 'none' } as const;
 type ReleasePullRequestGitHubClientFixture = ReturnType<
@@ -202,25 +202,25 @@ function createPacktoryFixture(overrides: Overrides): CommandLineInterfaceRunner
                 Result.ok({
                     classification: 'unchanged',
                     mostRecentPublishedAt: undefined,
-                    packageAnalyses: []
+                    packageAnalyses: [ {
+                        name: 'package-a',
+                        classification: 'unchanged',
+                        latestPublishedAt: undefined,
+                        latestPublishedVersion: '1.0.0'
+                    } ]
                 })
             )
         ),
         buildAndPublishAll: overrides.buildAndPublishAll ?? fake.resolves(toOutcome(Result.ok([]))),
         diffAgainstLatestPublished: overrides.diffAgainstLatestPublished ??
-            fake.resolves(toReleaseDiffOutcome(Result.ok([]))),
+            fake.resolves(unchangedReleaseDiffOutcome()),
         inspectPackageDependencies: createInspectPackageDependenciesFixture(overrides),
         inspectPackageFiles: createInspectPackageFilesFixture(overrides),
         inspectPackageSymbols: createInspectPackageSymbolsFixture(overrides),
         inspectPackageSideEffects: createInspectPackageSideEffectsFixture(overrides),
         inspectPackageTree: createInspectPackageTreeFixture(overrides),
         planReleaseAgainstLatestPublished: overrides.planReleaseAgainstLatestPublished ??
-            fake.resolves({
-                result: Result.ok({ packages: [] }),
-                getReport() {
-                    return createBuildReportFixture();
-                }
-            }),
+            fake.resolves(unchangedReleasePlanOutcome()),
         resolveAndLinkAll: fake.resolves(toOutcome(Result.ok([]))),
         packAllPackages: createPackAllPackagesFixture(overrides),
         packPackage: overrides.packPackage ?? fake.resolves(toOutcome(Result.ok(undefined)))

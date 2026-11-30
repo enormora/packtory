@@ -1,4 +1,4 @@
-import { hasAtLeast, identity, map } from 'remeda';
+import { flat, hasAtLeast, identity, map } from 'remeda';
 import { Result } from 'true-myth';
 import type { PackageWithPlan } from '../configuration/package-graph-builder.ts';
 import type { ValidatedConfiguration } from '../configuration/validation.ts';
@@ -29,12 +29,12 @@ type FailedGeneration<TResult> = {
 };
 
 export type CompletedScheduleResult<T> = Result<NonEmptyDependencyGenerations<T>, ScheduledFailure<T>>;
-export type FlattenedScheduledResult<T> = Result<readonly T[], PartialError<T>>;
+export type FlattenedScheduledResult<T> = Result<PackageGeneration<T>, PartialError<T>>;
 
 export function flattenScheduledResult<T>(scheduled: CompletedScheduleResult<T>): FlattenedScheduledResult<T> {
     return scheduled
         .map(function (generations) {
-            return generations.flat();
+            return flat(generations, 1);
         })
         .mapErr(function ({ succeededGenerations, skipped, failures }) {
             return { succeeded: succeededGenerations.flat(), skipped, failures };

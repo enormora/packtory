@@ -11,6 +11,7 @@ import {
     type ForwardedPackFormat,
     type ForwardedVendorDependencies
 } from '../../test-libraries/release-command-routing-fixtures.ts';
+import { unchangedReleaseDiffOutcome } from '../../test-libraries/release-outcome-fixtures.ts';
 import { toOutcome, toReleaseDiffOutcome } from '../../test-libraries/result-helpers.ts';
 import {
     createReleasePullRequestClient,
@@ -64,7 +65,7 @@ suite('runner release-pull-request and pack', function () {
 
         test('release-diff command loads the config and invokes diffAgainstLatestPublished', async function () {
             const loadConfiguration = fake.resolves('the-config');
-            const diffAgainstLatestPublished = fake.resolves(toReleaseDiffOutcome(Result.ok([])));
+            const diffAgainstLatestPublished = fake.resolves(unchangedReleaseDiffOutcome());
             const runner = createRunner({ loadConfiguration, diffAgainstLatestPublished });
 
             const exitCode = await runner.run([ 'foo', 'bar', 'release-diff' ]);

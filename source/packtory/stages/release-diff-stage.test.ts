@@ -4,6 +4,7 @@ import { suite, test } from 'mocha';
 import { hasAtLeast } from 'remeda';
 import { fake, type SinonSpy } from 'sinon';
 import { Maybe, Result } from 'true-myth';
+import type { NonEmptyTuple } from 'type-fest';
 import {
     publicationStateFixture,
     publishedReleaseArtifactsFixture,
@@ -97,7 +98,7 @@ async function runPackageAStage(
     );
 }
 
-function expectOk(result: ReleaseDiffStageResult): readonly PackageReleaseDiff[] {
+function expectOk(result: ReleaseDiffStageResult): NonEmptyTuple<PackageReleaseDiff> {
     if (result.isErr) {
         assert.fail('expected ok result');
     }
@@ -105,11 +106,7 @@ function expectOk(result: ReleaseDiffStageResult): readonly PackageReleaseDiff[]
 }
 
 function expectFirstEntry(result: ReleaseDiffStageResult): PackageReleaseDiff {
-    const [ first ] = expectOk(result);
-    if (first === undefined) {
-        assert.fail('expected first result');
-    }
-    return first;
+    return expectOk(result)[0];
 }
 
 async function runSoftwareBillOfMaterialsDiff(

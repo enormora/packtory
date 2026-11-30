@@ -10,6 +10,7 @@ import {
 import type {
     Packtory,
     PublishAllResult,
+    ReleasePlan,
     ReleasePlanOutcome,
     ReleasePlanPackage,
     ReleasePlanResult
@@ -78,7 +79,7 @@ function releasePlanOutcomeFrom(result: ReleasePlanResult): ReleasePlanOutcome {
     };
 }
 
-function releasePlanOutcome(packages: readonly ReleasePlanPackage[]): ReleasePlanOutcome {
+function releasePlanOutcome(packages: ReleasePlan['packages']): ReleasePlanOutcome {
     return releasePlanOutcomeFrom(Result.ok({ packages }));
 }
 
@@ -126,7 +127,7 @@ export function failedPartialPublish(): SinonSpy {
 export function failedReleasePlan(): SinonSpy {
     return fake.resolves(
         releasePlanOutcomeFrom(
-            Result.err({ type: 'configuration', issues: [ 'invalid release plan' ] }) as ReleasePlanResult
+            Result.err({ type: 'configuration', issues: [ 'invalid release plan' ] })
         )
     );
 }
@@ -165,7 +166,7 @@ export type DependencyOverrides = {
     readonly createGitHubReleaseClient?: SinonSpy;
     readonly flags?: ReleaseHandlerDependencies['flags'];
     readonly log?: SinonSpy;
-    readonly packages?: readonly ReleasePlanPackage[];
+    readonly packages?: ReleasePlan['packages'];
     readonly planReleaseAgainstLatestPublished?: SinonSpy;
     readonly readEnvironmentVariable?: ReleaseHandlerDependencies['readEnvironmentVariable'];
     readonly readPackageInformation?: ReleaseHandlerDependencies['readPackageInformation'];
@@ -181,7 +182,7 @@ export type CreatedReleaseHandlerDependencies = ReleaseHandlerDependencies & {
 
 type CompleteDependencyOverrides = Required<DependencyOverrides>;
 
-function createPlanRelease(packages: readonly ReleasePlanPackage[]): SinonSpy {
+function createPlanRelease(packages: ReleasePlan['packages']): SinonSpy {
     return fake.resolves(releasePlanOutcome(packages));
 }
 

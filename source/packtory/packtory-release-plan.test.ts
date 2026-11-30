@@ -454,12 +454,12 @@ function registerSourceFileTests(): void {
             }
         });
 
-        assert.deepStrictEqual(expectPlan(result).packages[0]?.sourceFiles, [
+        assert.deepStrictEqual(expectPlan(result).packages[0].sourceFiles, [
             '/assets/readme.md',
             '/source/index.js',
             '/source/substituted.js'
         ]);
-        assert.deepStrictEqual(expectPlan(result).packages[0]?.changelogSourceFiles, [
+        assert.deepStrictEqual(expectPlan(result).packages[0].changelogSourceFiles, [
             'assets/readme.md',
             'source/index.js',
             'source/substituted.js'

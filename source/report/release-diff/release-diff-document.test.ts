@@ -20,7 +20,7 @@ function buildReport(overrides: Partial<BuildReport> = {}): BuildReport {
     };
 }
 
-const successResult: ReleaseDiffAllResult = Result.ok([]);
+const successResult: ReleaseDiffAllResult = Result.ok([ releaseDiffPackage() ]);
 
 suite('release-diff-document', function () {
     test('builds a document with title, mode label, and previewable flag set for a successful result', function () {

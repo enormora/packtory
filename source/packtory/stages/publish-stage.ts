@@ -125,16 +125,18 @@ export async function prepareReleasePackages(
 
 type ReleasePreparationResult = CompletedScheduleResult<PreparedReleasePackage>;
 
-function buildResults(packages: readonly PreparedReleasePackage[]): readonly BuildAndPublishResult[] {
-    return packages.map(function (entry) {
-        return entry.result;
-    });
+function buildResult(entry: PreparedReleasePackage): BuildAndPublishResult {
+    return entry.result;
 }
 
 function publishResultFromPreparation(prepared: ReleasePreparationResult): PublishStageResult {
-    return flattenScheduledResult(prepared).map(buildResults).mapErr(function (error) {
-        return { ...error, succeeded: buildResults(error.succeeded) };
-    });
+    return flattenScheduledResult(prepared)
+        .map(function ([ first, ...remaining ]): readonly [BuildAndPublishResult, ...BuildAndPublishResult[]] {
+            return [ buildResult(first), ...remaining.map(buildResult) ];
+        })
+        .mapErr(function (error) {
+            return { ...error, succeeded: error.succeeded.map(buildResult) };
+        });
 }
 
 function publishResultFromPreparationFailure(

@@ -17,7 +17,9 @@ import {
 } from './runner-test-support.ts';
 import { pullRequestChangedFileFactory } from './pull-request-log-fixtures.ts';
 
-function createReleasePackage(): ReleasePlanPackage {
+type ChangedReleasePackage = Extract<ReleasePlanPackage, { readonly artifactState: 'changed'; }>;
+
+function createReleasePackage(): ChangedReleasePackage {
     return {
         name: 'package',
         previousVersion: '1.0.0',
@@ -34,6 +36,16 @@ function createReleasePackage(): ReleasePlanPackage {
         changelogSourceFiles: [ 'source/index.ts' ],
         changelogDependencyNames: [],
         changelogDependencyUpdates: []
+    };
+}
+
+function unchangedReleasePackage(): ReleasePlanPackage {
+    return {
+        ...createReleasePackage(),
+        artifactState: 'unchanged',
+        changed: false,
+        releaseClassification: 'unchanged',
+        changedArtifactFiles: []
     };
 }
 
@@ -151,6 +163,7 @@ export function createDependencies(
             jobs: [ { conclusion: 'success', name: 'Node.js', address: 'https://run/job' } ]
         })
     });
+    const unchangedPackage = unchangedReleasePackage();
     const dependencies: ReleasePullRequestHandlerDependencies = {
         createPullRequestLogEngine: fake.returns(createReleaseChangelogEngine()),
         createReleasePullRequestGitHubClient: fake.returns(releasePullRequestClient),
@@ -164,7 +177,7 @@ export function createDependencies(
         },
         packtory: createPacktoryWithPlan(
             fake.resolves({
-                result: Result.ok({ packages: [] }),
+                result: Result.ok({ packages: [ unchangedPackage ] }),
                 getReport() {
                     return createBuildReportFixture();
                 }

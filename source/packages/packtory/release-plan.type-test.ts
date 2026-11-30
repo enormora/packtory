@@ -8,6 +8,8 @@ import type {
 } from '../../test-libraries/public-package-api-expectations.ts';
 import type {
     PackageReleaseAnalysis,
+    ReleaseAnalysis,
+    ReleaseDiffAllResult,
     ReleasePlan,
     ReleasePlanPackage,
     ReleasePlanRegistryMetadata,
@@ -20,8 +22,12 @@ describe('ReleasePlanResult', function () {
         expect<ReleasePlanError['type']>().type.toBe<ResultFailureType>();
     });
 
-    test('the ok value exposes release-plan packages', function () {
-        expect<ReleasePlanOk['packages']>().type.toBe<readonly ReleasePlanPackage[]>();
+    test('successful release operations produce at least one package', function () {
+        type Diff = Extract<ReleaseDiffAllResult, { readonly isOk: true; }>['value'];
+        expect<ReleasePlanOk['packages'][0]>().type.toBe<ReleasePlanPackage>();
+        expect<ReleasePlanOk['packages']>().type.not.toBeAssignableFrom<readonly []>();
+        expect<ReleaseAnalysis['packageAnalyses']>().type.not.toBeAssignableFrom<readonly []>();
+        expect<Diff>().type.not.toBeAssignableFrom<readonly []>();
     });
 
     test('each package exposes planned versions, artifacts, and registry metadata', function () {
