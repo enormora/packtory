@@ -1,3 +1,4 @@
+import { mapValues } from 'remeda';
 import { contentDigest, valueFingerprint } from '../common/value-fingerprint.ts';
 import { mapDependencyGenerations, type NonEmptyDependencyGenerations } from '../directed-graph/graph.ts';
 import { packageRoots } from '../package-surface/manifest-surface.ts';
@@ -22,11 +23,7 @@ function bundleInputIdentity(input: EliminationInput): string {
                     }
                 });
             }),
-            roots: Object.fromEntries(
-                Object.entries(roots).map(function ([ name, root ]) {
-                    return [ name, valueFingerprint(root) ];
-                })
-            ),
+            roots: mapValues(roots, valueFingerprint),
             sourceMapTransformsByTargetPath: new Map(Array.from(
                 bundle.sourceMapTransformsByTargetPath,
                 function ([ target, transforms ]) {

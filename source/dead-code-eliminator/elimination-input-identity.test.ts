@@ -68,6 +68,28 @@ suite('elimination input identity', function () {
         assert.strictEqual(eliminationInputIdentity([ [ { ...input, bundle } ] ]), null);
     });
 
+    test('distinguishes a relocated root when the files and declared surface are identical', function () {
+        const content = 'export const value = 42;';
+        const input = eliminationInputWithContent(content);
+        const { declaredSurface } = packageRoots(input.bundle.rootLayout);
+        const rootLayout = bindPackageRootLayout({
+            name: input.bundle.name,
+            surface: declaredSurface,
+            roots: {
+                main: {
+                    javaScript: {
+                        inputFilePath: '/another-source/index.js',
+                        targetFilePath: 'index.js',
+                        isExecutable: false,
+                        content
+                    }
+                }
+            }
+        });
+        const relocated = { ...input, bundle: { ...input.bundle, rootLayout } };
+        assert.notStrictEqual(eliminationInputIdentity([ [ input ] ]), eliminationInputIdentity([ [ relocated ] ]));
+    });
+
     test('distinguishes source map targets and mappings when source code is unchanged', function () {
         const transform = toSourceMapTransform(applySourceTextEdits('export const value = 42;', []));
         const changed = toSourceMapTransform(applySourceTextEdits('\nexport const value = 42;', [
