@@ -1,4 +1,3 @@
-import { createWorklist } from '../common/worklist.ts';
 import type { GraphNode, GraphNodeIdentifier } from './graph.ts';
 
 type IndexedGraphEntry<TIdentifier, TTarget, TEntry> = {
@@ -16,6 +15,7 @@ type ProjectNode<TIdentifier, TTarget, TEntry, TData> = (
 export type BoundNode<TIdentifier extends GraphNodeIdentifier, TData> = {
     readonly view: GraphNode<TIdentifier, TData>;
     readonly adjacentNodes: ReadonlySet<BoundNode<TIdentifier, TData>>;
+    readonly hasIncomingEdge: boolean;
 };
 
 export type ConnectableNode<TIdentifier extends GraphNodeIdentifier, TData> = BoundNode<TIdentifier, TData> & {
@@ -29,19 +29,19 @@ export function createBoundNode<TIdentifier extends GraphNodeIdentifier, TData>(
 ): ConnectableNode<TIdentifier, TData> {
     const adjacentNodes = new Set<BoundNode<TIdentifier, TData>>();
     const adjacentNodeIdentifiers = new Set<TIdentifier>();
-    let incomingEdges = 0;
+    let hasIncomingEdge = false;
     return {
         adjacentNodes,
         view: {
             identifier,
             data,
-            adjacentNodeIdentifiers,
-            get incomingEdges() {
-                return incomingEdges;
-            }
+            adjacentNodeIdentifiers
+        },
+        get hasIncomingEdge() {
+            return hasIncomingEdge;
         },
         acceptIncomingEdge() {
-            incomingEdges += 1;
+            hasIncomingEdge = true;
         },
         connect(node) {
             adjacentNodes.add(node);
@@ -60,11 +60,11 @@ export function visitReachableNodes<TNode extends { readonly adjacentNodes: Read
     visit: (node: TNode) => TResult,
     queued: Readonly<Pick<Set<TNode>, 'add' | 'has'>>
 ): TResult {
-    const pending = createWorklist<TNode>([]);
+    const pending = new Set<TNode>();
     function enqueue(neighbor: TNode): void {
         if (!queued.has(neighbor)) {
             queued.add(neighbor);
-            pending.schedule(neighbor);
+            pending.add(neighbor);
         }
     }
 
@@ -148,7 +148,7 @@ export function visitRoots<TIdentifier extends GraphNodeIdentifier, TData>(
 ): void {
     const queued = new Set<BoundNode<TIdentifier, TData>>();
     for (const node of nodes) {
-        if (node.view.incomingEdges === 0) {
+        if (!node.hasIncomingEdge) {
             visitReachableNodes(node, visit, queued);
         }
     }

@@ -56,32 +56,14 @@ type ExportState = {
     readonly exportName: string | undefined;
 };
 
-type ExportStateFor = (content: BundleContent, exportName: ExportState['exportName']) => ExportState;
-
-function createExportStateIndex(): ExportStateFor {
-    const statesByContent = new Map<BundleContent, Map<ExportState['exportName'], ExportState>>();
-    return function (content, exportName) {
-        const states = statesByContent.get(content) ?? new Map<ExportState['exportName'], ExportState>();
-        const known = states.get(exportName);
-        if (known !== undefined) {
-            return known;
-        }
-        const state = { content, exportName };
-        states.set(exportName, state);
-        statesByContent.set(content, states);
-        return state;
-    };
-}
-
-function exportedStateNames(
+function reExportedStates(
     lookup: SubstitutionSourceIndex,
-    state: ExportState,
-    stateFor: ExportStateFor
+    state: ExportState
 ): readonly ExportState[] {
     const { content, exportName } = state;
     function follow(reExport: RelativeReExport, name: ExportState['exportName']): readonly ExportState[] {
         return lookup.contentsForExport(content, reExport).map(function (target) {
-            return stateFor(target, name);
+            return { content: target, exportName: name };
         });
     }
 
@@ -104,18 +86,18 @@ function publicModuleCanExport(
     request: ImportPathReplacementRequest,
     exportName: string | undefined
 ): boolean {
-    const stateFor = createExportStateIndex();
-    const closure = breadthFirstClosure(
-        rootContents.map(function (content) {
-            return stateFor(content, exportName);
-        }),
-        function (state) {
-            return exportedStateNames(lookup, state, stateFor);
-        },
-        undefined,
-        undefined
-    );
-    return closure.values().some(function ({ content }) {
+    const pending = new Map<string, ExportState>();
+    function enqueue(state: ExportState): void {
+        const sourcePath = state.content.fileDescription.inputFilePath;
+        pending.set(JSON.stringify([ sourcePath, state.exportName ]), state);
+    }
+    rootContents.forEach(function (content) {
+        enqueue({ content, exportName });
+    });
+    for (const state of pending.values()) {
+        reExportedStates(lookup, state).forEach(enqueue);
+    }
+    return pending.values().some(function ({ content }) {
         return content.fileDescription.inputFilePath === request.inputFilePath;
     });
 }

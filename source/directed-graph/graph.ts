@@ -29,7 +29,6 @@ export type GraphNode<TIdentifier extends GraphNodeIdentifier, TData> = {
     readonly identifier: TIdentifier;
     readonly data: TData;
     readonly adjacentNodeIdentifiers: ReadonlySet<TIdentifier>;
-    readonly incomingEdges: number;
 };
 type PrerequisitesFor<TNode> = (node: TNode) => readonly TNode[];
 
