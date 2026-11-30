@@ -182,12 +182,8 @@ export function dependencyTopologyOf<TNode>(
     nameOf: (node: TNode) => string
 ): Result<DependencyGenerations<TNode>, DependencyTopologyIssues> {
     const layers = collectTopologicalLayers(topologyCandidates(nodes, prerequisitesFor));
-    const cycles = detectGraphCycles(
-        nodes.filter(function (node) {
-            return layers.unscheduledNodes.has(node);
-        }),
-        prerequisitesFor
-    );
+    const initialNodes = new Set(nodes);
+    const cycles = detectGraphCycles(initialNodes.intersection(layers.unscheduledNodes), prerequisitesFor);
     if (hasAtLeast(cycles, 1)) {
         return Result.err(map(cycles, function (cycle) {
             return `Unexpected cyclic dependency path: [${cycle.map(nameOf).join('→')}]`;
