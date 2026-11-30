@@ -1,5 +1,4 @@
 import { validateConfiguration } from '../../configuration/validation.ts';
-import { succeededResultsFrom } from '../../packtory/partial-result.ts';
 import type { Packtory } from '../../packtory/packtory.ts';
 import { buildReleaseDiffDocument, type ReleaseDiffDocument } from '../../report/release-diff/release-diff-document.ts';
 import {
@@ -60,9 +59,7 @@ async function releaseDiff(dependencies: ReleaseDiffHandlerDependencies): Promis
     const document = buildReleaseDiffDocument({
         report: outcome.getReport(),
         result: outcome.result,
-        packages: succeededResultsFrom(outcome.result).filter(function (entry) {
-            return dependencies.flags.packageName === undefined || entry.name === dependencies.flags.packageName;
-        })
+        packageName: dependencies.flags.packageName
     });
     await renderDocument(dependencies, document);
     return outcome.result.isErr ? 1 : 0;

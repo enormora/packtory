@@ -27,7 +27,7 @@ suite('release-diff-document', function () {
         const document = buildReleaseDiffDocument({
             report: buildReport(),
             result: successResult,
-            packages: [ releaseDiffPackage() ]
+            packageName: undefined
         });
         assert.partialDeepStrictEqual(document, {
             title: 'Packtory release diff',
@@ -48,17 +48,17 @@ suite('release-diff-document', function () {
         const document = buildReleaseDiffDocument({
             report,
             result: successResult,
-            packages: [ releaseDiffPackage() ]
+            packageName: undefined
         });
         assert.strictEqual(document.summary.failedPackages, 1);
     });
 
-    test('forwards the package list into the document verbatim', function () {
+    test('displays the selected package from the release diff result', function () {
         const packageDiff = releaseDiffPackage({ name: 'package-x', state: 'first-publish' });
         const document = buildReleaseDiffDocument({
             report: buildReport(),
-            result: successResult,
-            packages: [ packageDiff ]
+            result: Result.ok([ releaseDiffPackage(), packageDiff ]),
+            packageName: 'package-x'
         });
         assert.strictEqual(document.packages.length, 1);
         assert.strictEqual(document.packages[0], packageDiff);
