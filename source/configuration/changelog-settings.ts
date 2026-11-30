@@ -83,14 +83,27 @@ const changelogSettingsFields = {
     pullRequestLog: z.optional(pullRequestLogSettingsSchema),
     targetScopedLabelPattern: z.optional(nonEmptyStringSchema)
 };
-export const changelogSettingsSchema = z.readonly(
+export const changelogSettingsSchema: z.ZodMiniType<ChangelogSettings> = z.readonly(
     z.strictObject(changelogSettingsFields)
 );
 
-type SharedPackageFileOutput = z.infer<typeof packageFileOutputSchema> & { readonly paths?: never; };
-type ExplicitPackageFileOutput = z.infer<typeof explicitPackageFileOutputSchema> & { readonly path?: never; };
-type RepositoryChangelogOutput = z.infer<typeof repositoryFileOutputSchema> & { readonly paths?: never; };
-type GitHubReleaseOutput = z.infer<typeof githubReleaseOutputSchema> & {
+type SharedPackageFileOutput = {
+    readonly kind: 'package-file';
+    readonly path: string;
+    readonly paths?: never;
+};
+type ExplicitPackageFileOutput = {
+    readonly kind: 'package-file';
+    readonly path?: never;
+    readonly paths: Readonly<Record<string, string>>;
+};
+type RepositoryChangelogOutput = {
+    readonly kind: 'repository-file';
+    readonly path: string;
+    readonly paths?: never;
+};
+type GitHubReleaseOutput = {
+    readonly kind: 'github-release';
     readonly path?: never;
     readonly paths?: never;
 };
