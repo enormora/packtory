@@ -3,7 +3,7 @@ import { suite, test } from 'mocha';
 import { linkedBundle } from '../../test-libraries/bundle-fixtures.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import {
-    indexLinkedArtifactReferences,
+    indexArtifactReferences,
     type ArtifactModuleReference
 } from '../../dependency-scanner/artifact-module-reference.ts';
 import type { FileBindings } from '../reachability/binding-identifier.ts';
@@ -37,7 +37,9 @@ function walkContent(
         sourceBundleName: 'package-a',
         inputFilePath: sourceFile.getFilePath(),
         sourceTargetFilePath: 'index.ts',
-        linkedReferences: indexLinkedArtifactReferences(moduleReferences),
+        linkedReferences: indexArtifactReferences(moduleReferences.filter(function (reference) {
+            return reference.type === 'linked-code';
+        })),
         localReachable,
         trace: undefined,
         ...context

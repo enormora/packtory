@@ -58,14 +58,6 @@ export function indexArtifactReferences<TReference extends ArtifactModuleReferen
     );
 }
 
-export function indexLinkedArtifactReferences(
-    references: readonly ArtifactModuleReference[]
-): ReadonlyMap<string, LinkedCodeArtifactModuleReference> {
-    return indexArtifactReferences(references.filter(function (reference) {
-        return reference.type === 'linked-code';
-    }));
-}
-
 export type ExternalModuleReference = Extract<ModuleReference, { readonly kind: 'external-package'; }>;
 export type LocalModuleReference = Exclude<ModuleReference, ExternalModuleReference>;
 export type LocalModuleSpecifier = Pick<LocalModuleReference, 'emittedSpecifier' | 'kind' | 'sourceSpecifier'>;
