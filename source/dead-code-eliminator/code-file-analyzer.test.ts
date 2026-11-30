@@ -21,8 +21,7 @@ function loadedCodeResource(content: string): LoadedCodeResource {
             moduleReferences: [],
             isExplicitlyIncluded: false,
             isSubstituted: false
-        } ],
-        []
+        } ]
     );
     if (loaded?.sourceFile === undefined) {
         assert.fail('Expected a code resource');

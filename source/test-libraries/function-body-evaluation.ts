@@ -7,7 +7,7 @@ import { createProject } from './typescript-project.ts';
 export function functionBodyValue(prelude: string, body: string): EvaluatedValue | undefined {
     const content = `${prelude}\nfunction run() { ${body} }\nconst value = run();\nexport {};`;
     const source = createProject().createSourceFile('input.js', content);
-    establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
+    establishEvaluationEnvironment([ source ], resolveRuntimeModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).primitiveValue(expression);
 }

@@ -15,7 +15,7 @@ function alternativesOf(alternatives: readonly [AbstractValue, ...AbstractValue[
 
 function knownValueOf(content: string): ExpectedResult {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
-    establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
+    establishEvaluationEnvironment([ source ], resolveRuntimeModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     const value = createSourceEvaluation(source).knownValue(expression);
     if (value !== undefined && isClassResult(value)) {

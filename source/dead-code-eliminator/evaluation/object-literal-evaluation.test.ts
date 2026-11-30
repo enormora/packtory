@@ -9,7 +9,7 @@ import { evaluated } from './primitive-value.ts';
 
 function knownValue(content: string, fileName: string): AbstractValue | undefined {
     const source = createProject().createSourceFile(fileName, content);
-    establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
+    establishEvaluationEnvironment([ source ], resolveRuntimeModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).knownValue(expression);
 }

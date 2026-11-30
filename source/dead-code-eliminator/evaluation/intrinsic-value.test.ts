@@ -8,7 +8,7 @@ import { evaluated, type EvaluatedValue } from './primitive-value.ts';
 
 function evaluatedValue(content: string): EvaluatedValue | undefined {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
-    establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
+    establishEvaluationEnvironment([ source ], resolveRuntimeModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).primitiveValue(expression);
 }

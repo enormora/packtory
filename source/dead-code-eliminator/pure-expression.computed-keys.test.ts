@@ -18,7 +18,7 @@ function initializerFromProjectFiles(files: readonly ProjectFile[]): Expression 
         .getInitializerOrThrow();
 }
 function assertProjectInitializerPurity(files: readonly ProjectFile[]): void {
-    assert.strictEqual(isPureExpression(initializerFromProjectFiles(files), undefined), false);
+    assert.strictEqual(isPureExpression(initializerFromProjectFiles(files)), false);
 }
 function relativeComputedKeyFiles(resultTypeModule: string, includePackageManifest: boolean): readonly ProjectFile[] {
     const packageManifest = includePackageManifest

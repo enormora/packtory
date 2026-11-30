@@ -52,7 +52,6 @@ export function createPackageBundle(setup: PackageBundle): SourceFile {
     });
     establishEvaluationEnvironment(
         setup.analyzed === 'bundle' ? bundleSources : project.getSourceFiles(),
-        [],
         resolveRuntimeModule
     );
     return project.getSourceFileOrThrow(`/project/source/${setup.entry}`);

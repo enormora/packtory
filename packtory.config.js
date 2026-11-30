@@ -32,7 +32,7 @@ const noSideEffectsAllowList = [
     });
 
 /**
-@returns {Promise<import('./source/packages/command-line-interface/command-line-interface.entry-point.ts').PacktoryConfiguration>}
+@returns {Promise<import('@packtory/cli').PacktoryConfiguration>}
 */
 export async function buildConfiguration() {
     const packageManifestContent = await fileSystem.readFile('./package.json', { encoding: 'utf8' });

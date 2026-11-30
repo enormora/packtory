@@ -3,7 +3,6 @@ import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
 import { schemaPackageFile, schemaPackageManifest } from '../pure-expression-test-support.ts';
-import type { DeadCodeEliminationSettings } from '../../configuration/dead-code-elimination-settings.ts';
 import { importedResult, isRecordResult, opaqueResult, typeOfResult, type AbstractValue } from './abstract-value.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
@@ -12,7 +11,6 @@ function canDiscardValue(content: string): boolean {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
     establishEvaluationEnvironment(
         [ source ],
-        [ { from: 'lib' } ],
         resolveRuntimeModule
     );
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
@@ -27,10 +25,7 @@ const summarizedPackage = [
 ]
     .join('\n');
 
-function summarizedValue(
-    content: string,
-    settings: DeadCodeEliminationSettings | undefined
-): AbstractValue | undefined {
+function summarizedValue(content: string): AbstractValue | undefined {
     const project = createProject({
         withFiles: [
             { filePath: '/project/source/index.ts', content },
@@ -39,7 +34,7 @@ function summarizedValue(
         ]
     });
     const source = project.getSourceFileOrThrow('/project/source/index.ts');
-    establishEvaluationEnvironment(project.getSourceFiles(), settings?.pureImports ?? [], resolveRuntimeModule);
+    establishEvaluationEnvironment(project.getSourceFiles(), resolveRuntimeModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).knownValue(expression);
 }
@@ -70,7 +65,7 @@ function namespacePackageValue(content: string): AbstractValue | undefined {
         ]
     });
     const source = project.getSourceFileOrThrow('/project/source/index.ts');
-    establishEvaluationEnvironment(project.getSourceFiles(), [], resolveRuntimeModule);
+    establishEvaluationEnvironment(project.getSourceFiles(), resolveRuntimeModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).knownValue(expression);
 }
@@ -96,31 +91,7 @@ suite('imported values', function () {
         ] as const
     ) {
         test(`reads a summarized import as described by its summary: ${content}`, function () {
-            assert.deepStrictEqual(summarizedValue(content, undefined), expected);
-        });
-    }
-
-    test('reads a trusted import as an object regardless of its summary', function () {
-        assert.deepStrictEqual(
-            summarizedValue(
-                'import { created } from "schema-lib";\nconst value = created;',
-                { enabled: true, pureImports: [ { from: 'schema-lib' } ] }
-            ),
-            importedResult('object', { from: 'schema-lib', path: [ 'created' ] })
-        );
-    });
-
-    for (
-        const content of [
-            'import * as lib from "lib";\nconst value = lib.member;',
-            'import * as lib from "lib";\nconst value = lib.member.nested;',
-            'import { make } from "lib";\nconst value = make();',
-            'import * as lib from "lib";\nconst value = lib.member.make();',
-            'import { make } from "lib";\nconst alias = make;\nconst value = alias();'
-        ]
-    ) {
-        test(`evaluates a trusted import without effects: ${content}`, function () {
-            assert.strictEqual(canDiscardValue(content), true);
+            assert.deepStrictEqual(summarizedValue(content), expected);
         });
     }
 
@@ -132,7 +103,7 @@ suite('imported values', function () {
             'import { make } from "lib";\nfunction probe() { return make; }\nconst value = probe();'
         ]
     ) {
-        test(`keeps an untrusted or unproven import observable: ${content}`, function () {
+        test(`keeps an unproven import observable: ${content}`, function () {
             assert.strictEqual(canDiscardValue(content), false);
         });
     }

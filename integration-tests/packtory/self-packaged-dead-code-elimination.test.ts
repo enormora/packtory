@@ -62,11 +62,20 @@ function packageWithoutChecks(packageConfiguration: PackageConfiguration): Packa
     return projectedPackageConfiguration;
 }
 
+type CommonPackageSettings = PublicPacktoryConfiguration['commonPackageSettings'];
+
+function withoutPinnedCommandLineSettings(settings: CommonPackageSettings): CommonPackageSettings {
+    const deadCodeElimination = settings?.deadCodeElimination;
+    return deadCodeElimination === undefined
+        ? settings
+        : { ...settings, deadCodeElimination: { enabled: deadCodeElimination.enabled } };
+}
+
 function selfDeadCodeEliminationConfiguration(
     configuration: PublicPacktoryConfiguration
 ): PacktoryConfigurationWithoutRegistry {
     return {
-        commonPackageSettings: configuration.commonPackageSettings,
+        commonPackageSettings: withoutPinnedCommandLineSettings(configuration.commonPackageSettings),
         packages: configuration.packages.map(packageWithoutChecks)
     };
 }

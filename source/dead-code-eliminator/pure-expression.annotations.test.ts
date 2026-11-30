@@ -13,7 +13,7 @@ suite('call purity annotations', function () {
     ) {
         test(`recognizes a leading annotation in ${expression}`, function () {
             const initializer = variableInitializer(`const unused=${expression};`, 'unused');
-            assert.strictEqual(isPureExpression(initializer, undefined), true);
+            assert.strictEqual(isPureExpression(initializer), true);
         });
     }
 
@@ -32,7 +32,7 @@ suite('call purity annotations', function () {
     ) {
         test(`rejects invalid annotation text in ${expression}`, function () {
             const initializer = variableInitializer(`const unused=${expression};`, 'unused');
-            assert.strictEqual(isPureExpression(initializer, undefined), false);
+            assert.strictEqual(isPureExpression(initializer), false);
         });
     }
 });

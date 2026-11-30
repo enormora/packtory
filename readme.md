@@ -592,7 +592,7 @@ A change left behind by an evaluation is accepted only as a one-time cache fill 
 
 These fills stay unobservable only while no code reads the filled prototypes directly: a `.prototype` read or a `"prototype"` string outside the guarding functions, in the package or in bundle code that reaches the package through its imports, turns them back into side effects. Prototypes of built-ins and constructors read from an object's `.constructor` are exempt. Code that runs during a construction is assumed not to read members before they are installed. Every other change, for example adding to a registry or writing a configuration object, keeps the call a side effect.
 
-dead code elimination is conservative by design. Unknown top-level code is treated as effectful, unknown imports preserve the affected code or fail an integrity check, and resolver uncertainty is never used as a reason to remove code. More removal requires either a static proof in packtory's analysis or explicit trust through `pureImports` or a `/*#__PURE__*/` annotation.
+dead code elimination is conservative by design. Unknown top-level code is treated as effectful, unknown imports preserve the affected code or fail an integrity check, and resolver uncertainty is never used as a reason to remove code. More removal requires either a static proof in packtory's analysis or a `/*#__PURE__*/` annotation.
 
 A reachable direct `eval(...)` call retains all module bindings and imported namespace exports because its source can reference names that never appear as identifiers. This also applies to parenthesized and potentially shadowed `eval` calls. Indirect calls such as `(0, eval)(...)` and `eval?.(...)` do not retain module bindings. Unreachable functions containing eval remain removable.
 

@@ -10,7 +10,7 @@ suite('builder proof safety', function () {
                 'import { make } from "schema-lib"; function compute() { return 1; } const schema = make(compute());',
                 `export function make(value) { return ${returned}; }`
             );
-            assert.strictEqual(isPureExpression(expression, undefined), true);
+            assert.strictEqual(isPureExpression(expression), true);
         });
     }
 
@@ -33,7 +33,7 @@ suite('builder proof safety', function () {
                 `import { make } from "schema-lib"; function compute() { return 1; } const schema = ${call};`,
                 implementation
             );
-            assert.strictEqual(isPureExpression(expression, undefined), false);
+            assert.strictEqual(isPureExpression(expression), false);
         });
     }
 
@@ -50,7 +50,7 @@ suite('builder proof safety', function () {
                 'import { make } from "schema-lib"; function compute() { return null; } const schema = make(compute());',
                 implementation
             );
-            assert.strictEqual(isPureExpression(expression, undefined), false);
+            assert.strictEqual(isPureExpression(expression), false);
         });
     }
 
@@ -66,7 +66,7 @@ suite('builder proof safety', function () {
                 `import { make } from "schema-lib"; function compute() { return null; } const schema = ${call};`,
                 'export function make(value = console.log("effect")) { return {}; }'
             );
-            assert.strictEqual(isPureExpression(expression, undefined), pure);
+            assert.strictEqual(isPureExpression(expression), pure);
         });
     }
 
@@ -75,7 +75,7 @@ suite('builder proof safety', function () {
             'import { make } from "schema-lib"; function compute() { return 1; } const schema = { ...make(compute()) };',
             'export function make() { return { get value() { console.log("get"); return 1; }, method() { return {}; } }; }'
         );
-        assert.strictEqual(isPureExpression(expression, undefined), false);
+        assert.strictEqual(isPureExpression(expression), false);
     });
 
     test('can remove a getter-producing call when its result is never observed', function () {
@@ -83,6 +83,6 @@ suite('builder proof safety', function () {
             'import { make } from "schema-lib"; function compute() { return 1; } const schema = make(compute());',
             'export function make() { return { get value() { console.log("get"); return 1; } }; }'
         );
-        assert.strictEqual(isPureExpression(expression, undefined), true);
+        assert.strictEqual(isPureExpression(expression), true);
     });
 });

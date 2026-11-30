@@ -1,5 +1,4 @@
 import { Node as TypeScriptMorphNode, SyntaxKind, type Expression, type Identifier, type SourceFile } from 'ts-morph';
-import type { PureImportTrust } from '../configuration/dead-code-elimination-settings.ts';
 import { createSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-transformation/syntax-analysis.ts';
 import { unwrapExpression } from './expression-unwrapping.ts';
 import { referencedSymbol } from './evaluation/global-reference.ts';
@@ -87,30 +86,6 @@ function importedOriginForIdentifier(identifier: Identifier): ImportedExpression
     }
 
     return undefined;
-}
-
-function originMatchesTrustedImport(
-    origin: ImportedExpressionOrigin,
-    trustedImport: PureImportTrust
-): boolean {
-    if (trustedImport.from !== origin.from) {
-        return false;
-    }
-    if (trustedImport.imports === undefined) {
-        return true;
-    }
-    return trustedImport.imports.some(function (name) {
-        return name !== trustedImport.from && name === origin.path[0];
-    });
-}
-
-export function originIsTrustedPureImport(
-    origin: ImportedExpressionOrigin | undefined,
-    pureImports: readonly PureImportTrust[]
-): boolean {
-    return origin !== undefined && pureImports.some(function (trustedImport) {
-        return originMatchesTrustedImport(origin, trustedImport);
-    });
 }
 
 function arePureCallArguments(

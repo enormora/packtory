@@ -11,10 +11,6 @@ test('reachability receives prepared entry point paths', function () {
     }>();
 });
 
-test('prepared elimination always has an explicit import trust list', function () {
-    expect<EliminationInput['deadCodeElimination']>().type.not.toBeAssignableFrom<{ readonly enabled: true; }>();
-});
-
 test('shared analysis accepts and returns non-empty dependency generations', function () {
     type Analyze = DeadCodeEliminator['eliminateGenerations'];
     expect<Parameters<Analyze>[0]>().type.not.toBeAssignableFrom<readonly [readonly []]>();

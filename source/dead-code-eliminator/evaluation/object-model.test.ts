@@ -22,7 +22,7 @@ function accessorContext(): EvaluationContext {
 
 function site(): SourceFile {
     const source = createProject().createSourceFile('input.js', 'export {};');
-    establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
+    establishEvaluationEnvironment([ source ], resolveRuntimeModule);
     return source;
 }
 

@@ -1,14 +1,12 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { Expression } from 'ts-morph';
-import type { DeadCodeEliminationSettings } from '../configuration/dead-code-elimination-settings.ts';
 import { firstVariableInitializerExpression } from '../test-libraries/first-variable-initializer-expression.ts';
 import { isPureExpression } from '../test-libraries/expression-purity-test-support.ts';
 import {
     initializerFromProjectFiles,
     schemaPackageFile,
     schemaPackageManifest,
-    variableInitializer,
     type ProjectFile
 } from './pure-expression-test-support.ts';
 
@@ -32,6 +30,10 @@ function schemaExpression(content: readonly string[], packageFile: ProjectFile):
     ]);
 }
 
+function builderExpression(content: string): Expression {
+    return schemaExpression([ content ], pureBuilderPackage());
+}
+
 suite('pure-expression builder facts', function () {
     suite('accepted builders', function () {
         test('proves local constants initialized from external builder chains', function () {
@@ -42,7 +44,7 @@ suite('pure-expression builder facts', function () {
                 'const schema = userSchema.extend({ id: z.number() });'
             ], pureBuilderPackage());
 
-            assert.strictEqual(isPureExpression(expression, undefined), true);
+            assert.strictEqual(isPureExpression(expression), true);
         });
 
         test('proves namespace builder aliases from external summaries', function () {
@@ -62,7 +64,7 @@ suite('pure-expression builder facts', function () {
                     .join('\n'))
             );
 
-            assert.strictEqual(isPureExpression(expression, undefined), true);
+            assert.strictEqual(isPureExpression(expression), true);
         });
 
         test('proves local constants initialized from external callable members', function () {
@@ -72,7 +74,7 @@ suite('pure-expression builder facts', function () {
                 'const schema = stringSchema();'
             ], pureBuilderPackage());
 
-            assert.strictEqual(isPureExpression(expression, undefined), true);
+            assert.strictEqual(isPureExpression(expression), true);
         });
 
         test('proves reexported builder imports from external summaries', function () {
@@ -101,7 +103,7 @@ suite('pure-expression builder facts', function () {
                 }
             ]);
 
-            assert.strictEqual(isPureExpression(expression, undefined), true);
+            assert.strictEqual(isPureExpression(expression), true);
         });
 
         test('proves arrays and object spreads of proven schema values', function () {
@@ -112,7 +114,7 @@ suite('pure-expression builder facts', function () {
                 'const schema = { ...userSchema, entries: [nameSchema, z.number()] };'
             ], pureBuilderPackage());
 
-            assert.strictEqual(isPureExpression(expression, undefined), true);
+            assert.strictEqual(isPureExpression(expression), true);
         });
 
         test('proves object spreads of external pure object imports', function () {
@@ -121,87 +123,16 @@ suite('pure-expression builder facts', function () {
                 'const schema = { ...z };'
             ], pureBuilderPackage());
 
-            assert.strictEqual(isPureExpression(expression, undefined), true);
+            assert.strictEqual(isPureExpression(expression), true);
         });
 
         test('proves object spreads from trusted pure import calls', function () {
-            const settings: DeadCodeEliminationSettings = { enabled: true, pureImports: [ { from: 'schema-lib' } ] };
-
             assert.strictEqual(
                 isPureExpression(
-                    firstVariableInitializerExpression(
-                        'import { makeSchema } from "schema-lib";\nconst schema = { ...makeSchema() };'
-                    ),
-                    settings
-                ),
-                true
-            );
-        });
-
-        test('keeps local builder facts through writes to other bindings', function () {
-            const settings: DeadCodeEliminationSettings = { enabled: true, pureImports: [ { from: 'schema-lib' } ] };
-
-            const pure = isPureExpression(
-                variableInitializer(
-                    [
-                        'import { z } from "schema-lib";',
-                        'const builder = z;',
-                        '({ value } = source);',
-                        '++make().value;',
-                        '!builder;',
-                        'const schema = builder.string();'
-                    ]
-                        .join('\n'),
-                    'schema'
-                ),
-                settings
-            );
-            assert.strictEqual(
-                pure,
-                true
-            );
-        });
-
-        test('keeps local builder facts through non-assignment binary expressions', function () {
-            const settings: DeadCodeEliminationSettings = { enabled: true, pureImports: [ { from: 'schema-lib' } ] };
-
-            const pure = isPureExpression(
-                variableInitializer(
-                    [
-                        'import { z } from "schema-lib";',
-                        'const builder = z;',
-                        'builder === otherBuilder;',
-                        'const schema = builder.string();'
-                    ]
-                        .join('\n'),
-                    'schema'
-                ),
-                settings
-            );
-            assert.strictEqual(
-                pure,
-                true
-            );
-        });
-
-        test('keeps local builder facts when other values are assigned before the read', function () {
-            const settings: DeadCodeEliminationSettings = { enabled: true, pureImports: [ { from: 'schema-lib' } ] };
-
-            const pure = isPureExpression(
-                variableInitializer(
-                    [
-                        'import { z } from "schema-lib";',
-                        'const builder = z;',
-                        'otherBuilder = z;',
-                        'const schema = builder.string();'
-                    ]
-                        .join('\n'),
-                    'schema'
-                ),
-                settings
-            );
-            assert.strictEqual(
-                pure,
+                    schemaExpression(
+                        [ 'import { makeSchema } from "schema-lib";', 'const schema = { ...makeSchema() };' ],
+                        schemaPackageFile('export function makeSchema() { return {}; }')
+                    )),
                 true
             );
         });
@@ -236,27 +167,9 @@ suite('pure-expression builder facts', function () {
                     schemaPackageFile(packageContent)
                 );
 
-                assert.strictEqual(isPureExpression(expression, undefined), expected);
+                assert.strictEqual(isPureExpression(expression), expected);
             });
         }
-
-        test('keeps a spread constant pure after a trusted call', function () {
-            const settings: DeadCodeEliminationSettings = { enabled: true, pureImports: [ { from: 'trusted-lib' } ] };
-            const content = [
-                'import { make } from "trusted-lib";',
-                'const base = { value: 1 };',
-                'make(base);',
-                'const schema = { ...base };'
-            ];
-
-            const pure = isPureExpression(variableInitializer(content.join('\n'), 'schema'), settings);
-            assert.strictEqual(pure, true);
-            const expressionWithoutSettingsIsPure = isPureExpression(
-                variableInitializer(content.join('\n'), 'schema'),
-                undefined
-            );
-            assert.strictEqual(expressionWithoutSettingsIsPure, false);
-        });
     });
 
     suite('rejected builders', function () {
@@ -276,7 +189,7 @@ suite('pure-expression builder facts', function () {
                 }
             ]);
 
-            assert.strictEqual(isPureExpression(expression, undefined), false);
+            assert.strictEqual(isPureExpression(expression), false);
         });
 
         test('rejects object spreads of pure non-object values', function () {
@@ -286,19 +199,15 @@ suite('pure-expression builder facts', function () {
                 'const schema = { ...value };'
             ], schemaPackageFile('export function make() { return "value"; }'));
 
-            assert.strictEqual(isPureExpression(expression, undefined), false);
+            assert.strictEqual(isPureExpression(expression), false);
         });
 
         test('rejects object spreads of let aliases to pure object values', function () {
-            const settings: DeadCodeEliminationSettings = { enabled: true, pureImports: [ { from: 'schema-lib' } ] };
-
             assert.strictEqual(
                 isPureExpression(
-                    variableInitializer(
-                        'import { z } from "schema-lib";\nlet builder = z;\nconst schema = { ...builder };',
-                        'schema'
-                    ),
-                    settings
+                    builderExpression(
+                        'import { z } from "schema-lib";\nlet builder = z;\nconst schema = { ...builder };'
+                    )
                 ),
                 false
             );
@@ -309,48 +218,34 @@ suite('pure-expression builder facts', function () {
                 'declare const z: { object(shape: object): object; };\nconst schema = z.object({});'
             );
 
-            assert.strictEqual(isPureExpression(expression, undefined), false);
+            assert.strictEqual(isPureExpression(expression), false);
         });
 
         test('rejects cyclic local builder aliases', function () {
-            const pure = isPureExpression(
-                variableInitializer(
-                    [
+            assert.strictEqual(
+                isPureExpression(
+                    builderExpression([
                         'const first = second;',
                         'const second = first;',
                         'const schema = first();'
                     ]
-                        .join('\n'),
-                    'schema'
-                ),
-                undefined
-            );
-            assert.strictEqual(
-                pure,
+                        .join('\n'))),
                 false
             );
         });
 
         test('rejects computed and element-access builder calls', function () {
-            const settings: DeadCodeEliminationSettings = { enabled: true, pureImports: [ { from: 'schema-lib' } ] };
-
             assert.strictEqual(
                 isPureExpression(
-                    variableInitializer(
-                        'import { z } from "schema-lib";\nconst method = "object";\nconst schema = z[method]({});',
-                        'schema'
-                    ),
-                    settings
+                    builderExpression(
+                        'import { z } from "schema-lib";\nconst method = "object";\nconst schema = z[method]({});'
+                    )
                 ),
                 false
             );
             assert.strictEqual(
                 isPureExpression(
-                    firstVariableInitializerExpression(
-                        'import { z } from "schema-lib";\nconst schema = z["object"]({});'
-                    ),
-                    settings
-                ),
+                    builderExpression('import { z } from "schema-lib";\nconst schema = z["object"]({});')),
                 false
             );
         });
@@ -368,66 +263,79 @@ suite('pure-expression builder facts', function () {
             ]
         ) {
             test(`rejects builder aliases mutated anywhere in the module: ${mutation.join(' ')}`, function () {
-                const settings: DeadCodeEliminationSettings = {
-                    enabled: true,
-                    pureImports: [ { from: 'schema-lib' } ]
-                };
                 const content = [ 'import { z } from "schema-lib";', ...mutation ].join('\n');
 
-                assert.strictEqual(isPureExpression(variableInitializer(content, 'schema'), settings), false);
+                assert.strictEqual(isPureExpression(builderExpression(content)), false);
             });
         }
 
         test('rejects mutated local builder aliases', function () {
-            const settings: DeadCodeEliminationSettings = { enabled: true, pureImports: [ { from: 'schema-lib' } ] };
-            const sources = [
-                [
-                    'import { z } from "schema-lib";',
-                    'const builder = z;',
-                    'builder.string = compute;',
-                    'const schema = builder.string();'
-                ]
-                    .join('\n'),
-                [
-                    'import { z } from "schema-lib";',
-                    'let builder = z;',
-                    'builder = otherBuilder;',
-                    'const schema = builder.string();'
-                ]
-                    .join('\n'),
-                [
-                    'import { z } from "schema-lib";',
-                    'const builder = z;',
-                    '++builder;',
-                    'const schema = builder.string();'
-                ]
-                    .join('\n'),
-                [
-                    'import { z } from "schema-lib";',
-                    'const builder = z;',
-                    'builder--;',
-                    'const schema = builder.string();'
-                ]
-                    .join('\n'),
-                [
-                    'import { make } from "schema-lib";',
-                    'const builder = make;',
-                    'builder.extra = compute;',
-                    'const schema = builder();'
-                ]
-                    .join('\n'),
-                [
-                    'import { z } from "schema-lib";',
-                    'const value = compute();',
-                    'value.x = 1;',
-                    'const schema = value.string();'
-                ]
-                    .join('\n')
-            ];
-            for (const content of sources) {
-                const expression = variableInitializer(content, 'schema');
-                assert.strictEqual(isPureExpression(expression, settings), false);
-            }
+            assert.strictEqual(
+                isPureExpression(
+                    builderExpression([
+                        'import { z } from "schema-lib";',
+                        'const builder = z;',
+                        'builder.string = compute;',
+                        'const schema = builder.string();'
+                    ]
+                        .join('\n'))),
+                false
+            );
+            assert.strictEqual(
+                isPureExpression(
+                    builderExpression([
+                        'import { z } from "schema-lib";',
+                        'let builder = z;',
+                        'builder = otherBuilder;',
+                        'const schema = builder.string();'
+                    ]
+                        .join('\n'))),
+                false
+            );
+            assert.strictEqual(
+                isPureExpression(
+                    builderExpression([
+                        'import { z } from "schema-lib";',
+                        'const builder = z;',
+                        '++builder;',
+                        'const schema = builder.string();'
+                    ]
+                        .join('\n'))),
+                false
+            );
+            assert.strictEqual(
+                isPureExpression(
+                    builderExpression([
+                        'import { z } from "schema-lib";',
+                        'const builder = z;',
+                        'builder--;',
+                        'const schema = builder.string();'
+                    ]
+                        .join('\n'))),
+                false
+            );
+            assert.strictEqual(
+                isPureExpression(
+                    builderExpression([
+                        'import { make } from "schema-lib";',
+                        'const builder = make;',
+                        'builder.extra = compute;',
+                        'const schema = builder();'
+                    ]
+                        .join('\n'))),
+                false
+            );
+            assert.strictEqual(
+                isPureExpression(
+                    builderExpression([
+                        'import { z } from "schema-lib";',
+                        'const value = compute();',
+                        'value.x = 1;',
+                        'const schema = value.string();'
+                    ]
+                        .join('\n'))),
+                false
+            );
         });
     });
 
@@ -444,7 +352,7 @@ suite('pure-expression builder facts', function () {
                     'const schema = z.string();'
                 ], schemaPackageFile(`export const z = { ${getter} };`));
 
-                assert.strictEqual(isPureExpression(expression, undefined), expected);
+                assert.strictEqual(isPureExpression(expression), expected);
             });
         }
     });

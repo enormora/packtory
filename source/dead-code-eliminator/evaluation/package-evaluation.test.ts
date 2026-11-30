@@ -334,7 +334,7 @@ suite('package evaluation', function () {
                     { filePath: '/project/source/format.js', content: formatter }
                 ]
             });
-            establishEvaluationEnvironment(project.getSourceFiles(), [], resolveRuntimeModule);
+            establishEvaluationEnvironment(project.getSourceFiles(), resolveRuntimeModule);
             const source = project.getSourceFileOrThrow('/project/source/index.js');
             const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
 

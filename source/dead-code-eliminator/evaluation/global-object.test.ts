@@ -88,7 +88,7 @@ suite('global object', function () {
         const project = createProject();
         const bundle = project.createSourceFile('/project/source/input.js', 'export {};');
         const dependency = project.createSourceFile('/project/node_modules/lib/index.js', 'export {};');
-        establishEvaluationEnvironment([ bundle ], [], resolveRuntimeModule);
+        establishEvaluationEnvironment([ bundle ], resolveRuntimeModule);
         assert.deepStrictEqual(
             [ globalMemberValue('anything', bundle), globalMemberValue('anything', dependency) ],
             [ undefined, evaluated(undefined) ]

@@ -9,7 +9,6 @@ import { expressionBindingShapeIsStable } from '../binding-stability.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import {
     callResultOrigin,
-    originIsTrustedPureImport,
     resolveImportedExpressionPath,
     resolveImportedExpressionPropertyPath,
     type ImportedExpressionOrigin
@@ -82,10 +81,7 @@ export function importedBindingValue(identifier: Expression): AbstractValue | un
     if (origin === undefined) {
         return undefined;
     }
-    const environment = evaluationEnvironmentOf(identifier.getSourceFile());
-    return originIsTrustedPureImport(origin, environment.pureImports)
-        ? importedResult('object', origin)
-        : summarizedImportValue(origin, identifier, environment);
+    return summarizedImportValue(origin, identifier, evaluationEnvironmentOf(identifier.getSourceFile()));
 }
 
 function appendOriginPath(
@@ -123,9 +119,6 @@ export function importedMemberValue(
         return undefined;
     }
     const environment = evaluationEnvironmentOf(expression.getSourceFile());
-    if (originIsTrustedPureImport(origin, environment.pureImports)) {
-        return importedResult('object', origin);
-    }
     const purity = exportPurity(origin, expression, environment);
     if (purity === 'unknown' || !shapeIsStable(expression, environment)) {
         return undefined;
@@ -139,9 +132,6 @@ export function importedCallValue(call: CallExpression, context: EvaluationConte
         return undefined;
     }
     const environment = evaluationEnvironmentOf(call.getSourceFile());
-    if (originIsTrustedPureImport(origin, environment.pureImports)) {
-        return importedResult('object', callResultOrigin(origin));
-    }
     if (
         exportPurity(origin, call, environment) !== 'pure-callable' || !shapeIsStable(call.getExpression(), environment)
     ) {
@@ -159,8 +149,6 @@ export function importedCallIsPure(call: CallExpression): boolean {
     const callee = call.getExpression();
     const origin = resolveImportedExpressionPropertyPath(callee);
     const environment = evaluationEnvironmentOf(call.getSourceFile());
-    if (origin === undefined || originIsTrustedPureImport(origin, environment.pureImports)) {
-        return origin !== undefined;
-    }
-    return exportPurity(origin, call, environment) === 'pure-callable' && shapeIsStable(callee, environment);
+    return origin !== undefined && exportPurity(origin, call, environment) === 'pure-callable' &&
+        shapeIsStable(callee, environment);
 }

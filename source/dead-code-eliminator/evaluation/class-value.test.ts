@@ -11,7 +11,7 @@ function moduleRunValue(prelude: string, body: string): EvaluatedValue | undefin
         'input.js',
         `${prelude}\nfunction run() { ${body} }\nconst value = run();\nexport {};`
     );
-    establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
+    establishEvaluationEnvironment([ source ], resolveRuntimeModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).primitiveValue(expression);
 }

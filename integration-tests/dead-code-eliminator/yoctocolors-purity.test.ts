@@ -23,7 +23,7 @@ function sourceFileWithInstalledPackages(content: string): SourceFile {
         path.join(process.cwd(), 'target/dead-code-elimination-yoctocolors-entry.ts'),
         content
     );
-    establishEvaluationEnvironment([ sourceFile ], [], resolveRuntimeModule);
+    establishEvaluationEnvironment([ sourceFile ], resolveRuntimeModule);
     return sourceFile;
 }
 

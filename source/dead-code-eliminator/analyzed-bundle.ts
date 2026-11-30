@@ -1,5 +1,4 @@
 import type { Except } from 'type-fest';
-import type { PureImportTrust } from '../configuration/dead-code-elimination-settings.ts';
 import type { NonEmptyDependencyGenerations } from '../directed-graph/graph.ts';
 import type { LinkedBundle, LinkedBundleResource } from '../linker/linked-bundle.ts';
 import type { CrossBundleSeedReason, LocalSeedReason } from './trace.ts';
@@ -29,7 +28,6 @@ export type EliminationInput = {
     readonly entryPointFilePaths: ReadonlySet<string>;
     readonly deadCodeElimination: {
         readonly enabled: boolean;
-        readonly pureImports: readonly PureImportTrust[];
     };
 };
 
