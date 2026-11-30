@@ -7,8 +7,12 @@ import {
     type SourceMapTransformSequence
 } from '../source-transformation/text-edits.ts';
 import { bundleForCodeFile, inputForBundle } from '../test-libraries/eliminator-test-support.ts';
+import { bundleResource } from '../test-libraries/bundle-fixtures.ts';
+import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import type { EliminationInput } from './analyzed-bundle.ts';
 import { eliminationInputIdentity } from './elimination-input-identity.ts';
+
+const entryContent = "export { value } from './values.js';";
 
 function analysisIdentity(
     target: string,
@@ -41,7 +45,11 @@ function eliminationInputWithContent(content: string): EliminationInput {
         name: 'package',
         inputFilePath: '/source/index.js',
         targetFilePath: 'index.js',
-        content
+        content: entryContent,
+        extraResources: [ {
+            ...bundleResource('/source/values.js', { targetFilePath: 'values.js', content }),
+            isSubstituted: false
+        } ]
     }));
 }
 
@@ -68,26 +76,23 @@ suite('elimination input identity', function () {
         assert.strictEqual(eliminationInputIdentity([ [ { ...input, bundle } ] ]), null);
     });
 
-    test('distinguishes a relocated root when the files and declared surface are identical', function () {
-        const content = 'export const value = 42;';
-        const input = eliminationInputWithContent(content);
-        const { declaredSurface } = input.bundle.rootLayout;
-        const rootLayout = bindPackageRootLayout({
-            name: input.bundle.name,
-            surface: declaredSurface,
-            roots: {
-                main: {
-                    javaScript: {
-                        inputFilePath: '/another-source/index.js',
-                        targetFilePath: 'index.js',
-                        isExecutable: false,
-                        content
-                    }
-                }
-            }
-        });
-        const relocated = { ...input, bundle: { ...input.bundle, rootLayout } };
-        assert.notStrictEqual(eliminationInputIdentity([ [ input ] ]), eliminationInputIdentity([ [ relocated ] ]));
+    test('distinguishes root assignments when the files and entry paths are identical', function () {
+        const { bundle } = eliminationInputWithContent('export const value = 42;');
+        const [ entry, values ] = bundle.contents;
+        assertDefined(entry);
+        assertDefined(values);
+        const roots = { entry: { javaScript: entry.fileDescription }, values: { javaScript: values.fileDescription } };
+
+        function identityForMain(main: keyof typeof roots): string | null {
+            const rootLayout = bindPackageRootLayout({
+                name: bundle.name,
+                surface: bundle.rootLayout.declaredSurface,
+                roots: { ...roots, main: roots[main] }
+            });
+            return eliminationInputIdentity([ [ inputForBundle({ ...bundle, rootLayout }) ] ]);
+        }
+
+        assert.notStrictEqual(identityForMain('entry'), identityForMain('values'));
     });
 
     test('distinguishes source map targets and mappings when source code is unchanged', function () {
