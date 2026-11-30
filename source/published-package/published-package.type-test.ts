@@ -1,6 +1,11 @@
 import { expect, test } from 'tstyche';
 import type { PublishedPackage, PublishedPackageManifest } from './published-package.ts';
 
+test('a published bundle carries its roots only in the bound layout', function () {
+    expect<keyof PublishedPackage>().type.not.toBeAssignableFrom<'roots'>();
+    expect<keyof PublishedPackage>().type.not.toBeAssignableFrom<'surface'>();
+});
+
 test('published executable targets are named package-relative paths', function () {
     type ExecutableField = PublishedPackage['executableField'];
 

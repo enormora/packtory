@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { Result } from 'true-myth';
 import type { PreviewPackage } from '../report/preview/preview-package.ts';
 import type { FileManager } from '../file-manager/file-manager.ts';
-import type { BuildAndPublishResult } from '../packtory/package-publication.ts';
+import type { PublicBuildAndPublishResult } from '../packtory/package-publication.ts';
 import type { ArtifactEntry } from '../progress/progress-broadcaster.ts';
 import type { BuildReport, PackageReport } from '../report/aggregator/report-types.ts';
 import {
@@ -14,7 +14,7 @@ import {
     createAnalyzedResource,
     createArtifactEntryFixture,
     createBuildReportFixture,
-    createBuildResultFixture,
+    createPublicBuildResultFixture,
     type PreviewBuildOptionOverrides
 } from './preview-fixtures.ts';
 
@@ -25,7 +25,7 @@ export const eliminatedUnusedFile = {
 } as const;
 
 type PreviewFileNode = Extract<PreviewArtifactNode, { readonly type: 'file'; }>;
-type PreviewBuildResult = ReturnType<typeof Result.ok<readonly BuildAndPublishResult[]>>;
+type PreviewBuildResult = ReturnType<typeof Result.ok<readonly PublicBuildAndPublishResult[]>>;
 type SingleArtifactDocumentOptions = {
     readonly artifactSourcePath?: string;
     readonly reportSourcePath?: string;
@@ -36,8 +36,8 @@ type SingleArtifactDocumentOptions = {
     readonly dryRun?: boolean;
 };
 
-export function buildResult(overrides: PreviewBuildOptionOverrides = {}): BuildAndPublishResult {
-    return createBuildResultFixture({
+export function buildResult(overrides: PreviewBuildOptionOverrides = {}): PublicBuildAndPublishResult {
+    return createPublicBuildResultFixture({
         contents: [
             createAnalyzedResource({
                 inputFilePath: '/workspace/source/index.js',
@@ -239,7 +239,7 @@ function singleArtifactReport(options: SingleArtifactDocumentOptions, artifactSo
 function singleArtifactResult(options: SingleArtifactDocumentOptions, artifactSourcePath: string): PreviewBuildResult {
     return options.result ??
         Result.ok([
-            createBuildResultFixture({
+            createPublicBuildResultFixture({
                 contents: [
                     createAnalyzedResource({
                         inputFilePath: artifactSourcePath,
@@ -289,7 +289,7 @@ export async function buildChangedSourceDiffDocument(
     workspaceContent: string
 ): Promise<PreviewDocument> {
     const buildResults = Result.ok([
-        createBuildResultFixture({
+        createPublicBuildResultFixture({
             contents: [
                 createAnalyzedResource({
                     inputFilePath: '/workspace/source/index.js',

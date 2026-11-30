@@ -4,9 +4,8 @@ import { suite, test } from 'mocha';
 import { dim } from 'yoctocolors';
 import { noPublication, stagedForApproval } from '../../bundle-emitter/publication-outcome.ts';
 import type { PublishFailure } from '../../packtory/packtory-results.ts';
-import { versionedPublishBundleFixture } from '../../test-libraries/publish-stage-fixtures.ts';
+import { createPublicBuildResultFixture } from '../../test-libraries/preview-fixtures.ts';
 import {
-    publicationStateFixture,
     publishedReleaseArtifactsFixture,
     type PublicationFixtureOverrides
 } from '../../test-libraries/published-release-artifact-fixtures.ts';
@@ -35,12 +34,7 @@ function publishResult(
     name: string,
     state: PublicationFixtureOverrides
 ): BuildAndPublishResult {
-    const version = '1.0.0';
-    return {
-        bundle: versionedPublishBundleFixture(name, version),
-        extraFiles: [],
-        ...publicationStateFixture(state)
-    };
+    return createPublicBuildResultFixture({ packageName: name, version: '1.0.0', contents: [], ...state });
 }
 
 function alreadyPublishedResult(name: string): BuildAndPublishResult {

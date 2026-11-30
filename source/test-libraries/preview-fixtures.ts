@@ -2,10 +2,12 @@ import type { Except } from 'type-fest';
 import type { ArtifactEntry } from '../progress/progress-broadcaster.ts';
 import type { ChangedPreviewArtifact } from '../report/preview/artifact-tree-builder.ts';
 import type { PreviewDocument } from '../report/preview/preview-document.ts';
-import type {
-    BuildAndPublishResult,
-    FinalizedBuildResult,
-    PreparedBuildResult
+import {
+    publicBuildAndPublishResult,
+    type BuildAndPublishResult,
+    type FinalizedBuildResult,
+    type PreparedBuildResult,
+    type PublicBuildAndPublishResult
 } from '../packtory/package-publication.ts';
 import type { PreviewPackage } from '../report/preview/preview-package.ts';
 import type { BuildReport, PackageReport } from '../report/aggregator/report-types.ts';
@@ -69,6 +71,10 @@ export function createBuildResultFixture(overrides: PreviewBuildOptionOverrides 
         bundle: overrides.bundle ?? previewBundle(overrides),
         extraFiles: overrides.extraFiles ?? []
     };
+}
+
+export function createPublicBuildResultFixture(overrides: PreviewBuildOptionOverrides): PublicBuildAndPublishResult {
+    return publicBuildAndPublishResult(createBuildResultFixture(overrides));
 }
 
 function defaultArtifactPath(kind: ArtifactEntry['kind']): string {

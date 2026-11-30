@@ -58,16 +58,18 @@ type PublicPreparedPublication = PublicPublicationResult<PreparedPublication>;
 type PublicFinalizedPublication = PublicPublicationResult<FinalizedPublication>;
 
 type NamedRoots = Pick<PublicBuiltPackage, 'roots' | 'surface'>;
+type BoundDependency<TBundle> = Pick<TBundle, Exclude<keyof TBundle, keyof NamedRoots>> & RootedBundle;
 
 function bindDependency<TBundle extends NamedRoots & { readonly name: string; }>(
     bundle: TBundle
-): RootedBundle & TBundle {
-    return { ...bundle, rootLayout: bindPackageRootLayout(bundle) };
+): BoundDependency<TBundle> {
+    const { roots, surface, ...fields } = bundle;
+    return { ...fields, rootLayout: bindPackageRootLayout({ name: bundle.name, roots, surface }) };
 }
 
 function bindDependencies<TBundle extends NamedRoots & { readonly name: string; }>(
     options: DependencyOptions<TBundle>
-): DependencyOptions<RootedBundle & TBundle> {
+): DependencyOptions<BoundDependency<TBundle>> {
     const { bundleDependencies, bundlePeerDependencies } = options;
     return {
         bundleDependencies: bundleDependencies.map(bindDependency),

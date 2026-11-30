@@ -291,10 +291,13 @@ export function analyzedBundle(overrides: AnalyzedBundleOverrides = {}): Analyze
     };
 }
 
-export type VersionedBundleOverrides = Except<Partial<VersionedBundle>, 'mainFile' | 'typesMainFile'> & {
-    readonly mainFile?: Partial<TransferableFileDescription>;
-    readonly typesMainFile?: Partial<TransferableFileDescription>;
-};
+export type VersionedBundleOverrides =
+    Except<Partial<VersionedBundle>, 'mainFile' | 'typesMainFile'> &
+    RootLayoutOverrides &
+    {
+        readonly mainFile?: Partial<TransferableFileDescription>;
+        readonly typesMainFile?: Partial<TransferableFileDescription>;
+    };
 
 export function versionedBundle(overrides: VersionedBundleOverrides = {}): VersionedBundle {
     const { mainFile, typesMainFile, roots = createDefaultRoots(), surface = createDefaultSurface(roots), ...rest } =
@@ -303,8 +306,6 @@ export function versionedBundle(overrides: VersionedBundleOverrides = {}): Versi
         name: '',
         version: '',
         contents: [],
-        roots,
-        surface,
         rootLayout: bindPackageRootLayout({ name: rest.name ?? '', roots, surface }),
         dependencies: {},
         peerDependencies: {},

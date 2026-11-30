@@ -5,7 +5,7 @@ import {
     createAnalyzedResource,
     createArtifactEntryFixture,
     createBuildReportFixture,
-    createBuildResultFixture
+    createPublicBuildResultFixture
 } from '../../test-libraries/preview-fixtures.ts';
 import {
     baseReport,
@@ -23,7 +23,7 @@ suite('preview-document', function () {
     test('buildPreviewDocument orders packages by report order and formats version transitions', async function () {
         const buildResults = Result.ok([
             buildResult(),
-            createBuildResultFixture({
+            createPublicBuildResultFixture({
                 packageName: 'package-b',
                 version: '0.0.1',
                 status: 'initial-version',
@@ -129,7 +129,7 @@ suite('preview-document', function () {
             }
         });
         const result = Result.ok([
-            createBuildResultFixture({
+            createPublicBuildResultFixture({
                 contents: [
                     createAnalyzedResource({
                         inputFilePath: '/workspace/source/index.js',
@@ -143,7 +143,7 @@ suite('preview-document', function () {
                     })
                 ]
             }),
-            createBuildResultFixture({
+            createPublicBuildResultFixture({
                 packageName: 'package-b',
                 contents: [
                     createAnalyzedResource({

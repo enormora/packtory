@@ -12,7 +12,7 @@ import {
     packtoryStub,
     spinnerRendererStub
 } from '../../test-libraries/command-line-interface-handler-fixtures.ts';
-import { createBuildResultFixture } from '../../test-libraries/preview-fixtures.ts';
+import { createBuildResultFixture, createPublicBuildResultFixture } from '../../test-libraries/preview-fixtures.ts';
 import { runPublishHandler } from './publish-handler.ts';
 
 type BuildOutcome = PublishAllOutcome;
@@ -49,7 +49,7 @@ async function captureMessages(
 suite('publish-handler', function () {
     test('runPublishHandler returns 0 and logs a success summary when the build succeeds', async function () {
         const outcome = buildOutcome({
-            result: Result.ok([ createBuildResultFixture() ])
+            result: Result.ok([ createPublicBuildResultFixture({}) ])
         });
         const { code, messages } = await captureMessages(
             {
@@ -70,7 +70,7 @@ suite('publish-handler', function () {
 
     test('runPublishHandler passes stage mode through to the success summary', async function () {
         const successfulResult = Result.ok([
-            createBuildResultFixture({
+            createPublicBuildResultFixture({
                 publication: stagedForApproval('stage-123')
             })
         ]);

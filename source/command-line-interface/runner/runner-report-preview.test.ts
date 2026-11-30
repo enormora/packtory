@@ -6,7 +6,7 @@ import { assertDeepSubset } from '../../test-libraries/deep-subset-assertion.ts'
 import {
     createArtifactEntryFixture,
     createBuildReportFixture,
-    createBuildResultFixture,
+    createPublicBuildResultFixture,
     createPackageReportFixture
 } from '../../test-libraries/preview-fixtures.ts';
 import { createFakeFileManager, type FakeFileManager } from '../../test-libraries/fake-file-manager.ts';
@@ -203,7 +203,7 @@ suite('runner report and preview', function () {
                 result: Result.err({
                     skipped: [],
                     type: 'partial' as const,
-                    succeeded: [ createBuildResultFixture({ contents: [] }) ],
+                    succeeded: [ createPublicBuildResultFixture({ contents: [] }) ],
                     failures: [ new Error('boom') ]
                 }),
                 getReport() {

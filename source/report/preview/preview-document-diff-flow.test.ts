@@ -5,7 +5,7 @@ import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import {
     createAnalyzedResource,
     createArtifactEntryFixture,
-    createBuildResultFixture
+    createPublicBuildResultFixture
 } from '../../test-libraries/preview-fixtures.ts';
 import {
     assertFirstFileHasNoDiff,
@@ -35,7 +35,7 @@ suite('preview-document diffs', function () {
         const inputFilePath = '/workspace/index.js';
 
         const buildResults = Result.ok([
-            createBuildResultFixture({
+            createPublicBuildResultFixture({
                 contents: [
                     createAnalyzedResource({
                         inputFilePath,

@@ -47,14 +47,11 @@ export function buildVersionedBundle(options: BuildVersionedBundleOptions): Vers
     );
     const mainFile = representativeRoot?.javaScript;
     const typesMainFile = representativeRoot?.declarationFile;
-    const { roots, declaredSurface } = bundle.rootLayout;
 
     return {
         name: bundle.name,
         version,
-        roots,
         rootLayout: bundle.rootLayout,
-        surface: declaredSurface,
         dependencies: distributedDependencies.dependencies,
         peerDependencies: distributedDependencies.peerDependencies,
         exportsField,

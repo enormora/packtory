@@ -14,7 +14,7 @@ import type {
     ReleasePlanPackage,
     ReleasePlanResult
 } from '../packtory/packtory-results.ts';
-import { createBuildReportFixture, createBuildResultFixture } from './preview-fixtures.ts';
+import { createBuildReportFixture, createPublicBuildResultFixture } from './preview-fixtures.ts';
 import { createGitHubReleaseClientFixture } from './runner-test-support.ts';
 import {
     releasePlanArtifactsFixture,
@@ -83,7 +83,7 @@ function releasePlanOutcome(packages: readonly ReleasePlanPackage[]): ReleasePla
 }
 
 export function publishResult(name: string, version: string): BuildAndPublishResult {
-    return createBuildResultFixture({ packageName: name, version, publication: { type: 'published' } });
+    return createPublicBuildResultFixture({ packageName: name, version, publication: { type: 'published' } });
 }
 
 export function successfulPublish(results: readonly BuildAndPublishResult[]): SinonSpy {

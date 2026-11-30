@@ -38,7 +38,7 @@ suite('packtory-results', function () {
         const [ succeeded ] = failure.succeeded;
         assert.strictEqual(succeeded?.bundle.name, 'completed');
         assert.strictEqual(Object.hasOwn(succeeded.bundle, 'rootLayout'), false);
-        assert.deepStrictEqual(succeeded.bundle.roots, completed.bundle.roots);
+        assert.deepStrictEqual(succeeded.bundle.roots, completed.bundle.rootLayout.roots);
     });
 
     test('resolvePartialFailure wraps a PartialError under the partial discriminator', function () {
