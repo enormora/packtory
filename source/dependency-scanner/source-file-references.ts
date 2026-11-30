@@ -11,7 +11,6 @@ import {
 import { getInjectedDynamicImportLiterals } from './injected-dynamic-imports.ts';
 import { findPackageOwnedAssetFilePath } from './package-owned-asset-file-path.ts';
 import { resolveTypescriptModuleFilePath } from './typescript-module-resolution.ts';
-import { getDirectModuleReferenceLiterals, type ModuleReferenceLiteral } from './module-reference-literals.ts';
 
 export const moduleReferenceKind = {
     externalPackage: 'external-package',
@@ -243,9 +242,9 @@ function getImportMetadataResolveLiterals(sourceFile: Readonly<SourceFile>): rea
     return literals;
 }
 
-export function getModuleReferenceLiterals(sourceFile: Readonly<SourceFile>): readonly ModuleReferenceLiteral[] {
+export function getModuleReferenceLiterals(sourceFile: Readonly<SourceFile>): readonly StringLiteral[] {
     return [
-        ...getDirectModuleReferenceLiterals(sourceFile),
+        ...sourceFile.getImportStringLiterals(),
         ...getImportMetadataResolveLiterals(sourceFile),
         ...getInjectedDynamicImportLiterals(sourceFile)
     ];
