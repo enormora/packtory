@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import {
+    bindFixtureRoots,
     bundleResource,
     externalDependencyAtPaths,
     generatedManifestResource
@@ -33,7 +34,7 @@ suite('resource-graph', function () {
             directDependencies: new Set([ 'data.json', 'missing.json' ]),
             moduleReferences: [ reference ]
         });
-        const graph = createGraphFromResolvedBundle({
+        const resolvedBundle = bindFixtureRoots({
             name: 'package-a',
             contents: [
                 entry,
@@ -48,6 +49,7 @@ suite('resource-graph', function () {
             surface: { mode: 'implicit', defaultModuleRoot: 'main' },
             externalDependencies: new Map()
         });
+        const graph = createGraphFromResolvedBundle(resolvedBundle);
 
         const visited: Parameters<Parameters<ResourceGraph['traverse']>[0]>[0][] = [];
         graph.traverse(function (node) {
@@ -68,7 +70,7 @@ suite('resource-graph', function () {
 
     test('visits shared and cyclic references once in breadth-first order', function () {
         const entry = bundleResource('/entry.js', { directDependencies: new Set([ 'left.js', 'right.js' ]) });
-        const graph = createGraphFromResolvedBundle({
+        const resolvedBundle = bindFixtureRoots({
             name: 'package-a',
             contents: [
                 entry,
@@ -80,6 +82,7 @@ suite('resource-graph', function () {
             surface: { mode: 'implicit', defaultModuleRoot: 'main' },
             externalDependencies: new Map()
         });
+        const graph = createGraphFromResolvedBundle(resolvedBundle);
 
         const visited: string[] = [];
         graph.traverse(function ({ identifier }) {
@@ -93,13 +96,14 @@ suite('resource-graph', function () {
         const original = bundleResource('/data.json');
         const copy = bundleResource('/data.json', { isExplicitlyIncluded: true, targetFilePath: 'copy.json' });
         assert.throws(function () {
-            return createGraphFromResolvedBundle({
+            const resolvedBundle = bindFixtureRoots({
                 name: 'package-a',
                 contents: [ original, copy ],
                 roots: { main: { json: original.fileDescription } },
                 surface: { mode: 'implicit', defaultModuleRoot: 'main' },
                 externalDependencies: new Map()
             });
+            return createGraphFromResolvedBundle(resolvedBundle);
         }, { message: 'Node with id "/data.json" already exists' });
     });
 
@@ -107,7 +111,7 @@ suite('resource-graph', function () {
         const root = {
             javaScript: entryDescription
         } as const;
-        const graph = createGraphFromResolvedBundle({
+        const resolvedBundle = bindFixtureRoots({
             name: 'package-a',
             contents: [
                 {
@@ -118,7 +122,7 @@ suite('resource-graph', function () {
                 },
                 {
                     fileDescription: createFileDescription('/other.js'),
-                    directDependencies: new Set(),
+                    directDependencies: new Set<string>(),
                     moduleReferences: [],
                     isExplicitlyIncluded: false
                 }
@@ -163,6 +167,7 @@ suite('resource-graph', function () {
                 [ 'unused', externalDependencyAtPaths('unused', [ 'not-used.js' ]) ]
             ])
         });
+        const graph = createGraphFromResolvedBundle(resolvedBundle);
         const visited: {
             readonly identifier: string;
             readonly externalDependencies: readonly { readonly name: string; }[] | undefined;
@@ -193,7 +198,7 @@ suite('resource-graph', function () {
         const root = {
             javaScript: entryDescription
         } as const;
-        const graph = createGraphFromResolvedBundle({
+        const resolvedBundle = bindFixtureRoots({
             name: 'package-a',
             contents: [
                 {
@@ -208,6 +213,7 @@ suite('resource-graph', function () {
             surface: { mode: 'implicit', defaultModuleRoot: 'main' } as const,
             externalDependencies: new Map()
         });
+        const graph = createGraphFromResolvedBundle(resolvedBundle);
         const manifestNodeData: { readonly isGeneratedManifest?: true | undefined; }[] = [];
 
         graph.traverse(function (node) {

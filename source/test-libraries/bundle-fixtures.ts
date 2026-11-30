@@ -9,7 +9,11 @@ import {
 } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { ExternalDependency } from '../dependency-scanner/external-dependencies.ts';
 import type { LinkedBundle, LinkedDiscoveredResource } from '../linker/linked-bundle.ts';
-import { implicitPackageSurface, type PackageSurface } from '../package-surface/surface.ts';
+import {
+    bindPackageRootLayout,
+    type PackageRootLayout,
+    type SurfaceSource
+} from '../package-surface/manifest-surface.ts';
 import type { BundleResource, ResolvedContent, RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
 import type { VersionedBundle, VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
 import { inferredModuleReferences } from './module-reference-fixtures.ts';
@@ -73,8 +77,9 @@ function createDefaultRoots(): Readonly<Record<string, RootFileDescription>> {
     return { main: createDefaultRoot() };
 }
 
-function createDefaultSurface(): PackageSurface {
-    return implicitPackageSurface('main');
+function createDefaultSurface(roots: Readonly<Record<string, RootFileDescription>>): SurfaceSource['surface'] {
+    const [ first ] = Object.keys(roots);
+    return first === undefined ? { mode: 'files' } : { mode: 'implicit', defaultModuleRoot: first };
 }
 
 export function externalDependencyAtPaths(
@@ -179,18 +184,43 @@ export function analyzedGeneratedManifest(
     };
 }
 
-export function linkedBundle(overrides: Partial<LinkedBundle> = {}): LinkedBundle {
+type NamedFixtureRoots<TRoot> = Pick<SurfaceSource, 'name' | 'surface'> & {
+    readonly roots: Readonly<Record<string, TRoot>>;
+};
+
+type BoundFixture<T> = Pick<T, Exclude<keyof T, 'roots' | 'surface'>>;
+
+export function bindFixtureRoots<const TBundle, TRoot extends SurfaceSource['roots'][string] = never>(
+    bundle: NamedFixtureRoots<TRoot> & TBundle
+): BoundFixture<NamedFixtureRoots<TRoot> & TBundle> & {
+    readonly rootLayout: PackageRootLayout<TRoot>;
+} {
+    const { roots, surface, ...fields } = bundle;
+    return { ...fields, rootLayout: bindPackageRootLayout({ name: fields.name, roots, surface }) };
+}
+
+type RootLayoutOverrides = {
+    readonly roots?: Readonly<Record<string, RootFileDescription>>;
+    readonly surface?: SurfaceSource['surface'];
+};
+
+export function linkedBundle(overrides: Partial<LinkedBundle> & RootLayoutOverrides = {}): LinkedBundle {
+    const { name = 'package-a', rootLayout, roots, surface, ...bundle } = overrides;
+    const configuredRoots = roots ?? createDefaultRoots();
     return {
-        name: 'package-a',
+        name,
         exportPackageManifest: undefined,
         contents: [],
-        roots: createDefaultRoots(),
-        surface: createDefaultSurface(),
+        rootLayout: rootLayout ?? bindPackageRootLayout({
+            name,
+            roots: configuredRoots,
+            surface: surface ?? createDefaultSurface(configuredRoots)
+        }),
         linkedBundleDependencies: new Map(),
         substitutedInputFilePathsByPackageName: new Map(),
         sourceMapTransformsByTargetPath: new Map(),
         externalDependencies: new Map(),
-        ...overrides
+        ...bundle
     };
 }
 
@@ -248,7 +278,7 @@ export function analyzedBundleResource(
     };
 }
 
-type AnalyzedBundleOverrides = Except<Partial<AnalyzedBundle>, 'contents'> & {
+type AnalyzedBundleOverrides = Except<Partial<AnalyzedBundle>, 'contents'> & RootLayoutOverrides & {
     readonly contents?: readonly AnalyzedBundleResource[];
 };
 
@@ -267,13 +297,15 @@ export type VersionedBundleOverrides = Except<Partial<VersionedBundle>, 'mainFil
 };
 
 export function versionedBundle(overrides: VersionedBundleOverrides = {}): VersionedBundle {
-    const { mainFile, typesMainFile, ...rest } = overrides;
+    const { mainFile, typesMainFile, roots = createDefaultRoots(), surface = createDefaultSurface(roots), ...rest } =
+        overrides;
     return {
         name: '',
         version: '',
         contents: [],
-        roots: createDefaultRoots(),
-        surface: createDefaultSurface(),
+        roots,
+        surface,
+        rootLayout: bindPackageRootLayout({ name: rest.name ?? '', roots, surface }),
         dependencies: {},
         peerDependencies: {},
         additionalAttributes: {},

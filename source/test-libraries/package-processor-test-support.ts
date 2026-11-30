@@ -10,7 +10,7 @@ import {
     type PackageProcessorDependencies
 } from '../packtory/package-processor.ts';
 import { inspectWorkspace } from './workspace-inspector.ts';
-import { versionedBundleWithManifest } from './bundle-fixtures.ts';
+import { linkedBundle, versionedBundleWithManifest } from './bundle-fixtures.ts';
 
 export type TransferableFile = {
     readonly inputFilePath: string;
@@ -37,23 +37,17 @@ export function createTransferableFile(filePath: string, targetFilePath = filePa
 }
 
 export function createLinkedBundle(name = 'package-a'): LinkedBundle {
-    return {
+    return linkedBundle({
         name,
-        contents: [],
-        roots: { main: { javaScript: createTransferableFile('/entry.js') } } as const,
-        surface: { mode: 'implicit', defaultModuleRoot: 'main' } as const,
-        linkedBundleDependencies: new Map(),
-        substitutedInputFilePathsByPackageName: new Map(),
-        sourceMapTransformsByTargetPath: new Map(),
-        externalDependencies: new Map()
-    };
+        roots: { main: { javaScript: createTransferableFile('/entry.js') } }
+    });
 }
 
 type ResolvedBundle = Awaited<ReturnType<PackageProcessorDependencies['resourceResolver']['resolve']>>;
 
 export function createResolvedBundle(): ResolvedBundle {
-    const { name, roots, surface, externalDependencies } = createLinkedBundle();
-    return { name, roots, surface, externalDependencies, contents: [] };
+    const { name, rootLayout, externalDependencies } = createLinkedBundle();
+    return { name, rootLayout, externalDependencies, contents: [] };
 }
 
 export function createAnalyzedBundle(name = 'package-a'): AnalyzedBundle {

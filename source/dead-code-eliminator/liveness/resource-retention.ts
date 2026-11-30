@@ -1,11 +1,12 @@
+import { packageRoots } from '../../package-surface/manifest-surface.ts';
 import { rootFiles } from '../../common/package-root.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../analyzed-bundle.ts';
 import { pruneKinds, type DeadCodeEliminationTrace, type PruneKind } from '../trace.ts';
 import { isDeclarationCodeTargetPath, isRuntimeCodeTargetPath } from './runtime-code.ts';
 
-function rootTargetFilePaths(bundle: Pick<AnalyzedBundle, 'roots'>): ReadonlySet<string> {
+function rootTargetFilePaths(bundle: Pick<AnalyzedBundle, 'rootLayout'>): ReadonlySet<string> {
     const paths = new Set<string>();
-    for (const root of Object.values(bundle.roots)) {
+    for (const root of Object.values(packageRoots(bundle.rootLayout).roots)) {
         for (const file of rootFiles(root)) {
             paths.add(file.targetFilePath);
         }
@@ -48,7 +49,7 @@ function retentionSeeds(
 }
 
 function retainedTargetPaths(
-    bundle: Pick<AnalyzedBundle, 'roots'>,
+    bundle: Pick<AnalyzedBundle, 'rootLayout'>,
     contents: readonly AnalyzedBundleResource[]
 ): ReadonlySet<string> {
     const rootPaths = rootTargetFilePaths(bundle);
@@ -90,7 +91,7 @@ function prunedMapTargetPaths(
 }
 
 export function pruneContents(
-    bundle: Pick<AnalyzedBundle, 'name' | 'roots'>,
+    bundle: Pick<AnalyzedBundle, 'name' | 'rootLayout'>,
     contents: readonly AnalyzedBundleResource[],
     transformationsEnabled: boolean,
     trace: DeadCodeEliminationTrace

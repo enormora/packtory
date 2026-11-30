@@ -10,7 +10,7 @@ import type { FileDescription, TransferableFileDescription } from '../file-manag
 import type { LinkedBundleResource } from '../linker/linked-bundle.ts';
 import type { ExecutableTargets } from '../package-surface/package-shape.ts';
 import type { PackageSurface } from '../package-surface/surface.ts';
-import type { RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
+import type { ResolvedBundle, RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
 
 type PublishedImportsField = NonNullable<MainPackageManifest['imports']>;
 type PublishedDependencyVersions = Readonly<Record<string, string>>;
@@ -35,6 +35,7 @@ export type PublishedPackage = {
     readonly contents: readonly PublishedPackageContent[];
     readonly name: string;
     readonly roots: Readonly<Record<string, RootFileDescription>>;
+    readonly rootLayout: ResolvedBundle['rootLayout'];
     readonly sideEffectsField: PublishedSideEffectsField;
     readonly surface: PackageSurface;
     readonly version: string;

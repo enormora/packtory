@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { bindPackageRootLayout, packageRoots } from '../package-surface/manifest-surface.ts';
 import {
     analyzedBundle as createAnalyzedBundle,
     analyzedBundleResource,
@@ -145,20 +146,20 @@ suite('versioned-bundle', function () {
             modules: [ { root: 'commandLineInterface', export: '.' } ],
             executables: [ { root: 'commandLineInterface', name: 'package-a' } ]
         });
-        const root = bundle.roots.commandLineInterface;
+        const root = packageRoots(bundle.rootLayout).roots.commandLineInterface;
         assertDefined(root, 'Expected the command line root');
         let rootReads = 0;
-        const { bundle: result } = buildVersionedBundle(buildOptions({
-            bundle: {
-                ...bundle,
-                roots: {
-                    get commandLineInterface() {
-                        rootReads += 1;
-                        return root;
-                    }
+        const rootLayout = bindPackageRootLayout({
+            name: bundle.name,
+            surface: packageRoots(bundle.rootLayout).declaredSurface,
+            roots: {
+                get commandLineInterface() {
+                    rootReads += 1;
+                    return root;
                 }
             }
-        }));
+        });
+        const { bundle: result } = buildVersionedBundle(buildOptions({ bundle: { ...bundle, rootLayout } }));
 
         assert.strictEqual(rootReads, 1);
         assertCommandLineInterfaceMainFile(result);
@@ -167,35 +168,6 @@ suite('versioned-bundle', function () {
             { exportsField, executableField },
             { exportsField: { '.': { import: './cli.js' } }, executableField: { 'package-a': './cli.js' } }
         );
-    });
-
-    test('buildVersionedBundle() throws when an implicit surface references an unknown defaultModuleRoot', function () {
-        assert.throws(function () {
-            buildVersionedBundle(
-                buildOptions({
-                    bundle: createAnalyzedBundle({
-                        roots: {},
-                        surface: { mode: 'implicit', defaultModuleRoot: 'missing' }
-                    })
-                })
-            );
-        }, /^Error: Package "package-a" references unknown root "missing"$/u);
-    });
-
-    test('buildVersionedBundle() throws when an explicit module entry references an unknown root', function () {
-        assert.throws(function () {
-            buildVersionedBundle(
-                buildOptions({
-                    bundle: createAnalyzedBundle({
-                        roots: {},
-                        surface: {
-                            mode: 'explicit',
-                            packageInterface: { modules: [ { root: 'missing', export: '.' } ] }
-                        }
-                    })
-                })
-            );
-        }, /^Error: Package "package-a" references unknown root "missing"$/u);
     });
 
     test('buildVersionedBundle() exposes the imports field for surviving #imports specifiers', function () {

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { ts as typescript } from 'ts-morph';
 import { declarationCompanionCandidates } from '../common/declaration-companion-paths.ts';
-import { bindPublicModuleSurface, type PublicModuleSurface } from '../package-surface/manifest-surface.ts';
+import { packageRoots, type PublicModuleSurface } from '../package-surface/manifest-surface.ts';
 import {
     indexBoundPublicModules,
     type PublicModuleIndex
@@ -134,7 +134,7 @@ function selectPublicRootModules(
     }
     return [
         { specifier: bundle.name, inputFilePaths: rootInputFilePaths(surface.defaultRoot) },
-        ...Object.values(bundle.roots).map(function (root) {
+        ...Object.values(packageRoots(bundle.rootLayout).roots).map(function (root) {
             return { specifier: toRootPackageSpecifier(bundle.name, root), inputFilePaths: rootInputFilePaths(root) };
         })
     ];
@@ -161,21 +161,17 @@ function publicModuleReaders(
     bundle: BundleSubstitutionSource,
     contentBySourcePath: ReadonlyMap<string, BundleContent>
 ): Pick<SubstitutionSourceIndex, 'publicRootModules' | 'publicSpecifierFor'> {
-    let surface: PublicModuleSurface | null = null;
-    function publicSurface(): PublicModuleSurface {
-        surface = surface ?? bindPublicModuleSurface(bundle);
-        return surface;
-    }
+    const { manifestSurface, roots } = packageRoots(bundle.rootLayout);
     let publicModules: PublicModuleIndex | null = null;
     let publicRootModules: readonly PublicRootModule[] | null = null;
     return {
         publicRootModules() {
             publicRootModules = publicRootModules ??
-                buildPublicRootModules(bundle, publicSurface(), contentBySourcePath);
+                buildPublicRootModules(bundle, manifestSurface, contentBySourcePath);
             return publicRootModules;
         },
         publicSpecifierFor(inputFilePath) {
-            publicModules = publicModules ?? indexBoundPublicModules(bundle, publicSurface());
+            publicModules = publicModules ?? indexBoundPublicModules({ ...bundle, roots }, manifestSurface);
             return publicModules.specifierByInputFilePath.get(inputFilePath);
         }
     };
@@ -196,7 +192,7 @@ export function createSubstitutionSourceIndex(bundle: BundleSubstitutionSource):
     return {
         ...publicModuleReaders(bundle, contentBySourcePath),
         contentBySourcePath,
-        rootPaths: new Set(Object.values(bundle.roots).flatMap(rootInputFilePaths)),
+        rootPaths: new Set(Object.values(packageRoots(bundle.rootLayout).roots).flatMap(rootInputFilePaths)),
         exportsOf(content) {
             const filePath = content.fileDescription.inputFilePath;
             const found = declarations.get(filePath) ?? indexExportDeclarations(content.fileDescription.content);

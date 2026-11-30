@@ -3,6 +3,7 @@ import type { LocalFile } from '../dependency-scanner/dependency-graph.ts';
 import type { FileManager } from '../file-manager/file-manager.ts';
 import type { TransferableFileDescription } from '../file-manager/file-description.ts';
 import type { DeclarationCompanionCandidates, DeclarationPromotions } from '../common/declaration-companion-paths.ts';
+import { bindPackageRootLayout } from '../package-surface/manifest-surface.ts';
 import {
     combineAllBundleFiles,
     createBundleFileLocations,
@@ -183,9 +184,8 @@ export function createResourceResolver(dependencies: ResourceResolverDependencie
             contents: resolvedContents,
             name: options.name,
             exportPackageManifest: options.exportPackageManifest,
-            surface: options.surface,
             externalDependencies: resolvedDependencies.externalDependencies,
-            roots: resolvedRoots
+            rootLayout: bindPackageRootLayout({ name: options.name, roots: resolvedRoots, surface: options.surface })
         };
     }
 

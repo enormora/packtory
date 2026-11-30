@@ -1,6 +1,8 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
+import { bindFixtureRoots } from '../../test-libraries/bundle-fixtures.ts';
+import { packageRoots } from '../../package-surface/manifest-surface.ts';
 import type { PublishedCheckPackage } from '../rule.ts';
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
 import { publishedCheckPackages, checkBundle, checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
@@ -82,7 +84,7 @@ function publishedPackagesFor(...names: readonly string[]): ReadonlyMap<string, 
 
 function executableOnlyBundle(hasDeclaration: boolean): CheckBundle {
     const base = checkBundle('package', hasDeclaration ? [ 'cli.js', 'cli.d.ts' ] : [ 'cli.js' ]);
-    return {
+    return bindFixtureRoots({
         ...base,
         roots: {
             commandLineInterface: {
@@ -108,12 +110,12 @@ function executableOnlyBundle(hasDeclaration: boolean): CheckBundle {
             mode: 'explicit',
             packageInterface: { executables: [ { root: 'commandLineInterface', name: 'package' } ] }
         }
-    };
+    });
 }
 
 function moduleAndExecutableBundle(name: string): CheckBundle {
     const base = checkBundle(name, [ 'index.js', 'cli.js' ]);
-    return {
+    return bindFixtureRoots({
         ...base,
         roots: {
             main: {
@@ -140,7 +142,7 @@ function moduleAndExecutableBundle(name: string): CheckBundle {
                 executables: [ { root: 'commandLineInterface', name } ]
             }
         }
-    };
+    });
 }
 
 suite('type-script-integrity', function () {
@@ -150,8 +152,8 @@ suite('type-script-integrity', function () {
             const summarizeDeclarationIntegrity = fake.throws(new Error('must not check declarations'));
             const source = checkBundle('configs', [ 'base.json' ]);
             const bundles: readonly CheckBundle[] = [
-                { ...source, roots: {}, surface: { mode: 'files' } },
-                {
+                bindFixtureRoots({ ...source, roots: {}, surface: { mode: 'files' } }),
+                bindFixtureRoots({
                     ...source,
                     roots: {
                         main: {
@@ -164,7 +166,7 @@ suite('type-script-integrity', function () {
                         }
                     },
                     surface: { mode: 'implicit', defaultModuleRoot: 'main' }
-                }
+                })
             ];
             for (const bundle of bundles) {
                 assert.deepStrictEqual(
@@ -184,8 +186,9 @@ suite('type-script-integrity', function () {
             const analyzePackageResolution = fake.rejects(new Error('must not require runtime code'));
             const summarizeDeclarationIntegrity = fake.returns([ 'invalid declaration' ]);
             const source = checkBundle('types', [ 'index.d.ts' ]);
-            const declaredBundle: CheckBundle = {
+            const declaredBundle: CheckBundle = bindFixtureRoots({
                 ...source,
+                surface: packageRoots(source.rootLayout).declaredSurface,
                 roots: {
                     main: {
                         declarationFile: {
@@ -196,7 +199,7 @@ suite('type-script-integrity', function () {
                         }
                     }
                 }
-            };
+            });
             assert.deepStrictEqual(
                 await runRuleForBundles(ruleFor({ analyzePackageResolution, summarizeDeclarationIntegrity }), [
                     declaredBundle
@@ -435,10 +438,10 @@ suite('type-script-integrity', function () {
         test('runs declaration integrity when any bin-only root has declarations', async function () {
             const summarizeDeclarationIntegrity = fake.returns([ 'declaration issue' ]);
             const typedBundle = executableOnlyBundle(true);
-            const bundle = {
+            const bundle = bindFixtureRoots({
                 ...typedBundle,
                 roots: {
-                    ...typedBundle.roots,
+                    ...packageRoots(typedBundle.rootLayout).roots,
                     auxiliary: {
                         javaScript: {
                             content: '#!/usr/bin/env node\n',
@@ -457,7 +460,7 @@ suite('type-script-integrity', function () {
                         ] as const
                     }
                 }
-            };
+            });
 
             const issues = await runRuleForBundles(
                 ruleFor({ summarizeDeclarationIntegrity }),

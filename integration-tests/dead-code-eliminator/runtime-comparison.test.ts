@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { bindPackageRootLayout, packageRoots } from '../../source/package-surface/manifest-surface.ts';
 import type { LinkedBundle } from '../../source/linker/linked-bundle.ts';
 import { bundleResource, linkedBundle } from '../../source/test-libraries/bundle-fixtures.ts';
 import { assertDeadCodeEliminationBehaviorEquivalent } from './runtime-comparison.ts';
@@ -94,11 +95,16 @@ suite('dead code elimination semantic oracle', function () {
             content: 'throw new Error();'
         });
         const roots = {
-            ...left.roots,
+            ...packageRoots(left.rootLayout).roots,
             secondary: {
                 javaScript: secondary.fileDescription
             }
         };
+        const rootLayout = bindPackageRootLayout({
+            name: left.name,
+            roots,
+            surface: { mode: 'implicit', defaultModuleRoot: 'main' }
+        });
         await assert.rejects(
             assertDeadCodeEliminationBehaviorEquivalent({
                 name: 'missing secondary root',
@@ -110,13 +116,13 @@ suite('dead code elimination semantic oracle', function () {
                 leftName: 'original',
                 leftBundles: [ {
                     ...left,
-                    roots,
+                    rootLayout,
                     contents: [ ...left.contents, secondary ]
                 } ],
                 rightName: 'changed',
                 rightBundles: [ {
                     ...left,
-                    roots
+                    rootLayout
                 } ]
             }),
             /secondary\.js#api missing observed entry file/u
@@ -132,11 +138,16 @@ suite('dead code elimination semantic oracle', function () {
             content: 'export const extra = 2;'
         });
         const roots = {
-            ...left.roots,
+            ...packageRoots(left.rootLayout).roots,
             secondary: {
                 javaScript: secondary.fileDescription
             }
         };
+        const rootLayout = bindPackageRootLayout({
+            name: left.name,
+            roots,
+            surface: { mode: 'implicit', defaultModuleRoot: 'main' }
+        });
         await assert.rejects(
             assertDeadCodeEliminationBehaviorEquivalent({
                 name: 'multiple roots',
@@ -148,13 +159,13 @@ suite('dead code elimination semantic oracle', function () {
                 leftName: 'original',
                 leftBundles: [ {
                     ...left,
-                    roots,
+                    rootLayout,
                     contents: [ ...left.contents, secondary ]
                 } ],
                 rightName: 'changed',
                 rightBundles: [ {
                     ...left,
-                    roots,
+                    rootLayout,
                     contents: [ ...left.contents, right ]
                 } ]
             }),
@@ -172,15 +183,19 @@ suite('dead code elimination semantic oracle', function () {
         });
         const mixed = {
             ...code,
-            roots: {
-                ...code.roots,
-                settings: {
-                    json: json.fileDescription
-                },
-                types: {
-                    declarationFile: types.fileDescription
+            rootLayout: bindPackageRootLayout({
+                name: code.name,
+                surface: packageRoots(code.rootLayout).declaredSurface,
+                roots: {
+                    ...packageRoots(code.rootLayout).roots,
+                    settings: {
+                        json: json.fileDescription
+                    },
+                    types: {
+                        declarationFile: types.fileDescription
+                    }
                 }
-            },
+            }),
             contents: [ ...code.contents, json, types ]
         };
         await assertDeadCodeEliminationBehaviorEquivalent({

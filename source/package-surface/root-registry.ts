@@ -1,6 +1,6 @@
 import { map } from 'remeda';
 import { rootFiles } from '../common/package-root.ts';
-import type { BundleLike, ExplicitSurface, RootFileDescription } from './package-shape.ts';
+import type { RootFileDescription } from './package-shape.ts';
 
 type NamedRoots<TRoot extends RootFileDescription> = {
     readonly name: string;
@@ -41,43 +41,10 @@ export function rootInputFilePaths(root: RootFileDescription): RootInputFilePath
     });
 }
 
-function collectExplicitEntryRootIdentifiers(surface: ExplicitSurface): ReadonlySet<string> {
-    const entryRootIdentifiers = new Set<string>();
-    const { modules, executables, privateRoots } = surface.packageInterface;
-    modules?.forEach(function ({ root }) {
-        entryRootIdentifiers.add(root);
-    });
-    executables?.forEach(function ({ root }) {
-        entryRootIdentifiers.add(root);
-    });
-    privateRoots?.forEach(function (root) {
-        entryRootIdentifiers.add(root);
-    });
-    return entryRootIdentifiers;
-}
-
 export function rootTargetFilePaths(roots: Iterable<RootFileDescription>): Iterable<string> {
     return Iterator.from(roots).flatMap(function (root) {
         return rootFiles(root).values().map(function (file) {
             return file.targetFilePath;
         });
     });
-}
-
-export function getEntryRootTargetFilePaths(bundle: Pick<BundleLike, 'name' | 'roots' | 'surface'>): Iterable<string> {
-    if (bundle.surface.mode === 'files') {
-        return [];
-    }
-    if (bundle.surface.mode === 'implicit') {
-        return rootTargetFilePaths(Object.values(bundle.roots));
-    }
-
-    const roots = collectExplicitEntryRootIdentifiers(bundle.surface).values().map(function (identifier) {
-        const root = lookupOwnRoot(bundle.roots, identifier);
-        if (root === undefined) {
-            throw new Error(`Bundle "${bundle.name}" is missing root "${identifier}" referenced by its entry surface`);
-        }
-        return root;
-    });
-    return rootTargetFilePaths(roots);
 }

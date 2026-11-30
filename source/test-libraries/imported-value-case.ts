@@ -1,4 +1,5 @@
 import assert from 'node:assert';
+import { bindPackageRootLayout } from '../package-surface/manifest-surface.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import { createDeadCodeEliminator, type InspectableDeadCodeEliminator } from '../dead-code-eliminator/eliminator.ts';
 import { bundleResource, type BundleFixtureLinkedBundle as LinkedBundle } from './bundle-fixtures.ts';
@@ -102,7 +103,7 @@ async function valueComparison(files: Readonly<Record<string, string>>, library:
     assertDefined(emitted);
     const dependency = {
         name: 'schema-lib',
-        roots: {},
+        rootLayout: bindPackageRootLayout<never>({ name: 'schema-lib', roots: {}, surface: { mode: 'files' } }),
         contents: [ {
             fileDescription: {
                 targetFilePath: 'index.js',

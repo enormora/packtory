@@ -1,7 +1,7 @@
 import type { Except } from 'type-fest';
 import type { packageManifestFilePath } from '../common/package-layout.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
-import type { ManifestSurface } from '../package-surface/manifest-surface.ts';
+import { packageRoots, type ManifestSurface } from '../package-surface/manifest-surface.ts';
 import type { AdditionalPackageManifestAttributes, MainPackageManifest } from '../configuration/package-manifest.ts';
 import type {
     PublishedPackage,
@@ -52,14 +52,16 @@ export function buildVersionedBundle(options: BuildVersionedBundleOptions): Prep
     );
     const mainFile = representativeRoot?.javaScript;
     const typesMainFile = representativeRoot?.declarationFile;
+    const { roots, declaredSurface } = packageRoots(bundle.rootLayout);
 
     return {
         manifestSurface,
         bundle: {
             name: bundle.name,
             version,
-            roots: bundle.roots,
-            surface: bundle.surface,
+            roots,
+            rootLayout: bundle.rootLayout,
+            surface: declaredSurface,
             dependencies: distributedDependencies.dependencies,
             peerDependencies: distributedDependencies.peerDependencies,
             exportsField,

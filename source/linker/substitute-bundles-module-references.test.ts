@@ -8,6 +8,7 @@ import type {
 } from '../dependency-scanner/artifact-module-reference.ts';
 import type { ResolvedBundle } from '../resource-resolver/resolved-bundle.ts';
 import {
+    bindFixtureRoots,
     analyzedBundleResource,
     bundleResource,
     generatedManifestResource,
@@ -42,7 +43,7 @@ function graphWithEntry(
     extraContents: ResolvedBundle['contents']
 ): ResourceGraph {
     const project = createProject({ withFiles: [ { filePath: '/entry.js', content } ] });
-    return createGraphFromResolvedBundle({
+    return createGraphFromResolvedBundle(bindFixtureRoots({
         contents: [
             {
                 ...bundleResource('/entry.js', { content, directDependencies, moduleReferences }),
@@ -58,7 +59,7 @@ function graphWithEntry(
         surface: { mode: 'implicit', defaultModuleRoot: 'main' },
         externalDependencies: new Map(),
         name: 'test-bundle'
-    });
+    }));
 }
 
 function localAssetReference(targetFilePath: string): ScannedArtifactReference {

@@ -2,7 +2,7 @@ import semver from 'semver';
 import type { WorkspaceInspector } from '../report/inspectors/inspect-workspace.ts';
 import { packageManifestFilePath } from '../common/package-layout.ts';
 import type { ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
-import { bindManifestSurface, type ManifestSurface } from '../package-surface/manifest-surface.ts';
+import { packageRoots, type ManifestSurface } from '../package-surface/manifest-surface.ts';
 import { inspectPackageManifestProvenance } from '../report/inspectors/inspect-package-manifest-provenance.ts';
 import { buildPackageManifest } from './manifest/builder.ts';
 import { serializePackageManifest } from './manifest/serialize.ts';
@@ -47,15 +47,19 @@ function toVersionedBundleWithManifest(versionedBundle: VersionedBundle): Versio
 export function createVersionManager(dependencies: VersionManagerDependencies): VersionManager {
     const { progressBroadcaster } = dependencies;
 
-    function capturePackage(bundle: VersionedBundleWithManifest, manifestSurface: ManifestSurface | undefined): void {
+    function capturePackage(bundle: VersionedBundleWithManifest): void {
         if (progressBroadcaster.hasSubscribers('packageCaptured')) {
-            const snapshot = dependencies.inspectWorkspace(bundle, {
-                surface: manifestSurface ?? bindManifestSurface(bundle),
-                dependencies: bundle.dependencies,
-                peerDependencies: bundle.peerDependencies,
-                exports: JSON.stringify(bundle.exportsField),
-                executables: JSON.stringify(bundle.packageManifest.bin ?? {})
-            });
+            const { roots, manifestSurface } = packageRoots(bundle.rootLayout);
+            const snapshot = dependencies.inspectWorkspace(
+                { ...bundle, roots },
+                {
+                    surface: manifestSurface,
+                    dependencies: bundle.dependencies,
+                    peerDependencies: bundle.peerDependencies,
+                    exports: JSON.stringify(bundle.exportsField),
+                    executables: JSON.stringify(bundle.packageManifest.bin ?? {})
+                }
+            );
             progressBroadcaster.emit('packageCaptured', { packageName: bundle.name, snapshot });
         }
     }
@@ -74,7 +78,7 @@ export function createVersionManager(dependencies: VersionManagerDependencies): 
             });
         }
 
-        capturePackage(materializedBundle, manifestSurface);
+        capturePackage(materializedBundle);
         return { bundle: materializedBundle, manifestSurface };
     }
     return {
@@ -95,7 +99,7 @@ export function createVersionManager(dependencies: VersionManagerDependencies): 
             };
 
             const materializedBundle = toVersionedBundleWithManifest(newVersionedBundle);
-            capturePackage(materializedBundle, undefined);
+            capturePackage(materializedBundle);
             return materializedBundle;
         }
     };

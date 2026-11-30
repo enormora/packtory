@@ -4,7 +4,7 @@ import { bindModuleExports, type BoundModuleExports } from './public-root-module
 import { bindNamedRoots, getRoot } from './root-registry.ts';
 import type { PackageSurface } from './surface.ts';
 
-type SurfaceSource<TRoot, TSurface extends PackageSurface = PackageSurface> = {
+export type SurfaceSource<TRoot = RootFileDescription, TSurface extends PackageSurface = PackageSurface> = {
     readonly name: string;
     readonly roots: Readonly<Record<string, TRoot>>;
     readonly surface: TSurface;
@@ -79,41 +79,59 @@ function bindExplicitManifestSurface<TRoot extends RootFileDescription>(
     };
 }
 
-export function bindPublicModuleSurface(bundle: SurfaceSource<RootFileDescription>): PublicModuleSurface {
-    const { surface } = bundle;
-    if (surface.mode === 'files') {
-        return surface;
-    }
-    if (surface.mode === 'implicit') {
-        return bindImplicitManifestSurface(bundle, surface);
-    }
-    const { modules } = surface.packageInterface;
-    return {
-        mode: 'explicit',
-        modules: modules === undefined ? undefined : bindModuleExports(modules, bindNamedRoots(bundle))
-    };
+export type BoundPackageRoots<TRoot = RootFileDescription> = {
+    readonly declaredSurface: PackageSurface;
+    readonly manifestSurface: ManifestSurface<TRoot>;
+    readonly roots: Readonly<Record<string, TRoot>>;
+    readonly entryRoots: readonly TRoot[];
+};
+
+function explicitEntryRoots<TRoot extends RootFileDescription>(
+    bundle: SurfaceSource<TRoot, ExplicitSurface>,
+    surface: BoundExplicitSurface<TRoot>
+): readonly TRoot[] {
+    const modules = (surface.modules ?? []).map(function ({ root }) {
+        return root;
+    });
+    const executables = (surface.executables ?? []).map(function ({ root }) {
+        return root;
+    });
+    const privateRoots = (bundle.surface.packageInterface.privateRoots ?? []).map(function (identifier) {
+        return getRoot(bundle, identifier);
+    });
+    return Array.from(new Set([ ...modules, ...executables, ...privateRoots ]));
 }
 
-export function bindManifestSurface<TRoot extends RootFileDescription>(
-    bundle: SurfaceSource<TRoot, ExplicitSurface>
-): BoundExplicitSurface<TRoot>;
-export function bindManifestSurface<TRoot extends RootFileDescription>(
-    bundle: SurfaceSource<TRoot, ImplicitSurface>
-): BoundImplicitSurface<TRoot>;
-export function bindManifestSurface<TRoot extends RootFileDescription>(
-    bundle: SurfaceSource<TRoot, FileSurface>
-): FileSurface;
-export function bindManifestSurface<TRoot extends RootFileDescription>(
+const boundRootLayout = Symbol('bound package root layout');
+
+export type PackageRootLayout<TRoot = RootFileDescription> = {
+    readonly boundRoots: BoundPackageRoots<TRoot>;
+    readonly [boundRootLayout]: true;
+};
+
+export function packageRoots<TRoot>(layout: PackageRootLayout<TRoot>): BoundPackageRoots<TRoot> {
+    return layout.boundRoots;
+}
+
+export function bindPackageRootLayout<TRoot extends RootFileDescription>(
     bundle: SurfaceSource<TRoot>
-): ManifestSurface<TRoot>;
-export function bindManifestSurface<TRoot extends RootFileDescription>(
-    bundle: SurfaceSource<TRoot>
-): ManifestSurface<TRoot> {
-    const { surface } = bundle;
-    if (surface.mode === 'files') {
-        return surface;
+): PackageRootLayout<TRoot> {
+    const { surface, roots } = bundle;
+    const base = { declaredSurface: surface, roots };
+    if (surface.mode === 'explicit') {
+        const explicit = { ...bundle, surface };
+        const manifestSurface = bindExplicitManifestSurface(explicit, surface);
+        return {
+            [boundRootLayout]: true,
+            boundRoots: { ...base, manifestSurface, entryRoots: explicitEntryRoots(explicit, manifestSurface) }
+        };
     }
-    return surface.mode === 'implicit'
-        ? bindImplicitManifestSurface(bundle, surface)
-        : bindExplicitManifestSurface(bundle, surface);
+    if (surface.mode === 'implicit') {
+        const manifestSurface = bindImplicitManifestSurface(bundle, surface);
+        return {
+            [boundRootLayout]: true,
+            boundRoots: { ...base, manifestSurface, entryRoots: Object.values(roots) }
+        };
+    }
+    return { [boundRootLayout]: true, boundRoots: { ...base, manifestSurface: surface, entryRoots: [] } };
 }

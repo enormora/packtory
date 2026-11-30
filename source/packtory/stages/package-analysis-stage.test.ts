@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { bindFixtureRoots } from '../../test-libraries/bundle-fixtures.ts';
 import { mapDependencyGenerations } from '../../directed-graph/graph.ts';
 import type {
     AnalyzedBundle,
@@ -107,7 +108,7 @@ suite('package-analysis-stage', function () {
         });
         const { packagePlan } = layout.dependencyTopology.generations[0][0];
         const { packageConfiguration } = packagePlan;
-        const linkedBundle = {
+        const linkedBundle = bindFixtureRoots({
             ...base.linkedBundle,
             surface: packageConfiguration.surface,
             roots: {
@@ -118,7 +119,7 @@ suite('package-analysis-stage', function () {
                 command: { javaScript: createTransferableFile('/source/command.js', 'command.js') },
                 internal: { javaScript: createTransferableFile('/source/internal.js', 'internal.js') }
             }
-        };
+        });
         const eliminator = stubEliminator(function (input) {
             assert.deepStrictEqual(
                 input.entryPointFilePaths,

@@ -7,7 +7,7 @@ import type { packageManifestFilePath } from '../common/package-layout.ts';
 import type { PackageRoot, RootFile } from '../common/package-root.ts';
 import type { ExternalDependencies } from '../dependency-scanner/external-dependencies.ts';
 import type { TransferableFileDescription } from '../file-manager/file-description.ts';
-import type { PackageSurface } from '../package-surface/surface.ts';
+import type { PackageRootLayout } from '../package-surface/manifest-surface.ts';
 
 type BundleResourceIdentity = {
     readonly fileDescription: TransferableFileDescription;
@@ -54,8 +54,7 @@ export type RootFileDescription = PackageRoot<TransferableFileDescription>;
 
 export type ResolvedBundle = {
     readonly contents: readonly ResolvedContent[];
-    readonly roots: Readonly<Record<string, RootFileDescription>>;
-    readonly surface: PackageSurface;
+    readonly rootLayout: PackageRootLayout<RootFileDescription>;
     readonly name: string;
     readonly exportPackageManifest?: true | undefined;
     readonly externalDependencies: ExternalDependencies;

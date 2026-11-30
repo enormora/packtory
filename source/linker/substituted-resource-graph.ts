@@ -34,7 +34,7 @@ type SubstitutedResourceGraphNodeData = SubstitutedDiscoveredData | SubstitutedL
 type ResourceNode = ConnectableNode<string, SubstitutedResourceGraphNodeData>;
 type ReachableResource = BoundNode<string, SubstitutedResourceGraphNodeData>;
 
-type FlattenedSubstitution = Except<LinkedBundle, 'contents' | 'name' | 'roots' | 'surface'> & {
+type FlattenedSubstitution = Except<LinkedBundle, 'contents' | 'name' | 'rootLayout'> & {
     readonly contents: readonly SubstitutedResource[];
 };
 

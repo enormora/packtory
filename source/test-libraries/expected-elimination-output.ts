@@ -1,10 +1,11 @@
 import assert from 'node:assert';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
+import { packageRoots } from '../package-surface/manifest-surface.ts';
 import fixtures from './expected-elimination-output.json' with { type: 'json' };
 
 type Bundles = readonly {
     readonly name: string;
-    readonly roots: AnalyzedBundle['roots'];
+    readonly rootLayout: AnalyzedBundle['rootLayout'];
     readonly contents: readonly {
         readonly fileDescription: {
             readonly targetFilePath: string;
@@ -25,7 +26,7 @@ function bundleContents(bundles: Bundles): unknown {
         return {
             name: bundle.name,
             roots: Object.fromEntries(
-                Object.entries(bundle.roots).map(function ([ name, root ]) {
+                Object.entries(packageRoots(bundle.rootLayout).roots).map(function ([ name, root ]) {
                     return [
                         name,
                         Object.fromEntries(

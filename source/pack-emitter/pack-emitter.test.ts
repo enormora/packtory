@@ -1,7 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
-import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
 import { versionedBundleWithManifest } from '../test-libraries/bundle-fixtures.ts';
 import { createFakeFileManager, type FakeFileManager } from '../test-libraries/fake-file-manager.ts';
 import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
@@ -44,12 +43,10 @@ suite('pack-emitter', function () {
 
         await emitter.pack({ bundle, format: 'zip', outputPath: '/out/fn.zip', vendorEntries: [], extraFiles: [] });
 
-        assertDeepSubset(buildZip, {
-            callCount: 1,
-            firstCall: {
-                arguments: [ bundle, [], [] ]
-            }
-        });
+        assert.deepStrictEqual(
+            { callCount: buildZip.callCount, args: buildZip.firstCall.args },
+            { callCount: 1, args: [ bundle, [], [] ] }
+        );
         assert.strictEqual(fileManager.getWriteBinaryFileCallCount(), 1);
         assert.deepStrictEqual(fileManager.getWriteBinaryFileCall(0), {
             filePath: '/out/fn.zip',
@@ -66,12 +63,10 @@ suite('pack-emitter', function () {
 
         await emitter.pack({ bundle, format: 'tar', outputPath: '/out/pkg.tgz', vendorEntries: [], extraFiles: [] });
 
-        assertDeepSubset(buildTarball, {
-            callCount: 1,
-            firstCall: {
-                arguments: [ bundle, [], [] ]
-            }
-        });
+        assert.deepStrictEqual(
+            { callCount: buildTarball.callCount, args: buildTarball.firstCall.args },
+            { callCount: 1, args: [ bundle, [], [] ] }
+        );
         assert.strictEqual(fileManager.getWriteBinaryFileCallCount(), 1);
         assert.deepStrictEqual(fileManager.getWriteBinaryFileCall(0), {
             filePath: '/out/pkg.tgz',
@@ -93,12 +88,10 @@ suite('pack-emitter', function () {
             extraFiles: []
         });
 
-        assertDeepSubset(buildFolder, {
-            callCount: 1,
-            firstCall: {
-                arguments: [ bundle, '/out/extracted', [], [] ]
-            }
-        });
+        assert.deepStrictEqual(
+            { callCount: buildFolder.callCount, args: buildFolder.firstCall.args },
+            { callCount: 1, args: [ bundle, '/out/extracted', [], [] ] }
+        );
         assert.strictEqual(fileManager.getWriteBinaryFileCallCount(), 0);
     });
 });

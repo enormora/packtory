@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { bindFixtureRoots } from '../../test-libraries/bundle-fixtures.ts';
 import type { PackageConfiguration } from '../../configuration/configuration.ts';
 import type { ValidConfigurationWithoutRegistryResult } from '../../configuration/validation.ts';
 import { createProgressBroadcaster } from '../../progress/progress-broadcaster.ts';
@@ -49,7 +50,7 @@ function linkedBundle(
     name: string,
     substitutedInputFilePathsByPackageName: ReadonlyMap<string, ReadonlySet<string>>
 ): LinkedBundle {
-    return {
+    return bindFixtureRoots({
         name,
         contents: [],
         roots: {
@@ -67,7 +68,7 @@ function linkedBundle(
         substitutedInputFilePathsByPackageName,
         sourceMapTransformsByTargetPath: new Map(),
         externalDependencies: new Map()
-    };
+    });
 }
 
 suite('package-resolution-stage', function () {

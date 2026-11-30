@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, stub } from 'sinon';
+import { packageRoots } from '../package-surface/manifest-surface.ts';
 import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
 import {
     createTransferableFile,
@@ -44,15 +45,21 @@ suite('resource-resolver', function () {
                 mainPackageManifest: { type: 'module' }
             }
         ]);
-        assertDeepSubset(result, {
-            name: 'package-a',
-            contents: {
-                length: 3
-            },
-            roots: {
-                main: { javaScript: createTransferableFile('/source/index.js', 'index.js'), declarationFile: undefined }
+        assertDeepSubset(
+            { ...result, roots: packageRoots(result.rootLayout).roots },
+            {
+                name: 'package-a',
+                contents: {
+                    length: 3
+                },
+                roots: {
+                    main: {
+                        javaScript: createTransferableFile('/source/index.js', 'index.js'),
+                        declarationFile: undefined
+                    }
+                }
             }
-        });
+        );
     });
 
     test('resolve() keeps declarationFile undefined when a root does not define one', async function () {
@@ -62,7 +69,7 @@ suite('resource-resolver', function () {
 
         const result = await resolver.resolve(baseResolveOptions);
 
-        assert.strictEqual(result.roots.main?.declarationFile, undefined);
+        assert.strictEqual(packageRoots(result.rootLayout).roots.main?.declarationFile, undefined);
     });
 
     test('resolve() synthesizes generated manifest resources instead of reading them from disk', async function () {
@@ -80,7 +87,10 @@ suite('resource-resolver', function () {
         const manifestResource = findGeneratedManifestResource(result);
 
         assertGeneratedManifestResource(manifestResource);
-        assert.deepStrictEqual(result.roots.manifest?.javaScript, manifestResource.fileDescription);
+        assert.deepStrictEqual(
+            packageRoots(result.rootLayout).roots.manifest?.javaScript,
+            manifestResource.fileDescription
+        );
         assert.deepStrictEqual(fileManager.getAllReadFileCalls(), [ { filePath: '/source/index.js' } ]);
     });
 
@@ -120,7 +130,7 @@ suite('resource-resolver', function () {
             }),
             [ 'left-pad', 'typescript' ]
         );
-        assert.deepStrictEqual(result.roots, {
+        assert.deepStrictEqual(packageRoots(result.rootLayout).roots, {
             main: {
                 javaScript: createTransferableFile('/source/index.js', 'index.js'),
                 declarationFile: createTransferableFile('/source/index.d.ts', 'index.d.ts')
@@ -227,7 +237,7 @@ suite('resource-resolver', function () {
             }
         });
 
-        assert.deepStrictEqual(result.roots, {
+        assert.deepStrictEqual(packageRoots(result.rootLayout).roots, {
             main: { javaScript: createTransferableFile('/source/index.js', 'index.js'), declarationFile: undefined },
             feature: {
                 javaScript: createTransferableFile('/source/feature.js', 'feature.js'),
@@ -237,26 +247,32 @@ suite('resource-resolver', function () {
     });
 
     test('resolve() preserves planned paths and takes executable status from the source file', async function () {
-        const scan = fake.resolves(createGraph({ rootFile: '/source/index.js' }));
         const isExecutable = fake.resolves(true);
         const readFile = fake.resolves('file content');
-        const resolver = createResolver({ scan, fileReads: { isExecutable, readFile } });
+        const resolver = createResolver({
+            scan: fake.resolves(createGraph({ rootFile: '/source/index.js' })),
+            fileReads: { isExecutable, readFile }
+        });
 
         const result = await resolver.resolve({
             ...baseResolveOptions,
             roots: { ...baseResolveOptions.roots, alias: baseResolveOptions.roots.main }
         });
 
-        assert.deepStrictEqual(result.roots.main?.javaScript, {
+        const { roots } = packageRoots(result.rootLayout);
+        const main = roots.main?.javaScript;
+        assert.deepStrictEqual(main, {
             inputFilePath: '/source/index.js',
             targetFilePath: 'index.js',
             content: 'file content',
             isExecutable: true
         });
-        assert.deepStrictEqual(isExecutable.firstCall.args, [ '/source/index.js' ]);
-        assert.deepStrictEqual(readFile.args, [ [ '/source/index.js' ] ]);
-        assert.strictEqual(result.roots.main.javaScript, result.contents[0]?.fileDescription);
-        assert.strictEqual(result.roots.alias?.javaScript, result.roots.main.javaScript);
+        assert.deepStrictEqual(
+            { executable: isExecutable.firstCall.args, read: readFile.args },
+            { executable: [ '/source/index.js' ], read: [ [ '/source/index.js' ] ] }
+        );
+        assert.strictEqual(main, result.contents[0]?.fileDescription);
+        assert.strictEqual(roots.alias?.javaScript, main);
     });
 
     test('attributes dependencies to the scanned file when its source is also copied as an asset', async function () {

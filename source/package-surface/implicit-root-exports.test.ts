@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { plainRoot, rootWithDeclaration } from '../test-libraries/package-surface-fixtures.ts';
-import { bindManifestSurface } from './manifest-surface.ts';
+import { bindPackageRootLayout, packageRoots } from './manifest-surface.ts';
 import type { BundleLike, ImplicitSurface } from './package-shape.ts';
 import { buildImplicitRootExports as renderSurface } from './implicit-root-exports.ts';
 
@@ -9,7 +9,9 @@ function buildImplicitRootExports(
     bundle: Pick<BundleLike, 'name' | 'roots'>,
     surface: ImplicitSurface
 ): ReturnType<typeof renderSurface> {
-    return renderSurface(bundle, bindManifestSurface({ ...bundle, surface }));
+    const { manifestSurface } = packageRoots(bindPackageRootLayout({ ...bundle, surface }));
+    assert.strictEqual(manifestSurface.mode, 'implicit');
+    return renderSurface(bundle, manifestSurface);
 }
 
 suite('implicit-root-exports', function () {

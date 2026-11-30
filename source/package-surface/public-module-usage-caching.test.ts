@@ -32,14 +32,11 @@ suite('public module index caching', function () {
         let current = first.target;
         const target = {
             ...current,
-            get roots() {
-                return current.roots;
-            },
             get contents() {
                 return current.contents;
             },
-            get surface() {
-                return current.surface;
+            get rootLayout() {
+                return current.rootLayout;
             }
         };
         assert.deepStrictEqual(collectPublicModuleUsage([ first.consumer, target ]), first.expectedUsage);

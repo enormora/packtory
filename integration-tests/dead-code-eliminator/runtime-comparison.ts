@@ -2,6 +2,11 @@ import assert from 'node:assert';
 import fileSystem from 'node:fs';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import path from 'node:path';
+import {
+    bindPackageRootLayout,
+    packageRoots,
+    type PackageRootLayout
+} from '../../source/package-surface/manifest-surface.ts';
 import type {
     AnalyzedBundle,
     AnalyzedBundleResource,
@@ -39,7 +44,7 @@ type DeadCodeEliminationProbeResult = {
 };
 type WritableBundle = {
     readonly name: string;
-    readonly roots: AnalyzedBundle['roots'];
+    readonly rootLayout: AnalyzedBundle['rootLayout'];
     readonly contents: readonly {
         readonly fileDescription: {
             readonly targetFilePath: string;
@@ -51,7 +56,7 @@ type PackageFileManager = Pick<FileManager, 'writeFile'>;
 type PackageWriter = {
     readonly writeResource: (resource: WritableBundle['contents'][number]) => Promise<void>;
 };
-type RootFileDescription = AnalyzedBundle['roots'][string];
+type RootFileDescription = AnalyzedBundle['rootLayout'] extends PackageRootLayout<infer TRoot> ? TRoot : never;
 type RootTransferableFileDescription = NonNullable<RootFileDescription['javaScript']>;
 type SecondPassBundle = EliminationInput['bundle'];
 type DeadCodeEliminationBehaviorInput = {
@@ -190,7 +195,7 @@ async function removePackageFolder(packageFolder: string): Promise<void> {
 }
 function observedEntries(input: DeadCodeEliminationBehaviorInput): readonly DeadCodeEliminationOracleEntry[] {
     const roots = input.bundles.flatMap(function (bundle) {
-        return Object.values(bundle.roots).flatMap(function (root) {
+        return Object.values(packageRoots(bundle.rootLayout).roots).flatMap(function (root) {
             if (root.javaScript === undefined) {
                 return [];
             }
@@ -400,7 +405,7 @@ function refreshRoot(bundle: AnalyzedBundle, root: RootFileDescription): RootFil
 }
 function refreshRoots(bundle: AnalyzedBundle): Readonly<Record<string, RootFileDescription>> {
     return Object.fromEntries(
-        Object.entries(bundle.roots).map(function ([ rootIdentifier, root ]) {
+        Object.entries(packageRoots(bundle.rootLayout).roots).map(function ([ rootIdentifier, root ]) {
             return [ rootIdentifier, refreshRoot(bundle, root) ];
         })
     );
@@ -409,7 +414,11 @@ function linkedBundleForSecondPass(bundle: AnalyzedBundle): SecondPassBundle {
     return {
         ...bundle,
         contents: bundle.contents,
-        roots: refreshRoots(bundle)
+        rootLayout: bindPackageRootLayout({
+            name: bundle.name,
+            roots: refreshRoots(bundle),
+            surface: packageRoots(bundle.rootLayout).declaredSurface
+        })
     };
 }
 function secondPassInputs(

@@ -91,21 +91,6 @@ suite('load-bundle', function () {
         assert.strictEqual(result.fileBindings[1]?.sourceFile.getFullText(), duplicateResource.fileDescription.content);
     });
 
-    test('preparing elimination rejects a missing public root', function () {
-        const bundle = packageABundle({
-            surface: {
-                mode: 'explicit',
-                packageInterface: {
-                    modules: [ { root: 'missing', export: '.' } ]
-                }
-            }
-        });
-
-        assert.throws(function () {
-            loadInput(bundle);
-        }, /^Error: Bundle "package-a" is missing root "missing" referenced by its entry surface$/u);
-    });
-
     test('loadBundle() seeds substitution public modules by target path', function () {
         const publicResource = {
             ...bundleResource('/source/public.js', {

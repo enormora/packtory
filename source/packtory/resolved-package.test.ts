@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { PackageConfiguration, PacktoryConfigurationWithoutRegistry } from '../configuration/configuration.ts';
-import { checkBundle, fakeCheckRunner } from '../test-libraries/check-fixtures.ts';
+import { checkBundle, fakeCheckRunner, publishedCheckPackage } from '../test-libraries/check-fixtures.ts';
 import {
     analyzedBundleResource,
     versionedBundleWithManifest,
@@ -122,10 +122,10 @@ function recordPublishedPackageInputs(): RecordedPublishedPackageInputs {
             versionManager: {
                 addVersionWithSurface(options: BuildVersionedBundleOptions) {
                     addVersionCalls.push(options);
-                    const root = options.bundle.roots.main ?? assert.fail('Expected a configured root');
+                    const bundle = createPublishedPackageWithManifest('package-a');
                     return {
-                        bundle: createPublishedPackageWithManifest('package-a'),
-                        manifestSurface: { mode: 'implicit', defaultRootIdentifier: 'main', defaultRoot: root }
+                        bundle,
+                        manifestSurface: publishedCheckPackage(options.bundle, bundle).manifestSurface
                     };
                 }
             }

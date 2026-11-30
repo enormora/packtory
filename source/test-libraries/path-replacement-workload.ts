@@ -1,6 +1,7 @@
 import type { BundleSubstitutionSource } from '../linker/linked-bundle.ts';
 import type { ImportPathReplacementRequest } from '../linker/replacement-lookup.ts';
 import { explicitPackageSurface } from '../package-surface/surface.ts';
+import { bindFixtureRoots } from './bundle-fixtures.ts';
 
 export type PathReplacementWorkload = {
     readonly bundle: BundleSubstitutionSource;
@@ -53,7 +54,7 @@ export function createPathReplacementWorkload(moduleCount: number, exportsPerMod
             })
             .join('\n')
     );
-    const bundle: BundleSubstitutionSource = {
+    const bundle: BundleSubstitutionSource = bindFixtureRoots({
         name: 'replacement-package',
         roots: { main: { javaScript: rootResource.fileDescription } },
         surface: explicitPackageSurface({ modules: [ { root: 'main', export: '.' } ] }),
@@ -63,7 +64,7 @@ export function createPathReplacementWorkload(moduleCount: number, exportsPerMod
                 return entry.resource;
             })
         ]
-    };
+    });
     const requests: readonly ImportPathReplacementRequest[] = modules.map(function (entry) {
         return entry.request;
     });

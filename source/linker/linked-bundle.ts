@@ -2,8 +2,7 @@ import type { DistributedOmit, Except } from 'type-fest';
 import type { ExternalDependencies } from '../dependency-scanner/external-dependencies.ts';
 import type { SourceMapTransformSequence } from '../source-transformation/text-edits.ts';
 import type { TransferableFileDescription } from '../file-manager/file-description.ts';
-import type { PackageSurface } from '../package-surface/surface.ts';
-import type { BundleResource, ResolvedContent, RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
+import type { BundleResource, ResolvedBundle, ResolvedContent } from '../resource-resolver/resolved-bundle.ts';
 
 type LeafMarker = { readonly isExplicitlyIncluded: true; } | { readonly isGeneratedManifest: true; };
 type ResolvedLeaf = Extract<ResolvedContent, LeafMarker>;
@@ -20,8 +19,7 @@ export type LinkedBundleResource = LinkedDiscoveredResource | LinkedLeafResource
 export type LinkedBundle = {
     readonly name: string;
     readonly contents: readonly LinkedBundleResource[];
-    readonly roots: Readonly<Record<string, RootFileDescription>>;
-    readonly surface: PackageSurface;
+    readonly rootLayout: ResolvedBundle['rootLayout'];
     readonly exportPackageManifest?: true | undefined;
     readonly linkedBundleDependencies: ExternalDependencies;
     readonly substitutedInputFilePathsByPackageName: ReadonlyMap<string, ReadonlySet<string>>;
@@ -35,8 +33,7 @@ export type BundleSubstitutionSource = {
         readonly fileDescription: TransferableFileDescription;
     }[];
     readonly name: string;
-    readonly roots: Readonly<Record<string, RootFileDescription>>;
-    readonly surface: PackageSurface;
+    readonly rootLayout: ResolvedBundle['rootLayout'];
 };
 type BundleWithContents<TResource extends { readonly isSubstituted: boolean; }> = {
     readonly contents: readonly TResource[];

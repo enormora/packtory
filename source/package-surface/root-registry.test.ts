@@ -1,10 +1,12 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { plainRoot, rootWithSource } from '../test-libraries/package-surface-fixtures.ts';
-import { getEntryRootTargetFilePaths, getRoot } from './root-registry.ts';
+import { bindPackageRootLayout, packageRoots, type SurfaceSource } from './manifest-surface.ts';
+import { getRoot, rootTargetFilePaths } from './root-registry.ts';
 
-function entryTargetPaths(bundle: Parameters<typeof getEntryRootTargetFilePaths>[0]): readonly string[] {
-    return Array.from(getEntryRootTargetFilePaths(bundle));
+function entryTargetPaths(bundle: SurfaceSource): readonly string[] {
+    const layout = bindPackageRootLayout(bundle);
+    return Array.from(rootTargetFilePaths(packageRoots(layout).entryRoots));
 }
 
 suite('root-registry', function () {
@@ -39,7 +41,7 @@ suite('root-registry', function () {
                     packageInterface: { modules: [ { root: 'missing', export: '.' } ] }
                 }
             });
-        }, { message: 'Bundle "data" is missing root "missing" referenced by its entry surface' });
+        }, { message: 'Package "data" references unknown root "missing"' });
     });
 
     test('file-only packages have no code entry roots', function () {

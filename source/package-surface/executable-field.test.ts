@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { executableShebangRoot } from '../test-libraries/package-surface-fixtures.ts';
-import { bindManifestSurface } from './manifest-surface.ts';
+import { bindPackageRootLayout, packageRoots } from './manifest-surface.ts';
 import type { BundleLike } from './package-shape.ts';
 import { buildExecutableField } from './executable-field.ts';
 
@@ -25,15 +25,14 @@ const implicitCommandLineInterfaceBundle: SurfaceBundle = {
 suite('bin-field', function () {
     test('file-only packages have no executable', function () {
         const bundle: SurfaceBundle = { name: 'configs', roots: {}, surface: { mode: 'files' } };
-        assert.strictEqual(buildExecutableField(bundle, bindManifestSurface(bundle)), undefined);
+        const { manifestSurface } = packageRoots(bindPackageRootLayout(bundle));
+        assert.strictEqual(buildExecutableField(bundle, manifestSurface), undefined);
     });
 
     test('buildExecutableField dispatches to the explicit bin builder for an explicit surface', function () {
+        const { manifestSurface } = packageRoots(bindPackageRootLayout(explicitCommandLineInterfaceBundle));
         assert.deepStrictEqual(
-            buildExecutableField(
-                explicitCommandLineInterfaceBundle,
-                bindManifestSurface(explicitCommandLineInterfaceBundle)
-            ),
+            buildExecutableField(explicitCommandLineInterfaceBundle, manifestSurface),
             {
                 'package-a-cli': './cli.js'
             }
@@ -41,11 +40,9 @@ suite('bin-field', function () {
     });
 
     test('buildExecutableField dispatches to the implicit bin builder for an implicit surface', function () {
+        const { manifestSurface } = packageRoots(bindPackageRootLayout(implicitCommandLineInterfaceBundle));
         assert.deepStrictEqual(
-            buildExecutableField(
-                implicitCommandLineInterfaceBundle,
-                bindManifestSurface(implicitCommandLineInterfaceBundle)
-            ),
+            buildExecutableField(implicitCommandLineInterfaceBundle, manifestSurface),
             { 'package-a': './cli.js' }
         );
     });

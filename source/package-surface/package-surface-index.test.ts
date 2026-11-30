@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { content, rootWithDeclaration, rootWithSource } from '../test-libraries/package-surface-fixtures.ts';
+import { bindFixtureRoots } from '../test-libraries/bundle-fixtures.ts';
 import type { BundleLike } from './package-shape.ts';
 import {
     indexPublicModules,
@@ -38,7 +39,7 @@ suite('package-surface-index', function () {
             surface: { mode: 'files' } as const,
             contents: [ content('/source/base.json', 'presets/base.json') ]
         };
-        assert.deepStrictEqual(indexPublicModules(bundle), {
+        assert.deepStrictEqual(indexPublicModules(bindFixtureRoots(bundle)), {
             inputFilePathBySpecifier: new Map([ [ 'configs/presets/base.json', '/source/base.json' ] ]),
             specifierByInputFilePath: new Map([ [ '/source/base.json', 'configs/presets/base.json' ] ])
         });
@@ -46,7 +47,7 @@ suite('package-surface-index', function () {
 
     suite('public module index', function () {
         test('indexPublicModules prefers the shortest explicit specifier and keeps declaration aliases', function () {
-            const index = indexPublicModules({
+            const index = indexPublicModules(bindFixtureRoots({
                 name: 'package-a',
                 roots: {
                     main: rootWithDeclaration('/source/index.js', 'index.js', '/source/index.d.ts', 'index.d.ts'),
@@ -63,7 +64,7 @@ suite('package-surface-index', function () {
                         ]
                     }
                 }
-            });
+            }));
 
             assert.strictEqual(index.specifierByInputFilePath.get('/source/index.js'), 'package-a');
             assert.strictEqual(index.specifierByInputFilePath.get('/source/index.d.ts'), 'package-a');
@@ -73,7 +74,7 @@ suite('package-surface-index', function () {
         });
 
         test('indexPublicModules returns empty maps for explicit surfaces without modules', function () {
-            const index = indexPublicModules(executablesOnlyExplicitBundle);
+            const index = indexPublicModules(bindFixtureRoots(executablesOnlyExplicitBundle));
 
             assert.partialDeepStrictEqual(index, {
                 inputFilePathBySpecifier: new Map(),
@@ -82,7 +83,7 @@ suite('package-surface-index', function () {
         });
 
         test('indexPublicModules keeps implicit root mappings ahead of duplicate content mappings', function () {
-            const index = indexPublicModules({
+            const index = indexPublicModules(bindFixtureRoots({
                 name: 'package-a',
                 roots: {
                     main: rootWithDeclaration('/source/index.js', 'index.js', '/source/index.d.ts', 'index.d.ts'),
@@ -94,13 +95,13 @@ suite('package-surface-index', function () {
                     content('/source/feature.js', 'feature.js')
                 ],
                 surface: { mode: 'implicit', defaultModuleRoot: 'main' }
-            });
+            }));
 
             assertImplicitDuplicateMappings(index);
         });
 
         test('indexPublicModules maps declaration companions to their JavaScript package specifier', function () {
-            const index = indexPublicModules({
+            const index = indexPublicModules(bindFixtureRoots({
                 name: 'package-a',
                 roots: { main: rootWithSource('/source/index.js', 'index.js') },
                 contents: [
@@ -109,7 +110,7 @@ suite('package-surface-index', function () {
                     content('/source/types.d.ts', 'types.d.ts')
                 ],
                 surface: { mode: 'implicit', defaultModuleRoot: 'main' }
-            });
+            }));
 
             assert.strictEqual(index.specifierByInputFilePath.get('/source/feature.d.ts'), 'package-a/feature.js');
             assert.strictEqual(index.specifierByInputFilePath.get('/source/types.d.ts'), 'package-a/types.d.ts');
@@ -118,7 +119,7 @@ suite('package-surface-index', function () {
 
         for (const [ first, second ] of [ [ 'mjs', 'js' ], [ 'js', 'mjs' ], [ 'cjs', 'js' ] ] as const) {
             test(`keeps the first declaration companion when ${first} precedes ${second}`, function () {
-                const index = indexPublicModules({
+                const index = indexPublicModules(bindFixtureRoots({
                     name: 'package-a',
                     roots: { main: rootWithSource('/source/index.js', 'index.js') },
                     contents: [
@@ -127,7 +128,7 @@ suite('package-surface-index', function () {
                         content(`/source/feature.${second}`, `feature.${second}`)
                     ],
                     surface: { mode: 'implicit', defaultModuleRoot: 'main' }
-                });
+                }));
 
                 assert.strictEqual(
                     index.specifierByInputFilePath.get('/source/feature.d.ts'),
@@ -137,7 +138,7 @@ suite('package-surface-index', function () {
         }
 
         test('indexPublicModules keeps the first same-length explicit specifier', function () {
-            const index = indexPublicModules({
+            const index = indexPublicModules(bindFixtureRoots({
                 name: 'package-a',
                 roots: { feature: rootWithSource('/source/feature.js', 'feature.js') },
                 contents: [],
@@ -150,18 +151,18 @@ suite('package-surface-index', function () {
                         ]
                     }
                 }
-            });
+            }));
 
             assert.strictEqual(index.specifierByInputFilePath.get('/source/feature.js'), 'package-a/aa');
         });
 
         test('indexPublicModules keeps the first implicit specifier even when a later duplicate source path is shorter', function () {
-            const index = indexPublicModules({
+            const index = indexPublicModules(bindFixtureRoots({
                 name: 'package-a',
                 roots: { main: rootWithSource('/source/index.js', 'index.js') },
                 contents: [ content('/source/feature.js', 'feature-long.js'), content('/source/feature.js', 'f.js') ],
                 surface: { mode: 'implicit', defaultModuleRoot: 'main' }
-            });
+            }));
 
             assert.strictEqual(index.specifierByInputFilePath.get('/source/feature.js'), 'package-a/feature-long.js');
         });

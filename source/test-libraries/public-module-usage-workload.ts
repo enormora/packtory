@@ -63,9 +63,9 @@ export function createPublicModuleUsageWorkload(
     return {
         target: {
             ...target,
-            get surface() {
+            get rootLayout() {
                 reads += 1;
-                return target.surface;
+                return target.rootLayout;
             }
         },
         consumer: consumerBundle(definition.importCount),

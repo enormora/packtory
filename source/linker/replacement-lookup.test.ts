@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import type { RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
 import { explicitPackageSurface, implicitPackageSurface } from '../package-surface/surface.ts';
 import { analyzedBundleResource, linkedBundle } from '../test-libraries/bundle-fixtures.ts';
 import type { BundleSubstitutionSource } from './linked-bundle.ts';
@@ -12,7 +13,7 @@ import {
 function targetFileDescription(
     inputFilePath: string,
     targetFilePath: string
-): NonNullable<BundleSubstitutionSource['roots'][string]['javaScript']> {
+): NonNullable<RootFileDescription['javaScript']> {
     return {
         inputFilePath,
         targetFilePath,
@@ -26,18 +27,18 @@ function declarationRoot(
     javaScriptTargetFilePath: string,
     declarationInputFilePath: string,
     declarationTargetFilePath: string
-): BundleSubstitutionSource['roots'][string] {
+): RootFileDescription {
     return {
         javaScript: targetFileDescription(javaScriptInputFilePath, javaScriptTargetFilePath),
         declarationFile: targetFileDescription(declarationInputFilePath, declarationTargetFilePath)
     };
 }
 
-function peerEntryRoot(): BundleSubstitutionSource['roots'][string] {
+function peerEntryRoot(): RootFileDescription {
     return declarationRoot('/b/entry.js', 'entry.js', '/b/entry.d.ts', 'entry.d.ts');
 }
 
-function peerDeclarationRoot(targetFilePath: string): BundleSubstitutionSource['roots'][string] {
+function peerDeclarationRoot(targetFilePath: string): RootFileDescription {
     const stem = targetFilePath.replace(/\.js$/u, '');
     return declarationRoot(
         `/b/${targetFilePath}`,

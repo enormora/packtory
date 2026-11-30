@@ -260,12 +260,10 @@ function registerBasicDiffTests(): void {
             ]
         );
 
-        assertDeepSubset(collectContents, {
-            callCount: 1,
-            firstCall: {
-                arguments: [ bundle, 'package', [ extraFile ] ]
-            }
-        });
+        assert.deepStrictEqual(
+            { callCount: collectContents.callCount, args: collectContents.firstCall.args },
+            { callCount: 1, args: [ bundle, 'package', [ extraFile ] ] }
+        );
     });
 
     test('does not call artifactsBuilder.collectContents for an already-published package', async function () {

@@ -113,7 +113,7 @@ suite('eliminator dependency metadata', function () {
             });
             const [ analyzed ] = await eliminator.eliminate(inputs(input));
             assertDefined(analyzed);
-            assert.strictEqual(analyzed.roots, input.roots);
+            assert.strictEqual(analyzed.rootLayout, input.rootLayout);
             assert.deepStrictEqual(mapKeys(analyzed.externalDependencies), [ 'dep' ]);
             assert.deepStrictEqual(mapKeys(analyzed.linkedBundleDependencies), []);
         });

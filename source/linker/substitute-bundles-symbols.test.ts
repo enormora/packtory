@@ -3,6 +3,7 @@ import { suite as describe, test as it } from 'mocha';
 import { constant } from 'remeda';
 import type { FileAnalysis } from '../dead-code-eliminator/analyzed-bundle.ts';
 import {
+    bindFixtureRoots,
     bundleResource as bundleResourceFixture,
     versionedBundleWithManifest as versionedBundleFixture
 } from '../test-libraries/bundle-fixtures.ts';
@@ -84,7 +85,7 @@ function buildInputGraph(entryContent: string): ResourceGraph {
         javaScript: { content: '', isExecutable: false, inputFilePath: '/entry.js', targetFilePath: 'entry.js' },
         declarationFile: undefined
     } as const;
-    return createResolvedGraph({
+    const resolvedBundle = bindFixtureRoots({
         contents: [
             {
                 ...bundleResourceFixture('/entry.js', {
@@ -100,6 +101,7 @@ function buildInputGraph(entryContent: string): ResourceGraph {
         externalDependencies: new Map(),
         name: 'test-bundle'
     });
+    return createResolvedGraph(resolvedBundle);
 }
 
 function assertSymbolRejected(entryContent: string): void {
@@ -133,7 +135,7 @@ describe('substitute-bundles symbol requirements', function () {
                     { filePath: '/internal.js', content: 'export const Private = 1;' }
                 ]
             });
-            const graph = createResolvedGraph({
+            const resolvedBundle = bindFixtureRoots({
                 name: 'consumer',
                 surface: { mode: 'implicit', defaultModuleRoot: 'main' },
                 roots: {
@@ -173,6 +175,7 @@ describe('substitute-bundles symbol requirements', function () {
                     }
                 ]
             });
+            const graph = createResolvedGraph(resolvedBundle);
             const result = substituteDependencies(graph, [], [ peerBundleWithEntryExport(peerContent) ])
                 .flatten([ '/entry.js' ], constant([]));
 

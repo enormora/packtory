@@ -3,6 +3,7 @@ import { suite, test } from 'mocha';
 import type { Project } from 'ts-morph';
 import type { FileAnalysis } from '../dead-code-eliminator/analyzed-bundle.ts';
 import {
+    bindFixtureRoots,
     bundleResource,
     generatedManifestResource,
     versionedBundleWithManifest
@@ -34,14 +35,12 @@ type ResolvedContentDescription = {
     readonly targetFilePath?: string;
 };
 
-function buildInputGraph(
-    contents: readonly ResolvedContentDescription[]
-): ResourceGraph {
+function buildInputGraph(contents: readonly ResolvedContentDescription[]): ResourceGraph {
     const root = {
         javaScript: { content: '', isExecutable: false, inputFilePath: '/entry.js', targetFilePath: 'entry.js' },
         declarationFile: undefined
     } as const;
-    return createGraphFromResolvedBundle({
+    return createGraphFromResolvedBundle(bindFixtureRoots({
         contents: contents.map(function (entry) {
             if (entry.isGeneratedManifest === true) {
                 return generatedManifestResource(entry.source, entry.content);
@@ -60,7 +59,7 @@ function buildInputGraph(
         surface: { mode: 'implicit', defaultModuleRoot: 'main' },
         externalDependencies: new Map(),
         name: 'test-bundle'
-    });
+    }));
 }
 
 function emptySubstitutionAnalysis(): FileAnalysis {
@@ -156,7 +155,7 @@ const entryFooSetup = [
 
 function substitutedEntryContent(packageName: string): unknown {
     return {
-        directDependencies: new Set(),
+        directDependencies: new Set<string>(),
         fileDescription: {
             inputFilePath: '/entry.js',
             isExecutable: false,
@@ -232,7 +231,7 @@ function entryWithLicenseResult(packageName: string): unknown {
         contents: [
             ...entryResult.contents,
             {
-                directDependencies: new Set(),
+                directDependencies: new Set<string>(),
                 fileDescription: {
                     content: 'license text',
                     isExecutable: false,
@@ -442,7 +441,7 @@ suite('substitute-bundles', function () {
             contents: [
                 entryWithFooImport,
                 {
-                    directDependencies: new Set(),
+                    directDependencies: new Set<string>(),
                     fileDescription: {
                         content: 'import "first-package"; import "second-package";',
                         isExecutable: false,
@@ -526,7 +525,7 @@ suite('substitute-bundles', function () {
         assert.partialDeepStrictEqual(packageManifest, {
             isGeneratedManifest: true,
             moduleReferences: [],
-            directDependencies: new Set()
+            directDependencies: new Set<string>()
         });
     });
 

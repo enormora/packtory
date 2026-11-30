@@ -1,7 +1,7 @@
 import type { ResolutionKind } from '@arethetypeswrong/core';
 import { z } from 'zod/mini';
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
-import type { BoundExplicitSurface } from '../../package-surface/manifest-surface.ts';
+import { packageRoots, type BoundExplicitSurface } from '../../package-surface/manifest-surface.ts';
 import type { PublishedCheckPackage, PublishedCheckRuleDefinition, PublishedRuleRunInput } from '../rule.ts';
 import type { DeclarationIntegritySummarizer, DeclarationMode } from './type-script-declaration-integrity.ts';
 import type { PackageResolutionAnalyzer } from './type-script-package-resolution.ts';
@@ -74,11 +74,13 @@ export function createTypeScriptIntegrityRule(
         publishedPackages: ReadonlyMap<string, PublishedPackageWithManifest>,
         declarationMode: DeclarationMode
     ): Promise<readonly string[]> {
-        const { bundle: { name, roots }, manifestSurface, publishedPackage } = entry;
-        const hasJavaScript = Object.values(roots).some(function (root) {
-            return root.javaScript !== undefined;
-        });
-        if (!hasJavaScript) {
+        const { bundle: { name, rootLayout }, manifestSurface, publishedPackage } = entry;
+        const { roots } = packageRoots(rootLayout);
+        if (
+            Object.values(roots).every(function (root) {
+                return root.javaScript === undefined;
+            })
+        ) {
             const hasDeclarations = Object.values(roots).some(function (root) {
                 return root.declarationFile !== undefined;
             });

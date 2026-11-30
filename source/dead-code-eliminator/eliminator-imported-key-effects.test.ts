@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
+import { bindPackageRootLayout } from '../package-surface/manifest-surface.ts';
 import {
     assertDeadCodeEliminationExpectedOutput,
     type DeadCodeEliminationBehaviorComparison
@@ -138,7 +139,7 @@ async function memberComparison(fixture: MemberCase): Promise<MemberComparison> 
     assertDefined(output);
     const dependency = {
         name: 'schema-lib',
-        roots: {},
+        rootLayout: bindPackageRootLayout<never>({ name: 'schema-lib', roots: {}, surface: { mode: 'files' } }),
         contents: [ {
             fileDescription: {
                 targetFilePath: 'index.js',
@@ -188,7 +189,7 @@ suite('imported computed key effects', function () {
         });
         const launcher = {
             name: 'consumer',
-            roots: {},
+            rootLayout: bindPackageRootLayout<never>({ name: 'consumer', roots: {}, surface: { mode: 'files' } }),
             contents: [ {
                 fileDescription: {
                     targetFilePath: 'index.js',

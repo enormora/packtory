@@ -1,3 +1,4 @@
+import { packageRoots } from '../package-surface/manifest-surface.ts';
 import {
     createWorkspaceInspector,
     resolveWorkspaceManifest,
@@ -13,5 +14,8 @@ export function inspectResolvedWorkspace(
     bundle: ResolvedWorkspaceBundle,
     manifest: WorkspaceDependencies
 ): WorkspaceSnapshot {
-    return inspectWorkspace(bundle, resolveWorkspaceManifest(bundle, manifest));
+    return inspectWorkspace(
+        { ...bundle, roots: packageRoots(bundle.rootLayout).roots },
+        resolveWorkspaceManifest(bundle, manifest)
+    );
 }

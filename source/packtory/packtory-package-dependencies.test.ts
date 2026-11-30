@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { bindFixtureRoots } from '../test-libraries/bundle-fixtures.ts';
 import { mapDependencyGenerations } from '../directed-graph/graph.ts';
 import {
     validateConfigurationWithoutRegistry,
@@ -50,7 +51,7 @@ function orderedDependency(): ExternalDependency {
 }
 
 function linkedBundle(name: string): LinkedBundle {
-    return {
+    return bindFixtureRoots({
         name,
         contents: [],
         roots: {
@@ -92,7 +93,7 @@ function linkedBundle(name: string): LinkedBundle {
                 [ 'missing', dependency('missing') ]
             ])
             : new Map()
-    };
+    });
 }
 
 async function unexpectedPackageProcessorCall(): Promise<never> {

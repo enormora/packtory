@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import fastCheck from 'fast-check';
 import { suite, test } from 'mocha';
 import type { Except } from 'type-fest';
+import { bindFixtureRoots } from '../test-libraries/bundle-fixtures.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import type { BundleSubstitutionSource, LinkedBundle } from './linked-bundle.ts';
 import { createGraphFromResolvedBundle, type ResourceGraph } from './resource-graph.ts';
@@ -19,7 +20,7 @@ type SubstitutionScenario = {
 };
 type SubstitutionAssertion = {
     readonly importPaths: readonly string[];
-    readonly result: Except<LinkedBundle, 'name' | 'roots' | 'surface'>;
+    readonly result: Except<LinkedBundle, 'name' | 'rootLayout'>;
     readonly selectedFlags: readonly boolean[];
 };
 
@@ -34,12 +35,12 @@ function createBundleDependency(index: number): BundleSubstitutionSource {
         inputFilePath: `/dep-${index}.js`,
         targetFilePath: `dep-${index}.js`
     };
-    return {
+    return bindFixtureRoots({
         name: `package-${index}`,
         roots: { main: { javaScript: fileDescription } },
         surface: { mode: 'implicit', defaultModuleRoot: 'main' },
-        contents: [ { fileDescription, directDependencies: new Set() } ]
-    };
+        contents: [ { fileDescription, directDependencies: new Set<string>() } ]
+    });
 }
 
 function createSubstitutionScenario(importCount: number, replacementFlags: readonly boolean[]): SubstitutionScenario {
@@ -76,7 +77,7 @@ function createSubstitutionGraph(importPaths: readonly string[]): ResourceGraph 
         })
         .join('\n');
 
-    return createGraphFromResolvedBundle({
+    const resolvedBundle = bindFixtureRoots({
         roots: {
             main: {
                 javaScript: {
@@ -121,6 +122,7 @@ function createSubstitutionGraph(importPaths: readonly string[]): ResourceGraph 
         externalDependencies: new Map(),
         name: 'fixture'
     });
+    return createGraphFromResolvedBundle(resolvedBundle);
 }
 
 function assertOutputFilesRemainRelated(outputFiles: readonly string[], importPaths: readonly string[]): void {

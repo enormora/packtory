@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { plainRoot, rootWithDeclaration } from '../test-libraries/package-surface-fixtures.ts';
-import { bindManifestSurface } from './manifest-surface.ts';
+import { bindPackageRootLayout, packageRoots } from './manifest-surface.ts';
 import type { BundleLike, ExplicitSurface } from './package-shape.ts';
 import { buildExplicitExportsField as renderSurface } from './explicit-exports.ts';
 
@@ -15,7 +15,9 @@ function buildExplicitExportsField(
     bundle: Pick<BundleLike, 'exportPackageManifest' | 'name' | 'roots'>,
     surface: ExplicitSurface
 ): ReturnType<typeof renderSurface> {
-    return renderSurface(bundle, bindManifestSurface({ ...bundle, surface }));
+    const { manifestSurface } = packageRoots(bindPackageRootLayout({ ...bundle, surface }));
+    assert.strictEqual(manifestSurface.mode, 'explicit');
+    return renderSurface(bundle, manifestSurface);
 }
 
 suite('explicit-exports', function () {

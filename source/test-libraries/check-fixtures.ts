@@ -4,7 +4,7 @@ import type { PackageChecksSettings } from '../configuration/configuration.ts';
 import { createCheckRunner, type CheckRunner } from '../checks/check-runner.ts';
 import { createAllRules, type AllCheckRules, type CheckRuleDependencies } from '../checks/rules/registry.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
-import { bindManifestSurface } from '../package-surface/manifest-surface.ts';
+import { packageRoots } from '../package-surface/manifest-surface.ts';
 import { createFakeFileManager } from './fake-file-manager.ts';
 import { assertDefined } from './deep-subset-assertion.ts';
 import { analyzedBundle, analyzedBundleResource, versionedBundleWithManifest } from './bundle-fixtures.ts';
@@ -59,6 +59,18 @@ export function emptyCheckContext(): EmptyCheckContext {
     return { perPackageSettings: new Map() };
 }
 
+export function publishedCheckPackage(
+    bundle: AnalyzedBundle,
+    publishedPackage: PublishedManifest
+): PublishedCheckPackage {
+    return {
+        bundle,
+        manifestSurface: packageRoots(bundle.rootLayout).manifestSurface,
+        publishedPackage,
+        sourceFolder: '/source'
+    };
+}
+
 export function publishedCheckPackages(
     bundles: readonly AnalyzedBundle[],
     manifests: ReadonlyMap<string, PublishedManifest>
@@ -66,9 +78,6 @@ export function publishedCheckPackages(
     return new Map(bundles.map(function (bundle) {
         const publishedPackage = manifests.get(bundle.name);
         assertDefined(publishedPackage, `Missing manifest fixture for "${bundle.name}"`);
-        return [
-            bundle.name,
-            { bundle, manifestSurface: bindManifestSurface(bundle), publishedPackage, sourceFolder: '/source' }
-        ] as const;
+        return [ bundle.name, publishedCheckPackage(bundle, publishedPackage) ] as const;
     }));
 }

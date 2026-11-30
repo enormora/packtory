@@ -1,10 +1,10 @@
 import type { Project } from 'ts-morph';
 import { isCodeFile } from '../../common/code-files.ts';
-import type { ResolvedBundle } from '../../resource-resolver/resolved-bundle.ts';
+import type { ResolvedBundle, RootFileDescription } from '../../resource-resolver/resolved-bundle.ts';
 import { indexBoundPublicModules } from '../../package-surface/package-surface-index.ts';
 import { buildExecutableField } from '../../package-surface/executable-field.ts';
 import { buildExportsField } from '../../package-surface/export-map.ts';
-import { bindManifestSurface, type PublicModuleSurface } from '../../package-surface/manifest-surface.ts';
+import { packageRoots, type PublicModuleSurface } from '../../package-surface/manifest-surface.ts';
 import {
     declarationCompanionCandidates,
     isDeclarationCompanionFilePath
@@ -12,8 +12,12 @@ import {
 import { inspectWorkspaceImports, type WorkspaceBundle, type WorkspaceImport } from './workspace-imports.ts';
 import { inspectModuleSymbols } from './workspace-symbols.ts';
 
-type SnapshotBundle = Pick<ResolvedBundle, 'name' | 'roots'> & WorkspaceBundle;
-export type ResolvedWorkspaceBundle = Pick<ResolvedBundle, 'exportPackageManifest' | 'surface'> & SnapshotBundle;
+type SnapshotBundle = Pick<ResolvedBundle, 'name'> & WorkspaceBundle & {
+    readonly roots: Readonly<Record<string, RootFileDescription>>;
+};
+export type ResolvedWorkspaceBundle =
+    Pick<ResolvedBundle, 'exportPackageManifest' | 'name' | 'rootLayout'> &
+    WorkspaceBundle;
 type Dependencies = Readonly<Record<string, string>>;
 export type WorkspaceSnapshot = {
     readonly imports: readonly WorkspaceImport[];
@@ -46,12 +50,13 @@ export function resolveWorkspaceManifest(
     bundle: ResolvedWorkspaceBundle,
     dependencies: WorkspaceDependencies
 ): WorkspaceManifest {
-    const surface = bindManifestSurface(bundle);
+    const { manifestSurface: surface, roots } = packageRoots(bundle.rootLayout);
+    const entryBundle = { ...bundle, roots };
     return {
         ...dependencies,
         surface,
-        exports: JSON.stringify(buildExportsField(bundle, surface, new Set())),
-        executables: JSON.stringify(buildExecutableField(bundle, surface) ?? {})
+        exports: JSON.stringify(buildExportsField(entryBundle, surface, new Set())),
+        executables: JSON.stringify(buildExecutableField(entryBundle, surface) ?? {})
     };
 }
 

@@ -308,7 +308,8 @@ export function createPathReplacementLookup(
     bundlePeerDependencies: readonly BundleSubstitutionSource[]
 ): (requests: readonly ImportPathReplacementRequest[]) => Replacements {
     const dependencyModules = bundleDependencies.map(function indexDependencyModules(bundle) {
-        return { bundle, specifierByInputFilePath: indexPublicModules(bundle).specifierByInputFilePath };
+        const { specifierByInputFilePath } = indexPublicModules(bundle);
+        return { bundle, specifierByInputFilePath };
     });
     const peerModules = bundlePeerDependencies.map(function (bundle) {
         return { bundle, lookup: createSubstitutionSourceIndex(bundle) };

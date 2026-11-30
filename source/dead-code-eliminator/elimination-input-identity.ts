@@ -1,14 +1,18 @@
 import { contentDigest, valueFingerprint } from '../common/value-fingerprint.ts';
 import { mapDependencyGenerations, type NonEmptyDependencyGenerations } from '../directed-graph/graph.ts';
+import { packageRoots } from '../package-surface/manifest-surface.ts';
 import type { EliminationInput } from './analyzed-bundle.ts';
 
 function bundleInputIdentity(input: EliminationInput): string {
     const { bundle, entryPointFilePaths, deadCodeElimination } = input;
+    const { rootLayout, ...bundleFields } = bundle;
+    const { declaredSurface, roots } = packageRoots(rootLayout);
     return valueFingerprint({
         entryPointFilePaths,
         deadCodeElimination,
         bundle: {
-            ...bundle,
+            ...bundleFields,
+            surface: declaredSurface,
             contents: bundle.contents.map(function (resource) {
                 return valueFingerprint({
                     ...resource,
@@ -19,7 +23,7 @@ function bundleInputIdentity(input: EliminationInput): string {
                 });
             }),
             roots: Object.fromEntries(
-                Object.entries(bundle.roots).map(function ([ name, root ]) {
+                Object.entries(roots).map(function ([ name, root ]) {
                     return [ name, valueFingerprint(root) ];
                 })
             ),

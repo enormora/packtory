@@ -24,7 +24,7 @@ export type DeadCodeEliminationBehaviorComparison = {
 };
 type WritableBundle = {
     readonly name: string;
-    readonly roots: AnalyzedBundle['roots'];
+    readonly rootLayout: AnalyzedBundle['rootLayout'];
     readonly contents: readonly {
         readonly fileDescription: {
             readonly targetFilePath: string;
