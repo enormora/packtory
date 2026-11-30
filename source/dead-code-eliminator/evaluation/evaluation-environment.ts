@@ -1,6 +1,7 @@
 import { constant } from 'remeda';
 import type { Expression, Node as TypeScriptMorphNode, Project, SourceFile } from 'ts-morph';
 import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
+import { bundleProjectOf } from '../package-project.ts';
 import type { PackageExportDeclaration } from './package-export.ts';
 import type { GlobalPath } from './global-path.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
@@ -56,7 +57,7 @@ export function registerEvaluationEnvironment(project: Project, environment: Eva
 }
 
 export function evaluationEnvironmentOf(source: SourceFile): EvaluationEnvironment {
-    return environmentByProject.get(source.getProject()) ?? unregisteredEnvironment();
+    return environmentByProject.get(bundleProjectOf(source.getProject())) ?? unregisteredEnvironment();
 }
 
 export function intrinsicIntegrityOf(source: SourceFile): IntrinsicIntegrity {

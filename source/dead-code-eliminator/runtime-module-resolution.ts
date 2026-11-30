@@ -8,6 +8,7 @@ import {
     indexArtifactReferences,
     type ArtifactModuleReference
 } from '../dependency-scanner/artifact-module-reference.ts';
+import { packageProjectOf } from './package-project.ts';
 
 export type RuntimeModuleResolver = (
     moduleSpecifier: string,
@@ -42,8 +43,10 @@ function resolveRuntimeModuleFrom(
     if (filePath === undefined || !isRuntimeModule(filePath, containingSourceFile)) {
         return undefined;
     }
-    const project = containingSourceFile.getProject();
-    return project.getSourceFile(filePath) ?? project.addSourceFileAtPathIfExists(filePath);
+    const containingProject = containingSourceFile.getProject();
+    const packageProject = packageProjectOf(containingProject);
+    return containingProject.getSourceFile(filePath) ?? packageProject.getSourceFile(filePath) ??
+        packageProject.addSourceFileAtPathIfExists(filePath);
 }
 
 export function resolveRuntimeModule(
