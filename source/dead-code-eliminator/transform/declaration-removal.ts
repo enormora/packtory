@@ -241,11 +241,9 @@ function preserveModuleStatus(sourceFile: SourceFile, wasModule: boolean): void 
     }
 }
 
-export function repairImportDeclarations(sourceFile: SourceFile, plan: RemovalPlan, wasModule: boolean): boolean {
-    const originalText = sourceFile.getFullText();
+export function repairImportDeclarations(sourceFile: SourceFile, plan: RemovalPlan, wasModule: boolean): void {
     repairImports(sourceFile, plan);
     preserveModuleStatus(sourceFile, wasModule);
-    return sourceFile.getFullText() !== originalText;
 }
 
 export type RemovalPlan = {

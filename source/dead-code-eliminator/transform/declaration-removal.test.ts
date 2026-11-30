@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { withSource } from '../../test-libraries/transform-test-support.ts';
-import { processStatements, repairImportDeclarations, type RemovalPlan } from './declaration-removal.ts';
+import { processStatements, type RemovalPlan } from './declaration-removal.ts';
 
 function removalPlan(survivingNames: ReadonlySet<string>): RemovalPlan {
     return {
@@ -79,18 +79,6 @@ suite('declaration-removal', function () {
             processStatements(source, removalPlan(new Set([ 'first', 'second' ])));
             assert.strictEqual(source.getFullText(), 'const first=1,second=2;');
         });
-        for (const content of [ 'export {};', 'const value=1;' ]) {
-            test(`reports import repair changes accurately for ${content}`, function () {
-                const source = withSource(content);
-                const repaired = repairImportDeclarations(source, removalPlan(new Set()), true);
-                assert.strictEqual(
-                    repaired,
-                    content === 'const value=1;'
-                );
-                const repairedAgain = repairImportDeclarations(source, removalPlan(new Set()), true);
-                assert.strictEqual(repairedAgain, false);
-            });
-        }
 
         test('records every removed declarator', function () {
             const source = withSource('const first=1,second=2;');
