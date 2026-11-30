@@ -36,11 +36,7 @@ function planRootEntries<TResolveDeclarations extends boolean>(
         entries,
         resolveDeclarationFiles,
         request(filePath) {
-            const existing = entries.get(filePath);
-            if (existing !== undefined) {
-                return existing;
-            }
-            const pending = Promise.withResolvers<LocalFile>();
+            const pending = entries.get(filePath) ?? Promise.withResolvers<LocalFile>();
             entries.set(filePath, pending);
             return pending;
         }
@@ -74,7 +70,8 @@ async function scanRootFiles(
         return dependencies;
     }
     const [ first, ...rest ] = entries;
-    return [ mergeDependencyFiles(collectEntry(first), rest.values().map(collectEntry)) ];
+    const files = mergeDependencyFiles(collectEntry(first), rest.values().map(collectEntry));
+    return [ files ];
 }
 
 type RootScans = {
