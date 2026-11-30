@@ -52,6 +52,8 @@ suite('preview-handler', function () {
     });
 
     test('runPreviewHandler returns 1 when the build fails', async function () {
+        const result = Result.err(configurationError([ 'Invalid configuration' ]));
+        const outcome = emptyOutcome({ result });
         const code = await runPreviewHandler({
             log() {
                 return undefined;
@@ -61,11 +63,7 @@ suite('preview-handler', function () {
             createTemporaryFilePath() {
                 return '/var/folders/preview.html';
             },
-            packtory: packtoryStub(
-                emptyOutcome({
-                    result: Result.err(configurationError([ 'Invalid configuration' ]))
-                })
-            ),
+            packtory: packtoryStub(outcome),
             spinnerRenderer: createSpinnerRendererStub(),
             configurationLoader: createConfigurationLoaderStub(),
             fileManager: createFakeFileManager(),

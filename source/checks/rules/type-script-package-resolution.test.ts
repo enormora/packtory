@@ -103,9 +103,11 @@ suite('type-script-package-resolution', function () {
     test('reports the resolution kinds and entrypoints a problem affects', async function () {
         const report = await analyzeWith({
             checkPackage: fake.resolves(
-                analyzedPackageResolution('package', [ '.', './feature' ], [
-                    commonJavaScriptResolvesToEcmaScriptModule
-                ])
+                analyzedPackageResolution(
+                    'package',
+                    [ '.', './feature' ],
+                    [ commonJavaScriptResolvesToEcmaScriptModule ]
+                )
             ),
             problemAffectsResolutionKind: fake(function (_problem: unknown, resolutionKind: string) {
                 return resolutionKind === 'bundler';

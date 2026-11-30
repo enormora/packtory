@@ -13,10 +13,13 @@ const declarationRootPathSchema = z.pipe(
     z.custom<DeclarationCompanionPath>(isDeclarationCompanionFilePath, { abort: false })
 );
 
-export const rootSchema: z.ZodMiniType<Root> = z.readonly(z.union([
-    z.strictObject({ javaScript: nonEmptyStringSchema, declarationFile: z.optional(nonEmptyStringSchema) }),
-    z.strictObject({ json: z.templateLiteral([ z.string(), '.json' ]) }),
+const scriptRootFields = { javaScript: nonEmptyStringSchema, declarationFile: z.optional(nonEmptyStringSchema) };
+const jsonRootPathSchema = z.templateLiteral([ z.string(), '.json' ]);
+const rootVariants = z.union([
+    z.strictObject(scriptRootFields),
+    z.strictObject({ json: jsonRootPathSchema }),
     z.strictObject({ declarationFile: declarationRootPathSchema })
-]));
+]);
+export const rootSchema: z.ZodMiniType<Root> = z.readonly(rootVariants);
 
 export type Root = DeclarationRoot<DeclarationCompanionPath> | JsonRoot<JsonRootPath> | ScriptRoot<string, string>;

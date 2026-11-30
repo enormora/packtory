@@ -77,25 +77,25 @@ function graphWithModuleReferences(): DependencyGraph {
     const data = graph.addDependency('/source/data.json', { sourceMapFilePath: Maybe.nothing() });
     const manifest = graph.addGeneratedManifest('/package.json');
     entry.addLocalModuleReference({
-                            kind: moduleReferenceKind.localCode,
-                            sourceSpecifier: './live',
-                            emittedSpecifier: './live.js'
+        kind: moduleReferenceKind.localCode,
+        sourceSpecifier: './live',
+        emittedSpecifier: './live.js'
     }, live);
     entry.addLocalModuleReference({
-                            kind: moduleReferenceKind.localAsset,
-                            sourceSpecifier: './data.json',
-                            emittedSpecifier: './data.json'
+        kind: moduleReferenceKind.localAsset,
+        sourceSpecifier: './data.json',
+        emittedSpecifier: './data.json'
     }, data);
     entry.addLocalModuleReference({
-                            kind: moduleReferenceKind.generatedManifest,
-                            sourceSpecifier: './package.json',
-                            emittedSpecifier: './package.json'
+        kind: moduleReferenceKind.generatedManifest,
+        sourceSpecifier: './package.json',
+        emittedSpecifier: './package.json'
     }, manifest);
     entry.addExternalModuleReference({
-                            kind: moduleReferenceKind.externalPackage,
-                            packageName: 'dep',
-                            sourceSpecifier: 'dep/source',
-                            emittedSpecifier: 'dep'
+        kind: moduleReferenceKind.externalPackage,
+        packageName: 'dep',
+        sourceSpecifier: 'dep/source',
+        emittedSpecifier: 'dep'
     });
     return graph;
 }

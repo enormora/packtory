@@ -92,7 +92,7 @@ function createStaticCheckInputs(
     configuration: PacktoryConfigurationWithoutRegistry,
     resolvedPackages: readonly ResolvedPackage[]
 ): StaticCheckInputs {
-    const perPackageSettings = new Map<string, (typeof configuration.packages)[number]['checks']>();
+    const perPackageSettings = new Map<string, typeof configuration.packages[number]['checks']>();
     const commonMainPackageManifest = configuration.commonPackageSettings?.mainPackageManifest;
     const packageConfigurations = Object.fromEntries(configuration.packages.map(function (packageConfiguration) {
         perPackageSettings.set(packageConfiguration.name, packageConfiguration.checks);

@@ -18,9 +18,9 @@ function workspacePackage(): PreviewPackage {
         sourceTree: tree,
         tree,
         comparisonRows: [
-                { label: 'dep', before: '^1', after: '^2', status: 'changed' },
-                { label: 'same', before: '^1', after: '^1', status: 'unchanged' },
-                { label: 'unresolved', before: 'unknown exports', after: 'unknown exports', status: 'unresolved' }
+            { label: 'dep', before: '^1', after: '^2', status: 'changed' },
+            { label: 'same', before: '^1', after: '^1', status: 'unchanged' },
+            { label: 'unresolved', before: 'unknown exports', after: 'unknown exports', status: 'unresolved' }
         ]
     });
 }

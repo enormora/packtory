@@ -1,7 +1,9 @@
 import { pick } from 'remeda';
 import type { BundleEmitter } from '../bundle-emitter/emitter.ts';
 import type { PackagePublicationProgress, ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
-import type * as inventory from '../software-bill-of-materials/software-bill-of-materials-file.ts';
+import type {
+    SoftwareBillOfMaterialsFileBuilder
+} from '../software-bill-of-materials/software-bill-of-materials-file.ts';
 import type { VersionManager } from '../version-manager/manager.ts';
 import {
     type noPublication,
@@ -22,7 +24,7 @@ export type PublishDependencies = {
     readonly progressBroadcaster: ProgressBroadcastProvider;
     readonly publishedArtifactSmokeGate: PublishedArtifactSmokeGate;
     readonly repositoryFolder: string;
-    readonly softwareBillOfMaterialsFileBuilder: inventory.SoftwareBillOfMaterialsFileBuilder;
+    readonly softwareBillOfMaterialsFileBuilder: SoftwareBillOfMaterialsFileBuilder;
     readonly versionManager: Pick<VersionManager, 'addVersion' | 'increaseVersion'>;
 };
 

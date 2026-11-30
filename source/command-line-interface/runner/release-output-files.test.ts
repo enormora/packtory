@@ -25,10 +25,10 @@ suite('release-output-files', function () {
                             { kind: 'github-release' }
                         ]
                     },
-                    packages: [ { name: 'package-a', sourcesFolder: 'packages' }, {
-                        name: 'package-b',
-                        sourcesFolder: 'other/package-b'
-                    } ]
+                    packages: [
+                        { name: 'package-a', sourcesFolder: 'packages' },
+                        { name: 'package-b', sourcesFolder: 'other/package-b' }
+                    ]
                 }
             }),
             [ 'CHANGELOG.md', 'packages/documentation/CHANGELOG.md', 'other/package-b/documentation/CHANGELOG.md' ]
@@ -51,10 +51,10 @@ suite('release-output-files', function () {
                             }
                         ]
                     },
-                    packages: [ { name: 'package-a', sourcesFolder: 'packages' }, {
-                        name: 'package-b',
-                        sourcesFolder: 'other/package-b'
-                    } ]
+                    packages: [
+                        { name: 'package-a', sourcesFolder: 'packages' },
+                        { name: 'package-b', sourcesFolder: 'other/package-b' }
+                    ]
                 }
             }),
             [ 'source/package-a/CHANGELOG.md', 'source/package-b/CHANGELOG.md' ]

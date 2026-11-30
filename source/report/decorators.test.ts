@@ -198,12 +198,8 @@ function registerStageTimingTests(): void {
     test('withStageTimings still emits when the wrapped method rejects', async function () {
         const { broadcaster, stages } = createStageCollector();
 
-        const wrapped = withStageTimings(
-            createPlainProcessor({
-                resolveAndLink: fake.rejects(new Error('boom'))
-            }),
-            broadcaster.provider
-        );
+        const processor = createPlainProcessor({ resolveAndLink: fake.rejects(new Error('boom')) });
+        const wrapped = withStageTimings(processor, broadcaster.provider);
 
         try {
             await wrapped.resolveAndLink(

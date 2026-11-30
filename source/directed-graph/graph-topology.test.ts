@@ -9,11 +9,11 @@ suite('dependency graph topology', function () {
             middle: [ 'leaf' ],
             separate: [ 'leaf' ],
             leaf: []
-                });
+        });
 
         assert.ok(result.isOk);
         assert.deepStrictEqual(result.value, [ [ 'leaf' ], [ 'middle', 'separate' ], [ 'app' ] ]);
-            });
+    });
 
     test('uses registration order when newly ready consumers share a generation', function () {
         const result = scheduleGraph({
@@ -21,11 +21,11 @@ suite('dependency graph topology', function () {
             second: [ 'first-root' ],
             'first-root': [],
             'second-root': []
-                });
+        });
 
         assert.ok(result.isOk);
         assert.deepStrictEqual(result.value, [ [ 'first-root', 'second-root' ], [ 'first', 'second' ] ]);
-            });
+    });
 
     test('reports cycle paths even after scheduling independent packages', function () {
         const result = scheduleGraph({
@@ -34,12 +34,12 @@ suite('dependency graph topology', function () {
             first: [ 'independent', 'second' ],
             second: [ 'first' ],
             separate: [ 'separate' ]
-            });
+        });
 
         assert.ok(result.isErr);
         assert.deepStrictEqual(result.error, [
             'Unexpected cyclic dependency path: [prefix→first→second→first]',
             'Unexpected cyclic dependency path: [separate→separate]'
-                ]);
-            });
+        ]);
+    });
 });

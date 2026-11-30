@@ -61,7 +61,7 @@ export function publicResolvedPackages(packages: readonly ResolvedPackage[]): re
                 ...analyzedBundle,
                 externalDependencies: publicDependencies(analyzedBundle.externalDependencies),
                 linkedBundleDependencies: publicDependencies(analyzedBundle.linkedBundleDependencies)
-    }
+            }
         };
     });
 }

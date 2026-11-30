@@ -30,10 +30,10 @@ function exchangerFactory(overrides: ExchangerOverrides = {}): OpenIdentityConne
     return createOpenIdentityConnectTokenExchanger({
         fetch: overrides.fetch ??
             respondWithJson({
-                        token_type: 'oidc',
-                        token: 'exchanged-token',
-                        created: '2026-05-06T10:00:00.000Z',
-                        expires: '2026-05-06T11:00:00.000Z'
+                token_type: 'oidc',
+                token: 'exchanged-token',
+                created: '2026-05-06T10:00:00.000Z',
+                expires: '2026-05-06T11:00:00.000Z'
             }, 201),
         clock: overrides.clock ?? createFakeClock({ initialTimestamp: Date.parse('2026-05-06T10:00:00.000Z') }),
         resolveIdentifierToken: overrides.resolveIdentifierToken ?? fake.resolves('upstream-id-token')
@@ -139,10 +139,10 @@ suite('oidc-token-exchange', function () {
         test('exchangeToken accepts an OIDC response with numeric expires and created in seconds', async function () {
             const exchanger = exchangerFactory({
                 fetch: respondWithJson({
-                            token_type: 'oidc',
-                            token: 'exchanged-token',
-                            created: 1_746_525_600,
-                            expires: 1_746_529_200
+                    token_type: 'oidc',
+                    token: 'exchanged-token',
+                    created: 1_746_525_600,
+                    expires: 1_746_529_200
                 }, 201)
             });
 

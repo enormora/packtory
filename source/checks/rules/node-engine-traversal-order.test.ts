@@ -12,30 +12,21 @@ suite('Node engine traversal diagnostics', function () {
     test('checks distinct generated siblings independently', async function () {
         const rule = createNodeEngineCompatibilityRule({ fileManager: engineFileManager({}, {}, Array.of<string>()) });
         const fields = { engines: { node: '>=22' }, dependencies: { first: '*', second: '*' } };
-        const issues = await rule.run({
-            ...engineCheckInput(fields),
-            packages: new Map([
-                [
-                    'root',
-                    enginePackage(
-                        analyzedBundle({
+        const root = analyzedBundle({
             name: 'root',
             linkedBundleDependencies: new Map([
                 [ 'first', externalDependency('first', [ 'index.js' ]) ],
                 [ 'second', externalDependency('second', [ 'index.js' ]) ]
             ])
-                        }),
-                        fields,
-                        '/repo/source'
-                    )
-            ],
-                [ 'first', enginePackage(analyzedBundle({ name: 'first' }), {}, '/first') ],
-                [
-                    'second',
-                    enginePackage(analyzedBundle({ name: 'second' }), { engines: { node: '>=24' } }, '/second')
-                ]
-            ])
         });
+        const first = enginePackage(analyzedBundle({ name: 'first' }), {}, '/first');
+        const second = enginePackage(analyzedBundle({ name: 'second' }), { engines: { node: '>=24' } }, '/second');
+        const packages = new Map([
+            [ 'root', enginePackage(root, fields, '/repo/source') ],
+            [ 'first', first ],
+            [ 'second', second ]
+        ]);
+        const issues = await rule.run({ ...engineCheckInput(fields), packages });
         assert.deepStrictEqual(issues, [
             'Package "root" failed Node engine compatibility via root -> second@1.0.0: ' +
             'engines.node ">=22" is not a subset of ">=24"'
@@ -55,12 +46,11 @@ suite('Node engine traversal diagnostics', function () {
             )
         });
         const fields = { engines: { node: '>=22' }, dependencies: { direct: '*' } };
+        const first = enginePackage(analyzedBundle({ name: 'a' }), fields, '/a/source');
+        const second = enginePackage(analyzedBundle({ name: 'b' }), fields, '/b/source');
         const issues = await rule.run({
             ...engineCheckInput({}),
-            packages: new Map([
-                [ 'b', enginePackage(analyzedBundle({ name: 'b' }), fields, '/b/source') ],
-                [ 'a', enginePackage(analyzedBundle({ name: 'a' }), fields, '/a/source') ]
-            ])
+            packages: new Map([ [ 'b', second ], [ 'a', first ] ])
         });
         assert.strictEqual(issues.length, 2);
         assert.deepStrictEqual(reads, [ '/a/node_modules/direct/package.json', '/b/node_modules/direct/package.json' ]);

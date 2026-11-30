@@ -26,7 +26,7 @@ const synchronousReads = [
 
 function readCompilerInput(
     observation: CompilerInputObservation,
-    method: (typeof synchronousReads)[number],
+    method: typeof synchronousReads[number],
     filePath: string
 ): void {
     observation.fileSystemHost[method](filePath);
@@ -193,12 +193,12 @@ suite('compiler input freshness', function () {
         test('records symlink target existence independently of its directory entry', function () {
             const host = createInMemoryFileSystemHost({
                 readDirSync() {
-                            return [ {
-                                name: '/virtual/link.js',
-                                isFile: true,
-                                isDirectory: false,
-                                isSymlink: true
-                            } ];
+                    return [ {
+                        name: '/virtual/link.js',
+                        isFile: true,
+                        isDirectory: false,
+                        isSymlink: true
+                    } ];
                 }
             });
             const observed = observeCompilerInputs(host);

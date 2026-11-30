@@ -11,19 +11,19 @@ const staticFileModificationTime = new Date(0);
 const executableFileMode = 493;
 const nonExecutableFileMode = 420;
 
-export function createTarballBuilder(createGzip: typeof zlib.createGzip = zlib.createGzip): TarballBuilder {
-    function addEntry(pack: Pack, filePath: string, isExecutable: boolean, payload: Buffer | string): void {
-        const entry = pack.entry(
-            {
-                name: filePath,
-                mtime: staticFileModificationTime,
-                mode: isExecutable ? executableFileMode : nonExecutableFileMode
-            },
-            payload
-        );
-        entry.end(undefined);
-    }
+function addEntry(pack: Pack, filePath: string, isExecutable: boolean, payload: Buffer | string): void {
+    const entry = pack.entry(
+        {
+            name: filePath,
+            mtime: staticFileModificationTime,
+            mode: isExecutable ? executableFileMode : nonExecutableFileMode
+        },
+        payload
+    );
+    entry.end(undefined);
+}
 
+export function createTarballBuilder(createGzip: typeof zlib.createGzip = zlib.createGzip): TarballBuilder {
     return {
         async build(fileDescriptions) {
             const pack = tar.pack();

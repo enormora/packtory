@@ -51,17 +51,17 @@ async function collectScannedFiles(
     if (!hasAtLeast(entries, 1)) {
         return;
     }
-        const graph = await scanner.scanEntries(entries, folder, {
-            mainPackageManifest: { type: 'module' },
-            resolveDeclarationFiles,
-            includeSourceMapFiles: false
+    const graph = await scanner.scanEntries(entries, folder, {
+        mainPackageManifest: { type: 'module' },
+        resolveDeclarationFiles,
+        includeSourceMapFiles: false
     }, prop('filePath'));
-        for (const entry of entries) {
+    for (const entry of entries) {
         const { localFiles } = graph.flatten(entry);
         for (const file of localFiles) {
-                found.add(file.filePath);
-            }
+            found.add(file.filePath);
         }
+    }
 }
 
 async function scanWorkload(

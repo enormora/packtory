@@ -370,8 +370,8 @@ function registerManifestInputTests(): void {
                 'shared'
             ]),
             [
-            { name: 'optional', version: '1.0.1' },
-            { name: 'react', version: '^19.0.0' },
+                { name: 'optional', version: '1.0.1' },
+                { name: 'react', version: '^19.0.0' },
                 { name: 'right', version: '2.0.0' },
                 { name: 'shared', version: '1.0.0' }
             ]

@@ -11,12 +11,12 @@ suite('reachability trace', function () {
             trace: { collector: trace.collector, retention: undefined },
             pass: undefined
         }, {
-                nodes: new Map([ [ 'virtual', function () {
-                    return [];
-                } ] ]),
-                bindingDependencies() {
-                    return assert.fail('Internal edges must not resolve binding traces');
-                }
+            nodes: new Map([ [ 'virtual', function () {
+                return [];
+            } ] ]),
+            bindingDependencies() {
+                return assert.fail('Internal edges must not resolve binding traces');
+            }
         }, new Set());
         observe('virtual', 'binding');
         assert.deepStrictEqual(trace.events, []);
@@ -29,10 +29,10 @@ suite('reachability trace', function () {
             trace: { collector: trace.collector, retention: undefined },
             pass: undefined
         }, {
-                nodes: new Map(),
-                bindingDependencies() {
-                    return [ 'seed', 'target' ];
-                }
+            nodes: new Map(),
+            bindingDependencies() {
+                return [ 'seed', 'target' ];
+            }
         }, new Set([ 'seed' ]));
         observe('source', 'virtual');
         observe('source', 'virtual');

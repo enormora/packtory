@@ -8,18 +8,22 @@ import { loadResources, type LoadedCodeResource, type LoadedResource } from './l
 import { bindingIdentifier } from './reachability/binding-identifier.ts';
 
 function loadedCodeResource(content: string): LoadedCodeResource {
-    const [ loaded ] = loadResources(createProject, [ {
-        fileDescription: {
-            inputFilePath: '/source/a.ts',
-            targetFilePath: 'a.ts',
-            content,
-            isExecutable: false
-        },
-        directDependencies: new Set<string>(),
-        moduleReferences: [],
-        isExplicitlyIncluded: false,
-        isSubstituted: false
-    } ], []);
+    const [ loaded ] = loadResources(
+        createProject,
+        [ {
+            fileDescription: {
+                inputFilePath: '/source/a.ts',
+                targetFilePath: 'a.ts',
+                content,
+                isExecutable: false
+            },
+            directDependencies: new Set<string>(),
+            moduleReferences: [],
+            isExplicitlyIncluded: false,
+            isSubstituted: false
+        } ],
+        []
+    );
     if (loaded?.sourceFile === undefined) {
         assert.fail('Expected a code resource');
     }

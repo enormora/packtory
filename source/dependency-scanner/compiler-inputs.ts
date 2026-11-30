@@ -26,7 +26,7 @@ function directoryValue(entries: readonly DirectoryObservation[]): string {
                 return { name, isDirectory, isSymlink };
             })
             .toSorted(function (left, right) {
-            return left.name.localeCompare(right.name);
+                return left.name.localeCompare(right.name);
             })
     );
 }
@@ -141,7 +141,7 @@ export function observeCompilerInputs(fileSystemHost: FileSystemHost): CompilerI
         inputs.set(key, { operation, filePath, value });
     }
     function rejectReuse(): void {
-            reusable = false;
+        reusable = false;
     }
     return {
         snapshot() {

@@ -111,11 +111,10 @@ suite('dependency-resolution-walker', function () {
             moduleReferences: []
         };
         const roots = await loadRoots(scannedRootFile);
-        assert.deepStrictEqual({ ...result, roots }, {
-            externalDependencies: new Map(),
-            localFiles: [ json ],
-            roots: { config: { json } }
-        });
+        assert.deepStrictEqual(
+            { ...result, roots },
+            { externalDependencies: new Map(), localFiles: [ json ], roots: { config: { json } } }
+        );
         assert.strictEqual(roots.config?.json, result.localFiles[0]);
         assert.deepStrictEqual(calls, []);
     });

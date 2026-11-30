@@ -104,37 +104,37 @@ suite('package-file-discovery', function () {
     suite('discovery seeds', function () {
         test('seeds all roots and declaration roots, with stable ties', function () {
             const firstBranch = resource('a.js', [ 'leaf.js' ]);
-        const lastBranch = resource('z.js', [ 'leaf.js' ]);
-        const declaration = resource('a.d.ts', []);
-        const leaf = resource('leaf.js', []);
-        const result = inspectFileDiscovery(
-            linkedBundle({
-                contents: [ lastBranch, leaf, declaration, firstBranch ],
-                roots: {
-                    last: { javaScript: lastBranch.fileDescription },
-                    first: { javaScript: firstBranch.fileDescription, declarationFile: declaration.fileDescription }
-                }
-            }),
-            [ firstBranch, declaration, leaf ],
-            '/repo'
-        );
-        assert.deepStrictEqual(
-            result.map(function (file) {
-                return file.discovery;
-            }),
-            [
-                { type: 'discovered', chain: [ { packagePath: './a.d.ts', sourcePath: 'a.d.ts', via: 'root' } ] },
-                { type: 'discovered', chain: [ { packagePath: './a.js', sourcePath: 'a.js', via: 'root' } ] },
-                {
-                    type: 'discovered',
-                    chain: [
-                        { packagePath: './a.js', sourcePath: 'a.js', via: 'root' },
-                        { packagePath: './leaf.js', sourcePath: 'leaf.js', via: 'import' }
-                    ]
-                }
-            ]
-        );
-    });
+            const lastBranch = resource('z.js', [ 'leaf.js' ]);
+            const declaration = resource('a.d.ts', []);
+            const leaf = resource('leaf.js', []);
+            const result = inspectFileDiscovery(
+                linkedBundle({
+                    contents: [ lastBranch, leaf, declaration, firstBranch ],
+                    roots: {
+                        last: { javaScript: lastBranch.fileDescription },
+                        first: { javaScript: firstBranch.fileDescription, declarationFile: declaration.fileDescription }
+                    }
+                }),
+                [ firstBranch, declaration, leaf ],
+                '/repo'
+            );
+            assert.deepStrictEqual(
+                result.map(function (file) {
+                    return file.discovery;
+                }),
+                [
+                    { type: 'discovered', chain: [ { packagePath: './a.d.ts', sourcePath: 'a.d.ts', via: 'root' } ] },
+                    { type: 'discovered', chain: [ { packagePath: './a.js', sourcePath: 'a.js', via: 'root' } ] },
+                    {
+                        type: 'discovered',
+                        chain: [
+                            { packagePath: './a.js', sourcePath: 'a.js', via: 'root' },
+                            { packagePath: './leaf.js', sourcePath: 'leaf.js', via: 'import' }
+                        ]
+                    }
+                ]
+            );
+        });
 
         test('starts explicitly included files at their inclusion', function () {
             const extra = analyzedBundleResource('/repo/LICENSE', {
@@ -142,7 +142,7 @@ suite('package-file-discovery', function () {
                 targetFilePath: 'LICENSE'
             });
             assert.deepStrictEqual(inspect([ extra ], [ extra ])[0]?.discovery, {
-            type: 'discovered',
+                type: 'discovered',
                 chain: [ { packagePath: './LICENSE', sourcePath: 'LICENSE', via: 'additional-file' } ]
             });
         });

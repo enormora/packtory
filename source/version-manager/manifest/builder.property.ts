@@ -19,7 +19,7 @@ const versionArbitrary = fastCheck
         return `${major}.${minor}.${patch}`;
     });
 const dependencyRecordArbitrary = fastCheck.dictionary(packageNameArbitrary, versionArbitrary, { maxKeys: 3 });
-const additionalAttributeKeyArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,10}$/).filter(function (key) {
+const additionalAttributeKeyArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,10}$/u).filter(function (key) {
     return !isForbiddenAdditionalPackageManifestAttributeName(key);
 });
 

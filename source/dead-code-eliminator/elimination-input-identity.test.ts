@@ -20,15 +20,15 @@ function analysisIdentity(
         targetFilePath: 'index.js',
         content: 'export const value = 42;'
     });
-    return eliminationInputIdentity([ [ inputForBundle({
+    const roots = Object.values(bundle.roots).map(function (root) {
+        return [ entryName, root ] as const;
+    });
+    const input = inputForBundle({
         ...bundle,
-        roots: Object.fromEntries(
-            Object.values(bundle.roots).map(function (root) {
-                return [ entryName, root ];
-            })
-        ),
+        roots: Object.fromEntries(roots),
         sourceMapTransformsByTargetPath: transforms === undefined ? new Map() : new Map([ [ target, transforms ] ])
-    }) ] ]);
+    });
+    return eliminationInputIdentity([ [ input ] ]);
 }
 
 function eliminationInputWithContent(content: string): EliminationInput {

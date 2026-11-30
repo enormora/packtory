@@ -68,7 +68,7 @@ suite('package-analysis-stage', function () {
 
     test('analyzeResolvedPackages passes each linked bundle into the dead-code eliminator', async function () {
         const linkedPackage = linkedPackageNamed('package-a');
-        const analyzed = createAnalyzedBundle('package-a');
+        const analyzed = createAnalyzedBundle();
         const eliminator = stubEliminator(function (input) {
             assert.strictEqual(input.bundle, linkedPackage.linkedBundle);
             return analyzed;

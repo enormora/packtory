@@ -90,6 +90,44 @@ function setup(
     };
 }
 
+async function expectInvalidMode(
+    overrides: Readonly<Partial<PackFlags>>,
+    messagePattern: RegExp
+): Promise<void> {
+    const { dependencies, logSpy, stopAllSpy, packPackageSpy, configurationLoadSpy } = setup(
+        createPackOutcome(Result.ok(undefined)),
+        overrides
+    );
+
+    const code = await runPackHandler(dependencies);
+
+    assert.strictEqual(code, 1);
+    assert.strictEqual(logSpy.callCount, 1);
+    assert.match(logSpy.firstCall.args[0] as string, messagePattern);
+    assert.strictEqual(configurationLoadSpy.callCount, 0);
+    assert.strictEqual(packPackageSpy.callCount, 0);
+    assert.strictEqual(stopAllSpy.callCount, 0);
+}
+
+async function expectFailure(
+    error: PackFailure,
+    patterns: readonly RegExp[],
+    overrides: Readonly<Partial<PackFlags>> = {}
+): Promise<void> {
+    const { dependencies, logSpy } = setup(
+        createPackOutcome(Result.err(error)),
+        overrides
+    );
+
+    const code = await runPackHandler(dependencies);
+
+    assert.strictEqual(code, 1);
+    const message = logSpy.firstCall.args[0] as string;
+    for (const pattern of patterns) {
+        assert.match(message, pattern);
+    }
+}
+
 suite('pack-handler', function () {
     test('returns 0 and logs a success line when the pack outcome is Ok', async function () {
         const { dependencies, logSpy } = setup(
@@ -123,25 +161,6 @@ suite('pack-handler', function () {
         });
     });
 
-    async function expectInvalidMode(
-        overrides: Readonly<Partial<PackFlags>>,
-        messagePattern: RegExp
-    ): Promise<void> {
-        const { dependencies, logSpy, stopAllSpy, packPackageSpy, configurationLoadSpy } = setup(
-            createPackOutcome(Result.ok(undefined)),
-            overrides
-        );
-
-        const code = await runPackHandler(dependencies);
-
-        assert.strictEqual(code, 1);
-        assert.strictEqual(logSpy.callCount, 1);
-        assert.match(logSpy.firstCall.args[0] as string, messagePattern);
-        assert.strictEqual(configurationLoadSpy.callCount, 0);
-        assert.strictEqual(packPackageSpy.callCount, 0);
-        assert.strictEqual(stopAllSpy.callCount, 0);
-    }
-
     suite('invalid modes', function () {
         test('rejects --all together with a package argument before loading config', async function () {
             await expectInvalidMode(
@@ -164,25 +183,6 @@ suite('pack-handler', function () {
             );
         });
     });
-
-    async function expectFailure(
-        error: PackFailure,
-        patterns: readonly RegExp[],
-        overrides: Readonly<Partial<PackFlags>> = {}
-    ): Promise<void> {
-        const { dependencies, logSpy } = setup(
-            createPackOutcome(Result.err(error)),
-            overrides
-        );
-
-        const code = await runPackHandler(dependencies);
-
-        assert.strictEqual(code, 1);
-        const message = logSpy.firstCall.args[0] as string;
-        for (const pattern of patterns) {
-            assert.match(message, pattern);
-        }
-    }
 
     suite('failures', function () {
         suite('issue failures', function () {
@@ -350,13 +350,14 @@ suite('pack-handler', function () {
         });
 
         test('includes partial resolve failure stack traces when trace is enabled', async function () {
+            const failure = new Error('resolve A', { cause: new Error('read failed') });
             const outcome = createPackOutcome(Result.err({
-                        type: 'partial',
-                        error: {
-                            skipped: [],
-                            succeeded: [],
-                            failures: [ new Error('resolve A', { cause: new Error('read failed') }) ]
-                        }
+                type: 'partial',
+                error: {
+                    skipped: [],
+                    succeeded: [],
+                    failures: [ failure ]
+                }
             }));
             const { dependencies, logSpy } = setup(outcome, { trace: true });
 

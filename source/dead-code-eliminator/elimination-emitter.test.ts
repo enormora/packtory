@@ -85,13 +85,13 @@ suite('elimination-emitter', function () {
             broadcaster.provider,
             [
                 [
-                originalBundle('package-a', [ resource('/source/a.ts', 'abcde'), resource('/source/b.ts', 'xy') ]),
+                    originalBundle('package-a', [ resource('/source/a.ts', 'abcde'), resource('/source/b.ts', 'xy') ]),
                     bundle('package-a', [ resource('/source/a.ts', 'abcde'), resource('/source/b.ts', 'xy') ])
-            ],
-            [
+                ],
+                [
                     originalBundle('package-b', [ resource('/source/c.ts', 'hi') ]),
-                bundle('package-b', [ resource('/source/c.ts', 'hi') ])
-            ]
+                    bundle('package-b', [ resource('/source/c.ts', 'hi') ])
+                ]
             ]
         );
 

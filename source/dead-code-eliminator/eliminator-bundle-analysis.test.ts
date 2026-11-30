@@ -115,11 +115,11 @@ suite('eliminator bundle analysis', function () {
                     name: 'package',
                     contents: [
                         {
-                                ...bundleResource('/a.txt', { isExplicitlyIncluded: true }),
+                            ...bundleResource('/a.txt', { isExplicitlyIncluded: true }),
                             isSubstituted: false
                         },
                         {
-                                ...bundleResource('/b.txt', { isExplicitlyIncluded: true }),
+                            ...bundleResource('/b.txt', { isExplicitlyIncluded: true }),
                             isSubstituted: false
                         }
                     ]

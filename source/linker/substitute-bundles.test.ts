@@ -47,12 +47,12 @@ function buildInputGraph(
                 return generatedManifestResource(entry.source, entry.content);
             }
             const resource = bundleResource(entry.source, {
-                    content: entry.content,
-                    ...entry.targetFilePath === undefined ? {} : { targetFilePath: entry.targetFilePath },
-                    directDependencies: new Set((entry.directDependencies ?? []).map(function (filePath) {
-                        return filePath.replace(/^\//u, '');
-                    })),
-                    isExplicitlyIncluded: entry.isExplicitlyIncluded ?? false
+                content: entry.content,
+                ...entry.targetFilePath === undefined ? {} : { targetFilePath: entry.targetFilePath },
+                directDependencies: new Set((entry.directDependencies ?? []).map(function (filePath) {
+                    return filePath.replace(/^\//u, '');
+                })),
+                isExplicitlyIncluded: entry.isExplicitlyIncluded ?? false
             });
             return resource.isExplicitlyIncluded ? resource : { ...resource, project: entry.project };
         }),
@@ -337,9 +337,11 @@ suite('substitute-bundles', function () {
                     packageManifest: { name: 'hidden-package', version: '1.0.0' },
                     exportsField: { '.': { import: './bar.js' } },
                     mainFile: { content: '', isExecutable: false, inputFilePath: '/bar.js', targetFilePath: 'bar.js' },
-                manifestFile: { content: '' }
+                    manifestFile: { content: '' }
                 })
-        ], []);
+            ],
+            []
+        );
         assert.deepStrictEqual(substitutedGraph.flatten([ '/entry.js' ], noCompanionRoots), passthroughResult);
     });
 
@@ -429,10 +431,11 @@ suite('substitute-bundles', function () {
             { source: '/bar.js', content: 'true;', project },
             { source: '/baz.js', content: 'true;', project }
         ]);
-        const substitutedGraph = substituteDependencies(inputGraph, [
-            bundleSource('first-package', '/bar.js'),
-            bundleSource('second-package', '/baz.js')
-        ], []);
+        const substitutedGraph = substituteDependencies(
+            inputGraph,
+            [ bundleSource('first-package', '/bar.js'), bundleSource('second-package', '/baz.js') ],
+            []
+        );
         const result = substitutedGraph.flatten([ '/entry.js' ], noCompanionRoots);
 
         assert.partialDeepStrictEqual(result, {
@@ -515,8 +518,7 @@ suite('substitute-bundles', function () {
             { source: '/package.json', content: '{"name":"test"}', isGeneratedManifest: true }
         ]);
 
-        const substitutedGraph = substituteDependencies(inputGraph, [], []);
-        const result = substitutedGraph.flatten([ '/entry.js' ], noCompanionRoots);
+        const result = substituteDependencies(inputGraph, [], []).flatten([ '/entry.js' ], noCompanionRoots);
 
         const packageManifest = result.contents.find(function (content) {
             return content.fileDescription.inputFilePath === '/package.json';

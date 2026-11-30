@@ -328,9 +328,9 @@ suite('artifacts-builder', function () {
 
         test('materializes vendor files at the tarball and zip paths before compression', async function () {
             const vendorEntry = {
-                        sourceAbsolutePath: '/host/node_modules/package/index.js',
-                        sourcePackageRootPath: '/host/node_modules/package',
-                        targetRelativePath: 'node_modules/package/index.js',
+                sourceAbsolutePath: '/host/node_modules/package/index.js',
+                sourcePackageRootPath: '/host/node_modules/package',
+                targetRelativePath: 'node_modules/package/index.js',
                 isExecutable: true
             };
             const bytes = Buffer.from([ 0, 255 ]);
@@ -362,12 +362,16 @@ suite('artifacts-builder', function () {
             const { builder } = artifactsBuilderFactory({ fileManager, tarballBuilder });
 
             await assert.rejects(
-                builder.buildTarball(bundleWithContents([], 'package.json'), [], [ {
-                    sourceAbsolutePath: '/host/package/index.js',
-                    sourcePackageRootPath: '/host/package',
-                    targetRelativePath: 'node_modules/package/index.js',
+                builder.buildTarball(
+                    bundleWithContents([], 'package.json'),
+                    [],
+                    [ {
+                        sourceAbsolutePath: '/host/package/index.js',
+                        sourcePackageRootPath: '/host/package',
+                        targetRelativePath: 'node_modules/package/index.js',
                         isExecutable: false
-                } ]),
+                    } ]
+                ),
                 /resolved outside package root/u
             );
 

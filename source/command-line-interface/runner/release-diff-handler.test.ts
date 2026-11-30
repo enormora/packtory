@@ -163,13 +163,14 @@ suite('release-diff-handler', function () {
 
     test('passes files-only mode into the terminal renderer', async function () {
         const spies = makeSpies();
+        const modifiedFile = textModifiedFileFactory.build();
         const outcome = emptyOutcome({
             result: Result.ok([
                 createPackageReleaseDiff({
                     files: {
                         added: [],
                         removed: [],
-                        modified: [ textModifiedFileFactory.build() ],
+                        modified: [ modifiedFile ],
                         unchanged: []
                     }
                 })

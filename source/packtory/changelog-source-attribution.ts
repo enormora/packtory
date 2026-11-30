@@ -20,7 +20,7 @@ export type ManifestChangelogInputs = {
 };
 
 const dependencyFieldNames = [ 'dependencies', 'optionalDependencies', 'peerDependencies' ] as const;
-type DependencyFieldName = (typeof dependencyFieldNames)[number];
+type DependencyFieldName = typeof dependencyFieldNames[number];
 type CurrentManifestDependencies = Pick<PublishedPackageManifest, DependencyFieldName>;
 type ManifestDependencyFields = Readonly<Partial<Record<DependencyFieldName, unknown>>>;
 
@@ -94,8 +94,8 @@ function dependencyVersionFrom(
 ): string | undefined {
     const version = generatedDependencyVersion(manifest.dependencies, dependencyName);
     if (version !== undefined) {
-            return version;
-        }
+        return version;
+    }
     const optionalVersion = dependencyFieldFrom(manifest, 'optionalDependencies')[dependencyName];
     return typeof optionalVersion === 'string'
         ? optionalVersion

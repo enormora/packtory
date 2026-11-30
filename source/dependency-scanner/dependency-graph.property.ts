@@ -65,7 +65,7 @@ const dependencyFilesArbitrary: fastCheck.Arbitrary<DependencyFiles> = fastCheck
                                 sourceSpecifier: packageName,
                                 emittedSpecifier: packageName
                             });
-                            }
+                        }
                     });
                     return dependency;
                 });

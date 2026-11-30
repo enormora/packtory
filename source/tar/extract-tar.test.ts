@@ -137,10 +137,10 @@ function createFakeTarSource(tarEntries: AsyncIterable<FakeTarEntry>): FakeTarSo
         },
         pipe() {
             return {
-        pipe() {
-            return tarEntries;
-        }
-    };
+                pipe() {
+                    return tarEntries;
+                }
+            };
         }
     };
 }
@@ -167,6 +167,28 @@ async function extractFakeTarEntries(
         },
         limits
     );
+}
+
+async function runWithThrowingStream(thrown: () => never, expectedError: RegExp): Promise<void> {
+    const throwingStream = {
+        [Symbol.asyncIterator](): AsyncIterator<never> {
+            return {
+                async next(): Promise<IteratorResult<never>> {
+                    thrown();
+                }
+            };
+        }
+    };
+    await expectFailure(async function () {
+        await withPromiseDeadline(
+            extractTarEntries(Buffer.from('unused'), {
+                createSource() {
+                    return createFakeTarSource(throwingStream);
+                }
+            }),
+            'throwing tar extraction'
+        );
+    }, expectedError);
 }
 
 suite('extract-tar', function () {
@@ -299,28 +321,6 @@ suite('extract-tar', function () {
     });
 
     suite('stream failures', function () {
-        async function runWithThrowingStream(thrown: () => never, expectedError: RegExp): Promise<void> {
-            const throwingStream = {
-                [Symbol.asyncIterator](): AsyncIterator<never> {
-                    return {
-                        async next(): Promise<IteratorResult<never>> {
-                            thrown();
-                        }
-                    };
-                }
-            };
-            await expectFailure(async function () {
-                await withPromiseDeadline(
-                    extractTarEntries(Buffer.from('unused'), {
-                        createSource() {
-                            return createFakeTarSource(throwingStream);
-                        }
-                    }),
-                    'throwing tar extraction'
-                );
-            }, expectedError);
-        }
-
         test('rejects with an Error when iteration throws a non-Error value', async function () {
             await runWithThrowingStream(function () {
                 throwNonError('boom');

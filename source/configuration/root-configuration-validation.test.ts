@@ -45,7 +45,7 @@ suite('root-config-validation', function () {
 
     test('resolvePackageRoots requires defaultModuleRoot when an implicit package has multiple roots', function () {
         const result = surfaceIssues(
-                packageConfiguration({ roots: { main: { javaScript: 'index.js' }, extra: { javaScript: 'extra.js' } } })
+            packageConfiguration({ roots: { main: { javaScript: 'index.js' }, extra: { javaScript: 'extra.js' } } })
         );
 
         assert.deepStrictEqual(result, [
@@ -55,7 +55,7 @@ suite('root-config-validation', function () {
 
     test('resolvePackageRoots reports an unknown defaultModuleRoot for an implicit package', function () {
         const result = surfaceIssues(
-                packageConfiguration({ roots: { main: { javaScript: 'index.js' } }, defaultModuleRoot: 'missing' })
+            packageConfiguration({ roots: { main: { javaScript: 'index.js' } }, defaultModuleRoot: 'missing' })
         );
 
         assert.deepStrictEqual(result, [ 'Package "package-a" references unknown defaultModuleRoot "missing"' ]);
@@ -77,7 +77,7 @@ suite('root-config-validation', function () {
 
     test('resolvePackageRoots reports duplicate javascript targets across roots', function () {
         const result = surfaceIssues(
-                packageConfiguration({ roots: { a: { javaScript: 'index.js' }, b: { javaScript: 'index.js' } } })
+            packageConfiguration({ roots: { a: { javaScript: 'index.js' }, b: { javaScript: 'index.js' } } })
         );
 
         assert.ok(result.includes('Package "package-a" maps both root "a" and "b" to "index.js"'));
@@ -90,17 +90,17 @@ suite('root-config-validation', function () {
                     roots: { main: { javaScript: 'index.js' } },
                     packageInterface: { modules: [ { root: 'missing', export: '.' } ] }
                 })
-        );
+            );
 
-        assert.ok(
-            result.some(
-                function (issue) {
+            assert.ok(
+                result.some(
+                    function (issue) {
                         return issue.includes('module export "."') &&
                             issue.includes('references unknown root "missing"');
-                }
-            )
-        );
-    });
+                    }
+                )
+            );
+        });
 
         test('resolvePackageRoots reports duplicate explicit export keys', function () {
             const result = surfaceIssues(
@@ -113,12 +113,12 @@ suite('root-config-validation', function () {
                         ]
                     }
                 })
-        );
+            );
 
-        assert.ok(result.some(function (issue) {
-            return issue.includes('duplicate export key "."');
-        }));
-    });
+            assert.ok(result.some(function (issue) {
+                return issue.includes('duplicate export key "."');
+            }));
+        });
 
         test('resolvePackageRoots reports an unused root in explicit mode', function () {
             const result = surfaceIssues(
@@ -126,12 +126,12 @@ suite('root-config-validation', function () {
                     roots: { main: { javaScript: 'index.js' }, unused: { javaScript: 'unused.js' } },
                     packageInterface: { modules: [ { root: 'main', export: '.' } ] }
                 })
-        );
+            );
 
-        assert.ok(result.some(function (issue) {
-            return issue.includes('unused root "unused"');
-        }));
-    });
+            assert.ok(result.some(function (issue) {
+                return issue.includes('unused root "unused"');
+            }));
+        });
 
         test('resolvePackageRoots reports a private root that conflicts with a public export', function () {
             const result = surfaceIssues(
@@ -142,11 +142,11 @@ suite('root-config-validation', function () {
                         privateRoots: [ 'main' ]
                     }
                 })
-        );
+            );
 
-        assert.ok(result.some(function (issue) {
-            return issue.includes('cannot be both public and private');
-        }));
-    });
+            assert.ok(result.some(function (issue) {
+                return issue.includes('cannot be both public and private');
+            }));
+        });
     });
 });

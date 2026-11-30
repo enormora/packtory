@@ -53,8 +53,8 @@ async function runRule(options: RunOptions): Promise<readonly string[]> {
     return await options.rule.run({
         packages: publishedCheckPackages(
             options.bundleNames.map(function (bundleName) {
-            return checkBundle(bundleName, [ 'index.js', 'index.d.ts' ]);
-        }),
+                return checkBundle(bundleName, [ 'index.js', 'index.d.ts' ]);
+            }),
             options.publishedPackages
         ),
         settings: options.settings

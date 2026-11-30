@@ -97,16 +97,19 @@ suite('elimination reuse', function () {
         assert.strictEqual(reused?.input, nextInput);
         assert.strictEqual(reused.bundle, first);
         assert.strictEqual(await eliminator.eliminateBundle(structuredClone(input)), first);
-        assertDeepSubset({ projects, emit }, {
-            projects: { callCount: 1 },
-            emit: {
-                callCount: 3,
-                firstCall: { arguments: emit.secondCall.args },
-                thirdCall: {
-                    arguments: [ 'eliminationCompleted', { perBundle: [ { packageName: 'package' } ] } ]
+        assertDeepSubset(
+            { projects, emit },
+            {
+                projects: { callCount: 1 },
+                emit: {
+                    callCount: 3,
+                    firstCall: { arguments: emit.secondCall.args },
+                    thirdCall: {
+                        arguments: [ 'eliminationCompleted', { perBundle: [ { packageName: 'package' } ] } ]
+                    }
                 }
             }
-        });
+        );
     });
 
     test('preserves the requested generations when reusing analysis results', async function () {

@@ -40,15 +40,15 @@ export type OpenIdentityConnectTokenExchanger = {
     ) => Promise<AuthenticatedRequest['options']>;
 };
 
+function getCacheKey(packageName: string, registrySettings: Readonly<RegistrySettings>): string {
+    return `${resolveRegistryAddress(registrySettings) ?? npmRegistryAddress}::${packageName}`;
+}
+
 export function createOpenIdentityConnectTokenExchanger(
     dependencies: OpenIdentityConnectExchangerDependencies
 ): OpenIdentityConnectTokenExchanger {
     const { fetch: fetchImplementation, clock, resolveIdentifierToken } = dependencies;
     const cache = new Map<string, OpenIdentityConnectExchangeToken>();
-
-    function getCacheKey(packageName: string, registrySettings: Readonly<RegistrySettings>): string {
-        return `${resolveRegistryAddress(registrySettings) ?? npmRegistryAddress}::${packageName}`;
-    }
 
     function readCachedToken(cacheKey: string): string | undefined {
         const cachedToken = cache.get(cacheKey);

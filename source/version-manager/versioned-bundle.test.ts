@@ -88,14 +88,14 @@ suite('versioned-bundle', function () {
     });
 
     test('buildVersionedBundle() groups bundle dependencies and peer dependencies by package name', function () {
+        const linkedBundleDependencies = new Map([
+            [ 'bundle-dependency', createReferencedDependency('bundle-dependency') ],
+            [ 'peer-dependency', createReferencedDependency('peer-dependency') ]
+        ]);
+        const bundle = createAnalyzedBundle({ linkedBundleDependencies });
         const { bundle: result } = buildVersionedBundle(
             buildOptions({
-                bundle: createAnalyzedBundle({
-                    linkedBundleDependencies: new Map([
-                        [ 'bundle-dependency', createReferencedDependency('bundle-dependency') ],
-                        [ 'peer-dependency', createReferencedDependency('peer-dependency') ]
-                    ])
-                }),
+                bundle,
                 bundleDependencies: [
                     versionedBundle({
                         name: 'bundle-dependency',
@@ -163,10 +163,10 @@ suite('versioned-bundle', function () {
         assert.strictEqual(rootReads, 1);
         assertCommandLineInterfaceMainFile(result);
         const { exportsField, executableField } = result;
-        assert.deepStrictEqual({ exportsField, executableField }, {
-            exportsField: { '.': { import: './cli.js' } },
-            executableField: { 'package-a': './cli.js' }
-        });
+        assert.deepStrictEqual(
+            { exportsField, executableField },
+            { exportsField: { '.': { import: './cli.js' } }, executableField: { 'package-a': './cli.js' } }
+        );
     });
 
     test('buildVersionedBundle() throws when an implicit surface references an unknown defaultModuleRoot', function () {
@@ -199,15 +199,12 @@ suite('versioned-bundle', function () {
     });
 
     test('buildVersionedBundle() exposes the imports field for surviving #imports specifiers', function () {
+        const contents = [ analyzedBundleResource('/source/index.js', {
+            content: 'export { foo } from "#foo";\n'
+        }) ];
         const { bundle: result } = buildVersionedBundle(
             buildOptions({
-                bundle: createAnalyzedBundle({
-                    contents: [
-                        analyzedBundleResource('/source/index.js', {
-                            content: 'export { foo } from "#foo";\n'
-                        })
-                    ]
-                }),
+                bundle: createAnalyzedBundle({ contents }),
                 mainPackageManifest: { type: 'module', imports: { '#foo': './source/foo.js' } }
             })
         );

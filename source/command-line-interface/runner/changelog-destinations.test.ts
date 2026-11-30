@@ -197,10 +197,10 @@ suite('changelog-destinations', function () {
                                 }
                             ]
                         },
-                        packages: [ { name: 'package-a', sourcesFolder: 'source' }, {
-                            name: 'package-b',
-                            sourcesFolder: 'source/package-b'
-                        } ]
+                        packages: [
+                            { name: 'package-a', sourcesFolder: 'source' },
+                            { name: 'package-b', sourcesFolder: 'source/package-b' }
+                        ]
                     })
                 ),
                 [ 'packages/package-a/CHANGELOG.md', 'packages/package-b/CHANGELOG.md' ]
@@ -327,9 +327,9 @@ suite('changelog-destinations', function () {
             const fileManager = createFakeFileManager();
             const configuration = parseValidConfiguration({
                 commonPackageSettings: { sourcesFolder: 'source', mainPackageManifest: { type: 'module' } },
-                    changelog: { outputs: [ { kind: 'package-file', path: 'CHANGELOG.md' } ] },
+                changelog: { outputs: [ { kind: 'package-file', path: 'CHANGELOG.md' } ] },
                 packages: [ { name: 'package-a', roots: { main: { javaScript: 'index.js' } } } ]
-        });
+            });
             if (configuration === undefined) {
                 assert.fail('Expected valid changelog configuration');
             }

@@ -142,7 +142,7 @@ suite('content-collection', function () {
             const artifactContents = collectArtifactContents(
                 bundle({
                     contents: [ contentEntry('nested/./cli.js', '#!/usr/bin/env node') ],
-                        executableField: { 'package-a': './nested/./cli.js' }
+                    executableField: { 'package-a': './nested/./cli.js' }
                 }),
                 undefined,
                 []

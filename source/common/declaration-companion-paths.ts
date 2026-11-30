@@ -2,7 +2,7 @@ import { map } from 'remeda';
 
 const declarationCompanionExtensions = [ '.d.cts', '.d.mts', '.d.ts' ] as const;
 
-type DeclarationExtension = (typeof declarationCompanionExtensions)[number];
+type DeclarationExtension = typeof declarationCompanionExtensions[number];
 
 export type DeclarationCompanionPath = `${string}${DeclarationExtension}`;
 

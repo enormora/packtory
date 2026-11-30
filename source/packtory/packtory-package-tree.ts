@@ -37,7 +37,7 @@ function inspectTreePackage(
 ): readonly ArtifactEntry[] {
     const version = '0.0.0';
     const { analyzedBundle, resolveOptions } = target;
-    const substitutionPublicModuleSourcePaths = publicModuleUsage.get(target.resolveOptions.name);
+    const substitutionPublicModuleSourcePaths = publicModuleUsage.get(resolveOptions.name);
     const versionedBundle = dependencies.versionManager.addVersion({
         bundle: analyzedBundle,
         version,

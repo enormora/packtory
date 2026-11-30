@@ -9,12 +9,12 @@ import { createExportGraphModules, type ExportGraphModules, type GraphModule } f
 
 function moduleAnalysis(): ModuleGraphAnalysis {
     const files = multiFileBindingsFor([
-            {
-                filePath: 'index.js',
-                content:
-                    'import {Value} from "./library.js";import * as object from "./library.js";export * as ns from "./library.js";'
-            },
-            { filePath: 'library.js', content: 'export const Value=42;export const Other=13;' }
+        {
+            filePath: 'index.js',
+            content:
+                'import {Value} from "./library.js";import * as object from "./library.js";export * as ns from "./library.js";'
+        },
+        { filePath: 'library.js', content: 'export const Value=42;export const Other=13;' }
     ]);
     return createModuleGraphAnalysis({
         files: classifyReachabilityFixture(files),

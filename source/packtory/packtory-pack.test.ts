@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import { Result } from 'true-myth';
+import type { PublishedPackageManifest } from '../published-package/published-package.ts';
 import { vendorMaterializerFailureType } from '../vendor-materializer/vendor-materializer.ts';
 import { createFakeFileManager } from '../test-libraries/fake-file-manager.ts';
 import {
@@ -34,7 +35,7 @@ async function runVendoredPackage(fixture: CreatedDependencies): ReturnType<Retu
     );
 }
 
-async function runVendoredPackageWithManifest(manifest: Parameters<typeof packBundle>[0]): Promise<{
+async function runVendoredPackageWithManifest(manifest: PublishedPackageManifest): Promise<{
     readonly fixture: CreatedDependencies;
     readonly result: Awaited<ReturnType<ReturnType<typeof createRunPackValidated>>>;
 }> {

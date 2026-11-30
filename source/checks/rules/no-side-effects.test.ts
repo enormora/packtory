@@ -53,7 +53,7 @@ function consentMap(
 }
 
 async function runWithInitializationSideEffect(
-    settings: NoSideEffectsRunInput['settings'],
+    settings: Readonly<NoSideEffectsRunInput['settings']>,
     perPackageSettings: ReadonlyMap<string, PackageChecksSettings>
 ): Promise<readonly string[]> {
     return await noSideEffectsRule.run({

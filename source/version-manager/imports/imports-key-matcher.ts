@@ -18,15 +18,17 @@ function matchesImportPattern(specifier: string, key: string): boolean {
 type ImportEntry = readonly [string, ImportsField[string]];
 
 export function findMatchingImportEntry(specifier: string, importsField: ImportsField): ImportEntry | undefined {
-    let longestMatch: ImportEntry | undefined;
+    let longestMatch: ImportEntry | null = null;
+    let longestMatchLength = 0;
     for (const entry of Object.entries(importsField)) {
         const [ key ] = entry;
         if (key === specifier) {
             return entry;
         }
-        if (matchesImportPattern(specifier, key) && (longestMatch === undefined || key.length > longestMatch[0].length)) {
+        if (key.length > longestMatchLength && matchesImportPattern(specifier, key)) {
             longestMatch = entry;
+            longestMatchLength = key.length;
         }
     }
-    return longestMatch;
+    return longestMatch ?? undefined;
 }

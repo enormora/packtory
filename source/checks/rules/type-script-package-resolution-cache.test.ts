@@ -31,9 +31,13 @@ type DiagnosticFixture = {
     readonly validate: PackageResolutionAnalyzer;
 };
 function diagnosticFixture(storage: AnalysisStorage): DiagnosticFixture {
-    const checkPackage = fake.resolves(analyzedPackageResolution('example', [ '.' ], [
-        { kind: 'NoResolution', entrypoint: '.', resolutionKind: 'bundler' }
-    ]));
+    const checkPackage = fake.resolves(
+        analyzedPackageResolution(
+            'example',
+            [ '.' ],
+            [ { kind: 'NoResolution', entrypoint: '.', resolutionKind: 'bundler' } ]
+        )
+    );
     return {
         checkPackage,
         published: checkPublishedPackage('example', '{"name":"example"}', {

@@ -191,7 +191,7 @@ suite('substitute-bundles', function () {
                 const scenario = createSubstitutionScenario(importCount, replacementFlags);
                 const graph = createSubstitutionGraph(scenario.importPaths);
                 const substituted = substituteDependencies(graph, scenario.bundleDependencies, []);
-                    const result = substituted.flatten([ '/entry.js' ], noCompanionRoots);
+                const result = substituted.flatten([ '/entry.js' ], noCompanionRoots);
 
                 assertSubstitutionResult({ result, ...scenario });
             }

@@ -196,8 +196,8 @@ function javaScriptPackageImportSource(packageFiles: readonly PackageFile[]): st
 
 function moduleSpecifiersIn(sourceFile: DeclarationSourceFile): readonly string[] {
     const specifiers = sourceFile.getImportDeclarations().map(function (declaration) {
-            return declaration.getModuleSpecifierValue();
-        });
+        return declaration.getModuleSpecifierValue();
+    });
     for (const declaration of sourceFile.getExportDeclarations()) {
         const specifier = declaration.getModuleSpecifierValue();
         if (specifier !== undefined) {

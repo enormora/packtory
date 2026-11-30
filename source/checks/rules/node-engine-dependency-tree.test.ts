@@ -177,12 +177,10 @@ suite('node-engine dependency tree', function () {
                 Array.of<string>()
             )
         });
+        const sibling = enginePackage(analyzedBundle({ name: 'sibling' }), {}, '/sibling/source');
         const issues = await rule.run({
             ...input,
-            packages: new Map([
-                ...input.packages,
-                [ 'sibling', enginePackage(analyzedBundle({ name: 'sibling' }), {}, '/sibling/source') ]
-            ])
+            packages: new Map([ ...input.packages, [ 'sibling', sibling ] ])
         });
         assert.deepStrictEqual(issues, [
             'Package "root" failed Node engine compatibility via root -> sibling: ' +

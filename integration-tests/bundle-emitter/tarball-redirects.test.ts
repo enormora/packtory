@@ -42,8 +42,8 @@ suite('registry tarball redirects', function () {
                 `${registryAddress}start`,
                 emptyIntegrity,
                 {
-                registryAddress,
-                authentication: { type: 'basic', username: 'reader', password: 'secret' }
+                    registryAddress,
+                    authentication: { type: 'basic', username: 'reader', password: 'secret' }
                 }
             );
             assert.deepStrictEqual(artifact, Buffer.from('artifact'));

@@ -91,13 +91,10 @@ suite('no-unexposed-executables', function () {
     });
 
     test('does not report when check settings are absent', async function () {
-        const issues = await noUnexposedExecutablesRule.run({
-            packages: publishedCheckPackages(
-                [ packageBundle('package', [ packagedFile('/repo/source/hidden.js', 'hidden.js', true) ]) ],
-                publishedPackages([ publishedPackage('package', undefined) ])
-            ),
-            settings: undefined
-        });
+        const bundle = packageBundle('package', [ packagedFile('/repo/source/hidden.js', 'hidden.js', true) ]);
+        const published = publishedPackages([ publishedPackage('package', undefined) ]);
+        const packages = publishedCheckPackages([ bundle ], published);
+        const issues = await noUnexposedExecutablesRule.run({ packages, settings: undefined });
 
         assert.deepStrictEqual(issues, []);
     });
