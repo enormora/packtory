@@ -111,8 +111,7 @@ suite('scheduler', function () {
             { name: 'package-a', roots: { main: { javaScript: 'entry.js' } }, bundleDependencies: [ 'dependency' ] }
         ]);
         const { snapshots, configurations, createOptions, execute } = createPackageExecutionSnapshots();
-        const result = await scheduler.runForEachScheduledPackage({
-            mode: 'dependent',
+        const result = await scheduler.runDependencySchedule({
             dependencyScope: 'direct',
             emitScheduledEvents: true,
             configuration,
@@ -141,11 +140,10 @@ suite('scheduler', function () {
         ]);
     });
 
-    test('runForEachScheduledPackage() reports independent package completion without scheduling events', async function () {
+    test('runIndependentSchedule() reports independent package completion without scheduling events', async function () {
         const { scheduler, emit } = createTestScheduler();
 
-        const result = await scheduler.runForEachScheduledPackage({
-            mode: 'independent',
+        const result = await scheduler.runIndependentSchedule({
             packageGenerations: [ [ 'package-a' ] ],
             packageName(packageName: string) {
                 return packageName;
@@ -171,7 +169,7 @@ suite('scheduler', function () {
         ]);
     });
 
-    test('runForEachScheduledPackage() returns succeeded results from previous and current generations when a package fails', async function () {
+    test('runDependencySchedule() returns succeeded results from previous and current generations when a package fails', async function () {
         const { scheduler, emit } = createTestScheduler();
         const execute = fake(async function (context: PackageNameResult) {
             if (context.packageName === 'package-b') {
@@ -186,8 +184,7 @@ suite('scheduler', function () {
             { name: 'package-a', roots: { main: { javaScript: 'package-a.js' } }, bundleDependencies: [ 'root' ] },
             { name: 'package-b', roots: { main: { javaScript: 'package-b.js' } }, bundleDependencies: [ 'root' ] }
         ]);
-        const result = await scheduler.runForEachScheduledPackage({
-            mode: 'dependent',
+        const result = await scheduler.runDependencySchedule({
             dependencyScope: 'closure',
             emitScheduledEvents: true,
             configuration,
@@ -245,7 +242,7 @@ suite('scheduler', function () {
         );
     });
 
-    test('runForEachScheduledPackage() reports every later generation as skipped after a failure', async function () {
+    test('runDependencySchedule() reports every later generation as skipped after a failure', async function () {
         const { scheduler, emit } = createTestScheduler();
         const executed: string[] = [];
         const configuration = createValidatedConfiguration([
@@ -266,8 +263,7 @@ suite('scheduler', function () {
         ]);
         const failure = new Error('publication failed');
 
-        const result = await scheduler.runForEachScheduledPackage({
-            mode: 'dependent',
+        const result = await scheduler.runDependencySchedule({
             dependencyScope: 'closure',
             configuration,
             packageGenerations: configuration.dependencyTopology.generations,
@@ -327,15 +323,14 @@ suite('scheduler', function () {
         );
     });
 
-    test('runForEachScheduledPackage() converts non-Error throws into an unknown error event', async function () {
+    test('runDependencySchedule() converts non-Error throws into an unknown error event', async function () {
         const { scheduler, emit } = createTestScheduler();
 
         const configuration = createValidatedConfiguration([ {
             name: 'package-a',
             roots: { main: { javaScript: 'entry.js' } }
         } ]);
-        const result = await scheduler.runForEachScheduledPackage({
-            mode: 'dependent',
+        const result = await scheduler.runDependencySchedule({
             dependencyScope: 'closure',
             emitScheduledEvents: true,
             configuration,

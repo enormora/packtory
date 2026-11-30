@@ -28,6 +28,9 @@ export async function resolvedPackageScheduleFixture(
     assert.ok(linked.isOk, 'Expected a completed resolution');
     return analyzeResolvedSchedule({
         deadCodeEliminator: {
+            eliminateEmptySchedule() {
+                return [];
+            },
             async eliminateGenerations(generations) {
                 return mapDependencyGenerations(generations, function (input) {
                     return { input, bundle: analyze(input.bundle.name) };

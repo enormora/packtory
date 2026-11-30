@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { groupBy, hasAtLeast, map } from 'remeda';
 import { Result } from 'true-myth';
 import type { PackageConfiguration } from '../configuration/configuration.ts';
@@ -8,6 +9,7 @@ import {
 } from '../packtory/options/bundle-dependency-resolution.ts';
 import { optionsForScheduledEntry, type DependentOperation } from '../packtory/schedule-execution.ts';
 import type {
+    CompletedScheduleResult,
     PackageGenerations,
     ScheduledResult,
     Scheduler as PackageScheduler
@@ -109,12 +111,12 @@ export function createIteratingScheduler(
     >(
         input: DependentOperation<TResult, TNext, TOptions, TConfiguration, TEntry, TDependencies>,
         bindSchedule: () => PackageGenerations<ScheduledEntry<TEntry, NoInfer<TNext>, NoInfer<TDependencies>>>
-    ): Promise<ScheduledResult<TResult>> {
+    ): Promise<CompletedScheduleResult<TResult>> {
         if (capture !== undefined) {
             Object.assign(capture, { emitScheduledEvents: input.emitScheduledEvents });
         }
         const generations = bindSchedule();
-        return iterate(generations, function ({ packagePlan: { packageConfiguration } }) {
+        const outcome = await iterate(generations, function ({ packagePlan: { packageConfiguration } }) {
             return packageConfiguration.name;
         }, async function (scheduled) {
             const packageName = scheduled.packagePlan.packageConfiguration.name;
@@ -127,22 +129,27 @@ export function createIteratingScheduler(
             recordCapturedEvent(capture, event);
             return result;
         });
+        if (outcome.isErr) {
+            return Result.err(outcome.error);
+        }
+        assert.ok(hasAtLeast(outcome.value, 1), 'Expected at least one scheduled package');
+        return Result.ok(outcome.value);
     }
 
     return {
-        async runForEachScheduledPackage(input) {
-            if (input.mode === 'independent') {
-                return iterate(input.packageGenerations, input.packageName, async function (entry) {
-                    const result = await input.execute(entry);
-                    const event = input.createProgressEvent?.({
-                        packageName: input.packageName(entry),
-                        result,
-                        options: entry
-                    });
-                    recordCapturedEvent(capture, event);
-                    return result;
+        async runIndependentSchedule(input) {
+            return iterate(input.packageGenerations, input.packageName, async function (entry) {
+                const result = await input.execute(entry);
+                const event = input.createProgressEvent?.({
+                    packageName: input.packageName(entry),
+                    result,
+                    options: entry
                 });
-            }
+                recordCapturedEvent(capture, event);
+                return result;
+            });
+        },
+        async runDependencySchedule(input) {
             if (input.dependencyScope === 'direct') {
                 return iterateDependent(input, function () {
                     return bindValidatedDirectSchedule(input.configuration.dependencyTopology);

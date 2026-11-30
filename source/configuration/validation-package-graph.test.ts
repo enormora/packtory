@@ -1,7 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { Result } from 'true-myth';
-import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import {
     type ConfigurationInput,
     expectCyclicError,
@@ -81,11 +80,10 @@ suite('validation package graph', function () {
         }));
 
         assert.ok(result.isOk);
-        const scheduled = result.value.packageGenerations[0]?.[0];
-        assertDefined(scheduled, 'Expected an explicit package in the first generation');
+        const scheduled = result.value.packageGenerations[0][0];
         assert.deepStrictEqual(scheduled.surface, { mode: 'explicit', packageInterface });
         assert.strictEqual(Object.hasOwn(scheduled, 'packageInterface'), false);
-        assert.deepStrictEqual(result.value.packtoryConfiguration.packages[0]?.packageInterface, packageInterface);
+        assert.deepStrictEqual(result.value.packtoryConfiguration.packages[0].packageInterface, packageInterface);
     });
 
     test('schedules the bundle dependency closure in declaration order without duplicates', function () {

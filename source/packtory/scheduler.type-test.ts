@@ -3,27 +3,31 @@ import type { ValidConfigurationWithoutRegistryResult } from '../configuration/v
 import type { PartialError } from './operation-failures.ts';
 import type { createResolveAndLinkAllValidated } from './packtory-resolve.ts';
 import type { AnalyzedSchedule } from './stages/package-analysis-stage.ts';
-import type { ScheduledResult, Scheduler as PackageScheduler } from './scheduler.ts';
+import type { CompletedScheduleResult, ScheduledResult, Scheduler as PackageScheduler } from './scheduler.ts';
 
-type ScheduleInput = Parameters<PackageScheduler['runForEachScheduledPackage']>[0];
-type IndependentSchedule = Extract<ScheduleInput, { readonly mode: 'independent'; }>;
-type DependentSchedule = Extract<ScheduleInput, { readonly mode: 'dependent'; }>;
+type IndependentSchedule = Parameters<PackageScheduler['runIndependentSchedule']>[0];
+type DependentSchedule = Parameters<PackageScheduler['runDependencySchedule']>[0];
 
 describe('scheduler invariants', function () {
     test('a partial result must contain at least one failure', function () {
         expect<PartialError<unknown>['failures']>().type.not.toBeAssignableFrom<readonly []>();
     });
 
-    test('validated package schedules contain only non-empty generations', function () {
-        type Generation = ValidConfigurationWithoutRegistryResult['packageGenerations'][number];
+    test('validated package schedules contain at least one nonempty generation', function () {
+        type Generations = ValidConfigurationWithoutRegistryResult['packageGenerations'];
+        type Generation = Generations[0];
 
+        expect<Generations>().type.not.toBeAssignableFrom<readonly []>();
         expect<Generation>().type.not.toBeAssignableFrom<readonly []>();
         expect<Generation[0]>().type.not.toBeAssignableFrom<undefined>();
     });
 
     test('scheduler results preserve generation boundaries on success and failure', function () {
         type Success = Extract<ScheduledResult<string>, { readonly isOk: true; }>;
+        type Completed = Extract<CompletedScheduleResult<string>, { readonly isOk: true; }>;
         type Failure = Extract<ScheduledResult<string>, { readonly isErr: true; }>;
+        expect<Completed['value']>().type.not.toBeAssignableFrom<readonly []>();
+        expect<Failure['error']['succeededGenerations']>().type.toBeAssignableFrom<readonly []>();
         expect<Success['value']>().type.toBe<readonly (readonly [string, ...string[]])[]>();
         expect<Success['value']>().type.not.toBeAssignableFrom<readonly [readonly []]>();
         expect<IndependentSchedule['packageGenerations']>().type.not.toBeAssignableFrom<readonly [readonly []]>();
@@ -84,6 +88,7 @@ describe('scheduler invariants', function () {
         expect<Schedule>().type.not.toBeAssignableFrom<Generations>();
         expect<Schedule>().type.not.toBeAssignableFrom<AnalyzedSchedule>();
         expect<Generations>().type.not.toBeAssignableFrom<readonly Package[]>();
+        expect<Generations>().type.not.toBeAssignableFrom<readonly []>();
         expect<keyof Package>().type.not.toBeAssignableFrom<'generationIndex' | 'packageConfiguration'>();
     });
 });

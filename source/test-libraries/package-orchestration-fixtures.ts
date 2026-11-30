@@ -115,7 +115,7 @@ export type PacktoryUnderTest = {
     readonly tryBuildAndPublish: SinonSpy;
     readonly buildAndPublish: SinonSpy;
     readonly scheduler: {
-        readonly runForEachScheduledPackage: SinonSpy;
+        readonly runDependencySchedule: SinonSpy;
     };
     readonly progressBroadcaster: TestProgressBroadcasterFixture;
 };
@@ -170,7 +170,7 @@ export function createPacktoryUnderTest(overrides: PacktoryFactoryOverrides = {}
     const buildAndPublish = fallback(overrides.buildAndPublish, createBuildAndPublishSpy());
     const progressBroadcaster = createTestProgressBroadcaster();
     const scheduler = createScheduler({ progressBroadcastProvider: progressBroadcaster.provider });
-    const runForEachScheduledPackage = fake();
+    const runDependencySchedule = fake();
     const packageProcessor: TestPackageProcessor = {
         resolveAndLink,
         resolveAndLinkWithPromotedDeclarationCompanions: resolveAndLink,
@@ -190,10 +190,11 @@ export function createPacktoryUnderTest(overrides: PacktoryFactoryOverrides = {}
             inspectSymbols: createTestEliminator().inspectSymbolGenerations,
             packageProcessor,
             scheduler: {
-                async runForEachScheduledPackage(input) {
-                    runForEachScheduledPackage(input);
-                    return scheduler.runForEachScheduledPackage(input);
-                }
+                async runDependencySchedule(input) {
+                    runDependencySchedule(input);
+                    return scheduler.runDependencySchedule(input);
+                },
+                runIndependentSchedule: scheduler.runIndependentSchedule
             },
             deadCodeEliminator: fallback(overrides.deadCodeEliminator, createTestEliminator()),
             progressBroadcaster,
@@ -244,13 +245,16 @@ export function createPacktoryUnderTest(overrides: PacktoryFactoryOverrides = {}
         resolveAndLink,
         tryBuildAndPublish,
         buildAndPublish,
-        scheduler: { runForEachScheduledPackage },
+        scheduler: { runDependencySchedule },
         progressBroadcaster
     };
 }
 
 export function createPureSideEffectsEliminator(): TestDeadCodeEliminator {
     return {
+        eliminateEmptySchedule() {
+            return [];
+        },
         async eliminateGenerations(generations) {
             return mapDependencyGenerations(generations, function (input) {
                 return {

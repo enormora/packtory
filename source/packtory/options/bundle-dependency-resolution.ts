@@ -1,4 +1,3 @@
-import { map } from 'remeda';
 import type { PackageForBuild } from '../../configuration/configuration.ts';
 import type {
     PackageDependencyPlan,
@@ -6,7 +5,7 @@ import type {
     PackageDependencyTopology,
     PackageWithPlan
 } from '../../configuration/package-graph-builder.ts';
-import type { DependencyGenerations } from '../../directed-graph/graph.ts';
+import { mapDependencyGenerations, type NonEmptyDependencyGenerations } from '../../directed-graph/graph.ts';
 
 export type ResolvedBundleDependencies<TBundle> = {
     readonly bundleDependencies: readonly TBundle[];
@@ -71,10 +70,10 @@ function bindCompletedDependencyGroups<TBundle>(
 }
 
 function bindKnownSchedule<TRow extends PackageWithPlan, TEntry, TBundle, TDependencies>(
-    generations: DependencyGenerations<TRow>,
+    generations: NonEmptyDependencyGenerations<TRow>,
     selectEntry: (row: TRow) => TEntry,
     bindGroups: BindDependencyGroups<TBundle, TDependencies>
-): DependencyGenerations<ScheduledEntry<TEntry, TBundle, TDependencies>> {
+): NonEmptyDependencyGenerations<ScheduledEntry<TEntry, TBundle, TDependencies>> {
     const receiversBySource = new Map<PackageDependencySource, ReceiveDependency<TBundle>[]>();
     function receiversFor(source: PackageDependencySource): ReceiveDependency<TBundle>[] {
         const known = receiversBySource.get(source);
@@ -86,31 +85,29 @@ function bindKnownSchedule<TRow extends PackageWithPlan, TEntry, TBundle, TDepen
         return receivers;
     }
 
-    return generations.map(function (generation) {
-        return map(generation, function (row): ScheduledEntry<TEntry, TBundle, TDependencies> {
-            const { packagePlan } = row;
-            const { source } = packagePlan;
-            const receivers = receiversFor(source);
-            const completedDependencies = bindGroups(function (group) {
-                return bindDependencyGroup(packagePlan[group], receiversFor);
-            });
-            return {
-                entry: selectEntry(row),
-                packagePlan,
-                completedDependencies,
-                complete(bundle) {
-                    for (const receive of receivers) {
-                        receive(bundle);
-                    }
-                }
-            };
+    return mapDependencyGenerations(generations, function (row): ScheduledEntry<TEntry, TBundle, TDependencies> {
+        const { packagePlan } = row;
+        const { source } = packagePlan;
+        const receivers = receiversFor(source);
+        const completedDependencies = bindGroups(function (group) {
+            return bindDependencyGroup(packagePlan[group], receiversFor);
         });
+        return {
+            entry: selectEntry(row),
+            packagePlan,
+            completedDependencies,
+            complete(bundle) {
+                for (const receive of receivers) {
+                    receive(bundle);
+                }
+            }
+        };
     });
 }
 
 export function bindValidatedDirectSchedule<TBundle>(
     topology: PackageDependencyTopology
-): DependencyGenerations<ScheduledEntry<PackageForBuild, TBundle, ResolvedBundleDependencies<TBundle>>> {
+): NonEmptyDependencyGenerations<ScheduledEntry<PackageForBuild, TBundle, ResolvedBundleDependencies<TBundle>>> {
     return bindKnownSchedule<
         PackageWithPlan,
         PackageForBuild,
@@ -126,8 +123,8 @@ export function bindValidatedDirectSchedule<TBundle>(
 }
 
 export function bindPublicationDependencySchedule<TEntry extends PackageWithPlan, TBundle>(
-    generations: DependencyGenerations<TEntry>
-): DependencyGenerations<ScheduledEntry<TEntry, TBundle, CompletedBundleDependencies<TBundle>>> {
+    generations: NonEmptyDependencyGenerations<TEntry>
+): NonEmptyDependencyGenerations<ScheduledEntry<TEntry, TBundle, CompletedBundleDependencies<TBundle>>> {
     return bindKnownSchedule<TEntry, TEntry, TBundle, CompletedBundleDependencies<TBundle>>(
         generations,
         function (entry) {

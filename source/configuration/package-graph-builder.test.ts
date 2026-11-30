@@ -18,11 +18,11 @@ function packageWith(name: string, bundleDependencies: readonly string[]): Packa
 }
 
 suite('package-graph-builder', function () {
-    test('returns no generations when no packages are provided', function () {
+    test('rejects an empty package roster', function () {
         const result = bindPackageDependencies<PackageBeforeScheduling>([]).andThen(schedulePackageGenerations);
 
-        assert.ok(result.isOk);
-        assert.deepStrictEqual(result.value.packageGenerations, []);
+        assert.ok(result.isErr);
+        assert.deepStrictEqual(result.error, [ 'A package schedule requires at least one package' ]);
     });
 
     test('schedules independent packages together and dependency consumers later', function () {
@@ -42,7 +42,6 @@ suite('package-graph-builder', function () {
             [ { name: 'consumer', bundleDependencyClosureNames: [ 'dependency' ] } ]
         ]);
         const [ prerequisites, consumers ] = result.value.dependencyTopology.generations;
-        assertDefined(prerequisites);
         assertDefined(consumers);
         assert.strictEqual(consumers[0].packagePlan.bundleDependencies[0], prerequisites[0].packagePlan.source);
     });

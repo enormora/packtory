@@ -72,6 +72,9 @@ function failingPackageProcessor(error: Error): PackageProcessor {
 
 function deadCodeEliminator(state: AnalyzedBundleState): DeadCodeEliminator {
     return {
+        eliminateEmptySchedule() {
+            return [];
+        },
         async eliminateGenerations(generations) {
             return mapDependencyGenerations(generations, function (input) {
                 return {

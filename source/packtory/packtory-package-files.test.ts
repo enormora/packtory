@@ -50,6 +50,9 @@ suite('packtory package files', function () {
         const { packtory } = createPacktoryUnderTest({
             resolveAndLink: fake.resolves(bundle),
             deadCodeEliminator: {
+                eliminateEmptySchedule() {
+                    return [];
+                },
                 async eliminateGenerations(generations) {
                     return mapDependencyGenerations(generations, function (input) {
                         return { input, bundle: { ...input.bundle, contents: [ leaf ], sideEffectsField: false } };

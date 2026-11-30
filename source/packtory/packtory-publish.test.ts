@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { Result } from 'true-myth';
 import {
-    emptyScheduler,
+    unusedScheduler,
     failingScheduler,
     stubPackageProcessor,
     stubProgressBroadcaster
@@ -17,7 +17,7 @@ import { createRunBuildAndPublishValidated } from './packtory-publish.ts';
 function happyDependencies(): PublishStageDependencies {
     return {
         packageProcessor: stubPackageProcessor,
-        scheduler: emptyScheduler,
+        scheduler: unusedScheduler,
         progressBroadcaster: stubProgressBroadcaster,
         repositoryFolder: '/'
     };

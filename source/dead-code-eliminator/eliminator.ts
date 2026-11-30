@@ -88,9 +88,9 @@ export function createDeadCodeEliminator(dependencies: DeadCodeEliminatorDepende
         previous = identity === null ? null : { identity, outputs };
     }
 
-    function eliminateNonEmptyGenerations<TInput extends EliminationInput>(
+    async function eliminateGenerations<TInput extends EliminationInput>(
         generations: NonEmptyDependencyGenerations<TInput>
-    ): NonEmptyDependencyGenerations<BundleAnalysis<TInput>> {
+    ): Promise<NonEmptyDependencyGenerations<BundleAnalysis<TInput>>> {
         const identity = trace === undefined ? eliminationInputIdentity(generations) : null;
         const cached = cachedOutputs(identity);
         if (cached !== undefined) {
@@ -113,17 +113,18 @@ export function createDeadCodeEliminator(dependencies: DeadCodeEliminatorDepende
         return analyzed;
     }
 
-    const eliminateGenerations: DeadCodeEliminator['eliminateGenerations'] = async function (generations) {
-        if (hasAtLeast(generations, 1)) {
-            return eliminateNonEmptyGenerations(generations);
-        }
+    function eliminateEmptySchedule(): readonly [] {
         maybeEmitElimination(progressBroadcaster, []);
         previous = null;
         return [];
-    };
+    }
 
     const eliminateWithInputs: InspectableDeadCodeEliminator['eliminateWithInputs'] = async function (inputs) {
-        const analyzed = await eliminateGenerations(singletonGenerations(inputs));
+        const generations = singletonGenerations(inputs);
+        if (!hasAtLeast(generations, 1)) {
+            return eliminateEmptySchedule();
+        }
+        const analyzed = await eliminateGenerations(generations);
         return analyzed.flat();
     };
 
@@ -170,10 +171,12 @@ export function createDeadCodeEliminator(dependencies: DeadCodeEliminatorDepende
 
     return {
         async eliminateBundle(input) {
-            return eliminateNonEmptyGenerations([ [ input ] ])[0][0].bundle;
+            const analyzed = await eliminateGenerations([ [ input ] ]);
+            return analyzed[0][0].bundle;
         },
         eliminateWithInputs,
         eliminateGenerations,
+        eliminateEmptySchedule,
         inspectSymbolGenerations,
         async eliminate(inputs) {
             const analyzed = await eliminateWithInputs(inputs);
@@ -182,7 +185,12 @@ export function createDeadCodeEliminator(dependencies: DeadCodeEliminatorDepende
             });
         },
         async inspectSymbols(inputs) {
-            const inspected = await inspectSymbolGenerations(singletonGenerations(inputs));
+            const generations = singletonGenerations(inputs);
+            if (!hasAtLeast(generations, 1)) {
+                maybeEmitElimination(progressBroadcaster, []);
+                return [];
+            }
+            const inspected = await inspectSymbolGenerations(generations);
             return inspected.flat();
         }
     };

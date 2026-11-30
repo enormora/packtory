@@ -4,7 +4,7 @@ import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
 import { validConfigurationFixture } from '../test-libraries/configuration-fixtures.ts';
 import {
     emptyDeadCodeEliminator,
-    emptyScheduler,
+    unusedScheduler,
     failingScheduler,
     stubPackageProcessor,
     stubProgressBroadcaster
@@ -18,7 +18,7 @@ function happyDependencies(): CheckDependencies {
         },
         deadCodeEliminator: emptyDeadCodeEliminator,
         packageProcessor: stubPackageProcessor,
-        scheduler: emptyScheduler,
+        scheduler: unusedScheduler,
         progressBroadcaster: stubProgressBroadcaster,
         async runChecks() {
             return [];

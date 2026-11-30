@@ -2,7 +2,7 @@ import { hasAtLeast, identity, map } from 'remeda';
 import { Result } from 'true-myth';
 import type { PackageWithPlan } from '../configuration/package-graph-builder.ts';
 import type { ValidatedConfiguration } from '../configuration/validation.ts';
-import type { DependencyGenerations } from '../directed-graph/graph.ts';
+import type { DependencyGenerations, NonEmptyDependencyGenerations } from '../directed-graph/graph.ts';
 import type { ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
 import type { PackageConfiguration, PackageForBuild } from '../configuration/configuration.ts';
 import type { PartialError, SkippedPackage } from './operation-failures.ts';
@@ -16,6 +16,7 @@ import {
 import { optionsForScheduledEntry, type DependentOperation, type PackageExecution } from './schedule-execution.ts';
 
 export type PackageGenerations<T> = DependencyGenerations<T>;
+export type NonEmptyPackageGenerations<T> = NonEmptyDependencyGenerations<T>;
 type PackageGeneration<T> = PackageGenerations<T>[number];
 
 type ScheduledFailure<T> = Pick<PartialError<T>, 'failures' | 'skipped'> & {
@@ -28,6 +29,7 @@ type FailedGeneration<TResult> = {
 };
 
 export type ScheduledResult<T> = Result<PackageGenerations<T>, ScheduledFailure<T>>;
+export type CompletedScheduleResult<T> = Result<NonEmptyDependencyGenerations<T>, ScheduledFailure<T>>;
 export type FlattenedScheduledResult<T> = Result<readonly T[], PartialError<T>>;
 
 export function flattenScheduledResult<T>(scheduled: ScheduledResult<T>): FlattenedScheduledResult<T> {
@@ -41,14 +43,17 @@ export function flattenScheduledResult<T>(scheduled: ScheduledResult<T>): Flatte
 }
 
 export type Scheduler = {
-    runForEachScheduledPackage: <
+    readonly runDependencySchedule: <
         TResult,
         TNext,
         TOptions,
         TConfiguration extends { readonly packages: readonly PackageConfiguration[]; },
-        TPackage = PackageForBuild
+        TPackage = unknown
     >(
-        input: RunForEachScheduledPackageInput<TResult, TNext, TOptions, TConfiguration, TPackage>
+        input: DependencyOperation<TResult, TNext, TOptions, TConfiguration, TPackage>
+    ) => Promise<CompletedScheduleResult<TResult>>;
+    readonly runIndependentSchedule: <TResult, TPackage>(
+        input: IndependentOperation<TResult, TPackage>
     ) => Promise<ScheduledResult<TResult>>;
 };
 
@@ -134,7 +139,7 @@ type DirectDependencyOperation<
 
 type ClosureSchedule<TPackage> = {
     readonly dependencyScope: 'closure';
-    readonly packageGenerations: PackageGenerations<PackageWithPlan & TPackage>;
+    readonly packageGenerations: NonEmptyDependencyGenerations<PackageWithPlan & TPackage>;
 };
 
 type ClosureDependencyOperation<
@@ -154,29 +159,18 @@ type ClosureDependencyOperation<
 >;
 
 type IndependentOperation<TResult, TPackage> = ScheduledOperation<TResult, NoInfer<TPackage>, TPackage> & {
-    readonly mode: 'independent';
     readonly packageName: (entry: NoInfer<TPackage>) => string;
 };
 
-type ScheduledOperations<
+type DependencyOperation<
     TResult,
     TNext,
     TOptions,
     TConfiguration extends { readonly packages: readonly PackageConfiguration[]; },
     TPackage
-> = readonly [
-    ClosureDependencyOperation<TResult, TNext, TOptions, TConfiguration, TPackage>,
-    DirectDependencyOperation<TResult, TNext, TOptions, TConfiguration>,
-    IndependentOperation<TResult, TPackage>
-];
-
-type RunForEachScheduledPackageInput<
-    TResult,
-    TNext,
-    TOptions,
-    TConfiguration extends { readonly packages: readonly PackageConfiguration[]; },
-    TPackage
-> = ScheduledOperations<TResult, TNext, TOptions, TConfiguration, TPackage>[number];
+> =
+    ClosureDependencyOperation<TResult, TNext, TOptions, TConfiguration, TPackage> |
+    DirectDependencyOperation<TResult, TNext, TOptions, TConfiguration>;
 
 type ExecutionPlan<TResult, TOptions, TPackage, TSelection> = {
     readonly selectPackage: (entry: TPackage) => TSelection;
@@ -205,7 +199,7 @@ export function createScheduler(dependencies: SchedulerDependencies): Scheduler 
 
     async function runForGeneration<TResult, TOptions, TPackage, TSelection>(
         packages: PackageGeneration<TPackage>,
-        operation: ScheduledOperation<TResult, TOptions, TPackage>,
+        operation: PackageExecution<TResult, TOptions>,
         plan: ExecutionPlan<TResult, TOptions, TPackage, TSelection>
     ): Promise<Result<PackageGeneration<PackageSuccess<TResult, TOptions, TSelection>>, FailedGeneration<TResult>>> {
         const executePackage = async function (
@@ -258,23 +252,34 @@ export function createScheduler(dependencies: SchedulerDependencies): Scheduler 
         });
     }
 
-    async function runExecutionPlan<TResult, TOptions, TPackage, TSelection>(
-        operation: ScheduledOperation<TResult, TOptions, TPackage>,
+    async function runRemainingGenerations<TResult, TOptions, TPackage, TSelection>(
+        firstGeneration: PackageGeneration<TResult>,
+        remaining: PackageGenerations<TPackage>,
+        operation: PackageExecution<TResult, TOptions>,
         plan: ExecutionPlan<TResult, TOptions, TPackage, TSelection>
-    ): Promise<ScheduledResult<TResult>> {
-        const completedGenerations: PackageGeneration<TResult>[] = [];
-
-        const generations = operation.packageGenerations;
-        for (const [ index, generation ] of generations.entries()) {
+    ): Promise<CompletedScheduleResult<TResult>> {
+        const completedGenerations: [PackageGeneration<TResult>, ...PackageGeneration<TResult>[]] = [ firstGeneration ];
+        for (const [ index, generation ] of remaining.entries()) {
             const generationResult = await runForGeneration(generation, operation, plan);
             if (generationResult.isErr) {
-                return failGeneration(completedGenerations, generationResult.error, generations.slice(index + 1), plan);
+                return failGeneration(completedGenerations, generationResult.error, remaining.slice(index + 1), plan);
             }
 
             completedGenerations.push(plan.completeGeneration(generationResult.value));
         }
 
         return Result.ok(completedGenerations);
+    }
+
+    async function runExecutionPlan<TResult, TOptions, TPackage, TSelection>(
+        [ first, ...remaining ]: NonEmptyDependencyGenerations<TPackage>,
+        operation: PackageExecution<TResult, TOptions>,
+        plan: ExecutionPlan<TResult, TOptions, TPackage, TSelection>
+    ): Promise<CompletedScheduleResult<TResult>> {
+        const firstResult = await runForGeneration(first, operation, plan);
+        return firstResult.isErr
+            ? failGeneration([], firstResult.error, remaining, plan)
+            : runRemainingGenerations(plan.completeGeneration(firstResult.value), remaining, operation, plan);
     }
 
     async function runDependent<
@@ -286,19 +291,14 @@ export function createScheduler(dependencies: SchedulerDependencies): Scheduler 
         TDependencies
     >(
         input: DependentOperation<TResult, TNext, TOptions, TConfiguration, TPackage, TDependencies>,
-        bindSchedule: () => PackageGenerations<ScheduledEntry<TPackage, TNext, TDependencies>>
-    ): Promise<ScheduledResult<TResult>> {
+        bindSchedule: () => NonEmptyDependencyGenerations<ScheduledEntry<TPackage, TNext, TDependencies>>
+    ): Promise<CompletedScheduleResult<TResult>> {
         const { configuration } = input;
         if (input.emitScheduledEvents) {
             emitScheduledEventForAllPackages(configuration);
         }
 
-        const packageGenerations = bindSchedule();
-        return runExecutionPlan({
-            packageGenerations,
-            execute: input.execute,
-            createProgressEvent: input.createProgressEvent
-        }, {
+        return runExecutionPlan(bindSchedule(), input, {
             selectPackage(entry) {
                 return entry;
             },
@@ -318,21 +318,25 @@ export function createScheduler(dependencies: SchedulerDependencies): Scheduler 
     }
 
     return {
-        async runForEachScheduledPackage<
+        async runIndependentSchedule(input) {
+            const { packageGenerations } = input;
+            if (!hasAtLeast(packageGenerations, 1)) {
+                return Result.ok([]);
+            }
+            return runExecutionPlan(packageGenerations, input, {
+                selectPackage: input.packageName,
+                packageName: identity(),
+                createOptions: identity(),
+                completeGeneration: finalizedPackageResults
+            });
+        },
+        async runDependencySchedule<
             TResult,
             TNext,
             TOptions,
             TConfiguration extends { readonly packages: readonly PackageConfiguration[]; },
             TPackage
-        >(input: RunForEachScheduledPackageInput<TResult, TNext, TOptions, TConfiguration, TPackage>) {
-            if (input.mode === 'independent') {
-                return runExecutionPlan(input, {
-                    selectPackage: input.packageName,
-                    packageName: identity(),
-                    createOptions: identity(),
-                    completeGeneration: finalizedPackageResults
-                });
-            }
+        >(input: DependencyOperation<TResult, TNext, TOptions, TConfiguration, TPackage>) {
             if (input.dependencyScope === 'direct') {
                 return runDependent(input, function () {
                     return bindValidatedDirectSchedule<TNext>(input.configuration.dependencyTopology);

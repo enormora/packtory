@@ -4,11 +4,14 @@ import { mapDependencyGenerations } from '../directed-graph/graph.ts';
 import type { PackageProcessor } from '../packtory/package-processor.ts';
 import type { ProgressBroadcaster } from '../packtory/packtory-results.ts';
 import type { PartialError } from '../packtory/operation-failures.ts';
-import type { ScheduledResult, Scheduler as PackageScheduler } from '../packtory/scheduler.ts';
+import type { CompletedScheduleResult, Scheduler as PackageScheduler } from '../packtory/scheduler.ts';
 import { createLinkedBundle } from './package-processor-test-support.ts';
 import { createTestProgressBroadcaster } from './result-helpers.ts';
 
 const emptyEliminatorValue: DeadCodeEliminator = {
+    eliminateEmptySchedule() {
+        return [];
+    },
     async eliminateGenerations(generations) {
         return mapDependencyGenerations(generations, function (input) {
             return { input, bundle: { ...input.bundle, contents: [], sideEffectsField: undefined } };
@@ -37,10 +40,13 @@ export const stubPackageProcessor: PackageProcessor = {
     }
 };
 
-export const emptyScheduler: PackageScheduler = {
-    async runForEachScheduledPackage() {
-        return Result.ok([]);
-    }
+async function unexpectedSchedule(): Promise<never> {
+    throw new Error('Unexpected package scheduling');
+}
+
+export const unusedScheduler: PackageScheduler = {
+    runDependencySchedule: unexpectedSchedule,
+    runIndependentSchedule: unexpectedSchedule
 };
 
 export const emptyDeadCodeEliminator = emptyEliminatorValue;
@@ -56,12 +62,10 @@ type FailingDependencies = {
 };
 
 export function failingScheduler(error: FailingSchedulerError): PackageScheduler {
-    const value = {
-        async runForEachScheduledPackage(): Promise<ScheduledResult<never>> {
-            return Result.err({ skipped: error.skipped, failures: error.failures, succeededGenerations: [] });
-        }
-    };
-    return value;
+    async function failSchedule(): Promise<CompletedScheduleResult<never>> {
+        return Result.err({ skipped: error.skipped, failures: error.failures, succeededGenerations: [] });
+    }
+    return { runDependencySchedule: failSchedule, runIndependentSchedule: failSchedule };
 }
 
 export function failingDependencies(message: string): FailingDependencies {

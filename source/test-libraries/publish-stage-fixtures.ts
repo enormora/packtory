@@ -1,4 +1,3 @@
-import assert from 'node:assert';
 import { Maybe } from 'true-myth';
 import { noPublication } from '../bundle-emitter/publication-outcome.ts';
 import type { ValidConfigurationResult } from '../configuration/validation.ts';
@@ -54,9 +53,6 @@ export async function resolvedPublishScheduleFixture(
 export function resolvedPublishPackageFixture(name: string): ResolvedPackageForBuild {
     const configuration = publishableConfigurationFixture(name);
     const [ generation ] = configuration.dependencyTopology.generations;
-    if (generation === undefined) {
-        assert.fail('Expected a configured package');
-    }
     return {
         analyzedBundle: analyzedBundle({ name }),
         resolveOptions: { ...createResolveOptions(), name },

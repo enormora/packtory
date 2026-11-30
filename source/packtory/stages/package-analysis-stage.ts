@@ -1,7 +1,8 @@
+import { hasAtLeast } from 'remeda';
 import type { ValidConfigurationWithoutRegistryResult } from '../../configuration/validation.ts';
 import { prepareScheduledEliminationInput } from '../../dead-code-eliminator/elimination-input.ts';
 import type { DeadCodeEliminator } from '../../dead-code-eliminator/analyzed-bundle.ts';
-import { mapDependencyGenerations } from '../../directed-graph/graph.ts';
+import { mapDependencyGenerations, type NonEmptyDependencyGenerations } from '../../directed-graph/graph.ts';
 import type { ResolvedPackageForBuild } from '../resolved-package.ts';
 import type { PackageGenerations } from '../scheduler.ts';
 import {
@@ -14,7 +15,7 @@ const analyzedSchedule = Symbol('analyzed schedule');
 
 export type AnalyzedSchedule = {
     readonly configuration: ValidConfigurationWithoutRegistryResult;
-    readonly generations: PackageGenerations<ResolvedPackageForBuild>;
+    readonly generations: NonEmptyDependencyGenerations<ResolvedPackageForBuild>;
 };
 
 export type ResolvedPackageSchedule = {
@@ -61,8 +62,8 @@ type AnalyzedPackage = {
 
 export async function analyzeLinkedPackages(
     dependencies: PackageAnalysisDependencies,
-    linkedGenerations: PackageGenerations<LinkedPackage>
-): Promise<PackageGenerations<AnalyzedPackage>> {
+    linkedGenerations: NonEmptyDependencyGenerations<LinkedPackage>
+): Promise<NonEmptyDependencyGenerations<AnalyzedPackage>> {
     const publicSubstitutionPathsByName = collectSubstitutionPublicModuleInputFilePaths(linkedGenerations.flat());
     const inputs = mapDependencyGenerations(linkedGenerations, function (linkedPackage) {
         return {
@@ -91,12 +92,15 @@ export async function analyzeLinkedPackages(
     });
 }
 
-export async function analyzeResolvedPackages(
+export async function analyzePartialResolution(
     dependencies: PackageAnalysisDependencies,
     linkedGenerations: PackageGenerations<LinkedPackage>
 ): Promise<PackageGenerations<ResolvedPackageForBuild>> {
-    const analyzedGenerations = await analyzeLinkedPackages(dependencies, linkedGenerations);
-    return mapDependencyGenerations(analyzedGenerations, function (analyzedPackage) {
+    if (!hasAtLeast(linkedGenerations, 1)) {
+        return dependencies.deadCodeEliminator.eliminateEmptySchedule();
+    }
+    const analyzed = await analyzeLinkedPackages(dependencies, linkedGenerations);
+    return mapDependencyGenerations(analyzed, function (analyzedPackage) {
         return analyzedPackage.resolved;
     });
 }
@@ -106,6 +110,13 @@ export async function analyzeResolvedSchedule(
     linked: LinkedPackageSchedule
 ): Promise<ResolvedPackageSchedule> {
     const { configuration, generations } = completedPackageResolution(linked);
-    const analyzed = await analyzeResolvedPackages(dependencies, generations);
-    return { [analyzedSchedule]: { configuration, generations: analyzed } };
+    const analyzed = await analyzeLinkedPackages(dependencies, generations);
+    return {
+        [analyzedSchedule]: {
+            configuration,
+            generations: mapDependencyGenerations(analyzed, function ({ resolved }) {
+                return resolved;
+            })
+        }
+    };
 }

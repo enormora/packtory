@@ -2,7 +2,7 @@ import { Result } from 'true-myth';
 import type { AnalysisInputScope } from '../dependency-scanner/compiler-input-validator.ts';
 import type { ValidConfigurationWithoutRegistryResult } from '../configuration/validation.ts';
 import {
-    analyzeResolvedPackages,
+    analyzePartialResolution,
     analyzeResolvedSchedule,
     completedPackageAnalysis,
     type PackageAnalysisDependencies,
@@ -34,7 +34,7 @@ export function createResolveAndLinkAllValidated(
     ): Promise<Result<ResolvedPackageSchedule, InternalResolveAndLinkFailure>> {
         const runResult = await resolvePackages(dependencies, configuration);
         if (runResult.isErr) {
-            const succeeded = await analyzeResolvedPackages(dependencies, runResult.error.succeededGenerations);
+            const succeeded = await analyzePartialResolution(dependencies, runResult.error.succeededGenerations);
             return Result.err(resolvePartialFailure({
                 succeeded: succeeded.flat(),
                 skipped: runResult.error.skipped,

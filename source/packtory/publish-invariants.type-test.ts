@@ -26,6 +26,7 @@ describe('publish invariants', function () {
         type Ready = Extract<Preparation, { readonly isOk: true; }>;
         type Package = Ready['value'][number][number];
 
+        expect<Ready['value']>().type.not.toBeAssignableFrom<readonly []>();
         expect<keyof Preparation>().type.not.toBeAssignableFrom<'publish'>();
         expect<keyof Package>().type.not.toBeAssignableFrom<'name'>();
         expect<Package['processorOptions']['buildOptions']['name']>().type.toBe<string>();

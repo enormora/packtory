@@ -3,7 +3,7 @@ import type { ValidConfigurationWithoutRegistryResult } from '../configuration/v
 import type { LinkedBundle } from '../linker/linked-bundle.ts';
 import {
     analyzeLinkedPackages,
-    analyzeResolvedPackages,
+    analyzePartialResolution,
     type PackageAnalysisDependencies
 } from './stages/package-analysis-stage.ts';
 import {
@@ -33,7 +33,7 @@ async function resolvePackageForInspection(
 ): Promise<Result<InspectionTarget, PackPackageFailure | PartialErrorResult>> {
     const runResult = await resolvePackages(dependencies, validated);
     if (runResult.isErr) {
-        const succeeded = await analyzeResolvedPackages(dependencies, runResult.error.succeededGenerations);
+        const succeeded = await analyzePartialResolution(dependencies, runResult.error.succeededGenerations);
         return Result.err(resolvePartialFailure({
             succeeded: succeeded.flat(),
             skipped: runResult.error.skipped,

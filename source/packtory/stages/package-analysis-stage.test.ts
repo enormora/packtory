@@ -13,7 +13,7 @@ import {
 } from '../../test-libraries/package-processor-test-support.ts';
 import { resolvedPublishPackageFixture } from '../../test-libraries/publish-stage-fixtures.ts';
 import { packageConfigurationFixture, validConfigurationFixture } from '../../test-libraries/configuration-fixtures.ts';
-import { analyzeResolvedPackages } from './package-analysis-stage.ts';
+import { analyzePartialResolution } from './package-analysis-stage.ts';
 import type { LinkedPackage } from './package-resolution-stage.ts';
 
 function linkedPackageNamed(name: string): LinkedPackage {
@@ -25,6 +25,9 @@ type EliminationBehavior = (input: EliminationInput) => AnalyzedBundle;
 
 function stubEliminator(analyze: EliminationBehavior): DeadCodeEliminator {
     return {
+        eliminateEmptySchedule() {
+            return [];
+        },
         async eliminateGenerations(generations) {
             return mapDependencyGenerations(generations, function (input) {
                 return { input, bundle: analyze(input) };
@@ -53,8 +56,8 @@ function captureTransformationsEnabled(): CapturedTransformationsEnabled {
 }
 
 suite('package-analysis-stage', function () {
-    test('analyzeResolvedPackages returns an empty array when no linked packages are given', async function () {
-        const result = await analyzeResolvedPackages(
+    test('analyzePartialResolution returns an empty array when no linked packages are given', async function () {
+        const result = await analyzePartialResolution(
             {
                 deadCodeEliminator: stubEliminator(function (input) {
                     return createAnalyzedBundle(input.bundle.name);
@@ -66,7 +69,7 @@ suite('package-analysis-stage', function () {
         assert.deepStrictEqual(result, []);
     });
 
-    test('analyzeResolvedPackages passes each linked bundle into the dead-code eliminator', async function () {
+    test('analyzePartialResolution passes each linked bundle into the dead-code eliminator', async function () {
         const linkedPackage = linkedPackageNamed('package-a');
         const analyzed = createAnalyzedBundle();
         const eliminator = stubEliminator(function (input) {
@@ -74,7 +77,7 @@ suite('package-analysis-stage', function () {
             return analyzed;
         });
 
-        const result = await analyzeResolvedPackages(
+        const result = await analyzePartialResolution(
             { deadCodeEliminator: eliminator },
             [ [ linkedPackage ] ]
         );
@@ -83,7 +86,7 @@ suite('package-analysis-stage', function () {
         assert.strictEqual(result[0]?.[0]?.analyzedBundle, analyzed);
     });
 
-    test('analyzeResolvedPackages seeds every root of a validated explicit surface', async function () {
+    test('analyzePartialResolution seeds every root of a validated explicit surface', async function () {
         const base = linkedPackageNamed('package-a');
         const layout = validConfigurationFixture({
             packages: [
@@ -102,10 +105,7 @@ suite('package-analysis-stage', function () {
                 })
             ]
         });
-        const packagePlan = layout.dependencyTopology.generations[0]?.[0].packagePlan;
-        if (packagePlan === undefined) {
-            assert.fail('Expected a scheduled package');
-        }
+        const { packagePlan } = layout.dependencyTopology.generations[0][0];
         const { packageConfiguration } = packagePlan;
         const linkedBundle = {
             ...base.linkedBundle,
@@ -132,13 +132,13 @@ suite('package-analysis-stage', function () {
             return createAnalyzedBundle(input.bundle.name);
         });
 
-        await analyzeResolvedPackages(
+        await analyzePartialResolution(
             { deadCodeEliminator: eliminator },
             [ [ { ...base, linkedBundle, packagePlan } ] ]
         );
     });
 
-    test('analyzeResolvedPackages seeds each package with its own emitted substitution-public files', async function () {
+    test('analyzePartialResolution seeds each package with its own emitted substitution-public files', async function () {
         const baseProvider = linkedPackageNamed('package-a');
         const provider: typeof baseProvider = {
             ...baseProvider,
@@ -172,7 +172,7 @@ suite('package-analysis-stage', function () {
             return createAnalyzedBundle(input.bundle.name);
         });
 
-        const generations = await analyzeResolvedPackages(
+        const generations = await analyzePartialResolution(
             { deadCodeEliminator: eliminator },
             [ [ provider ], [ consumer ] ]
         );
@@ -187,11 +187,11 @@ suite('package-analysis-stage', function () {
         );
     });
 
-    test('analyzeResolvedPackages preserves explicitly disabled transformations', async function () {
+    test('analyzePartialResolution preserves explicitly disabled transformations', async function () {
         const { eliminator, getObserved } = captureTransformationsEnabled();
 
         const linkedPackage = linkedPackageNamed('package-a');
-        await analyzeResolvedPackages(
+        await analyzePartialResolution(
             { deadCodeEliminator: eliminator },
             [ [ {
                 ...linkedPackage,
@@ -202,10 +202,10 @@ suite('package-analysis-stage', function () {
         assert.strictEqual(getObserved(), false);
     });
 
-    test('analyzeResolvedPackages enables transformations by default when no dead-code-elimination settings are configured', async function () {
+    test('analyzePartialResolution enables transformations by default when no dead-code-elimination settings are configured', async function () {
         const { eliminator, getObserved } = captureTransformationsEnabled();
 
-        await analyzeResolvedPackages(
+        await analyzePartialResolution(
             { deadCodeEliminator: eliminator },
             [ [ linkedPackageNamed('package-a') ] ]
         );

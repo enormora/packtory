@@ -13,8 +13,8 @@ import type { BuildAndPublishAllOptions, ProgressBroadcaster } from '../packtory
 import {
     flattenScheduledResult,
     type FlattenedScheduledResult,
-    type PackageGenerations,
-    type ScheduledResult,
+    type CompletedScheduleResult,
+    type NonEmptyPackageGenerations,
     type Scheduler as PacktoryScheduler
 } from '../scheduler.ts';
 import {
@@ -42,7 +42,7 @@ type PreparedPublish = PreparedReleasePackage & {
 };
 type PublishPreparedResultsInput = {
     readonly dependencies: PublishStageDependencies;
-    readonly preparedPublishes: PackageGenerations<PreparedPublish>;
+    readonly preparedPublishes: NonEmptyPackageGenerations<PreparedPublish>;
 };
 
 export type PublishStageDependencies = {
@@ -59,7 +59,7 @@ export async function prepareReleasePackages(
     dependencies: PublishStageDependencies,
     resolved: ResolvedPackageSchedule,
     options: ReleasePreparationOptions
-): Promise<ScheduledResult<PreparedPublish>> {
+): Promise<CompletedScheduleResult<PreparedPublish>> {
     const { stage, emitDoneEvents } = options;
     const { configuration, generations: resolvedGenerations } = completedPackageAnalysis(resolved);
     const publicModuleUsageByName = collectPublicModuleUsage(
@@ -72,14 +72,13 @@ export async function prepareReleasePackages(
         dependencies.repositoryFolder,
         dependencies.resolveVersionSource
     );
-    return dependencies.scheduler.runForEachScheduledPackage<
+    return dependencies.scheduler.runDependencySchedule<
         PreparedPublish,
         VersionedBundleWithManifest,
         PublishPreparation,
         PacktoryConfiguration,
         ResolvedPackageForBuild
     >({
-        mode: 'dependent',
         dependencyScope: 'closure',
         configuration,
         packageGenerations: resolvedGenerations,
@@ -124,7 +123,7 @@ export async function prepareReleasePackages(
     });
 }
 
-type ReleasePreparationResult = ScheduledResult<PreparedReleasePackage>;
+type ReleasePreparationResult = CompletedScheduleResult<PreparedReleasePackage>;
 
 function buildResults(packages: readonly PreparedReleasePackage[]): readonly BuildAndPublishResult[] {
     return packages.map(function (entry) {
@@ -139,7 +138,7 @@ function publishResultFromPreparation(prepared: ReleasePreparationResult): Publi
 }
 
 function publishResultFromPreparationFailure(
-    error: Extract<ScheduledResult<PreparedPublish>, { readonly isErr: true; }>['error'],
+    error: Extract<CompletedScheduleResult<PreparedPublish>, { readonly isErr: true; }>['error'],
     progressBroadcaster: ProgressBroadcaster
 ): PublishStageResult {
     const skipped = error.succeededGenerations.flat().map(function (entry) {
@@ -161,14 +160,7 @@ async function publishPreparedResults(
     input: PublishPreparedResultsInput
 ): Promise<PublishStageResult> {
     const { dependencies, preparedPublishes } = input;
-    const published = await dependencies.scheduler.runForEachScheduledPackage<
-        BuildAndPublishResult,
-        never,
-        PreparedPublish,
-        PacktoryConfiguration,
-        PreparedPublish
-    >({
-        mode: 'independent',
+    const published = await dependencies.scheduler.runIndependentSchedule<BuildAndPublishResult, PreparedPublish>({
         packageGenerations: preparedPublishes,
         packageName(entry) {
             return entry.processorOptions.buildOptions.name;

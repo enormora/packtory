@@ -1,6 +1,6 @@
 import type { Except } from 'type-fest';
 import type { PureImportTrust } from '../configuration/dead-code-elimination-settings.ts';
-import type { DependencyGenerations } from '../directed-graph/graph.ts';
+import type { NonEmptyDependencyGenerations } from '../directed-graph/graph.ts';
 import type { LinkedBundle, LinkedBundleResource } from '../linker/linked-bundle.ts';
 import type { CrossBundleSeedReason, LocalSeedReason } from './trace.ts';
 
@@ -41,9 +41,10 @@ export type BundleAnalysis<TInput extends EliminationInput> = {
 };
 
 export type DeadCodeEliminator = {
-    eliminateGenerations: <TInput extends EliminationInput>(
-        generations: DependencyGenerations<TInput>
-    ) => Promise<DependencyGenerations<BundleAnalysis<TInput>>>;
+    readonly eliminateGenerations: <TInput extends EliminationInput>(
+        generations: NonEmptyDependencyGenerations<TInput>
+    ) => Promise<NonEmptyDependencyGenerations<BundleAnalysis<TInput>>>;
+    readonly eliminateEmptySchedule: () => readonly [];
 };
 
 export function createEmptyFileAnalysis(): FileAnalysis {
@@ -105,5 +106,5 @@ export type SymbolEliminationInspector = <TInput extends EliminationInput>(
 ) => Promise<readonly (BundleAnalysis<TInput> & BundleSymbolInspection)[]>;
 
 export type SymbolGenerationInspector = <TInput extends EliminationInput>(
-    generations: DependencyGenerations<TInput>
-) => Promise<DependencyGenerations<BundleAnalysis<TInput> & BundleSymbolInspection>>;
+    generations: NonEmptyDependencyGenerations<TInput>
+) => Promise<NonEmptyDependencyGenerations<BundleAnalysis<TInput> & BundleSymbolInspection>>;

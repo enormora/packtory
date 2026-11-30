@@ -10,7 +10,11 @@ import { withFailureCapture } from '../../report/decorators.ts';
 import { configurationToResolveAndLinkOptions, type ResolveAndLinkOptions } from '../map-configuration.ts';
 import type { PackageProcessor } from '../package-processor.ts';
 import type { ProgressBroadcaster } from '../packtory-results.ts';
-import type { PackageGenerations, ScheduledResult, Scheduler as PacktoryScheduler } from '../scheduler.ts';
+import type {
+    CompletedScheduleResult,
+    NonEmptyPackageGenerations,
+    Scheduler as PacktoryScheduler
+} from '../scheduler.ts';
 
 type LinkedBundle = Awaited<ReturnType<PackageProcessor['resolveAndLink']>>;
 
@@ -26,7 +30,7 @@ const completedResolution = Symbol('completed resolution');
 
 type CompletedResolution = {
     readonly configuration: ValidConfigurationWithoutRegistryResult;
-    readonly generations: PackageGenerations<LinkedPackage>;
+    readonly generations: NonEmptyPackageGenerations<LinkedPackage>;
 };
 
 export type LinkedPackageSchedule = {
@@ -39,7 +43,7 @@ export function completedPackageResolution(schedule: LinkedPackageSchedule): Com
 
 type CompleteResolutionResult = Result<
     LinkedPackageSchedule,
-    Extract<ScheduledResult<LinkedPackage>, { readonly isErr: true; }>['error']
+    Extract<CompletedScheduleResult<LinkedPackage>, { readonly isErr: true; }>['error']
 >;
 
 export type PackageResolutionDependencies = {
@@ -79,7 +83,7 @@ function recordPromotion(
 }
 
 function collectPromotionsByPackageName(
-    linkedGenerations: PackageGenerations<LinkedPackage>
+    linkedGenerations: NonEmptyPackageGenerations<LinkedPackage>
 ): ReadonlyMap<string, PackagePromotions> {
     const promotionsByPackageName = new Map<string, PackagePromotions>();
     for (const generation of linkedGenerations) {
@@ -99,14 +103,13 @@ async function resolvePackagesWithPromotions(
     configuration: ValidConfigurationWithoutRegistryResult,
     promotionsByPackageName: ReadonlyMap<string, PackagePromotions>,
     emitScheduledEvents: boolean
-): Promise<ScheduledResult<LinkedPackage>> {
-    return dependencies.scheduler.runForEachScheduledPackage<
+): Promise<CompletedScheduleResult<LinkedPackage>> {
+    return dependencies.scheduler.runDependencySchedule<
         LinkedPackage,
         LinkedBundle,
         ScheduledResolution,
         ValidConfigurationWithoutRegistryResult['packtoryConfiguration']
     >({
-        mode: 'dependent',
         dependencyScope: 'direct',
         configuration,
         createOptions(context) {

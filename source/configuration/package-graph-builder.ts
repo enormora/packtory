@@ -1,5 +1,10 @@
-import type { Result } from 'true-myth';
-import { dependencyTopologyOf, mapDependencyGenerations, type DependencyGenerations } from '../directed-graph/graph.ts';
+import { hasAtLeast } from 'remeda';
+import { Result } from 'true-myth';
+import {
+    dependencyTopologyOf,
+    mapDependencyGenerations,
+    type NonEmptyDependencyGenerations
+} from '../directed-graph/graph.ts';
 import type { ConfigurationIssues } from './configuration-issues.ts';
 import type { PackageBeforeScheduling, PackageForBuild } from './configuration.ts';
 import type { BoundPackageDependencies, PackageDependencyRoster } from './dependency-existence-validation.ts';
@@ -25,11 +30,11 @@ export type PackageWithPlan = {
 
 export type PackageDependencyTopology = {
     readonly [validatedDependencyTopology]: true;
-    readonly generations: DependencyGenerations<PackageWithPlan>;
+    readonly generations: NonEmptyDependencyGenerations<PackageWithPlan>;
 };
 
 export type ScheduledPackageGraph = {
-    readonly packageGenerations: DependencyGenerations<PackageForBuild>;
+    readonly packageGenerations: NonEmptyDependencyGenerations<PackageForBuild>;
     readonly dependencyTopology: PackageDependencyTopology;
 };
 
@@ -96,13 +101,16 @@ export function schedulePackageGenerations(
     const topology = dependencyTopologyOf(roster.packages, declaredPrerequisites, function ({ source }) {
         return source.packageName;
     });
-    return topology.map(function (dependencies) {
+    return topology.andThen(function (dependencies): Result<ScheduledPackageGraph, ConfigurationIssues> {
+        if (!hasAtLeast(dependencies, 1)) {
+            return Result.err([ 'A package schedule requires at least one package' ]);
+        }
         const generations = mapDependencyGenerations(dependencies, schedulePackage);
-        return {
+        return Result.ok({
             packageGenerations: mapDependencyGenerations(generations, function ({ packagePlan }) {
                 return packagePlan.packageConfiguration;
             }),
             dependencyTopology: { [validatedDependencyTopology]: true, generations }
-        };
+        });
     });
 }

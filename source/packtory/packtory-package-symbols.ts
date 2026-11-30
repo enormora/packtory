@@ -1,5 +1,6 @@
 import type { ValidConfigurationWithoutRegistryResult } from '../configuration/validation.ts';
 import type { BundleSymbolInspection, SymbolGenerationInspector } from '../dead-code-eliminator/analyzed-bundle.ts';
+import { maybeEmitElimination } from '../dead-code-eliminator/elimination-emitter.ts';
 import type { PackageResolutionDependencies } from './stages/package-resolution-stage.ts';
 import { inspectResolvedPackageFor } from './packtory-package-inspection.ts';
 import type { PackageSymbolInspectionResult } from './packtory-results.ts';
@@ -17,6 +18,10 @@ export function createInspectPackageSymbolsValidated(
             {
                 ...dependencies,
                 deadCodeEliminator: {
+                    eliminateEmptySchedule() {
+                        maybeEmitElimination(dependencies.progressBroadcaster.provider, []);
+                        return [];
+                    },
                     async eliminateGenerations(generations) {
                         const inspections = await dependencies.inspectSymbols(generations);
                         for (const inspection of inspections.flat()) {

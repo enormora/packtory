@@ -75,7 +75,7 @@ suite('packtory', function () {
 
             const resolvedPackages = getOkResult(result, 'Expected resolveAndLinkAll() should succeed');
             assert.strictEqual(resolveAndLink.callCount, 2);
-            assert.strictEqual(scheduler.runForEachScheduledPackage.callCount, 1);
+            assert.strictEqual(scheduler.runDependencySchedule.callCount, 1);
             assert.deepStrictEqual(
                 resolvedPackages.map(function (entry) {
                     return entry.name;

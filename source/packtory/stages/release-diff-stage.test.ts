@@ -278,8 +278,8 @@ function registerBasicDiffTests(): void {
 function registerSchedulerTests(): void {
     test('forwards a scheduler partial failure as a release-diff partial failure with diff successes', async function () {
         const failingError = new Error('something exploded');
-        const failingScheduler: PackageScheduler = {
-            async runForEachScheduledPackage() {
+        const failingScheduler: Pick<PackageScheduler, 'runIndependentSchedule'> = {
+            async runIndependentSchedule() {
                 return Result.err({
                     skipped: [ { packageName: 'later', reason: 'An earlier dependency generation failed' } ],
                     succeededGenerations: [],

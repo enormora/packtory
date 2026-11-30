@@ -8,7 +8,7 @@ import type { PreparedReleasePackage } from './publish-stage.ts';
 
 export type ReleaseDiffStageDependencies = {
     readonly artifactsBuilder: Pick<ArtifactsBuilder, 'collectContents'>;
-    readonly scheduler: PacktoryScheduler;
+    readonly scheduler: Pick<PacktoryScheduler, 'runIndependentSchedule'>;
 };
 
 export type ReleaseDiffStageResult = Result<readonly PackageReleaseDiff[], PartialError<PackageReleaseDiff>>;
@@ -17,8 +17,7 @@ export async function runReleaseDiffStage(
     dependencies: ReleaseDiffStageDependencies,
     preparedGenerations: PackageGenerations<PreparedReleasePackage>
 ): Promise<ReleaseDiffStageResult> {
-    const scheduled = await dependencies.scheduler.runForEachScheduledPackage({
-        mode: 'independent',
+    const scheduled = await dependencies.scheduler.runIndependentSchedule({
         packageGenerations: preparedGenerations,
         packageName({ resolvedPackage }) {
             return resolvedPackage.packagePlan.packageConfiguration.name;

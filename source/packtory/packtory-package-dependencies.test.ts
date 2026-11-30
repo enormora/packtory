@@ -130,6 +130,9 @@ function failingPackageProcessor(failure: Error): PackageProcessor {
 }
 
 const deadCodeEliminator: DeadCodeEliminator = {
+    eliminateEmptySchedule() {
+        return [];
+    },
     async eliminateGenerations(generations) {
         return mapDependencyGenerations(generations, function (input) {
             return { input, bundle: { ...input.bundle, sideEffectsField: undefined, contents: [] } };

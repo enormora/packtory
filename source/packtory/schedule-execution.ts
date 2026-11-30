@@ -41,7 +41,6 @@ export type DependentOperation<
     TDependencies,
     TSchedule = unknown
 > = PackageExecution<TResult, TOptions> & {
-    readonly mode: 'dependent';
     readonly configuration: ValidatedConfiguration<TConfiguration>;
     readonly emitScheduledEvents: boolean;
     readonly createOptions: (
