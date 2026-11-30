@@ -14,6 +14,8 @@ suite('side-effect-classifier trusted calls', function () {
                 'new WeakSet()',
                 'new TextEncoder()',
                 'new TextDecoder()',
+                'new TextDecoder(undefined)',
+                'new TextEncoder(undefined)',
                 'new globalThis["Set"]()',
                 'new globalThis["Set"]([ 1 ])'
             ]
@@ -68,6 +70,7 @@ suite('side-effect-classifier trusted calls', function () {
                 'new Map([ 1 ])',
                 'new WeakSet([ {} ])',
                 'new TextDecoder("latin1")',
+                'new TextDecoder(null)',
                 'new Date()'
             ]
         ) {

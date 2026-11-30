@@ -25,6 +25,10 @@ function isNullish(argument: ConstructionArgument): boolean {
     return isPrimitiveResult(argument.value) && (argument.value.value === undefined || argument.value.value === null);
 }
 
+function isUndefined(argument: ConstructionArgument): boolean {
+    return isPrimitiveResult(argument.value) && argument.value.value === undefined;
+}
+
 function isIterableArray(argument: ConstructionArgument, intrinsics: IntrinsicIntegrity): boolean {
     const isArray = isOpaqueArrayResult(argument.value) ||
         isRecordResult(argument.value) && TypeScriptMorphNode.isArrayLiteralExpression(argument.expression);
@@ -56,8 +60,8 @@ function intrinsicConstructionTable(): ReadonlyMap<string, IntrinsicConstruction
         } ],
         [ 'WeakSet', { intactPath: [ 'WeakSet' ], acceptsArgument: isNullish } ],
         [ 'WeakMap', { intactPath: [ 'WeakMap' ], acceptsArgument: isNullish } ],
-        [ 'TextEncoder', { intactPath: [ 'TextEncoder' ], acceptsArgument: isNullish } ],
-        [ 'TextDecoder', { intactPath: [ 'TextDecoder' ], acceptsArgument: isNullish } ]
+        [ 'TextEncoder', { intactPath: [ 'TextEncoder' ], acceptsArgument: isUndefined } ],
+        [ 'TextDecoder', { intactPath: [ 'TextDecoder' ], acceptsArgument: isUndefined } ]
     ]);
 }
 
