@@ -1,11 +1,9 @@
-import type { Except } from 'type-fest';
 import {
     declarationCompanionCandidates
 } from '../common/declaration-companion-paths.ts';
 import type {
     BoundImplicitSurface,
-    PackageRootLayout,
-    PublicModuleSurface
+    PackageRootLayout
 } from './manifest-surface.ts';
 import type { BundleLike } from './package-shape.ts';
 import { publicModulesFor, type BoundModuleExports } from './public-root-modules.ts';
@@ -17,7 +15,7 @@ export type PublicModuleIndex = {
     readonly specifierByInputFilePath: ReadonlyMap<string, string>;
 };
 
-type ModuleIndexPackage = Pick<BundleLike, 'contents' | 'name' | 'roots'>;
+type ModuleIndexPackage = Pick<BundleLike, 'contents' | 'name'> & { readonly rootLayout: PackageRootLayout; };
 
 type PublicModuleIndexBuilder = {
     readonly build: () => PublicModuleIndex;
@@ -102,7 +100,7 @@ function recordImplicitRootModules(
 ): void {
     const { defaultRoot } = surface;
     publicModuleIndex.recordFirstIndexedPublicSpecifier(bundle.name, rootInputFilePaths(defaultRoot));
-    for (const root of Object.values(bundle.roots)) {
+    for (const root of Object.values(bundle.rootLayout.roots)) {
         if (root !== defaultRoot) {
             publicModuleIndex.recordFirstIndexedPublicSpecifier(
                 toRootPackageSpecifier(bundle.name, root),
@@ -142,7 +140,8 @@ function indexImplicitPublicModules(bundle: ModuleIndexPackage, surface: BoundIm
     return publicModuleIndex.build();
 }
 
-export function indexBoundPublicModules(bundle: ModuleIndexPackage, surface: PublicModuleSurface): PublicModuleIndex {
+export function indexPublicModules(bundle: ModuleIndexPackage): PublicModuleIndex {
+    const { manifestSurface: surface } = bundle.rootLayout;
     if (surface.mode === 'files') {
         const index = createPublicModuleIndexBuilder();
         for (const { fileDescription } of bundle.contents) {
@@ -158,11 +157,4 @@ export function indexBoundPublicModules(bundle: ModuleIndexPackage, surface: Pub
     }
 
     return indexExplicitPublicModules(bundle.name, surface.modules);
-}
-
-export function indexPublicModules(
-    bundle: Except<ModuleIndexPackage, 'roots'> & { readonly rootLayout: PackageRootLayout; }
-): PublicModuleIndex {
-    const { roots, manifestSurface } = bundle.rootLayout;
-    return indexBoundPublicModules({ name: bundle.name, contents: bundle.contents, roots }, manifestSurface);
 }

@@ -1,14 +1,18 @@
 import { decorateWithPackageManifestExport } from './package-manifest-export.ts';
 import { buildExplicitExportsField } from './explicit-exports.ts';
 import { buildImplicitExportsField } from './implicit-exports.ts';
-import type { ManifestSurface } from './manifest-surface.ts';
+import type { PackageRootLayout } from './manifest-surface.ts';
 import { toImportTarget, type BundleLike, type ExportsField } from './package-shape.ts';
 
+type ExportMapBundle = Pick<BundleLike, 'contents' | 'exportPackageManifest' | 'name'> & {
+    readonly rootLayout: PackageRootLayout;
+};
+
 export function buildExportsField(
-    bundle: Pick<BundleLike, 'contents' | 'exportPackageManifest' | 'name' | 'roots'>,
-    surface: ManifestSurface,
+    bundle: ExportMapBundle,
     substitutionPublicModuleSourcePaths: ReadonlySet<string>
 ): ExportsField {
+    const { manifestSurface: surface, roots } = bundle.rootLayout;
     if (surface.mode === 'files') {
         return decorateWithPackageManifestExport(
             bundle,
@@ -22,5 +26,5 @@ export function buildExportsField(
     }
     return surface.mode === 'explicit'
         ? buildExplicitExportsField(bundle, surface)
-        : buildImplicitExportsField(bundle, surface, substitutionPublicModuleSourcePaths);
+        : buildImplicitExportsField({ ...bundle, roots }, surface, substitutionPublicModuleSourcePaths);
 }

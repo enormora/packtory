@@ -1,7 +1,7 @@
 import { expect, test } from 'tstyche';
 import type { PackageExportKey } from '../configuration/package-interface.ts';
 import type { ShebangScript } from './executable-script.ts';
-import type { BoundExplicitSurface, PackageRootLayout, PublicModuleSurface } from './manifest-surface.ts';
+import type { BoundExplicitSurface, ManifestSurface, PackageRootLayout } from './manifest-surface.ts';
 import type { ExportEntry } from './package-shape.ts';
 
 test('a package export entry needs an import or declaration target', function () {
@@ -44,14 +44,10 @@ test('bound module exposures contain root files', function () {
     }>();
 });
 
-test('a bound public module index cannot use unresolved root names', function () {
-    expect<PublicModuleSurface>().type.not.toBeAssignableFrom<{
+test('a bound implicit surface contains the default root files', function () {
+    expect<ManifestSurface>().type.not.toBeAssignableFrom<{
         readonly mode: 'implicit';
         readonly defaultModuleRoot: 'main';
-    }>();
-    expect<PublicModuleSurface>().type.not.toBeAssignableFrom<{
-        readonly mode: 'explicit';
-        readonly modules: readonly [{ readonly root: 'main'; readonly export: '.'; }];
     }>();
 });
 

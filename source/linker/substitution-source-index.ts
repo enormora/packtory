@@ -1,9 +1,8 @@
 import path from 'node:path';
 import { ts as typescript } from 'ts-morph';
 import { declarationCompanionCandidates } from '../common/declaration-companion-paths.ts';
-import type { PublicModuleSurface } from '../package-surface/manifest-surface.ts';
 import {
-    indexBoundPublicModules,
+    indexPublicModules,
     type PublicModuleIndex
 } from '../package-surface/package-surface-index.ts';
 import { publicModulesFor } from '../package-surface/public-root-modules.ts';
@@ -120,10 +119,8 @@ function indexExportDeclarations(content: string): ExportDeclarations {
     return { all, stars, named };
 }
 
-function selectPublicRootModules(
-    bundle: BundleSubstitutionSource,
-    surface: PublicModuleSurface
-): readonly PublicRootPaths[] {
+function selectPublicRootModules(bundle: BundleSubstitutionSource): readonly PublicRootPaths[] {
+    const { manifestSurface: surface, roots } = bundle.rootLayout;
     if (surface.mode === 'files') {
         return [];
     }
@@ -134,7 +131,7 @@ function selectPublicRootModules(
     }
     return [
         { specifier: bundle.name, inputFilePaths: rootInputFilePaths(surface.defaultRoot) },
-        ...Object.values(bundle.rootLayout.roots).map(function (root) {
+        ...Object.values(roots).map(function (root) {
             return { specifier: toRootPackageSpecifier(bundle.name, root), inputFilePaths: rootInputFilePaths(root) };
         })
     ];
@@ -142,10 +139,9 @@ function selectPublicRootModules(
 
 function buildPublicRootModules(
     bundle: BundleSubstitutionSource,
-    surface: PublicModuleSurface,
     contentBySourcePath: ReadonlyMap<string, BundleContent>
 ): readonly PublicRootModule[] {
-    const roots = selectPublicRootModules(bundle, surface).toSorted(function (left, right) {
+    const roots = selectPublicRootModules(bundle).toSorted(function (left, right) {
         return left.specifier.length - right.specifier.length;
     });
     return roots.map(function (root) {
@@ -161,17 +157,16 @@ function publicModuleReaders(
     bundle: BundleSubstitutionSource,
     contentBySourcePath: ReadonlyMap<string, BundleContent>
 ): Pick<SubstitutionSourceIndex, 'publicRootModules' | 'publicSpecifierFor'> {
-    const { manifestSurface, roots } = bundle.rootLayout;
     let publicModules: PublicModuleIndex | null = null;
     let publicRootModules: readonly PublicRootModule[] | null = null;
     return {
         publicRootModules() {
             publicRootModules = publicRootModules ??
-                buildPublicRootModules(bundle, manifestSurface, contentBySourcePath);
+                buildPublicRootModules(bundle, contentBySourcePath);
             return publicRootModules;
         },
         publicSpecifierFor(inputFilePath) {
-            publicModules = publicModules ?? indexBoundPublicModules({ ...bundle, roots }, manifestSurface);
+            publicModules = publicModules ?? indexPublicModules(bundle);
             return publicModules.specifierByInputFilePath.get(inputFilePath);
         }
     };

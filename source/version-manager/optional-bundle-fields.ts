@@ -35,11 +35,9 @@ export function buildBundleEntryFields(
     bundle: AnalyzedBundle,
     substitutionPublicModuleSourcePaths: ReadonlySet<string>
 ): BundleEntryFields {
-    const { roots, manifestSurface } = bundle.rootLayout;
-    const entryBundle = { ...bundle, roots };
     return {
-        exportsField: buildExportsField(entryBundle, manifestSurface, substitutionPublicModuleSourcePaths),
-        executableField: buildExecutableField(entryBundle, manifestSurface),
-        representativeRoot: resolveRepresentativeRoot(manifestSurface)
+        exportsField: buildExportsField(bundle, substitutionPublicModuleSourcePaths),
+        executableField: buildExecutableField(bundle),
+        representativeRoot: resolveRepresentativeRoot(bundle.rootLayout.manifestSurface)
     };
 }

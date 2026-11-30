@@ -43,12 +43,10 @@ export function resolveWorkspaceManifest(
     bundle: ResolvedWorkspaceBundle,
     dependencies: WorkspaceDependencies
 ): WorkspaceManifest {
-    const { manifestSurface: surface, roots } = bundle.rootLayout;
-    const entryBundle = { ...bundle, roots };
     return {
         ...dependencies,
-        exports: JSON.stringify(buildExportsField(entryBundle, surface, new Set())),
-        executables: JSON.stringify(buildExecutableField(entryBundle, surface) ?? {})
+        exports: JSON.stringify(buildExportsField(bundle, new Set())),
+        executables: JSON.stringify(buildExecutableField(bundle) ?? {})
     };
 }
 

@@ -25,14 +25,14 @@ const implicitCommandLineInterfaceBundle: SurfaceBundle = {
 suite('bin-field', function () {
     test('file-only packages have no executable', function () {
         const bundle: SurfaceBundle = { name: 'configs', roots: {}, surface: { mode: 'files' } };
-        const { manifestSurface } = bindPackageRootLayout(bundle);
-        assert.strictEqual(buildExecutableField(bundle, manifestSurface), undefined);
+        const rootLayout = bindPackageRootLayout(bundle);
+        assert.strictEqual(buildExecutableField({ name: bundle.name, rootLayout }), undefined);
     });
 
     test('buildExecutableField dispatches to the explicit bin builder for an explicit surface', function () {
-        const { manifestSurface } = bindPackageRootLayout(explicitCommandLineInterfaceBundle);
+        const rootLayout = bindPackageRootLayout(explicitCommandLineInterfaceBundle);
         assert.deepStrictEqual(
-            buildExecutableField(explicitCommandLineInterfaceBundle, manifestSurface),
+            buildExecutableField({ name: explicitCommandLineInterfaceBundle.name, rootLayout }),
             {
                 'package-a-cli': './cli.js'
             }
@@ -40,9 +40,9 @@ suite('bin-field', function () {
     });
 
     test('buildExecutableField dispatches to the implicit bin builder for an implicit surface', function () {
-        const { manifestSurface } = bindPackageRootLayout(implicitCommandLineInterfaceBundle);
+        const rootLayout = bindPackageRootLayout(implicitCommandLineInterfaceBundle);
         assert.deepStrictEqual(
-            buildExecutableField(implicitCommandLineInterfaceBundle, manifestSurface),
+            buildExecutableField({ name: implicitCommandLineInterfaceBundle.name, rootLayout }),
             { 'package-a': './cli.js' }
         );
     });

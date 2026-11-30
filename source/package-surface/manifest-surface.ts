@@ -42,8 +42,6 @@ type FileSurface = Extract<PackageSurface, { readonly mode: 'files'; }>;
 type ModuleManifestSurface<TRoot> = BoundExplicitSurface<TRoot> | BoundImplicitSurface<TRoot>;
 
 export type ManifestSurface<TRoot = RootFileDescription> = FileSurface | ModuleManifestSurface<TRoot>;
-type ExplicitPublicModules = Pick<BoundExplicitSurface, 'mode' | 'modules'>;
-export type PublicModuleSurface = BoundImplicitSurface | ExplicitPublicModules | FileSurface;
 
 type Executable = BoundExecutable<string>;
 
