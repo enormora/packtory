@@ -47,7 +47,7 @@ type ProvenBinding = readonly [binding: string, chain: SymbolRetentionChain];
 function accumulatePaths(
     paths: RetentionPaths,
     seeds: ReadonlySet<string>,
-    references: ReadonlyMap<string, readonly string[]>
+    references: ReadonlyMap<string, ReadonlySet<string>>
 ): void {
     const pending = createWorklist<ProvenBinding>(
         seeds.values().flatMap(function (binding) {
@@ -68,11 +68,11 @@ function accumulatePaths(
 }
 
 function createPass(paths: RetentionPaths, seeds: ReadonlySet<string>): RetentionPass {
-    const references = new Map<string, string[]>();
+    const references = new Map<string, Set<string>>();
     return {
         recordReference(source, target) {
-            const targets = references.get(source) ?? [];
-            targets.push(target);
+            const targets = references.get(source) ?? new Set<string>();
+            targets.add(target);
             references.set(source, targets);
         },
         complete() {
