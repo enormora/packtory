@@ -32,14 +32,16 @@ export type GraphNode<TIdentifier extends GraphNodeIdentifier, TData> = {
 };
 type PrerequisitesFor<TNode> = (node: TNode) => readonly TNode[];
 
+type CyclePath<TNode> = readonly [...TNode[], TNode, TNode];
+
 function cyclePathsFrom<TNode>(
     node: TNode,
     path: readonly TNode[],
     prerequisitesFor: PrerequisitesFor<TNode>
-): readonly (readonly TNode[])[] {
-    const nextPath = [ ...path, node ];
+): readonly CyclePath<TNode>[] {
+    const nextPath = [ ...path, node ] as const;
     const ancestors = new Set(nextPath);
-    return prerequisitesFor(node).flatMap(function (dependency) {
+    return prerequisitesFor(node).flatMap(function (dependency): readonly CyclePath<TNode>[] {
         return ancestors.has(dependency)
             ? [ [ ...nextPath, dependency ] ]
             : cyclePathsFrom(dependency, nextPath, prerequisitesFor);
@@ -49,8 +51,8 @@ function cyclePathsFrom<TNode>(
 function detectGraphCycles<TNode>(
     nodes: Iterable<TNode>,
     prerequisitesFor: PrerequisitesFor<TNode>
-): readonly (readonly TNode[])[] {
-    const cycles: (readonly TNode[])[] = [];
+): readonly CyclePath<TNode>[] {
+    const cycles: CyclePath<TNode>[] = [];
     const nodesWithinCycles = new Set<TNode>();
     const unvisited = Iterator.from(nodes).filter(function (node) {
         return !nodesWithinCycles.has(node);
@@ -68,8 +70,9 @@ function detectGraphCycles<TNode>(
 type TopologyCandidate<TNode> = {
     readonly node: TNode;
     readonly registrationOrder: number;
-    readonly prerequisites: readonly TNode[];
+    readonly prerequisites: readonly TopologyCandidate<TNode>[];
     readonly consumers: readonly TopologyCandidate<TNode>[];
+    readonly bindPrerequisites: (candidateFor: (node: TNode) => TopologyCandidate<TNode>) => void;
     readonly recordConsumer: (consumer: TopologyCandidate<TNode>) => void;
     readonly isReady: () => boolean;
     readonly completePrerequisite: () => boolean;
@@ -78,15 +81,23 @@ type TopologyCandidate<TNode> = {
 function createTopologyCandidate<TNode>(
     node: TNode,
     registrationOrder: number,
-    prerequisites: readonly TNode[]
+    prerequisiteNodes: readonly TNode[]
 ): TopologyCandidate<TNode> {
     const consumers: TopologyCandidate<TNode>[] = [];
-    let remaining = prerequisites.length;
-    return {
+    const prerequisites: TopologyCandidate<TNode>[] = [];
+    let remaining = prerequisiteNodes.length;
+    const candidate: TopologyCandidate<TNode> = {
         node,
         registrationOrder,
         prerequisites,
         consumers,
+        bindPrerequisites(candidateFor) {
+            for (const prerequisiteNode of prerequisiteNodes) {
+                const prerequisite = candidateFor(prerequisiteNode);
+                prerequisites.push(prerequisite);
+                prerequisite.recordConsumer(candidate);
+            }
+        },
         recordConsumer(consumer) {
             consumers.push(consumer);
         },
@@ -98,12 +109,18 @@ function createTopologyCandidate<TNode>(
             return remaining === 0;
         }
     };
+    return candidate;
 }
+
+type TopologyCandidates<TNode> = {
+    readonly candidates: readonly TopologyCandidate<TNode>[];
+    readonly initial: ReadonlySet<TopologyCandidate<TNode>>;
+};
 
 function topologyCandidates<TNode>(
     nodes: readonly TNode[],
     prerequisitesFor: PrerequisitesFor<TNode>
-): readonly TopologyCandidate<TNode>[] {
+): TopologyCandidates<TNode> {
     const candidates = new Map<TNode, TopologyCandidate<TNode>>();
     function candidateFor(node: TNode): TopologyCandidate<TNode> {
         const known = candidates.get(node);
@@ -115,15 +132,11 @@ function topologyCandidates<TNode>(
         return candidate;
     }
 
-    for (const node of nodes) {
-        candidateFor(node);
-    }
+    const initial = new Set(nodes.values().map(candidateFor));
     candidates.forEach(function (consumer) {
-        for (const prerequisite of consumer.prerequisites) {
-            candidateFor(prerequisite).recordConsumer(consumer);
-        }
+        consumer.bindPrerequisites(candidateFor);
     });
-    return Array.from(candidates.values());
+    return { candidates: Array.from(candidates.values()), initial };
 }
 
 function nextTopologicalGeneration<TNode>(
@@ -144,7 +157,7 @@ function nextTopologicalGeneration<TNode>(
 
 type TopologicalLayers<TNode> = {
     readonly generations: DependencyGenerations<TNode>;
-    readonly unscheduledNodes: ReadonlySet<TNode>;
+    readonly unscheduled: ReadonlySet<TopologyCandidate<TNode>>;
 };
 
 function collectTopologicalLayers<TNode>(
@@ -166,14 +179,7 @@ function collectTopologicalLayers<TNode>(
         generation = nextTopologicalGeneration(generation);
         return layers;
     }, []);
-    return {
-        generations,
-        unscheduledNodes: new Set(
-            unscheduled.values().map(function ({ node }) {
-                return node;
-            })
-        )
-    };
+    return { generations, unscheduled };
 }
 
 export function dependencyTopologyOf<TNode>(
@@ -181,13 +187,18 @@ export function dependencyTopologyOf<TNode>(
     prerequisitesFor: PrerequisitesFor<TNode>,
     nameOf: (node: TNode) => string
 ): Result<DependencyGenerations<TNode>, DependencyTopologyIssues> {
-    const layers = collectTopologicalLayers(topologyCandidates(nodes, prerequisitesFor));
-    const initialNodes = new Set(nodes);
-    const cycles = detectGraphCycles(initialNodes.intersection(layers.unscheduledNodes), prerequisitesFor);
+    const { candidates, initial } = topologyCandidates(nodes, prerequisitesFor);
+    const { generations, unscheduled } = collectTopologicalLayers(candidates);
+    const cycles = detectGraphCycles(initial.intersection(unscheduled), function ({ prerequisites }) {
+        return prerequisites;
+    });
     if (hasAtLeast(cycles, 1)) {
         return Result.err(map(cycles, function (cycle) {
-            return `Unexpected cyclic dependency path: [${cycle.map(nameOf).join('→')}]`;
+            const names = cycle.map(function ({ node }) {
+                return nameOf(node);
+            });
+            return `Unexpected cyclic dependency path: [${names.join('→')}]`;
         }));
     }
-    return Result.ok(layers.generations);
+    return Result.ok(generations);
 }
