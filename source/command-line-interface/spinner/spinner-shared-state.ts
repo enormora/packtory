@@ -325,15 +325,13 @@ export function createSpinnerSharedAccessors(
 ): SpinnerSharedAccessors {
     const atomics = dependencies.atomics ?? Atomics;
     const now = dependencies.now ?? Date.now;
-    const headerInt32 = new Int32Array(buffer);
-    const headerUint32 = new Uint32Array(buffer);
     const slotReadAttempts = new Uint8Array(maximumReadSlotAttempts);
     const slotOffset = function (slotIndex: number): number {
         return layout.headerByteLength + slotIndex * layout.slotByteLength;
     };
     const views: Views = {
-        headerInt32,
-        headerUint32,
+        headerInt32: new Int32Array(buffer),
+        headerUint32: new Uint32Array(buffer),
         slotInt32(slotIndex) {
             return new Int32Array(buffer, slotOffset(slotIndex), 1);
         },
