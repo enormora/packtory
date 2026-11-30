@@ -3,7 +3,7 @@ import { isTextDiffablePath } from '../../common/code-files.ts';
 import { areFileDescriptionEqual } from '../../file-manager/equal.ts';
 import type { FileDescription } from '../../file-manager/file-description.ts';
 import { toPreviewDiffHunk, type PreviewDiffHunk } from '../preview/preview-document-diff.ts';
-import type { ReleaseVersionLabels, unpublishedVersionLabel } from './release-version-transition.ts';
+import type { FirstReleaseVersionLabels, ReleaseVersionLabels } from './release-version-transition.ts';
 
 const diffContextLines = 3;
 
@@ -83,7 +83,7 @@ type UnchangedPackageFiles = {
 export type PackageReleaseDiffStateView = ChangedPackageFiles | FirstPublicationFiles | UnchangedPackageFiles;
 
 type ExistingPublicationDiff = ReleaseVersionLabels & (ChangedPackageFiles | UnchangedPackageFiles);
-type FirstPublicationDiff = FirstPublicationFiles & ReleaseVersionLabels<typeof unpublishedVersionLabel>;
+type FirstPublicationDiff = FirstPublicationFiles & FirstReleaseVersionLabels;
 
 export type PackageReleaseDiff = { readonly name: string; } & (ExistingPublicationDiff | FirstPublicationDiff);
 

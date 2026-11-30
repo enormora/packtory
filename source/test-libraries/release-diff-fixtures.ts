@@ -4,7 +4,7 @@ import {
     type ModifiedFile,
     type PackageReleaseDiff
 } from '../report/release-diff/file-set-diff.ts';
-import { formatReleaseVersions, unpublishedVersionLabel } from '../report/release-diff/release-version-transition.ts';
+import { formatFirstReleaseVersion } from '../report/release-diff/release-version-transition.ts';
 import {
     previewDiffLineType,
     type PreviewDiffHunk,
@@ -72,7 +72,7 @@ function existingReleaseLabels(overrides: Partial<ReleaseDiffLabels>): ReleaseDi
 }
 
 function firstPublicationFixture(name: string, overrides: Partial<FirstPublication>): FirstPublication {
-    const labels = formatReleaseVersions(unpublishedVersionLabel, '1.0.0');
+    const labels = formatFirstReleaseVersion('1.0.0');
     return {
         name,
         state: 'first-publish',

@@ -8,8 +8,8 @@ import {
     type PackageReleaseDiff
 } from '../../report/release-diff/file-set-diff.ts';
 import {
-    formatReleaseVersions,
-    unpublishedVersionLabel
+    formatFirstReleaseVersion,
+    formatReleaseVersions
 } from '../../report/release-diff/release-version-transition.ts';
 import { type BuildAndPublishResult, releaseArtifactComparisonOf } from '../package-publication.ts';
 
@@ -41,7 +41,7 @@ export function comparePreparedRelease(
         return {
             name,
             state: comparison.state,
-            ...formatReleaseVersions(unpublishedVersionLabel, chosenVersion),
+            ...formatFirstReleaseVersion(chosenVersion),
             files: { added: newSideFiles.map(asAddedFile), removed: [], modified: [], unchanged: [] }
         };
     }
