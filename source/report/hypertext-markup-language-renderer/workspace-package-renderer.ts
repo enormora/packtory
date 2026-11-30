@@ -16,20 +16,19 @@ function renderTreeChoices(tree: readonly PreviewArtifactNode[]): string {
 }
 
 function renderComparison(comparisonRows: readonly ComparisonRow[]): string {
-    let rows = '';
     let hidden = 0;
-    for (const row of comparisonRows) {
+    const rows = comparisonRows.map(function (row) {
         const unchanged = row.status === 'unchanged';
         if (unchanged) {
             hidden += 1;
         }
-        rows += `<tr class="${unchanged ? 'unchanged-row' : 'changed-row'}"><th scope="row">${
+        return `<tr class="${unchanged ? 'unchanged-row' : 'changed-row'}"><th scope="row">${
             escapeMarkup(row.label)
         }</th><td>${escapeMarkup(row.before)}</td><td>${escapeMarkup(row.after)}</td></tr>`;
-    }
+    });
     return `<p class="tree-changes">${hidden} unchanged comparison rows hidden</p>` +
         '<table><thead><tr><th scope="col">API or dependency</th><th scope="col">Workspace</th>' +
-        `<th scope="col">Package</th></tr></thead><tbody>${rows}</tbody></table>`;
+        `<th scope="col">Package</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 
 export function renderWorkspaceComparison(previewPackage: PreviewPackage): string {
