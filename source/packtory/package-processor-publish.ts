@@ -1,5 +1,4 @@
 import { noPublication, publishedToRegistry, publishedReleaseStatus } from '../bundle-emitter/publication-outcome.ts';
-import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
 import type { VersionTrigger } from '../progress/progress-broadcaster.ts';
 import type { BuildAndPublishOptions } from './map-configuration.ts';
 import { createVersionProviderContext } from './options/version-provider-context.ts';
@@ -20,11 +19,12 @@ import {
 import {
     type ExtraFiles,
     type FinalizedBuildResult,
+    type AlreadyPublishedBuildResult,
     type PreparedBuildResult,
     type PublishableBuildResult,
     wasAlreadyPublished
 } from './package-publication.ts';
-import { verifyPublishTarget } from './publish-target-preflight.ts';
+import { findPublishedTarget } from './publish-target-preflight.ts';
 
 type PublishedCheckResult = Awaited<ReturnType<PublishDependencies['bundleEmitter']['checkBundleAlreadyPublished']>>;
 type VersionedBundleBuildContext = {
@@ -38,7 +38,7 @@ type VersionDeterminedInput = {
     readonly chosenVersion: string;
     readonly trigger: VersionTrigger;
 };
-type CurrentHeadPublishAttempt = PreparedBuildResult | false | undefined;
+type CurrentHeadPublishAttempt = AlreadyPublishedBuildResult | false | undefined;
 type BuildVersionedBundleForVersionInput = {
     readonly dependencies: PublishDependencies;
     readonly analyzedBundle: AnalyzedBundle;
@@ -62,12 +62,6 @@ type ConfirmedPublishInput = PendingPublishInput & {
 };
 const unconfirmedPublishRecovery = Symbol('unconfirmedPublishRecovery');
 type PublishRecoveryAttempt = FinalizedBuildResult | typeof unconfirmedPublishRecovery;
-function publishDependencyBundlesFromOptions(
-    buildOptions: BuildAndPublishOptions
-): readonly PublishedPackageWithManifest[] {
-    return buildOptions.bundleDependencyClosure;
-}
-
 function buildVersionedBundleForVersion(input: BuildVersionedBundleForVersionInput): VersionedBundleWithManifest {
     const { dependencies, analyzedBundle, options, version, substitutionPublicModuleSourcePaths } = input;
     dependencies.progressBroadcaster.emit('building', { packageName: options.name, version });
@@ -198,26 +192,26 @@ async function attemptPublishRecovery(input: PendingPublishInput): Promise<Publi
     return publishRecoveryAttempt(await recoverPublishedPackageAfterFailure(input));
 }
 
-async function verifyPublishedArtifactSmokeGate(
-    input: PublicationInput<DetermineVersionAndPublishOptions>
-): Promise<void> {
-    if (wasAlreadyPublished(input.result)) {
-        return;
-    }
-    await input.dependencies.publishedArtifactSmokeGate.verify({
-        analyzedBundle: input.options.analyzedBundle,
-        bundle: input.result.bundle,
-        extraFiles: input.result.extraFiles,
-        dependencyBundles: publishDependencyBundlesFromOptions(input.options.buildOptions)
-    });
-}
-
 async function verifyPreparedPublish(
     input: PublicationInput<DetermineVersionAndPublishOptions>
 ): Promise<PreparedBuildResult> {
-    const targetVerified = await verifyPublishTarget(input.dependencies, input.options, input.result);
-    await verifyPublishedArtifactSmokeGate({ ...input, result: targetVerified });
-    return targetVerified;
+    const { dependencies, options, result } = input;
+    if (wasAlreadyPublished(result)) {
+        return result;
+    }
+    if (!options.stage) {
+        const publishedTarget = await findPublishedTarget(dependencies, options.buildOptions.registrySettings, result);
+        if (publishedTarget !== undefined) {
+            return publishedTarget;
+        }
+    }
+    await dependencies.publishedArtifactSmokeGate.verify({
+        analyzedBundle: options.analyzedBundle,
+        bundle: result.bundle,
+        extraFiles: result.extraFiles,
+        dependencyBundles: options.buildOptions.bundleDependencyClosure
+    });
+    return result;
 }
 
 async function publishPreparedResult(
@@ -384,7 +378,7 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
     async function tryFinalizeCurrentProviderVersion(
         options: DetermineVersionAndPublishOptions,
         currentVersion: CurrentVersion
-    ): Promise<PreparedBuildResult | undefined> {
+    ): Promise<AlreadyPublishedBuildResult | undefined> {
         if (options.buildOptions.versioning.provideVersion === undefined || currentVersion.isNothing) {
             return undefined;
         }
@@ -455,7 +449,7 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
     async function tryBuildAndPublish(options: DetermineVersionAndPublishOptions): Promise<PreparedBuildResult> {
         const currentHeadPublishAttempt = await tryFinalizePublishedCurrentHead(dependencies, options);
         if (currentHeadPublishAttempt !== undefined && currentHeadPublishAttempt !== false) {
-            return verifyPreparedPublish({ dependencies, options, result: currentHeadPublishAttempt });
+            return currentHeadPublishAttempt;
         }
         const currentVersion = await dependencies.bundleEmitter.determineCurrentVersion({
             name: options.analyzedBundle.name,
@@ -463,15 +457,13 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
             stage: options.stage,
             versioning: options.buildOptions.versioning
         });
-        if (currentHeadPublishAttempt === false) {
-            return verifyPreparedPublish({
-                dependencies,
-                options,
-                result: await buildPendingPublish(options, currentVersion)
-            });
+        const publishedProviderVersion = currentHeadPublishAttempt === false
+            ? undefined
+            : await tryFinalizeCurrentProviderVersion(options, currentVersion);
+        if (publishedProviderVersion !== undefined) {
+            return publishedProviderVersion;
         }
-        const result = await tryFinalizeCurrentProviderVersion(options, currentVersion) ??
-            await buildPendingPublish(options, currentVersion);
+        const result = await buildPendingPublish(options, currentVersion);
         return verifyPreparedPublish({ dependencies, options, result });
     }
 

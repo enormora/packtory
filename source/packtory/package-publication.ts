@@ -25,7 +25,7 @@ type BuiltPackage = {
 
 type AlreadyPublishedStatus = typeof publishedReleaseStatus.alreadyPublished;
 type AlreadyPublishedState = Extract<ReleasePublicationState, { readonly status: AlreadyPublishedStatus; }>;
-type AlreadyPublishedBuildResult = AlreadyPublishedState & BuiltPackage & {
+export type AlreadyPublishedBuildResult = AlreadyPublishedState & BuiltPackage & {
     readonly previousReleaseArtifacts: Extract<PreviousReleaseArtifacts, { readonly isJust: true; }>;
 };
 
