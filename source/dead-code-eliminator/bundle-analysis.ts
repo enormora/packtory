@@ -29,13 +29,10 @@ function analysisContextFor(
         classifySideEffects: loaded.classifySideEffects,
         trace
     };
+    const reachable = loaded.reachability.resolveWith(externalSeeds);
     if (!loaded.input.deadCodeElimination.enabled) {
-        if (trace !== undefined) {
-            loaded.reachability.resolveWith(externalSeeds);
-        }
         return { ...details, transformationsEnabled: false };
     }
-    const reachable = loaded.reachability.resolveWith(externalSeeds);
     return {
         ...details,
         transformationsEnabled: true,
