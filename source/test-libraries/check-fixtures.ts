@@ -58,7 +58,7 @@ export function emptyCheckContext(): EmptyCheckContext {
     return { perPackageSettings: new Map() };
 }
 
-export function publishedCheckPackage(
+function publishedCheckPackage(
     bundle: AnalyzedBundle,
     publishedPackage: PublishedManifest
 ): PublishedCheckPackage {
