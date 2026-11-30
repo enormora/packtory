@@ -127,9 +127,6 @@ function publicModuleCanSatisfyRequest(
     lookup: SubstitutionSourceIndex,
     request: ImportPathReplacementRequest
 ): boolean {
-    if (module.inputFilePaths.includes(request.inputFilePath)) {
-        return true;
-    }
     if (request.requiredExportNames.size === 0 && !request.requiresNamespaceExport) {
         return publicModuleReachesSourceFile(module.contents, lookup, request);
     }
@@ -146,7 +143,8 @@ function matchingPublicModuleSpecifier(
 ): string | undefined {
     return modules
         .find(function (module) {
-            return publicModuleCanSatisfyRequest(module, lookup, request);
+            return module.inputFilePaths.includes(request.inputFilePath) ||
+                publicModuleCanSatisfyRequest(module, lookup, request);
         })
         ?.specifier;
 }
