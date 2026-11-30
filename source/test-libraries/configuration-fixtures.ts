@@ -157,7 +157,7 @@ function configurationWithGraph<TConfiguration extends PacktoryConfigurationWith
     const topology = schedulePackageGenerations(scheduledPackages);
     assert.ok(topology.isOk, 'Expected acyclic package fixture');
     return {
-        packtoryConfiguration,
+        packtoryConfiguration: { ...packtoryConfiguration, packages },
         packageConfigurations,
         ...topology.value,
         packageSourceFolders: map(packagesWithSources, function ({ sourcesFolder }) {

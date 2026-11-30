@@ -305,7 +305,7 @@ export type PackAllPublicOptions = {
 };
 
 export type PackAllSuccess = {
-    readonly packageNames: readonly string[];
+    readonly packageNames: readonly [string, ...(readonly string[])];
 };
 
 export type PackFailure = CheckError | ConfigurationError | PackPackageFailure | PartialErrorResult;

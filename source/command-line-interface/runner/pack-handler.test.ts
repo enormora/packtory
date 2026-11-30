@@ -44,7 +44,7 @@ function packtoryStub(
             spy(...packageArguments);
             return {
                 result: outcome.result.map(function () {
-                    return { packageNames: [] };
+                    return { packageNames: [ 'package-a' ] };
                 })
             };
         }

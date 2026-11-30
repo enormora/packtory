@@ -21,15 +21,17 @@ type PackagedConfiguration = {
     readonly packages: readonly PackageConfiguration[];
 };
 
+type ConfiguredPackages = { readonly packages: PreparedPackages['configurations']; };
+
 type GraphGenerationPossibleResult<TConfiguration extends PackagedConfiguration> = {
-    readonly packtoryConfiguration: TConfiguration;
+    readonly packtoryConfiguration: ConfiguredPackages & TConfiguration;
     readonly packageSourceFolders: readonly [string, ...(readonly string[])];
     readonly packagesForScheduling: PreparedPackages['packagesForScheduling'];
     readonly duplicateIssues: readonly string[];
 };
 
 export type ValidatedConfiguration<TConfiguration extends PackagedConfiguration> = ScheduledPackageGraph & {
-    readonly packtoryConfiguration: TConfiguration;
+    readonly packtoryConfiguration: ConfiguredPackages & TConfiguration;
     readonly packageSourceFolders: readonly [string, ...(readonly string[])];
     readonly packageConfigurations: PackageConfigurationsByName;
 };

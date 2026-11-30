@@ -192,7 +192,7 @@ function createGitHubReleaseClientFactory(
 }
 
 function createPackAllPackagesFixture(overrides: Overrides): SinonSpy {
-    return overrides.packAllPackages ?? fake.resolves({ result: Result.ok({ packageNames: [] }) });
+    return overrides.packAllPackages ?? fake.resolves({ result: Result.ok({ packageNames: [ 'package-a' ] }) });
 }
 
 function createPacktoryFixture(overrides: Overrides): CommandLineInterfaceRunnerDependencies['packtory'] {

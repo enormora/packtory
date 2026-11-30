@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { Result } from 'true-myth';
+import type { NonEmptyTuple } from 'type-fest';
 import type { FileManager } from '../file-manager/file-manager.ts';
 import type { ValidConfigurationWithoutRegistryResult } from '../configuration/validation.ts';
 import type { ResolvedPackage } from './resolved-package.ts';
@@ -22,6 +23,8 @@ type SingleOutputOptions = {
 type BatchOutputOptions = {
     readonly outputPath: string;
 };
+
+type ConfiguredPackages = ValidConfigurationWithoutRegistryResult['packtoryConfiguration']['packages'];
 
 function isSafeOutputSegment(segment: string): boolean {
     return segment.length > 0 && segment !== '.' && segment !== '..' && !segment.includes('\\');
@@ -95,23 +98,18 @@ async function preflightBatchOutputTarget(
     return Result.ok(targetResult.value);
 }
 
-export async function preflightBatchOutputs(
+async function preflightPackageFolders(
     dependencies: PackOutputDependencies,
-    validated: ValidConfigurationWithoutRegistryResult,
-    options: BatchOutputOptions
-): Promise<Result<readonly BatchOutputTarget[], PackPackageFailure>> {
-    const rootPreflight = await preflightBatchRoot(dependencies, options.outputPath);
-    if (rootPreflight.isErr) {
-        return Result.err(rootPreflight.error);
+    [ firstPackage, ...remainingPackages ]: ConfiguredPackages,
+    outputRoot: string
+): Promise<Result<NonEmptyTuple<BatchOutputTarget>, PackPackageFailure>> {
+    const first = await preflightBatchOutputTarget(dependencies, outputRoot, firstPackage.name);
+    if (first.isErr) {
+        return Result.err(first.error);
     }
-
-    const targets: BatchOutputTarget[] = [];
-    for (const packageConfiguration of validated.packtoryConfiguration.packages) {
-        const targetResult = await preflightBatchOutputTarget(
-            dependencies,
-            options.outputPath,
-            packageConfiguration.name
-        );
+    const targets: [BatchOutputTarget, ...BatchOutputTarget[]] = [ first.value ];
+    for (const packageConfiguration of remainingPackages) {
+        const targetResult = await preflightBatchOutputTarget(dependencies, outputRoot, packageConfiguration.name);
         if (targetResult.isErr) {
             return Result.err(targetResult.error);
         }
@@ -120,4 +118,16 @@ export async function preflightBatchOutputs(
     }
 
     return Result.ok(targets);
+}
+
+export async function preflightBatchOutputs(
+    dependencies: PackOutputDependencies,
+    validated: ValidConfigurationWithoutRegistryResult,
+    options: BatchOutputOptions
+): Promise<Result<NonEmptyTuple<BatchOutputTarget>, PackPackageFailure>> {
+    const rootPreflight = await preflightBatchRoot(dependencies, options.outputPath);
+    if (rootPreflight.isErr) {
+        return Result.err(rootPreflight.error);
+    }
+    return preflightPackageFolders(dependencies, validated.packtoryConfiguration.packages, options.outputPath);
 }

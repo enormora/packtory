@@ -1,5 +1,5 @@
-import { hasAtLeast, map, omit } from 'remeda';
-import { Result } from 'true-myth';
+import { hasAtLeast, map, omit, uniqueBy } from 'remeda';
+import { all, Result } from 'true-myth/result';
 import type { NonEmptyTuple } from 'type-fest';
 import {
     packageListToRecord,
@@ -22,13 +22,8 @@ import {
 import { resolvePackageRoots, type ResolvedPackageRoots } from './root-configuration-validation.ts';
 import { resolvePackagePublishSettings, validateAllowScriptsConsistency } from './settings-validation.ts';
 
-type UnboundPackages = {
-    readonly configurations: readonly PackageConfiguration[];
-    readonly packagesForScheduling: readonly PackageBeforeScheduling[];
-};
-
 export type PreparedPackages = {
-    readonly configurations: readonly PackageConfiguration[];
+    readonly configurations: NonEmptyTuple<PackageConfiguration>;
     readonly packagesForScheduling: PackageDependencyRoster<PackageBeforeScheduling>;
 };
 
@@ -67,25 +62,43 @@ function packageReadyForScheduling(
 }
 
 function collectValidatedPackages(
-    packages: readonly PackageWithPublishSettings<PackageRootValidation>[]
-): UnboundPackages {
-    const validated = packages.flatMap(function ({ roots, sourceSettings, publishSettings }) {
-        if (roots.isErr) {
-            return [];
-        }
-        return {
-            packageConfiguration: roots.value.packageConfiguration,
-            packageForScheduling: packageReadyForScheduling(roots.value, sourceSettings, publishSettings)
-        };
+    packages: NonEmptyTuple<PreparedRootSettings>
+): Result<PreparedPackages, ConfigurationIssues> {
+    const packagesByName = new Map<string, [PreparedRootSettings]>();
+    const registrations = map(packages, function (entry) {
+        const registration: [PreparedRootSettings] = packagesByName.get(entry.name) ?? [ entry ];
+        registration[0] = entry;
+        packagesByName.set(entry.name, registration);
+        return registration;
     });
-    return {
-        configurations: validated.map(function (entry) {
-            return entry.packageConfiguration;
-        }),
-        packagesForScheduling: validated.map(function (entry) {
-            return entry.packageForScheduling;
-        })
-    };
+    const effectivePackages = uniqueBy(registrations, function ([ effective ]) {
+        return effective.name;
+    });
+    const validated = all(map(effectivePackages, function ([ effective ]) {
+        return effective.roots.map(function (roots) {
+            return {
+                configuration: roots.packageConfiguration,
+                packageForScheduling: packageReadyForScheduling(
+                    roots,
+                    effective.sourceSettings,
+                    effective.publishSettings
+                )
+            };
+        });
+    }));
+    return validated.andThen(function (entries) {
+        const bound = bindPackageDependencies(map(entries, function ({ packageForScheduling }) {
+            return packageForScheduling;
+        }));
+        return bound.map(function (packagesForScheduling) {
+            return {
+                configurations: map(entries, function ({ configuration }) {
+                    return configuration;
+                }),
+                packagesForScheduling
+            };
+        });
+    });
 }
 
 function packageShapeIssues(
@@ -138,12 +151,7 @@ function resolveConfigurationPackages(
     packagesWithSources: NonEmptyTuple<PackageSourceConfiguration>
 ): Result<PreparedPackages, ConfigurationIssues> {
     const packages = preparePackageRoots(packagesWithSources);
-    return validatePackageSettings(packtoryConfiguration, packages).andThen(function (entries) {
-        const { configurations, packagesForScheduling } = collectValidatedPackages(entries);
-        return bindPackageDependencies(packagesForScheduling).map(function (roster) {
-            return { configurations, packagesForScheduling: roster };
-        });
-    });
+    return validatePackageSettings(packtoryConfiguration, packages).andThen(collectValidatedPackages);
 }
 
 function configurationWithPackages(

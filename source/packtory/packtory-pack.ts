@@ -1,6 +1,7 @@
 /* eslint-disable import/max-dependencies -- the pack orchestrator wires resolve+link, version manager, vendor materializer, file checks, and pack emitter */
 import { Result } from 'true-myth';
-import { groupBy, hasAtLeast, omit } from 'remeda';
+import { groupBy, hasAtLeast, map, omit } from 'remeda';
+import type { NonEmptyTuple } from 'type-fest';
 import { bundledInstalledDependencyPath } from '../common/package-layout.ts';
 import { collectPublicModuleUsage } from '../package-surface/public-module-usage.ts';
 import type { FileDescription } from '../file-manager/file-description.ts';
@@ -419,7 +420,7 @@ async function emitPreparedFolders(
 async function packAllWithResolved(
     dependencies: BatchPackDependencies,
     resolved: readonly ResolvedPackage[],
-    outputTargets: readonly BatchOutputTarget[],
+    outputTargets: NonEmptyTuple<BatchOutputTarget>,
     options: PackAllOptions
 ): Promise<Result<PackAllSuccess, InternalPackFailure>> {
     const prepared = await prepareBatchArtifacts(
@@ -437,7 +438,7 @@ async function packAllWithResolved(
 
     await emitPreparedFolders(dependencies, prepared.value);
     return Result.ok({
-        packageNames: outputTargets.map(function (outputTarget) {
+        packageNames: map(outputTargets, function (outputTarget) {
             return outputTarget.packageName;
         })
     });
