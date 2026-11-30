@@ -20,7 +20,6 @@ const controlShutdownValue = 1;
 const controlIdleValue = 0;
 const maximumReadSlotAttempts = 1024;
 const maximumRenderedMutationWaitAttempts = 256;
-const slotReadAttempts = Array.from({ length: maximumReadSlotAttempts });
 
 const slotStateEmpty = 0;
 const slotStateRunning = 1;
@@ -328,6 +327,7 @@ export function createSpinnerSharedAccessors(
     const now = dependencies.now ?? Date.now;
     const headerInt32 = new Int32Array(buffer);
     const headerUint32 = new Uint32Array(buffer);
+    const slotReadAttempts = new Uint8Array(maximumReadSlotAttempts);
     const slotOffset = function (slotIndex: number): number {
         return layout.headerByteLength + slotIndex * layout.slotByteLength;
     };
@@ -355,11 +355,12 @@ export function createSpinnerSharedAccessors(
 
     function readStableSlotAfterGeneration(slotIndex: number, generationBefore: number): SpinnerSlotSnapshot {
         let expectedGeneration = generationBefore;
+        const generationView = views.slotInt32(slotIndex);
         const read = slotReadAttempts
             .values()
             .map(function () {
                 const slot = readSlotSnapshot(slotIndex);
-                const nextGeneration = atomics.load(views.slotInt32(slotIndex), slotGenerationIndex);
+                const nextGeneration = atomics.load(generationView, slotGenerationIndex);
                 if (nextGeneration === expectedGeneration) {
                     return slot;
                 }

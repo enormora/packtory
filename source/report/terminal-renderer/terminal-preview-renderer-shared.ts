@@ -1,5 +1,4 @@
 import { bold, dim, green, red, yellow } from 'yoctocolors';
-import { previewResultType } from '../../packtory/packtory-results.ts';
 import { previewDiffLineType, type PreviewDiffLine } from '../preview/preview-document-diff.ts';
 import type { FailedPreview } from '../preview/preview-result-inspectors.ts';
 
@@ -65,9 +64,9 @@ type FailureDocumentHeader = Pick<FailedPreview, 'issues' | 'resultType'> & {
 };
 
 const failureHeadings: Record<FailureDocumentHeader['resultType'], string> = {
-    [previewResultType.configuration]: 'Configuration issues',
-    [previewResultType.checks]: 'Check failures',
-    [previewResultType.partial]: 'Package failures'
+    configuration: 'Configuration issues',
+    checks: 'Check failures',
+    partial: 'Package failures'
 };
 
 export function renderFailureDocumentHeader(document: FailureDocumentHeader, colors: Colors): readonly string[] {

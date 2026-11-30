@@ -30,14 +30,6 @@ const outcomes: Conditions = {
     nonNullish: { truthy: undefined, nullish: false }
 };
 
-const truthyCreationKinds: ReadonlySet<SyntaxKind> = new Set([
-    SyntaxKind.ObjectLiteralExpression,
-    SyntaxKind.ArrayLiteralExpression,
-    SyntaxKind.FunctionExpression,
-    SyntaxKind.ArrowFunction,
-    SyntaxKind.TypeOfExpression
-]);
-
 type BooleanShortCircuitKind = SyntaxKind.AmpersandAmpersandToken | SyntaxKind.BarBarToken;
 export type ShortCircuitKind = BooleanShortCircuitKind | SyntaxKind.QuestionQuestionToken;
 
@@ -89,9 +81,17 @@ function binaryOutcome(
     return isShortCircuitOperator(operator) ? shortCircuitOutcome(node, operator, outcomeOf) : outcomes.unknown;
 }
 
+function isTruthyCreationKind(kind: SyntaxKind): boolean {
+    return kind === SyntaxKind.ObjectLiteralExpression ||
+        kind === SyntaxKind.ArrayLiteralExpression ||
+        kind === SyntaxKind.FunctionExpression ||
+        kind === SyntaxKind.ArrowFunction ||
+        kind === SyntaxKind.TypeOfExpression;
+}
+
 function creationOutcome(node: Expression): ConditionOutcome {
     const ordinaryClass = TypeScriptMorphNode.isClassExpression(node) && node.getDecorators().length === 0;
-    return ordinaryClass || truthyCreationKinds.has(node.getKind()) ? outcomes.truthy : outcomes.unknown;
+    return ordinaryClass || isTruthyCreationKind(node.getKind()) ? outcomes.truthy : outcomes.unknown;
 }
 
 function negatedOutcome(outcome: ConditionOutcome): ConditionOutcome {
