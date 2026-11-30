@@ -203,12 +203,9 @@ function addVariableExport(declaration: VariableDeclaration, context: SummaryCon
     }
 }
 
-function mergeExports(context: SummaryContext, prefix: string, source: ReadonlyMap<string, ExportEntry>): void {
+function mergeStarExports(context: SummaryContext, source: ReadonlyMap<string, ExportEntry>): void {
     for (const entry of source.values()) {
-        context.exportPurities.set(prefix === '' ? entry.path : [ prefix, ...entry.path ], entry.purity);
-    }
-    if (prefix !== '') {
-        context.exportPurities.set([ prefix ], 'pure-object');
+        context.exportPurities.set(entry.path, entry.purity);
     }
 }
 
@@ -278,7 +275,7 @@ function mergeModuleExportsByKind(
     if (declaration.getNamedExports().length === 0) {
         const summary = resolvedModuleSummary(context, moduleSpecifier, context.requestedPath);
         if (summary !== undefined) {
-            mergeExports(context, '', summary.exports);
+            mergeStarExports(context, summary.exports);
         }
         return;
     }
@@ -295,7 +292,9 @@ function mergeNamespaceExports(context: SummaryContext, exportedName: string, mo
     }
     const nestedPath = context.requestedPath.slice(1);
     if (isNamedExportPath(nestedPath)) {
-        mergeExports(context, exportedName, context.buildSummary(target, nestedPath).exports);
+        for (const entry of context.buildSummary(target, nestedPath).exports.values()) {
+            context.exportPurities.set([ exportedName, ...entry.path ], entry.purity);
+        }
     } else {
         context.exportPurities.set([ exportedName ], 'pure-object');
     }
