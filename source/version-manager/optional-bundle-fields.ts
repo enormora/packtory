@@ -3,7 +3,6 @@ import type { FileDescription, TransferableFileDescription } from '../file-manag
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import { buildExecutableField } from '../package-surface/executable-field.ts';
 import { buildExportsField } from '../package-surface/export-map.ts';
-import { packageRoots } from '../package-surface/manifest-surface.ts';
 import type { ExecutableTargets, ExportsField } from '../package-surface/package-shape.ts';
 import { resolveRepresentativeRoot } from './representative-root.ts';
 import type { ImportsField } from './imports/imports-key-matcher.ts';
@@ -36,7 +35,7 @@ export function buildBundleEntryFields(
     bundle: AnalyzedBundle,
     substitutionPublicModuleSourcePaths: ReadonlySet<string>
 ): BundleEntryFields {
-    const { roots, manifestSurface } = packageRoots(bundle.rootLayout);
+    const { roots, manifestSurface } = bundle.rootLayout;
     const entryBundle = { ...bundle, roots };
     return {
         exportsField: buildExportsField(entryBundle, manifestSurface, substitutionPublicModuleSourcePaths),

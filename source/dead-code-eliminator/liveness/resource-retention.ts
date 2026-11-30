@@ -1,4 +1,3 @@
-import { packageRoots } from '../../package-surface/manifest-surface.ts';
 import { rootFiles } from '../../common/package-root.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../analyzed-bundle.ts';
 import { pruneKinds, type DeadCodeEliminationTrace, type PruneKind } from '../trace.ts';
@@ -6,7 +5,7 @@ import { isDeclarationCodeTargetPath, isRuntimeCodeTargetPath } from './runtime-
 
 function rootTargetFilePaths(bundle: Pick<AnalyzedBundle, 'rootLayout'>): ReadonlySet<string> {
     const paths = new Set<string>();
-    for (const root of Object.values(packageRoots(bundle.rootLayout).roots)) {
+    for (const root of Object.values(bundle.rootLayout.roots)) {
         for (const file of rootFiles(root)) {
             paths.add(file.targetFilePath);
         }

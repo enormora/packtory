@@ -1,5 +1,5 @@
 import type { ResolvedBundle, RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
-import { packageRoots, type SurfaceSource } from './manifest-surface.ts';
+import type { SurfaceSource } from './manifest-surface.ts';
 
 type DeclaredRoots = Pick<SurfaceSource<RootFileDescription>, 'roots' | 'surface'>;
 
@@ -9,6 +9,6 @@ export function exposeDeclaredRoots<TBundle extends Pick<ResolvedBundle, 'rootLa
     boundBundle: TBundle
 ): BundleWithDeclaredRoots<TBundle> {
     const { rootLayout, ...bundle } = boundBundle;
-    const { roots, declaredSurface } = packageRoots(rootLayout);
+    const { roots, declaredSurface } = rootLayout;
     return { ...bundle, roots, surface: declaredSurface };
 }

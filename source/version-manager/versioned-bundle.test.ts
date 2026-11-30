@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { bindPackageRootLayout, packageRoots } from '../package-surface/manifest-surface.ts';
+import { bindPackageRootLayout } from '../package-surface/manifest-surface.ts';
 import {
     analyzedBundle as createAnalyzedBundle,
     analyzedBundleResource,
@@ -146,12 +146,12 @@ suite('versioned-bundle', function () {
             modules: [ { root: 'commandLineInterface', export: '.' } ],
             executables: [ { root: 'commandLineInterface', name: 'package-a' } ]
         });
-        const root = packageRoots(bundle.rootLayout).roots.commandLineInterface;
+        const root = bundle.rootLayout.roots.commandLineInterface;
         assertDefined(root, 'Expected the command line root');
         let rootReads = 0;
         const rootLayout = bindPackageRootLayout({
             name: bundle.name,
-            surface: packageRoots(bundle.rootLayout).declaredSurface,
+            surface: bundle.rootLayout.declaredSurface,
             roots: {
                 get commandLineInterface() {
                     rootReads += 1;

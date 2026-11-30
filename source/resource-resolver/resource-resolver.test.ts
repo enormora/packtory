@@ -1,7 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, stub } from 'sinon';
-import { packageRoots } from '../package-surface/manifest-surface.ts';
 import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
 import {
     createTransferableFile,
@@ -46,7 +45,7 @@ suite('resource-resolver', function () {
             }
         ]);
         assertDeepSubset(
-            { ...result, roots: packageRoots(result.rootLayout).roots },
+            { ...result, roots: result.rootLayout.roots },
             {
                 name: 'package-a',
                 contents: {
@@ -69,7 +68,7 @@ suite('resource-resolver', function () {
 
         const result = await resolver.resolve(baseResolveOptions);
 
-        assert.strictEqual(packageRoots(result.rootLayout).roots.main?.declarationFile, undefined);
+        assert.strictEqual(result.rootLayout.roots.main?.declarationFile, undefined);
     });
 
     test('resolve() synthesizes generated manifest resources instead of reading them from disk', async function () {
@@ -88,7 +87,7 @@ suite('resource-resolver', function () {
 
         assertGeneratedManifestResource(manifestResource);
         assert.deepStrictEqual(
-            packageRoots(result.rootLayout).roots.manifest?.javaScript,
+            result.rootLayout.roots.manifest?.javaScript,
             manifestResource.fileDescription
         );
         assert.deepStrictEqual(fileManager.getAllReadFileCalls(), [ { filePath: '/source/index.js' } ]);
@@ -130,7 +129,7 @@ suite('resource-resolver', function () {
             }),
             [ 'left-pad', 'typescript' ]
         );
-        assert.deepStrictEqual(packageRoots(result.rootLayout).roots, {
+        assert.deepStrictEqual(result.rootLayout.roots, {
             main: {
                 javaScript: createTransferableFile('/source/index.js', 'index.js'),
                 declarationFile: createTransferableFile('/source/index.d.ts', 'index.d.ts')
@@ -237,7 +236,7 @@ suite('resource-resolver', function () {
             }
         });
 
-        assert.deepStrictEqual(packageRoots(result.rootLayout).roots, {
+        assert.deepStrictEqual(result.rootLayout.roots, {
             main: { javaScript: createTransferableFile('/source/index.js', 'index.js'), declarationFile: undefined },
             feature: {
                 javaScript: createTransferableFile('/source/feature.js', 'feature.js'),
@@ -259,7 +258,7 @@ suite('resource-resolver', function () {
             roots: { ...baseResolveOptions.roots, alias: baseResolveOptions.roots.main }
         });
 
-        const { roots } = packageRoots(result.rootLayout);
+        const { roots } = result.rootLayout;
         const main = roots.main?.javaScript;
         assert.deepStrictEqual(main, {
             inputFilePath: '/source/index.js',

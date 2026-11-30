@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
-import { bindPackageRootLayout, packageRoots } from '../package-surface/manifest-surface.ts';
+import { bindPackageRootLayout } from '../package-surface/manifest-surface.ts';
 import type { PackageSurface } from '../package-surface/surface.ts';
 import { resolveRepresentativeRoot as representativeRoot } from './representative-root.ts';
 
@@ -35,7 +35,7 @@ type BundleWithRoots = {
 };
 
 function resolveRepresentativeRoot(bundle: BundleWithRoots): RootFileDescription | undefined {
-    return representativeRoot(packageRoots(bindPackageRootLayout(bundle)).manifestSurface);
+    return representativeRoot(bindPackageRootLayout(bundle).manifestSurface);
 }
 
 suite('representative-root', function () {

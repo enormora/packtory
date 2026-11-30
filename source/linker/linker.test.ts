@@ -1,6 +1,5 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { packageRoots } from '../package-surface/manifest-surface.ts';
 import { bindFixtureRoots } from '../test-libraries/bundle-fixtures.ts';
 import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
@@ -167,7 +166,7 @@ suite('linker', function () {
         });
 
         assertDeepSubset(
-            { ...result, roots: packageRoots(result.rootLayout).roots },
+            { ...result, roots: result.rootLayout.roots },
             {
                 name: 'package-a',
                 exportPackageManifest: true,

@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { bindPackageRootLayout, packageRoots } from '../package-surface/manifest-surface.ts';
+import { bindPackageRootLayout } from '../package-surface/manifest-surface.ts';
 import {
     applySourceTextEdits,
     toSourceMapTransform,
@@ -21,7 +21,7 @@ function analysisIdentity(
         targetFilePath: 'index.js',
         content: 'export const value = 42;'
     });
-    const roots = Object.values(packageRoots(bundle.rootLayout).roots).map(function (root) {
+    const roots = Object.values(bundle.rootLayout.roots).map(function (root) {
         return [ entryName, root ] as const;
     });
     const input = inputForBundle({
@@ -71,7 +71,7 @@ suite('elimination input identity', function () {
     test('distinguishes a relocated root when the files and declared surface are identical', function () {
         const content = 'export const value = 42;';
         const input = eliminationInputWithContent(content);
-        const { declaredSurface } = packageRoots(input.bundle.rootLayout);
+        const { declaredSurface } = input.bundle.rootLayout;
         const rootLayout = bindPackageRootLayout({
             name: input.bundle.name,
             surface: declaredSurface,

@@ -79,13 +79,6 @@ function bindExplicitManifestSurface<TRoot extends RootFileDescription>(
     };
 }
 
-export type BoundPackageRoots<TRoot = RootFileDescription> = {
-    readonly declaredSurface: PackageSurface;
-    readonly manifestSurface: ManifestSurface<TRoot>;
-    readonly roots: Readonly<Record<string, TRoot>>;
-    readonly entryRoots: readonly TRoot[];
-};
-
 function explicitEntryRoots<TRoot extends RootFileDescription>(
     bundle: SurfaceSource<TRoot, ExplicitSurface>,
     surface: BoundExplicitSurface<TRoot>
@@ -105,33 +98,26 @@ function explicitEntryRoots<TRoot extends RootFileDescription>(
 const boundRootLayout = Symbol('bound package root layout');
 
 export type PackageRootLayout<TRoot = RootFileDescription> = {
-    readonly boundRoots: BoundPackageRoots<TRoot>;
     readonly [boundRootLayout]: true;
+    readonly declaredSurface: PackageSurface;
+    readonly manifestSurface: ManifestSurface<TRoot>;
+    readonly roots: Readonly<Record<string, TRoot>>;
+    readonly entryRoots: readonly TRoot[];
 };
-
-export function packageRoots<TRoot>(layout: PackageRootLayout<TRoot>): BoundPackageRoots<TRoot> {
-    return layout.boundRoots;
-}
 
 export function bindPackageRootLayout<TRoot extends RootFileDescription>(
     bundle: SurfaceSource<TRoot>
 ): PackageRootLayout<TRoot> {
     const { surface, roots } = bundle;
-    const base = { declaredSurface: surface, roots };
+    const base = { [boundRootLayout]: true as const, declaredSurface: surface, roots };
     if (surface.mode === 'explicit') {
         const explicit = { ...bundle, surface };
         const manifestSurface = bindExplicitManifestSurface(explicit, surface);
-        return {
-            [boundRootLayout]: true,
-            boundRoots: { ...base, manifestSurface, entryRoots: explicitEntryRoots(explicit, manifestSurface) }
-        };
+        return { ...base, manifestSurface, entryRoots: explicitEntryRoots(explicit, manifestSurface) };
     }
     if (surface.mode === 'implicit') {
         const manifestSurface = bindImplicitManifestSurface(bundle, surface);
-        return {
-            [boundRootLayout]: true,
-            boundRoots: { ...base, manifestSurface, entryRoots: Object.values(roots) }
-        };
+        return { ...base, manifestSurface, entryRoots: Object.values(roots) };
     }
-    return { [boundRootLayout]: true, boundRoots: { ...base, manifestSurface: surface, entryRoots: [] } };
+    return { ...base, manifestSurface: surface, entryRoots: [] };
 }

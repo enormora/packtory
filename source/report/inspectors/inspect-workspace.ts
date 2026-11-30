@@ -4,7 +4,6 @@ import type { ResolvedBundle } from '../../resource-resolver/resolved-bundle.ts'
 import { indexPublicModules } from '../../package-surface/package-surface-index.ts';
 import { buildExecutableField } from '../../package-surface/executable-field.ts';
 import { buildExportsField } from '../../package-surface/export-map.ts';
-import { packageRoots } from '../../package-surface/manifest-surface.ts';
 import {
     declarationCompanionCandidates,
     isDeclarationCompanionFilePath
@@ -44,7 +43,7 @@ export function resolveWorkspaceManifest(
     bundle: ResolvedWorkspaceBundle,
     dependencies: WorkspaceDependencies
 ): WorkspaceManifest {
-    const { manifestSurface: surface, roots } = packageRoots(bundle.rootLayout);
+    const { manifestSurface: surface, roots } = bundle.rootLayout;
     const entryBundle = { ...bundle, roots };
     return {
         ...dependencies,

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { ts as typescript } from 'ts-morph';
 import { declarationCompanionCandidates } from '../common/declaration-companion-paths.ts';
-import { packageRoots, type PublicModuleSurface } from '../package-surface/manifest-surface.ts';
+import type { PublicModuleSurface } from '../package-surface/manifest-surface.ts';
 import {
     indexBoundPublicModules,
     type PublicModuleIndex
@@ -134,7 +134,7 @@ function selectPublicRootModules(
     }
     return [
         { specifier: bundle.name, inputFilePaths: rootInputFilePaths(surface.defaultRoot) },
-        ...Object.values(packageRoots(bundle.rootLayout).roots).map(function (root) {
+        ...Object.values(bundle.rootLayout.roots).map(function (root) {
             return { specifier: toRootPackageSpecifier(bundle.name, root), inputFilePaths: rootInputFilePaths(root) };
         })
     ];
@@ -161,7 +161,7 @@ function publicModuleReaders(
     bundle: BundleSubstitutionSource,
     contentBySourcePath: ReadonlyMap<string, BundleContent>
 ): Pick<SubstitutionSourceIndex, 'publicRootModules' | 'publicSpecifierFor'> {
-    const { manifestSurface, roots } = packageRoots(bundle.rootLayout);
+    const { manifestSurface, roots } = bundle.rootLayout;
     let publicModules: PublicModuleIndex | null = null;
     let publicRootModules: readonly PublicRootModule[] | null = null;
     return {
@@ -192,7 +192,7 @@ export function createSubstitutionSourceIndex(bundle: BundleSubstitutionSource):
     return {
         ...publicModuleReaders(bundle, contentBySourcePath),
         contentBySourcePath,
-        rootPaths: new Set(Object.values(packageRoots(bundle.rootLayout).roots).flatMap(rootInputFilePaths)),
+        rootPaths: new Set(Object.values(bundle.rootLayout.roots).flatMap(rootInputFilePaths)),
         exportsOf(content) {
             const filePath = content.fileDescription.inputFilePath;
             const found = declarations.get(filePath) ?? indexExportDeclarations(content.fileDescription.content);

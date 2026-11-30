@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { plainRoot, rootWithSource, shebangRoot } from '../test-libraries/package-surface-fixtures.ts';
-import { bindPackageRootLayout, packageRoots } from './manifest-surface.ts';
+import { bindPackageRootLayout } from './manifest-surface.ts';
 import type { BundleLike, ExplicitSurface } from './package-shape.ts';
 import { buildExplicitExecutableField as renderSurface } from './explicit-executable.ts';
 
@@ -14,7 +14,7 @@ function buildExplicitExecutableField(
     bundle: Pick<BundleLike, 'name' | 'roots'>,
     surface: ExplicitSurface
 ): ReturnType<typeof renderSurface> {
-    const { manifestSurface } = packageRoots(bindPackageRootLayout({ ...bundle, surface }));
+    const { manifestSurface } = bindPackageRootLayout({ ...bundle, surface });
     assert.strictEqual(manifestSurface.mode, 'explicit');
     return renderSurface(bundle.name, manifestSurface);
 }

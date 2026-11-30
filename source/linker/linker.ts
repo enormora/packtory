@@ -1,4 +1,3 @@
-import { packageRoots } from '../package-surface/manifest-surface.ts';
 import { rootFiles } from '../common/package-root.ts';
 import type { ResolvedBundle, RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
 import { declarationCompanionCandidates } from '../common/declaration-companion-paths.ts';
@@ -49,7 +48,7 @@ export function createBundleLinker(): BundleLinker {
             const resourceGraph = createGraphFromResolvedBundle(bundle);
             const substitutedGraph = substituteDependencies(resourceGraph, bundleDependencies, bundlePeerDependencies);
 
-            const rootFilePaths = flattenRoots(packageRoots(bundle.rootLayout).roots);
+            const rootFilePaths = flattenRoots(bundle.rootLayout.roots);
             const linked = substitutedGraph.flatten(rootFilePaths, function (retained) {
                 const substitutedInputFilePaths = new Set(
                     retained.substitutedInputFilePathsByPackageName.values().flatMap(function (inputFilePaths) {

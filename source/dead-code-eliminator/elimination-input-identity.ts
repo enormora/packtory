@@ -1,13 +1,12 @@
 import { mapValues } from 'remeda';
 import { contentDigest, valueFingerprint } from '../common/value-fingerprint.ts';
 import { mapDependencyGenerations, type NonEmptyDependencyGenerations } from '../directed-graph/graph.ts';
-import { packageRoots } from '../package-surface/manifest-surface.ts';
 import type { EliminationInput } from './analyzed-bundle.ts';
 
 function bundleInputIdentity(input: EliminationInput): string {
     const { bundle, entryPointFilePaths, deadCodeElimination } = input;
     const { rootLayout, ...bundleFields } = bundle;
-    const { declaredSurface, roots } = packageRoots(rootLayout);
+    const { declaredSurface, roots } = rootLayout;
     return valueFingerprint({
         entryPointFilePaths,
         deadCodeElimination,

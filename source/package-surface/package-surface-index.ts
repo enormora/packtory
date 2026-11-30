@@ -2,11 +2,10 @@ import type { Except } from 'type-fest';
 import {
     declarationCompanionCandidates
 } from '../common/declaration-companion-paths.ts';
-import {
-    packageRoots,
-    type BoundImplicitSurface,
-    type PackageRootLayout,
-    type PublicModuleSurface
+import type {
+    BoundImplicitSurface,
+    PackageRootLayout,
+    PublicModuleSurface
 } from './manifest-surface.ts';
 import type { BundleLike } from './package-shape.ts';
 import { publicModulesFor, type BoundModuleExports } from './public-root-modules.ts';
@@ -164,6 +163,6 @@ export function indexBoundPublicModules(bundle: ModuleIndexPackage, surface: Pub
 export function indexPublicModules(
     bundle: Except<ModuleIndexPackage, 'roots'> & { readonly rootLayout: PackageRootLayout; }
 ): PublicModuleIndex {
-    const { roots, manifestSurface } = packageRoots(bundle.rootLayout);
+    const { roots, manifestSurface } = bundle.rootLayout;
     return indexBoundPublicModules({ name: bundle.name, contents: bundle.contents, roots }, manifestSurface);
 }

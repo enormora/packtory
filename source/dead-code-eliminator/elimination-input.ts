@@ -2,7 +2,6 @@ import { declarationCompanionCandidates } from '../common/declaration-companion-
 import type { DeadCodeEliminationSettings } from '../configuration/dead-code-elimination-settings.ts';
 import type { PackageWithPlan } from '../configuration/package-graph-builder.ts';
 import type { LinkedBundle } from '../linker/linked-bundle.ts';
-import { packageRoots } from '../package-surface/manifest-surface.ts';
 import { rootTargetFilePaths } from '../package-surface/root-registry.ts';
 import type { EliminationInput } from './analyzed-bundle.ts';
 
@@ -52,7 +51,7 @@ export function prepareEliminationInput(
 ): EliminationInput {
     return prepareWithEntryRoots(
         bundle,
-        rootTargetFilePaths(packageRoots(bundle.rootLayout).entryRoots),
+        rootTargetFilePaths(bundle.rootLayout.entryRoots),
         substitutionPublicModuleInputFilePaths,
         settings
     );
@@ -66,6 +65,6 @@ export function prepareScheduledEliminationInput(
     settings: DeadCodeEliminationSettings | undefined
 ): EliminationInput {
     const { linkedBundle } = scheduled;
-    const rootTargetPaths = rootTargetFilePaths(Object.values(packageRoots(linkedBundle.rootLayout).roots));
+    const rootTargetPaths = rootTargetFilePaths(Object.values(linkedBundle.rootLayout.roots));
     return prepareWithEntryRoots(linkedBundle, rootTargetPaths, substitutionPublicModuleInputFilePaths, settings);
 }

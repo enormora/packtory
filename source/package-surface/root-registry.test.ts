@@ -1,12 +1,12 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { plainRoot, rootWithSource } from '../test-libraries/package-surface-fixtures.ts';
-import { bindPackageRootLayout, packageRoots, type SurfaceSource } from './manifest-surface.ts';
+import { bindPackageRootLayout, type SurfaceSource } from './manifest-surface.ts';
 import { getRoot, rootTargetFilePaths } from './root-registry.ts';
 
 function entryTargetPaths(bundle: SurfaceSource): readonly string[] {
     const layout = bindPackageRootLayout(bundle);
-    return Array.from(rootTargetFilePaths(packageRoots(layout).entryRoots));
+    return Array.from(rootTargetFilePaths(layout.entryRoots));
 }
 
 suite('root-registry', function () {

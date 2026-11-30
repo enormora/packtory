@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { bindPackageRootLayout, packageRoots } from '../../source/package-surface/manifest-surface.ts';
+import { bindPackageRootLayout } from '../../source/package-surface/manifest-surface.ts';
 import type { LinkedBundle } from '../../source/linker/linked-bundle.ts';
 import { bundleResource, linkedBundle } from '../../source/test-libraries/bundle-fixtures.ts';
 import { assertDeadCodeEliminationBehaviorEquivalent } from './runtime-comparison.ts';
@@ -95,7 +95,7 @@ suite('dead code elimination semantic oracle', function () {
             content: 'throw new Error();'
         });
         const roots = {
-            ...packageRoots(left.rootLayout).roots,
+            ...left.rootLayout.roots,
             secondary: {
                 javaScript: secondary.fileDescription
             }
@@ -138,7 +138,7 @@ suite('dead code elimination semantic oracle', function () {
             content: 'export const extra = 2;'
         });
         const roots = {
-            ...packageRoots(left.rootLayout).roots,
+            ...left.rootLayout.roots,
             secondary: {
                 javaScript: secondary.fileDescription
             }
@@ -185,9 +185,9 @@ suite('dead code elimination semantic oracle', function () {
             ...code,
             rootLayout: bindPackageRootLayout({
                 name: code.name,
-                surface: packageRoots(code.rootLayout).declaredSurface,
+                surface: code.rootLayout.declaredSurface,
                 roots: {
-                    ...packageRoots(code.rootLayout).roots,
+                    ...code.rootLayout.roots,
                     settings: {
                         json: json.fileDescription
                     },

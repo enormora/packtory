@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { isDefined } from 'remeda';
-import { packageRoots } from '../package-surface/manifest-surface.ts';
 import { rootFiles } from '../common/package-root.ts';
 import { declarationCompanionCandidates } from '../common/declaration-companion-paths.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
@@ -49,7 +48,7 @@ function sourcePath(resource: Resource, repositoryFolder: string): string | unde
 
 function discoverySeeds(bundle: LinkedBundle, repositoryFolder: string): ReadonlyMap<string, DiscoveryPath> {
     const roots = new Set(
-        Object.values(packageRoots(bundle.rootLayout).roots).flatMap(function (root) {
+        Object.values(bundle.rootLayout.roots).flatMap(function (root) {
             return rootFiles(root).map(function (file) {
                 return file.targetFilePath;
             });

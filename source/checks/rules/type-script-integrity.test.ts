@@ -2,7 +2,6 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import { bindFixtureRoots } from '../../test-libraries/bundle-fixtures.ts';
-import { packageRoots } from '../../package-surface/manifest-surface.ts';
 import type { PublishedCheckPackage } from '../rule.ts';
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
 import { publishedCheckPackages, checkBundle, checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
@@ -188,7 +187,7 @@ suite('type-script-integrity', function () {
             const source = checkBundle('types', [ 'index.d.ts' ]);
             const declaredBundle: CheckBundle = bindFixtureRoots({
                 ...source,
-                surface: packageRoots(source.rootLayout).declaredSurface,
+                surface: source.rootLayout.declaredSurface,
                 roots: {
                     main: {
                         declarationFile: {
@@ -441,7 +440,7 @@ suite('type-script-integrity', function () {
             const bundle = bindFixtureRoots({
                 ...typedBundle,
                 roots: {
-                    ...packageRoots(typedBundle.rootLayout).roots,
+                    ...typedBundle.rootLayout.roots,
                     auxiliary: {
                         javaScript: {
                             content: '#!/usr/bin/env node\n',

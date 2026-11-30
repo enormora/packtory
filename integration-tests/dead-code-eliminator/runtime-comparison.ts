@@ -4,7 +4,6 @@ import { tmpdir as temporaryDirectory } from 'node:os';
 import path from 'node:path';
 import {
     bindPackageRootLayout,
-    packageRoots,
     type PackageRootLayout
 } from '../../source/package-surface/manifest-surface.ts';
 import type {
@@ -195,7 +194,7 @@ async function removePackageFolder(packageFolder: string): Promise<void> {
 }
 function observedEntries(input: DeadCodeEliminationBehaviorInput): readonly DeadCodeEliminationOracleEntry[] {
     const roots = input.bundles.flatMap(function (bundle) {
-        return Object.values(packageRoots(bundle.rootLayout).roots).flatMap(function (root) {
+        return Object.values(bundle.rootLayout.roots).flatMap(function (root) {
             if (root.javaScript === undefined) {
                 return [];
             }
@@ -405,7 +404,7 @@ function refreshRoot(bundle: AnalyzedBundle, root: RootFileDescription): RootFil
 }
 function refreshRoots(bundle: AnalyzedBundle): Readonly<Record<string, RootFileDescription>> {
     return Object.fromEntries(
-        Object.entries(packageRoots(bundle.rootLayout).roots).map(function ([ rootIdentifier, root ]) {
+        Object.entries(bundle.rootLayout.roots).map(function ([ rootIdentifier, root ]) {
             return [ rootIdentifier, refreshRoot(bundle, root) ];
         })
     );
@@ -417,7 +416,7 @@ function linkedBundleForSecondPass(bundle: AnalyzedBundle): SecondPassBundle {
         rootLayout: bindPackageRootLayout({
             name: bundle.name,
             roots: refreshRoots(bundle),
-            surface: packageRoots(bundle.rootLayout).declaredSurface
+            surface: bundle.rootLayout.declaredSurface
         })
     };
 }
