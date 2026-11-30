@@ -116,6 +116,10 @@ suite('guarded fills', function () {
                 { ...standardFill, extra: 'export const key = "prototype";' }
             ],
             [
+                'a prototype key literal without names in the package',
+                { ...standardFill, extra: 'export const keys = [ "prototype" ];' }
+            ],
+            [
                 'a slot read before the fill writes it',
                 { ...standardFill, guard: `const early = inst.read;\n${standardFill.guard}` }
             ],
@@ -243,9 +247,34 @@ suite('guarded fills', function () {
         });
     }
 
-    test('rejects a prototype read in the bundle', function () {
-        assert.strictEqual(filledValue(standardFill, 'function Local() {}\nconst proto = Local.prototype;'), undefined);
-    });
+    for (
+        const [ name, bundle, expected ] of [
+            [
+                'a bundle prototype read of a local function',
+                'function Local() {}\nconst proto = Local.prototype;',
+                evaluated(1)
+            ],
+            [
+                'a bundle literal read of a local function',
+                'function Local() {}\nconst proto = Local["prototype"];',
+                evaluated(1)
+            ],
+            [
+                'a bundle prototype read of a package export',
+                'import { Thing } from "color-lib";\nconst proto = Thing.prototype;',
+                undefined
+            ],
+            [
+                'a bundle literal read of a package export',
+                'import { Thing } from "color-lib";\nconst proto = Reflect.get(Thing, "prototype");',
+                undefined
+            ]
+        ] as const
+    ) {
+        test(`decides whether ${name} keeps the fill unobservable`, function () {
+            assert.deepStrictEqual(filledValue({ ...standardFill, extra: 'export { Thing };' }, bundle), expected);
+        });
+    }
 
     for (
         const [ target, expected ] of [

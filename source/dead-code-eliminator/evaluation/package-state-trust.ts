@@ -1,10 +1,8 @@
 import { constant } from 'remeda';
 import {
     Node as TypeScriptMorphNode,
-    SyntaxKind,
     type Identifier,
     type ImportDeclaration,
-    type Node as TypeScriptMorphNodeType,
     type SourceFile,
     type Statement
 } from 'ts-morph';
@@ -12,8 +10,9 @@ import { bindingShapeIsStable } from '../binding-stability.ts';
 import { breadthFirstClosure } from '../../directed-graph/breadth-first-closure.ts';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { isPackageSource } from './package-export.ts';
-import { globalObjectRoot, type StateRoot } from './global-object.ts';
+import type { StateRoot } from './global-object.ts';
 import { packageRootOf, resolvedDependencies } from './package-module-graph.ts';
+import { createReachability, createRecursionSafeMemo, type Memo } from './state-root-reachability.ts';
 import { resolveModuleOnce } from './package-resolution.ts';
 
 export type StatementCleanliness = (statement: Statement) => boolean;
@@ -23,28 +22,12 @@ export type PackageStateTrust = {
     readonly trustsAt: (root: StateRoot, statement: Statement) => boolean;
 };
 
-type Memo<Key, Value> = (key: Key, compute: () => Value) => Value;
-
 function createMemo<Key, Value>(): Memo<Key, Value> {
     const values = new Map<Key, { readonly value: Value; }>();
     return function (key, compute) {
         const known = values.get(key) ?? { value: compute() };
         values.set(key, known);
         return known.value;
-    };
-}
-
-function createRecursionSafeMemo<Key>(): Memo<Key, boolean> {
-    const values = new Map<Key, boolean>();
-    return function (key, compute) {
-        const known = values.get(key);
-        if (known !== undefined) {
-            return known;
-        }
-        values.set(key, false);
-        const value = compute();
-        values.set(key, value);
-        return value;
     };
 }
 
@@ -75,37 +58,6 @@ function rootImportNames(
             });
         })
         .flatMap(importedNames);
-}
-
-function referencedDeclarations(identifier: Identifier): readonly TypeScriptMorphNodeType[] {
-    const symbol = identifier.getSymbol();
-    const target = symbol?.isAlias() === true ? symbol.getAliasedSymbol() : symbol;
-    return target?.getDeclarations() ?? [];
-}
-
-function globalObjectNames(): ReadonlySet<string> {
-    return new Set([ 'global', 'self', 'window' ]);
-}
-
-function createReachability(root: StateRoot): (node: TypeScriptMorphNodeType) => boolean {
-    const memo = createRecursionSafeMemo<TypeScriptMorphNodeType>();
-    return function reaches(node: TypeScriptMorphNodeType): boolean {
-        return memo(node, function () {
-            return node.getDescendantsOfKind(SyntaxKind.Identifier).some(function (identifier) {
-                const declarations = referencedDeclarations(identifier);
-                if (declarations.length === 0 || globalObjectNames().has(identifier.getText())) {
-                    return root === globalObjectRoot;
-                }
-                return declarations.some(function (declaration) {
-                    const source = declaration.getSourceFile();
-                    if (isPackageSource(source)) {
-                        return packageRootOf(source) === root;
-                    }
-                    return !source.isDeclarationFile() && reaches(declaration);
-                });
-            });
-        });
-    };
 }
 
 function closureOf<Value>(seeds: readonly Value[], expand: (current: Value) => readonly Value[]): ReadonlySet<Value> {

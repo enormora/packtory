@@ -16,6 +16,7 @@ import { resolvesToGlobal } from './global-reference.ts';
 import { isPackageSource } from './package-export.ts';
 import { packageRootOf } from './package-module-graph.ts';
 import type { FillGuard, StateJournal } from './state-journal.ts';
+import { createReachability } from './state-root-reachability.ts';
 
 type Membership = { readonly collection: VariableDeclaration; readonly key: VariableDeclaration; };
 
@@ -143,10 +144,20 @@ function scannedSources(guard: FillGuard): readonly SourceFile[] {
     });
 }
 
+function exposesPackagePrototype(
+    node: TypeScriptMorphNodeType,
+    source: SourceFile,
+    reachesPackage: (node: TypeScriptMorphNodeType) => boolean
+): boolean {
+    const exposure = TypeScriptMorphNode.isStringLiteral(node) ? node.getParentOrThrow() : node;
+    return exposesPrototype(node) && (isPackageSource(source) || reachesPackage(exposure));
+}
+
 function scanPrototypeExposure(guard: FillGuard): boolean {
+    const reachesPackage = createReachability(packageRootOf(guard.scope.getSourceFile()));
     return scannedSources(guard).every(function (source) {
         return source.getDescendants().every(function (node) {
-            return !exposesPrototype(node) || node.getAncestors().includes(guard.scope);
+            return !exposesPackagePrototype(node, source, reachesPackage) || node.getAncestors().includes(guard.scope);
         });
     });
 }
