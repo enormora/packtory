@@ -37,18 +37,15 @@ export type BundleEmitterDependencies = {
     readonly readCurrentGitHead: () => Promise<string | undefined>;
 };
 
-type PublishOptions = {
-    readonly bundle: ArtifactPublishPackage;
-    readonly registrySettings: RegistrySettings;
-    readonly publishSettings: PublishSettings;
-    readonly stage: boolean;
-    readonly extraFiles?: ExtraFiles;
-};
-
 type AlreadyPublishedCheckOptions = {
     readonly bundle: ArtifactPublishPackage;
     readonly registrySettings: RegistrySettings;
-    readonly extraFiles?: ExtraFiles;
+    readonly extraFiles: ExtraFiles;
+};
+
+type PublishOptions = AlreadyPublishedCheckOptions & {
+    readonly publishSettings: PublishSettings;
+    readonly stage: boolean;
 };
 
 type CurrentVersionLookupOptions = {
@@ -130,7 +127,7 @@ function isCurrentHeadPackageVersion(
 function collectPackageArtifacts(
     artifactsBuilder: ArtifactsBuilder,
     bundle: ArtifactPublishPackage,
-    extraFiles: ExtraFiles | undefined
+    extraFiles: ExtraFiles
 ): readonly FileDescription[] {
     return artifactsBuilder.collectContents(bundle, 'package', extraFiles);
 }

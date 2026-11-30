@@ -390,7 +390,8 @@ suite('package-processor publish', function () {
                     bundle: rebuiltBundle,
                     registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },
                     publishSettings: { access: 'public', softwareBillOfMaterials: { enabled: false } },
-                    stage: false
+                    stage: false,
+                    extraFiles: []
                 }
             ]);
             assert.deepStrictEqual(getCallArguments(emit), [
@@ -472,21 +473,6 @@ suite('package-processor publish', function () {
                 readonly extraFiles: readonly unknown[];
             };
             assert.deepStrictEqual(checkArguments.extraFiles, [ softwareBillOfMaterialsFile ]);
-        });
-
-        test('tryBuildAndPublish() omits extraFiles when softwareBillOfMaterialsFileBuilder returns undefined', async function () {
-            const { analyzedBundle, checkBundleAlreadyPublished, processor } = setupSoftwareBillOfMaterialsScenario(
-                undefined
-            );
-
-            await processor.tryBuildAndPublish({
-                analyzedBundle,
-                buildOptions: createBuildAndPublishOptions(),
-                stage: false
-            });
-
-            const checkArguments = checkBundleAlreadyPublished.firstCall.args[0] as Record<string, unknown>;
-            assert.strictEqual(Object.hasOwn(checkArguments, 'extraFiles'), false);
         });
     });
 });

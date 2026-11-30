@@ -1,4 +1,3 @@
-import { isDefined, pickBy } from 'remeda';
 import { noPublication, publishedToRegistry, publishedReleaseStatus } from '../bundle-emitter/publication-outcome.ts';
 import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
 import type { VersionTrigger } from '../progress/progress-broadcaster.ts';
@@ -105,30 +104,17 @@ async function generateExtraFiles(
     return result ?? [];
 }
 
-function checkAlreadyPublishedOptions(
-    versionedBundle: VersionedBundleWithManifest,
-    buildOptions: Pick<BuildAndPublishOptions, 'registrySettings'>,
-    extraFiles: ExtraFiles
-): Parameters<PublishDependencies['bundleEmitter']['checkBundleAlreadyPublished']>[0] {
-    return pickBy(
-        {
-            bundle: versionedBundle,
-            registrySettings: buildOptions.registrySettings,
-            extraFiles: extraFiles.length === 0 ? undefined : extraFiles
-        },
-        isDefined
-    );
-}
-
 async function checkBundleAlreadyPublished(
     dependencies: PublishDependencies,
     versionedBundle: VersionedBundleWithManifest,
     buildOptions: Pick<BuildAndPublishOptions, 'registrySettings'>,
     extraFiles: ExtraFiles
 ): Promise<PublishedCheckResult> {
-    return dependencies.bundleEmitter.checkBundleAlreadyPublished(
-        checkAlreadyPublishedOptions(versionedBundle, buildOptions, extraFiles)
-    );
+    return dependencies.bundleEmitter.checkBundleAlreadyPublished({
+        bundle: versionedBundle,
+        registrySettings: buildOptions.registrySettings,
+        extraFiles
+    });
 }
 
 function isVerifiedFinalizedPublish(
@@ -152,22 +138,6 @@ function hasRecoveredPublishedVersion(
         return false;
     }
     return candidate.version === result.bundle.version;
-}
-
-function publishRequest(
-    options: PreparedPublicationOptions,
-    result: PublishableBuildResult
-): Parameters<PublishDependencies['bundleEmitter']['publish']>[0] {
-    return pickBy(
-        {
-            bundle: result.bundle,
-            registrySettings: options.buildOptions.registrySettings,
-            publishSettings: options.buildOptions.publishSettings,
-            stage: options.stage,
-            extraFiles: result.extraFiles.length === 0 ? undefined : result.extraFiles
-        },
-        isDefined
-    );
 }
 
 async function findRecoveryCandidate(
@@ -255,7 +225,13 @@ async function publishPreparedResult(
     options: PreparedPublicationOptions,
     result: PublishableBuildResult
 ): Promise<FinalizedBuildResult> {
-    const publication = await dependencies.bundleEmitter.publish(publishRequest(options, result));
+    const publication = await dependencies.bundleEmitter.publish({
+        bundle: result.bundle,
+        registrySettings: options.buildOptions.registrySettings,
+        publishSettings: options.buildOptions.publishSettings,
+        stage: options.stage,
+        extraFiles: result.extraFiles
+    });
     return { ...result, publication };
 }
 

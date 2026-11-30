@@ -67,7 +67,8 @@ suite('package-processor publish provider versioning', function () {
         );
         assert.deepStrictEqual(checkBundleAlreadyPublished.firstCall.args, [ {
             bundle: currentVersionedBundle,
-            registrySettings: { authentication: { type: 'bearer-token', token: 'token' } }
+            registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },
+            extraFiles: []
         } ]);
         assert.strictEqual(determineCurrentVersion.callCount, 1);
     });

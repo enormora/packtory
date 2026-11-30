@@ -99,7 +99,8 @@ async function verifyTarget(input: TargetVerificationInput): ReturnType<BundleEm
 
     const verification = emitter.verifyBundlePublishTarget({
         registrySettings,
-        bundle: versionedNamedBundle()
+        bundle: versionedNamedBundle(),
+        extraFiles: []
     });
     return await withPromiseDeadline(verification, 'published artifact verification');
 }
@@ -111,7 +112,8 @@ suite('emitter publish target verification', function () {
 
         await emitter.verifyBundlePublishTarget({
             registrySettings,
-            bundle: versionedNamedBundle()
+            bundle: versionedNamedBundle(),
+            extraFiles: []
         });
 
         assert.deepStrictEqual(fetchVersionReleaseMetadata.firstCall.args, [
@@ -129,7 +131,8 @@ suite('emitter publish target verification', function () {
 
         const result = await emitter.verifyBundlePublishTarget({
             registrySettings,
-            bundle: versionedNamedBundle()
+            bundle: versionedNamedBundle(),
+            extraFiles: []
         });
 
         assert.deepStrictEqual(result, Maybe.nothing());

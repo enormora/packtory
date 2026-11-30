@@ -166,7 +166,8 @@ suite('package-processor', function () {
         assert.deepStrictEqual(checkBundleAlreadyPublished.firstCall.args, [
             {
                 bundle: versionedBundle,
-                registrySettings: { authentication: { type: 'bearer-token', token: 'token' } }
+                registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },
+                extraFiles: []
             }
         ]);
         assert.deepStrictEqual(getCallArguments(emit), [ [ 'building', {

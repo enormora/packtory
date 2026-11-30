@@ -177,7 +177,11 @@ export async function runSoftwareBillOfMaterialsComparison(
         isExecutable: false
     } ]);
     const emitter = emitterFactory({ fetchLatestReleaseMetadata, fetchTarball, collectContents });
-    const result = await emitter.checkBundleAlreadyPublished({ registrySettings, bundle: namedBundle() });
+    const result = await emitter.checkBundleAlreadyPublished({
+        registrySettings,
+        bundle: namedBundle(),
+        extraFiles: []
+    });
     return result.alreadyPublishedAsLatest;
 }
 
@@ -205,7 +209,7 @@ export function assertDifferentContentsResult(
     assert.strictEqual(alreadyPublishedAsLatest, false);
     assert.strictEqual(previousReleaseArtifacts.isJust, true);
     assertPreviousReleaseArtifacts(previousReleaseArtifacts.value, 1);
-    assert.deepStrictEqual(collectContents.firstCall.args, [ bundle, 'package', undefined ]);
+    assert.deepStrictEqual(collectContents.firstCall.args, [ bundle, 'package', [] ]);
     assert.deepStrictEqual(fetchTarball.firstCall.args, [
         latestReleaseMetadata.tarballAddress,
         latestReleaseMetadata.tarballIntegrity,

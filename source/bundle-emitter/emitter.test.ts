@@ -271,7 +271,8 @@ suite('emitter', function () {
 
             await emitter.checkBundleAlreadyPublished({
                 registrySettings,
-                bundle: namedBundle()
+                bundle: namedBundle(),
+                extraFiles: []
             });
 
             assert.deepStrictEqual(
@@ -290,7 +291,8 @@ suite('emitter', function () {
 
             const result = await emitter.checkBundleAlreadyPublished({
                 registrySettings,
-                bundle: namedBundle()
+                bundle: namedBundle(),
+                extraFiles: []
             });
 
             assert.deepStrictEqual(
@@ -315,7 +317,8 @@ suite('emitter', function () {
             const bundle = namedBundle();
             const result = await emitter.checkBundleAlreadyPublished({
                 registrySettings,
-                bundle
+                bundle,
+                extraFiles: []
             });
 
             assertDifferentContentsResult(result, bundle, collectContents, fetchTarball);
@@ -346,7 +349,8 @@ suite('emitter', function () {
 
             const result = await emitter.checkBundleAlreadyPublished({
                 registrySettings,
-                bundle: namedBundle()
+                bundle: namedBundle(),
+                extraFiles: []
             });
 
             assertMatchingContentsResult(result, collectContents, fetchTarball);

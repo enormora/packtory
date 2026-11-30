@@ -77,7 +77,8 @@ suite('package-processor publish target preflight', function () {
         assert.deepStrictEqual(verifyBundlePublishTarget.firstCall.args, [
             {
                 bundle: rebuiltBundle,
-                registrySettings: { authentication: { type: 'bearer-token', token: 'token' } }
+                registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },
+                extraFiles: []
             }
         ]);
         assert.strictEqual(publish.callCount, 0);

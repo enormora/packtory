@@ -95,7 +95,7 @@ function publishRequest(input: PublishInput): PublishRequest {
         bundle: input.bundle ?? namedBundle(),
         publishSettings: input.publishSettings,
         stage: input.stage ?? false,
-        ...input.extraFiles === undefined ? {} : { extraFiles: input.extraFiles }
+        extraFiles: input.extraFiles ?? []
     };
 }
 
@@ -192,7 +192,11 @@ suite('emitter publish', function () {
         ]);
         const emitter = emitterFactory({ fetchLatestReleaseMetadata, fetchTarball, collectContents });
 
-        const result = await emitter.checkBundleAlreadyPublished({ registrySettings, bundle: namedBundle() });
+        const result = await emitter.checkBundleAlreadyPublished({
+            registrySettings,
+            bundle: namedBundle(),
+            extraFiles: []
+        });
 
         assert.strictEqual(result.alreadyPublishedAsLatest, true);
     });
