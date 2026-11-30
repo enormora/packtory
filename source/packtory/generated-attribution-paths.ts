@@ -22,10 +22,10 @@ export function collectGeneratedAttributionPaths(
     outputs: readonly ChangelogOutput[],
     packageSourceFolders: readonly string[]
 ): readonly string[] {
-    const paths = outputs.flatMap(function (output) {
-        if (output.kind === 'github-release') {
-            return [];
-        }
+    const fileOutputs = outputs.filter(function (output) {
+        return output.kind !== 'github-release';
+    });
+    const paths = fileOutputs.flatMap(function (output) {
         if (output.kind === 'repository-file') {
             return resolveRepositoryPath(repositoryFolder, output.path);
         }
