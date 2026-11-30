@@ -16,7 +16,7 @@ import {
     getCallArguments
 } from '../test-libraries/package-processor-test-support.ts';
 import type { PackageProcessor } from './package-processor.ts';
-import type { DetermineVersionAndPublishOptions } from './package-publication.ts';
+import type { DetermineVersionAndPublishOptions } from './package-publication-options.ts';
 
 function createDetermineVersionAndPublishOptions(): DetermineVersionAndPublishOptions {
     return {

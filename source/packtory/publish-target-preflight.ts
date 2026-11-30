@@ -2,12 +2,8 @@ import { isDefined, pickBy } from 'remeda';
 import { noPublication, publishedReleaseStatus } from '../bundle-emitter/publication-outcome.ts';
 import type { BundleEmitter } from '../bundle-emitter/emitter.ts';
 import type { BuildAndPublishOptions } from './map-configuration.ts';
-import {
-    type PreparedBuildResult,
-    type DetermineVersionAndPublishOptions,
-    type PublishDependencies,
-    wasAlreadyPublished
-} from './package-publication.ts';
+import type { DetermineVersionAndPublishOptions, PublishDependencies } from './package-publication-options.ts';
+import { type PreparedBuildResult, wasAlreadyPublished } from './package-publication.ts';
 
 type PublishedTargetCheckResult = Awaited<ReturnType<BundleEmitter['verifyBundlePublishTarget']>>;
 

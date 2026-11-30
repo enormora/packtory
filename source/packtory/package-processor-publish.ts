@@ -9,18 +9,20 @@ import {
     inferVersionTriggerWithoutBump,
     shouldIncreaseVersion
 } from './options/version-trigger.ts';
+import type {
+    AnalyzedBundle,
+    PublishDependencies,
+    CurrentHeadPublishedVersion,
+    CurrentVersion,
+    DetermineVersionAndPublishOptions,
+    SiblingPackage,
+    VersionedBundleWithManifest
+} from './package-publication-options.ts';
 import {
-    type PublishDependencies,
-    type AnalyzedBundle,
-    type CurrentHeadPublishedVersion,
-    type CurrentVersion,
-    type DetermineVersionAndPublishOptions,
     type ExtraFiles,
     type FinalizedBuildResult,
     type PreparedBuildResult,
     type PublishableBuildResult,
-    type SiblingPackage,
-    type VersionedBundleWithManifest,
     wasAlreadyPublished
 } from './package-publication.ts';
 import { verifyPublishTarget } from './publish-target-preflight.ts';

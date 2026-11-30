@@ -134,10 +134,12 @@ export const releaseAnalysisClassification = {
     unchanged: 'unchanged'
 } as const;
 
-export type PublishAllOutcome = {
-    readonly result: PublishAllResult;
-    readonly getReport: () => BuildReport | undefined;
+type ReportedOutcome<TResult, TReport extends BuildReport | undefined> = {
+    readonly result: TResult;
+    readonly getReport: () => TReport;
 };
+
+export type PublishAllOutcome = ReportedOutcome<PublishAllResult, BuildReport | undefined>;
 
 export function createPublishAllOutcome(
     result: PublishAllResult,
@@ -146,10 +148,7 @@ export function createPublishAllOutcome(
     return { result, getReport };
 }
 
-export type ResolveAndLinkAllOutcome = {
-    readonly result: ResolveAndLinkAllResult;
-    readonly getReport: () => BuildReport | undefined;
-};
+export type ResolveAndLinkAllOutcome = ReportedOutcome<ResolveAndLinkAllResult, BuildReport | undefined>;
 
 export function createResolveAndLinkAllOutcome(
     result: ResolveAndLinkAllResult,
@@ -158,15 +157,13 @@ export function createResolveAndLinkAllOutcome(
     return { result, getReport };
 }
 
-type PublishPartialFailure = PartialError<BuildAndPublishResult> & { readonly type: typeof partialFailureType; };
+type ReportedOperationFailure<TCompleted> =
+    CheckError |
+    ConfigurationError |
 
-type PublishFailures = readonly [
-    CheckError,
-    ConfigurationError,
-    PublishPartialFailure
-];
+    PartialError<TCompleted> & { readonly type: typeof partialFailureType; };
 
-export type PublishFailure = PublishFailures[number];
+export type PublishFailure = ReportedOperationFailure<BuildAndPublishResult>;
 
 export type PublishAllResult = Result<readonly BuildAndPublishResult[], PublishFailure>;
 
@@ -189,21 +186,10 @@ export function resolvePartialFailure(error: PartialError<ResolvedPackage>): Par
 export type ResolveAndLinkFailure = CheckError | ConfigurationError | PartialErrorResult;
 export type ResolveAndLinkAllResult = Result<readonly PublicResolvedPackage[], ResolveAndLinkFailure>;
 
-type ReleaseDiffPartialFailure = PartialError<PackageReleaseDiff> & { readonly type: typeof partialFailureType; };
-
-type ReleaseDiffFailures = readonly [
-    CheckError,
-    ConfigurationError,
-    ReleaseDiffPartialFailure
-];
-
-type ReleaseDiffFailure = ReleaseDiffFailures[number];
+type ReleaseDiffFailure = ReportedOperationFailure<PackageReleaseDiff>;
 export type ReleaseDiffAllResult = Result<readonly PackageReleaseDiff[], ReleaseDiffFailure>;
 
-export type ReleaseDiffAllOutcome = {
-    readonly result: ReleaseDiffAllResult;
-    readonly getReport: () => BuildReport;
-};
+export type ReleaseDiffAllOutcome = ReportedOutcome<ReleaseDiffAllResult, BuildReport>;
 
 export function createReleaseDiffAllOutcome(
     result: ReleaseDiffAllResult,
@@ -228,23 +214,10 @@ export type ReleaseAnalysis = {
     readonly packageAnalyses: readonly PackageReleaseAnalysis[];
 };
 
-type ReleaseAnalysisPartialFailure = PartialError<PackageReleaseAnalysis> & {
-    readonly type: typeof partialFailureType;
-};
-
-type ReleaseAnalysisFailures = readonly [
-    CheckError,
-    ConfigurationError,
-    ReleaseAnalysisPartialFailure
-];
-
-type ReleaseAnalysisFailure = ReleaseAnalysisFailures[number];
+type ReleaseAnalysisFailure = ReportedOperationFailure<PackageReleaseAnalysis>;
 export type ReleaseAnalysisResult = Result<ReleaseAnalysis, ReleaseAnalysisFailure>;
 
-export type ReleaseAnalysisOutcome = {
-    readonly result: ReleaseAnalysisResult;
-    readonly getReport: () => BuildReport;
-};
+export type ReleaseAnalysisOutcome = ReportedOutcome<ReleaseAnalysisResult, BuildReport>;
 
 export function createReleaseAnalysisOutcome(
     result: ReleaseAnalysisResult,
@@ -308,21 +281,10 @@ export type ReleasePlan = {
     readonly packages: readonly ReleasePlanPackage[];
 };
 
-type ReleasePlanPartialFailure = PartialError<ReleasePlanPackage> & { readonly type: typeof partialFailureType; };
-
-type ReleasePlanFailures = readonly [
-    CheckError,
-    ConfigurationError,
-    ReleasePlanPartialFailure
-];
-
-export type ReleasePlanFailure = ReleasePlanFailures[number];
+export type ReleasePlanFailure = ReportedOperationFailure<ReleasePlanPackage>;
 export type ReleasePlanResult = Result<ReleasePlan, ReleasePlanFailure>;
 
-export type ReleasePlanOutcome = {
-    readonly result: ReleasePlanResult;
-    readonly getReport: () => BuildReport;
-};
+export type ReleasePlanOutcome = ReportedOutcome<ReleasePlanResult, BuildReport>;
 
 export function createReleasePlanOutcome(result: ReleasePlanResult, getReport: () => BuildReport): ReleasePlanOutcome {
     return { result, getReport };

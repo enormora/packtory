@@ -12,6 +12,8 @@ export type PublishedReleaseArtifacts = {
     readonly files: readonly FileDescription[];
 };
 
+export type PreviousReleaseArtifacts = Maybe<PublishedReleaseArtifacts>;
+
 export async function fetchPublishedArtifactsFromMetadata(
     registryClient: RegistryClient,
     registrySettings: RegistrySettings,
@@ -35,7 +37,7 @@ export async function fetchPublishedArtifacts(
     registryClient: RegistryClient,
     name: string,
     registrySettings: RegistrySettings
-): Promise<Maybe<PublishedReleaseArtifacts>> {
+): Promise<PreviousReleaseArtifacts> {
     const latestVersion = await registryClient.fetchLatestReleaseMetadata(name, registrySettings);
     if (latestVersion.isNothing) {
         return Maybe.nothing();

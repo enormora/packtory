@@ -1,50 +1,20 @@
 import { pick } from 'remeda';
-import type { BundleEmitter } from '../bundle-emitter/emitter.ts';
-import type { PackagePublicationProgress, ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
-import type {
-    SoftwareBillOfMaterialsFileBuilder
-} from '../software-bill-of-materials/software-bill-of-materials-file.ts';
-import type { VersionManager } from '../version-manager/manager.ts';
+import type { FileDescription } from '../file-manager/file-description.ts';
+import type { PackagePublicationProgress } from '../progress/progress-broadcaster.ts';
+import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
 import {
     type noPublication,
     publishedReleaseStatus,
     type RegistryPublicationOutcome,
     type ReleasePublicationState
 } from '../bundle-emitter/publication-outcome.ts';
-import type { PublishedReleaseArtifacts } from '../bundle-emitter/fetch-published-artifacts.ts';
-import type { PublishedArtifactSmokeGate } from './published-artifact-smoke-gate.ts';
-import type { BuildAndPublishOptions } from './map-configuration.ts';
+import type {
+    PreviousReleaseArtifacts as FetchedReleaseArtifacts,
+    PublishedReleaseArtifacts
+} from '../bundle-emitter/fetch-published-artifacts.ts';
 
-export type PublishDependencies = {
-    readonly bundleEmitter: BundleEmitter;
-    readonly fileManager: {
-        readonly checkReadability: (fileOrFolderPath: string) => Promise<{ readonly isReadable: boolean; }>;
-        readonly readFile: (filePath: string) => Promise<string>;
-    };
-    readonly progressBroadcaster: ProgressBroadcastProvider;
-    readonly publishedArtifactSmokeGate: PublishedArtifactSmokeGate;
-    readonly repositoryFolder: string;
-    readonly softwareBillOfMaterialsFileBuilder: SoftwareBillOfMaterialsFileBuilder;
-    readonly versionManager: Pick<VersionManager, 'addVersion' | 'increaseVersion'>;
-};
-
-export type VersionedBundleWithManifest = Awaited<ReturnType<PublishDependencies['versionManager']['addVersion']>>;
-export type CurrentVersion = Awaited<ReturnType<PublishDependencies['bundleEmitter']['determineCurrentVersion']>>;
-type PublishedCheckResult = Awaited<
-    ReturnType<PublishDependencies['bundleEmitter']['checkBundleAlreadyPublished']>
->;
-export type CurrentHeadPublishedVersion = Awaited<
-    ReturnType<PublishDependencies['bundleEmitter']['findCurrentHeadPublishedVersion']>
->;
-type PreviousReleaseArtifacts = Readonly<PublishedCheckResult['previousReleaseArtifacts']>;
-export type ExtraFiles = Exclude<
-    Awaited<ReturnType<PublishDependencies['softwareBillOfMaterialsFileBuilder']['generate']>>,
-    undefined
->;
-export type SiblingPackage = Parameters<
-    PublishDependencies['softwareBillOfMaterialsFileBuilder']['generate']
->[1][number];
-export type AnalyzedBundle = Parameters<PublishDependencies['versionManager']['addVersion']>[0]['bundle'];
+type PreviousReleaseArtifacts = Readonly<FetchedReleaseArtifacts>;
+export type ExtraFiles = readonly FileDescription[];
 
 type BuiltPackage = {
     readonly bundle: VersionedBundleWithManifest;
@@ -66,13 +36,6 @@ export type PreparedBuildResult = AlreadyPublishedBuildResult | PublishableBuild
 type SentBuildResult = NewBuildResult & { readonly publication: RegistryPublicationOutcome; };
 export type FinalizedBuildResult = AlreadyPublishedBuildResult | SentBuildResult;
 export type BuildAndPublishResult = AlreadyPublishedBuildResult | NewBuildResult;
-
-export type DetermineVersionAndPublishOptions = {
-    readonly analyzedBundle: AnalyzedBundle;
-    readonly buildOptions: BuildAndPublishOptions;
-    readonly stage: boolean;
-    readonly substitutionPublicModuleSourcePaths?: ReadonlySet<string> | undefined;
-};
 
 export type ReleaseArtifactComparison = {
     readonly state: 'changed' | 'unchanged';
