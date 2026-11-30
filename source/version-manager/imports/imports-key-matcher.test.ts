@@ -58,6 +58,13 @@ suite('imports-key-matcher', function () {
             );
         });
 
+        test('findMatchingImportEntry keeps the first matching wildcard when lengths tie', function () {
+            assert.deepStrictEqual(
+                findMatchingImportEntry('#a/b', { '#a*/b': './first.js', '#a/b*': './second.js' }),
+                [ '#a*/b', './first.js' ]
+            );
+        });
+
         test('findMatchingImportEntry prefers an exact key over wildcard keys that also match', function () {
             assert.deepStrictEqual(
                 findMatchingImportEntry('#foo', { '#*': './*.js', '#foo': './foo.js' }),
