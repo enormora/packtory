@@ -19,11 +19,12 @@ function readTypeAncestry(node: TypeScriptMorphNode, parentFor: ReadParent, resu
         if (TypeScriptMorphNode.isTypeNode(parent)) {
             return { pending, result: true };
         }
-        const found = results.get(parent.compilerNode);
-        if (found !== undefined) {
-            return { pending, result: found };
+        const cached = results.get(parent.compilerNode);
+        if (cached === undefined) {
+            pending.push(parent);
+            continue;
         }
-        pending.push(parent);
+        return { pending, result: cached };
     }
     return { pending, result: false };
 }
