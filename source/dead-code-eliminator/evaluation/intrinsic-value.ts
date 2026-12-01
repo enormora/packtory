@@ -5,19 +5,15 @@ import { resolvesToGlobal } from './global-reference.ts';
 import { collectionKinds, collectionMethodNames } from './collection-kind.ts';
 import { evaluated } from './primitive-value.ts';
 
-type IntrinsicTable = ReadonlyMap<string, IntrinsicKind>;
+type MemberKinds = ReadonlyMap<string, IntrinsicKind>;
 
-function namesOf(
-    owner: string,
-    names: readonly string[],
-    kind: IntrinsicKind
-): readonly (readonly [string, IntrinsicKind])[] {
-    return names.map(function (name) {
-        return [ `${owner}.${name}`, kind ] as const;
-    });
+function functionsNamed(names: readonly string[]): MemberKinds {
+    return new Map(names.map(function (name) {
+        return [ name, 'function' ] as const;
+    }));
 }
 
-function constructorEntries(): readonly (readonly [string, IntrinsicKind])[] {
+function constructorNames(): readonly string[] {
     return [
         'Object',
         'Function',
@@ -37,53 +33,90 @@ function constructorEntries(): readonly (readonly [string, IntrinsicKind])[] {
         'Number',
         'String',
         'Boolean'
-    ]
-        .flatMap(function (name) {
-            return [
-                [ name, 'function' ],
-                [ `${name}.prototype`, name === 'Function' ? 'function' : 'object' ]
-            ] as const;
-        });
+    ];
 }
 
-function intrinsicTable(): IntrinsicTable {
-    return new Map([
-        ...constructorEntries(),
-        [ 'Math', 'object' ],
-        [ 'JSON', 'object' ],
-        [ 'Reflect', 'object' ],
-        ...namesOf('Object', [
-            'assign',
-            'create',
-            'defineProperty',
-            'entries',
-            'freeze',
-            'fromEntries',
-            'getOwnPropertyDescriptor',
-            'getOwnPropertyNames',
-            'getPrototypeOf',
-            'hasOwn',
-            'keys',
-            'setPrototypeOf',
-            'values'
-        ], 'function'),
-        ...namesOf('Object.prototype', [
-            'hasOwnProperty',
-            'isPrototypeOf',
-            'propertyIsEnumerable',
-            'toString',
-            'valueOf'
-        ], 'function'),
-        ...namesOf('Function.prototype', [ 'apply', 'bind', 'call' ], 'function'),
-        ...namesOf('Array', [ 'from', 'isArray', 'of' ], 'function'),
-        ...namesOf('Array.prototype', [ 'map', 'push' ], 'function'),
-        ...namesOf('Symbol', [ 'for', 'keyFor' ], 'function'),
-        [ 'BigInt', 'function' ],
-        ...collectionKinds().flatMap(function (kind) {
-            return namesOf(`${kind}.prototype`, collectionMethodNames(kind), 'function');
-        }),
-        ...namesOf('Symbol', [ 'asyncIterator', 'hasInstance', 'iterator', 'toPrimitive', 'toStringTag' ], 'symbol')
+function rootKind(name: string): IntrinsicKind | undefined {
+    if (name === 'BigInt' || constructorNames().includes(name)) {
+        return 'function';
+    }
+    return [ 'Math', 'JSON', 'Reflect' ].includes(name) ? 'object' : undefined;
+}
+
+function objectMembers(): MemberKinds {
+    return functionsNamed([
+        'assign',
+        'create',
+        'defineProperty',
+        'entries',
+        'freeze',
+        'fromEntries',
+        'getOwnPropertyDescriptor',
+        'getOwnPropertyNames',
+        'getPrototypeOf',
+        'hasOwn',
+        'keys',
+        'setPrototypeOf',
+        'values'
     ]);
+}
+
+function objectPrototypeMembers(): MemberKinds {
+    return functionsNamed([ 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', 'toString', 'valueOf' ]);
+}
+
+function functionPrototypeMembers(): MemberKinds {
+    return functionsNamed([ 'apply', 'bind', 'call' ]);
+}
+
+function arrayMembers(): MemberKinds {
+    return functionsNamed([ 'from', 'isArray', 'of' ]);
+}
+
+function arrayPrototypeMembers(): MemberKinds {
+    return functionsNamed([ 'map', 'push' ]);
+}
+
+function symbolMembers(): MemberKinds {
+    return new Map([
+        ...functionsNamed([ 'for', 'keyFor' ]),
+        ...[ 'asyncIterator', 'hasInstance', 'iterator', 'toPrimitive', 'toStringTag' ].map(function (name) {
+            return [ name, 'symbol' ] as const;
+        })
+    ]);
+}
+
+function collectionPrototypeMembers(owner: string): MemberKinds {
+    const kind = collectionKinds().find(function (candidate) {
+        return `${candidate}.prototype` === owner;
+    });
+    return kind === undefined ? new Map() : functionsNamed(collectionMethodNames(kind));
+}
+
+function memberKinds(owner: string): MemberKinds {
+    const owners = new Map<string, () => MemberKinds>([
+        [ 'Object', objectMembers ],
+        [ 'Object.prototype', objectPrototypeMembers ],
+        [ 'Function.prototype', functionPrototypeMembers ],
+        [ 'Array', arrayMembers ],
+        [ 'Array.prototype', arrayPrototypeMembers ],
+        [ 'Symbol', symbolMembers ]
+    ]);
+    return owners.get(owner)?.() ?? collectionPrototypeMembers(owner);
+}
+
+function memberKind(owner: string, key: string): IntrinsicKind | undefined {
+    if (key === 'prototype' && constructorNames().includes(owner)) {
+        return owner === 'Function' ? 'function' : 'object';
+    }
+    return memberKinds(owner).get(key);
+}
+
+function intrinsicKindOf(path: string): IntrinsicKind | undefined {
+    const separator = path.lastIndexOf('.');
+    return separator === -1
+        ? rootKind(path)
+        : memberKind(path.slice(0, separator), path.slice(separator + 1));
 }
 
 function isIntact(path: string, site: TypeScriptMorphNode): boolean {
@@ -95,7 +128,7 @@ function intrinsicResult(path: string, kind: IntrinsicKind): AbstractValue {
 }
 
 export function intrinsicNamedValue(name: string, site: TypeScriptMorphNode): AbstractValue | undefined {
-    const kind = intrinsicTable().get(name);
+    const kind = intrinsicKindOf(name);
     return kind !== undefined && isIntact(name, site) ? intrinsicResult(name, kind) : undefined;
 }
 
@@ -104,21 +137,20 @@ export function intrinsicGlobalValue(identifier: Identifier): AbstractValue | un
 }
 
 export function intrinsicPrototypeMember(owners: readonly string[], key: string): AbstractValue | undefined {
-    const table = intrinsicTable();
     const [ member ] = owners.flatMap(function (owner) {
         const path = `${owner}.prototype.${key}`;
-        const kind = table.get(path);
+        const kind = intrinsicKindOf(path);
         return kind === undefined ? [] : [ intrinsicResult(path, kind) ];
     });
     return member;
 }
 
 export function isIntrinsicGlobalName(name: string | undefined): boolean {
-    return intrinsicTable().has(String(name));
+    return intrinsicKindOf(String(name)) !== undefined;
 }
 
 export function intrinsicHasMember(owner: string, key: string): boolean {
-    return intrinsicTable().has(`${owner}.${key}`);
+    return intrinsicKindOf(`${owner}.${key}`) !== undefined;
 }
 
 function numberConstant(path: string): AbstractValue | undefined {
@@ -136,7 +168,7 @@ function numberConstant(path: string): AbstractValue | undefined {
 }
 
 function knownMember(path: string): AbstractValue | undefined {
-    const kind = intrinsicTable().get(path);
+    const kind = intrinsicKindOf(path);
     return kind === undefined ? numberConstant(path) : intrinsicResult(path, kind);
 }
 

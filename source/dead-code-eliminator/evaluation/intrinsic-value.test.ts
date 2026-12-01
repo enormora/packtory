@@ -123,6 +123,7 @@ suite('built-in values', function () {
         const content of [
             'const value = typeof Error.captureStackTrace;',
             'const value = Math.unknownMember;',
+            'const value = typeof Math.has;',
             'const value = Object.prototype.unknownMember;',
             'Object.keys = null;\nconst value = typeof Object.keys;',
             'const value = Error === TypeError;',
