@@ -9,6 +9,7 @@ import {
     type AbstractValue,
     type AccessorSlot,
     type AllocatedRecord,
+    type CollectionEntries,
     type CollectionKind,
     type Allocation,
     type DataSlot,
@@ -22,6 +23,11 @@ import { intrinsicIntegrityOf } from './evaluation-environment.ts';
 import { evaluated } from './primitive-value.ts';
 import { globalMemberValue } from './global-object.ts';
 import { intrinsicHasMember, intrinsicMemberValue, intrinsicPrototypeMember } from './intrinsic-value.ts';
+import {
+    collectionPrototypeMembers,
+    functionPrototypeMembers,
+    objectPrototypeMembers
+} from './intrinsic-prototype-members.ts';
 
 type PropertyAccess = {
     readonly key: string;
@@ -35,38 +41,6 @@ type OwnRead = AbstractValue | 'inherit' | 'unknown';
 export type TerminalPrototype = Exclude<ObjectPrototype, AllocatedRecord>;
 
 const maximumArrayIndex = 4_294_967_294;
-
-function functionPrototypeMembers(): ReadonlySet<string> {
-    return new Set([ 'apply', 'arguments', 'bind', 'call', 'caller' ]);
-}
-
-function collectionPrototypeMembers(collection: CollectionKind): ReadonlySet<string> {
-    const weak = [ 'delete', 'has' ];
-    const members: Readonly<Record<CollectionKind, readonly string[]>> = {
-        WeakSet: [ ...weak, 'add' ],
-        WeakMap: [ ...weak, 'get', 'set' ],
-        Set: [ ...weak, 'add', 'clear', 'entries', 'forEach', 'keys', 'size', 'values', '@@iterator' ],
-        Map: [ ...weak, 'clear', 'entries', 'forEach', 'get', 'keys', 'set', 'size', 'values', '@@iterator' ]
-    };
-    return new Set(members[collection]);
-}
-
-function objectPrototypeMembers(): ReadonlySet<string> {
-    return new Set([
-        '__defineGetter__',
-        '__defineSetter__',
-        '__lookupGetter__',
-        '__lookupSetter__',
-        '__proto__',
-        'constructor',
-        'hasOwnProperty',
-        'isPrototypeOf',
-        'propertyIsEnumerable',
-        'toLocaleString',
-        'toString',
-        'valueOf'
-    ]);
-}
 
 function isArrayIndexKey(key: string): boolean {
     return /^(?:0|[1-9]\d*)$/u.test(key) && Number(key) <= maximumArrayIndex;
@@ -133,7 +107,7 @@ function notePrototypeInstallation(owner: ObjectPrototype, key: string, slot: Pr
 function createSlotRecord(
     state: RecordState,
     initial: SlotEntries,
-    initialEntries: readonly (readonly [unknown, AbstractValue | undefined])[]
+    initialEntries: CollectionEntries
 ): AllocatedRecord {
     const slots = new Map(initial);
     const entries = new Map(initialEntries);
@@ -163,6 +137,9 @@ function createSlotRecord(
             entries.set(key, value);
             return true;
         },
+        collectionEntries() {
+            return Array.from(entries);
+        },
         copy() {
             return createSlotRecord(state, Array.from(slots), Array.from(entries));
         }
@@ -191,6 +168,7 @@ export function createFixedRecord(
         collection: undefined,
         entry: constant(undefined),
         defineEntry: constant(false),
+        collectionEntries: constant([]),
         copy() {
             return record;
         }
@@ -521,6 +499,7 @@ function createGrowableArray(allocation: Allocation, elements: SlotEntries, init
         },
         entry: constant(undefined),
         defineEntry: constant(false),
+        collectionEntries: constant([]),
         copy() {
             return createGrowableArray(allocation, Array.from(slots), length);
         }

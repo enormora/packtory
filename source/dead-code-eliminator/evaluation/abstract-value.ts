@@ -17,7 +17,8 @@ import {
     evaluatePrimitiveBinary,
     evaluatePrimitiveUnary,
     bigintOverflowIsNonzeroAndEffectFree,
-    type EvaluatedValue
+    type EvaluatedValue,
+    type PrimitiveValue
 } from './primitive-value.ts';
 
 export type DataSlot = {
@@ -52,6 +53,10 @@ export type ObjectPrototype = AllocatedRecord | IntrinsicPrototype | 'unknown' |
 
 export type SlotEntries = readonly (readonly [string, PropertySlot])[];
 
+export type EntryKey = AllocatedRecord | PrimitiveValue;
+
+export type CollectionEntries = readonly (readonly [EntryKey, AbstractValue | undefined])[];
+
 export type AllocatedRecord = {
     readonly opaque?: never;
     readonly allocation: Allocation;
@@ -61,8 +66,9 @@ export type AllocatedRecord = {
     readonly ownEntries: () => SlotEntries | undefined;
     readonly defineSlot: (key: string, slot: PropertySlot) => boolean;
     readonly collection: CollectionKind | undefined;
-    readonly entry: (key: unknown) => AbstractValue | undefined;
-    readonly defineEntry: (key: unknown, value: AbstractValue | undefined) => boolean;
+    readonly entry: (key: EntryKey) => AbstractValue | undefined;
+    readonly defineEntry: (key: EntryKey, value: AbstractValue | undefined) => boolean;
+    readonly collectionEntries: () => CollectionEntries;
     readonly copy: () => AllocatedRecord;
 };
 
@@ -92,6 +98,7 @@ export type BindingCell = ReadonlyBindingCell | WritableBindingCell;
 
 export type LocalScope = Pick<Map<TypeScriptMorphNode, BindingCell>, 'get' | 'set'> & {
     readonly fork: () => LocalScope;
+    readonly bindings: () => readonly (readonly [TypeScriptMorphNode, BindingCell])[];
 };
 
 export type FunctionBinding = { readonly thisValue: AbstractValue; readonly values: readonly AbstractValue[]; };
@@ -207,8 +214,19 @@ function isAlternativesResult(result: AbstractValue): result is AlternativesResu
     return result.value !== null && typeof result.value === 'object' && Object.hasOwn(result.value, 'alternatives');
 }
 
-function alternativesOf(result: AbstractValue): Alternatives {
+export function alternativesOf(result: AbstractValue): Alternatives {
     return isAlternativesResult(result) ? result.value.alternatives : [ result ];
+}
+
+export function mapAlternatives(
+    result: AbstractValue,
+    map: (alternative: AbstractValue) => AbstractValue
+): AbstractValue {
+    if (!isAlternativesResult(result)) {
+        return map(result);
+    }
+    const [ first, ...rest ] = result.value.alternatives;
+    return { value: { alternatives: [ map(first), ...rest.map(map) ] } };
 }
 
 function isSameAlternative(left: AbstractValue, right: AbstractValue): boolean {

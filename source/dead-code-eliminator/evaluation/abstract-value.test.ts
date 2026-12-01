@@ -56,6 +56,9 @@ suite('abstract values', function () {
                         defineEntry() {
                             throw new Error('unexpected record coercion');
                         },
+                        collectionEntries() {
+                            throw new Error('unexpected record coercion');
+                        },
                         copy() {
                             throw new Error('unexpected record coercion');
                         }

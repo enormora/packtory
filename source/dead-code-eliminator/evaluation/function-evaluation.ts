@@ -1,8 +1,8 @@
 import type { SourceFile } from 'ts-morph';
 import { intrinsicUndefined } from './global-reference.ts';
-import { createCallEvaluator, evaluateFunctionCall, functionIsSynchronous } from './callee-evaluation.ts';
+import { createCallEvaluator, evaluateFunctionCall } from './callee-evaluation.ts';
 import { evaluateFunctionBody } from './function-scope-evaluation.ts';
-import type { LocalFunction } from './call-target.ts';
+import { functionIsSynchronous, type LocalFunction } from './call-target.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { createEvaluationContext } from './local-call.ts';
 import { sourceIsEvaluable } from './evaluable-source.ts';

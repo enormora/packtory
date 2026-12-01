@@ -142,3 +142,13 @@ export function createCallTargetResolver(sourceFile: SourceFile, accepts: LocalF
         return sourceIsSafe && targetIsSupported(target, accepts, proofs) ? target : undefined;
     };
 }
+
+export function functionIsSynchronous(target: ExecutableFunction): boolean {
+    if (
+        TypeScriptMorphNode.isGetAccessorDeclaration(target) || TypeScriptMorphNode.isSetAccessorDeclaration(target) ||
+        TypeScriptMorphNode.isConstructorDeclaration(target)
+    ) {
+        return true;
+    }
+    return !target.isAsync() && (TypeScriptMorphNode.isArrowFunction(target) || !target.isGenerator());
+}

@@ -66,6 +66,9 @@ export function createLocalScope(initial: ReadonlyMap<TypeScriptMorphNodeType, B
         },
         fork() {
             return createLocalScope(cells);
+        },
+        bindings() {
+            return Array.from(cells);
         }
     };
 }

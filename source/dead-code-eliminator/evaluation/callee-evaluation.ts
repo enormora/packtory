@@ -4,7 +4,6 @@ import {
     type SourceFile
 } from 'ts-morph';
 import { isDefined } from 'remeda';
-import { hasDynamicScope } from '../dynamic-scope.ts';
 import {
     annotatedPackageClosureValue,
     applyIntrinsicCallee,
@@ -18,11 +17,11 @@ import {
     isClosureResult,
     isPrimitiveResult,
     primitiveResult,
-    type AbstractValue,
-    type Closure
+    type AbstractValue
 } from './abstract-value.ts';
 import {
     createCallTargetResolver,
+    functionIsSynchronous,
     sourceIsStrict,
     type CallTargetResolver,
     type ExecutableFunction,
@@ -31,12 +30,12 @@ import {
 import {
     createLocalScope,
     maximumEvaluationDepth,
-    type EvaluationContext,
-    type Invocation
+    type EvaluationContext
 } from './evaluation-context.ts';
 import { evaluated, type EvaluatedValue, type PrimitiveValue } from './primitive-value.ts';
 import { evaluateFunctionInScope } from './function-scope-evaluation.ts';
 import { annotatedCallValue, nonLocalCallValue } from './opaque-call.ts';
+import { evaluateClosureCall } from './closure-call.ts';
 
 type CalleeEvaluation = (
     target: LocalFunction,
@@ -143,41 +142,6 @@ function createCalleeEvaluation(): CalleeEvaluation {
             }, root)
             .evaluate(invoke);
     };
-}
-
-export function functionIsSynchronous(target: ExecutableFunction): boolean {
-    if (
-        TypeScriptMorphNode.isGetAccessorDeclaration(target) || TypeScriptMorphNode.isSetAccessorDeclaration(target) ||
-        TypeScriptMorphNode.isConstructorDeclaration(target)
-    ) {
-        return true;
-    }
-    return !target.isAsync() && (TypeScriptMorphNode.isArrowFunction(target) || !target.isGenerator());
-}
-
-function closureIsCallable(closure: ExecutableFunction): boolean {
-    return functionIsSynchronous(closure) && !hasDynamicScope(closure.getSourceFile());
-}
-
-function closureThis(closure: Closure, thisValue: AbstractValue | undefined): AbstractValue | undefined {
-    if (TypeScriptMorphNode.isArrowFunction(closure.closure)) {
-        return closure.lexicalThis;
-    }
-    const received = closure.bound === undefined ? thisValue : closure.bound.thisValue;
-    return received ?? (sourceIsStrict(closure.closure.getSourceFile()) ? evaluated(undefined) : undefined);
-}
-
-function evaluateClosureCall(
-    closure: Closure,
-    invocation: Invocation,
-    context: EvaluationContext
-): AbstractValue | undefined {
-    return closureIsCallable(closure.closure)
-        ? evaluateFunctionInScope(closure.closure, [ ...closure.bound?.values ?? [], ...invocation.values ], context, {
-            scope: closure.scope.fork(),
-            thisValue: closureThis(closure, invocation.thisValue)
-        })
-        : undefined;
 }
 
 export const applyFunction: EvaluationContext['apply'] = function (invocation, context) {

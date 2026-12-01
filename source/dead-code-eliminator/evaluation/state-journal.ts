@@ -6,6 +6,7 @@ import {
     type AllocatedRecord,
     type BindingCell,
     type BindingReference,
+    type EntryKey,
     type PropertySlot,
     type SlotEntries
 } from './abstract-value.ts';
@@ -17,7 +18,7 @@ type SlotAddition = { readonly record: AllocatedRecord; readonly key: string; re
 
 type EntryAddition = {
     readonly collection: AllocatedRecord;
-    readonly key: unknown;
+    readonly key: EntryKey;
     readonly guard: FillGuard | undefined;
 };
 
@@ -31,14 +32,17 @@ type JournalChanges = {
 };
 
 export type StateJournal = {
+    readonly acceptsWrites: boolean;
+    readonly peekSlot: (record: AllocatedRecord, key: string) => PropertySlot | undefined;
+    readonly peekEntries: (record: AllocatedRecord) => SlotEntries | undefined;
     readonly ownSlot: (record: AllocatedRecord, key: string) => PropertySlot | undefined;
     readonly hasOwnSlot: (record: AllocatedRecord, key: string) => boolean;
     readonly ownEntries: (record: AllocatedRecord) => SlotEntries | undefined;
     readonly defineSlot: (record: AllocatedRecord, key: string, slot: PropertySlot) => boolean;
-    readonly entry: (record: AllocatedRecord, key: unknown) => AbstractValue | undefined;
-    readonly defineEntry: (record: AllocatedRecord, key: unknown, value: AbstractValue | undefined) => boolean;
+    readonly entry: (record: AllocatedRecord, key: EntryKey) => AbstractValue | undefined;
+    readonly defineEntry: (record: AllocatedRecord, key: EntryKey, value: AbstractValue | undefined) => boolean;
     readonly cell: (cell: BindingCell) => BindingReference;
-    readonly noteFillGuard: (collection: AllocatedRecord, key: unknown, guard: FillGuard | undefined) => void;
+    readonly noteFillGuard: (collection: AllocatedRecord, key: EntryKey, guard: FillGuard | undefined) => void;
     readonly changes: () => JournalChanges;
     readonly isRestored: () => boolean;
     readonly commit: (record: AllocatedRecord) => void;
@@ -46,7 +50,7 @@ export type StateJournal = {
 
 type CellValue = { readonly value: AbstractValue; };
 
-function valuesAgree(left: AbstractValue | undefined, right: AbstractValue | undefined): boolean {
+export function valuesAgree(left: AbstractValue | undefined, right: AbstractValue | undefined): boolean {
     return left === right || left !== undefined && right !== undefined && strictlyEqualResults(left, right) === true;
 }
 
@@ -55,20 +59,20 @@ function attributesAgree(base: PropertySlot, current: PropertySlot): boolean {
         base.configurable === current.configurable;
 }
 
-function slotsAgree(base: PropertySlot | undefined, current: PropertySlot): boolean {
+export function slotsAgree(base: PropertySlot | undefined, current: PropertySlot): boolean {
     return base !== undefined && attributesAgree(base, current) && valuesAgree(base.value, current.value) &&
         valuesAgree(base.getter, current.getter) && valuesAgree(base.setter, current.setter);
 }
 
 type ChangedSlot = { readonly record: AllocatedRecord; readonly key: string; readonly added: boolean; };
 
-type ChangedEntry = { readonly collection: AllocatedRecord; readonly key: unknown; readonly added: boolean; };
+type ChangedEntry = { readonly collection: AllocatedRecord; readonly key: EntryKey; readonly added: boolean; };
 
 type JournalWrites = {
     readonly slotWrites: ReadonlyMap<AllocatedRecord, ReadonlyMap<string, PropertySlot>>;
-    readonly entryWrites: ReadonlyMap<AllocatedRecord, ReadonlyMap<unknown, AbstractValue | undefined>>;
+    readonly entryWrites: ReadonlyMap<AllocatedRecord, ReadonlyMap<EntryKey, AbstractValue | undefined>>;
     readonly cells: ReadonlyMap<BindingCell, CellValue>;
-    readonly guards: ReadonlyMap<AllocatedRecord, ReadonlyMap<unknown, FillGuard | undefined>>;
+    readonly guards: ReadonlyMap<AllocatedRecord, ReadonlyMap<EntryKey, FillGuard | undefined>>;
     readonly order: SlotAccessOrder;
 };
 
@@ -127,6 +131,9 @@ function journalChanges(writes: JournalWrites): JournalChanges {
 
 export function createReadOnlyJournal(journal: StateJournal): StateJournal {
     return {
+        acceptsWrites: false,
+        peekSlot: journal.peekSlot,
+        peekEntries: journal.peekEntries,
         ownSlot: journal.ownSlot,
         hasOwnSlot: journal.hasOwnSlot,
         ownEntries: journal.ownEntries,
@@ -170,21 +177,28 @@ function createRecordCopies(): RecordCopies {
 export function createStateJournal(): StateJournal {
     const copies = createRecordCopies();
     const slotWrites = new Map<AllocatedRecord, Map<string, PropertySlot>>();
-    const entryWrites = new Map<AllocatedRecord, Map<unknown, AbstractValue | undefined>>();
+    const entryWrites = new Map<AllocatedRecord, Map<EntryKey, AbstractValue | undefined>>();
     const cells = new Map<BindingCell, CellValue>();
-    const guards = new Map<AllocatedRecord, Map<unknown, FillGuard | undefined>>();
+    const guards = new Map<AllocatedRecord, Map<EntryKey, FillGuard | undefined>>();
     const order = createSlotAccessOrder();
     function writtenSlots(record: AllocatedRecord): Map<string, PropertySlot> {
         const written = slotWrites.get(record) ?? new Map<string, PropertySlot>();
         slotWrites.set(record, written);
         return written;
     }
-    function writtenEntries(record: AllocatedRecord): Map<unknown, AbstractValue | undefined> {
-        const written = entryWrites.get(record) ?? new Map<unknown, AbstractValue | undefined>();
+    function writtenEntries(record: AllocatedRecord): Map<EntryKey, AbstractValue | undefined> {
+        const written = entryWrites.get(record) ?? new Map<EntryKey, AbstractValue | undefined>();
         entryWrites.set(record, written);
         return written;
     }
     return {
+        acceptsWrites: true,
+        peekSlot(record, key) {
+            return copies.current(record).ownSlot(key);
+        },
+        peekEntries(record) {
+            return copies.current(record).ownEntries();
+        },
         ownSlot(record, key) {
             order.read(record, key);
             return copies.current(record).ownSlot(key);
@@ -241,7 +255,7 @@ export function createStateJournal(): StateJournal {
             entryWrites.delete(record);
         },
         noteFillGuard(collection, key, guard) {
-            const noted = guards.get(collection) ?? new Map<unknown, FillGuard | undefined>();
+            const noted = guards.get(collection) ?? new Map<EntryKey, FillGuard | undefined>();
             noted.set(key, guard);
             guards.set(collection, noted);
         },

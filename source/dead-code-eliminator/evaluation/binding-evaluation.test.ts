@@ -56,6 +56,9 @@ suite('local binding evaluation bounds', function () {
                         defineEntry() {
                             assert.fail('An unknown key cannot define entries');
                         },
+                        collectionEntries() {
+                            assert.fail('An unknown key cannot list entries');
+                        },
                         copy() {
                             assert.fail('An unknown key cannot copy a record');
                         }

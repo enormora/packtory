@@ -3,7 +3,8 @@ import {
     objectOfResult,
     type AbstractValue,
     type AllocatedRecord,
-    type CollectionKind
+    type CollectionKind,
+    type EntryKey
 } from './abstract-value.ts';
 import { collectionKinds, collectionMethodNames, type CollectionMethodName } from './collection-kind.ts';
 import type { EvaluationContext, Invocation } from './evaluation-context.ts';
@@ -16,7 +17,7 @@ export type IntrinsicFunction = (invocation: Invocation, context: EvaluationCont
 type CollectionAccess = {
     readonly collection: AllocatedRecord;
     readonly store: SlotStore;
-    readonly key: unknown;
+    readonly key: EntryKey;
 };
 
 type CollectionMethod = (
@@ -25,7 +26,7 @@ type CollectionMethod = (
     context: EvaluationContext
 ) => AbstractValue | undefined;
 
-type CollectionKey = { readonly key: unknown; readonly holdsObject: boolean; };
+type CollectionKey = { readonly key: EntryKey; readonly holdsObject: boolean; };
 
 function argumentAt(invocation: Invocation, index: number): AbstractValue {
     return invocation.values[index] ?? evaluated(undefined);
