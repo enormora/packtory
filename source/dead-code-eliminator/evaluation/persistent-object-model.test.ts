@@ -85,9 +85,8 @@ suite('object model state', function () {
     });
 
     suite('own entries', function () {
-        const slot = dataSlot({ value: 1 });
-
         test('lists entries of fresh and persistent objects', function () {
+            const slot = dataSlot({ value: 1 });
             const context = trustingContext();
             const fresh = createOrdinaryRecord(context.allocation, null);
             fresh.defineSlot('fresh', slot);
@@ -98,6 +97,7 @@ suite('object model state', function () {
         });
 
         test('trusts every slot of a fixed object and refuses writes to it', function () {
+            const slot = dataSlot({ value: 1 });
             const context = trustingContext();
             const fixed = { value: createFixedRecord(constant(slot), constant([])) };
             assert.deepStrictEqual(readProperty(fixed, 'any', site(), context), { value: 1 });
@@ -105,11 +105,13 @@ suite('object model state', function () {
         });
 
         test('copies a fixed object as itself', function () {
+            const slot = dataSlot({ value: 1 });
             const fixed = createFixedRecord(constant(slot), constant([]));
             assert.strictEqual(fixed.copy(), fixed);
         });
 
         test('holds no collection entries in a fixed object', function () {
+            const slot = dataSlot({ value: 1 });
             const fixed = createFixedRecord(constant(slot), constant([]));
             assert.deepStrictEqual(
                 [ fixed.collection, fixed.defineEntry('key', { value: 1 }), fixed.entry('key') ],
@@ -118,6 +120,7 @@ suite('object model state', function () {
         });
 
         test('lists entries of a fixed object but not of an object from an earlier evaluation', function () {
+            const slot = dataSlot({ value: 1 });
             const context = trustingContext();
             const fixed = createFixedRecord(constant(slot), constant([ [ 'fixed', slot ] ]));
             const earlier = createOrdinaryRecord({}, null);

@@ -25,6 +25,12 @@ function exponentiation(base: bigint, exponent: bigint): AbstractValue | undefin
     return evaluateAbstractBinary(SyntaxKind.AsteriskAsteriskToken, evaluated(base), evaluated(exponent));
 }
 
+const objectOperand = 'object operand';
+
+function operandValue(operand: AbstractValue | typeof objectOperand): AbstractValue {
+    return operand === objectOperand ? { value: createOrdinaryRecord({}, 'object') } : operand;
+}
+
 suite('abstract values', function () {
     suite('abstract binary values', function () {
         for (const operator of [ SyntaxKind.PlusToken, SyntaxKind.EqualsEqualsToken ]) {
@@ -63,21 +69,32 @@ suite('abstract values', function () {
     });
 
     suite('loose equality with nullish values', function () {
-        const object: AbstractValue = { value: createOrdinaryRecord({}, 'object') };
         for (
             const [ name, operator, left, right, expected ] of [
-                [ 'object == null', SyntaxKind.EqualsEqualsToken, object, evaluated(null), evaluated(false) ],
-                [ 'undefined == object', SyntaxKind.EqualsEqualsToken, evaluated(undefined), object, evaluated(false) ],
+                [ 'object == null', SyntaxKind.EqualsEqualsToken, objectOperand, evaluated(null), evaluated(false) ],
+                [
+                    'undefined == object',
+                    SyntaxKind.EqualsEqualsToken,
+                    evaluated(undefined),
+                    objectOperand,
+                    evaluated(false)
+                ],
                 [
                     'object != undefined',
                     SyntaxKind.ExclamationEqualsToken,
-                    object,
+                    objectOperand,
                     evaluated(undefined),
                     evaluated(true)
                 ],
-                [ 'null != object', SyntaxKind.ExclamationEqualsToken, evaluated(null), object, evaluated(true) ],
-                [ 'object == 0', SyntaxKind.EqualsEqualsToken, object, evaluated(0), undefined ],
-                [ 'object + null', SyntaxKind.PlusToken, object, evaluated(null), undefined ],
+                [
+                    'null != object',
+                    SyntaxKind.ExclamationEqualsToken,
+                    evaluated(null),
+                    objectOperand,
+                    evaluated(true)
+                ],
+                [ 'object == 0', SyntaxKind.EqualsEqualsToken, objectOperand, evaluated(0), undefined ],
+                [ 'object + null', SyntaxKind.PlusToken, objectOperand, evaluated(null), undefined ],
                 [
                     'opaque object == null',
                     SyntaxKind.EqualsEqualsToken,
@@ -88,7 +105,10 @@ suite('abstract values', function () {
             ] as const
         ) {
             test(`evaluates ${name}`, function () {
-                assert.deepStrictEqual(evaluateAbstractBinary(operator, left, right), expected);
+                assert.deepStrictEqual(
+                    evaluateAbstractBinary(operator, operandValue(left), operandValue(right)),
+                    expected
+                );
             });
         }
     });

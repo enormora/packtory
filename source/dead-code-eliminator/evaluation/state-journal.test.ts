@@ -57,47 +57,85 @@ suite('state journal', function () {
 
         const getter: AbstractValue = { value: 'getter' };
         for (
-            const [ name, base, written, restored ] of [
-                [ 'an equal value', dataSlot({ value: 1 }), dataSlot({ value: 1 }), true ],
-                [ 'another value', dataSlot({ value: 1 }), dataSlot({ value: 2 }), false ],
-                [ 'another kind', dataSlot({ value: 1 }), accessorSlot(getter, undefined), false ],
+            const [ name, slots, restored ] of [
+                [ 'an equal value', function () {
+                    return [ dataSlot({ value: 1 }), dataSlot({ value: 1 }) ] as const;
+                }, true ],
+                [ 'another value', function () {
+                    return [ dataSlot({ value: 1 }), dataSlot({ value: 2 }) ] as const;
+                }, false ],
+                [ 'another kind', function () {
+                    return [ dataSlot({ value: 1 }), accessorSlot(getter, undefined) ] as const;
+                }, false ],
                 [
                     'another writability',
-                    dataSlot({ value: 1 }),
-                    { ...dataSlot({ value: 1 }), writable: false },
+                    function () {
+                        return [ dataSlot({ value: 1 }), { ...dataSlot({ value: 1 }), writable: false } ] as const;
+                    },
                     false
                 ],
                 [
                     'another enumerability',
-                    dataSlot({ value: 1 }),
-                    { ...dataSlot({ value: 1 }), enumerable: false },
+                    function () {
+                        return [ dataSlot({ value: 1 }), { ...dataSlot({ value: 1 }), enumerable: false } ] as const;
+                    },
                     false
                 ],
                 [
                     'another configurability',
-                    dataSlot({ value: 1 }),
-                    { ...dataSlot({ value: 1 }), configurable: false },
+                    function () {
+                        return [ dataSlot({ value: 1 }), { ...dataSlot({ value: 1 }), configurable: false } ] as const;
+                    },
                     false
                 ],
-                [ 'the same accessor', accessorSlot(getter, undefined), accessorSlot(getter, undefined), true ],
+                [
+                    'the same accessor',
+                    function () {
+                        return [ accessorSlot(getter, undefined), accessorSlot(getter, undefined) ] as const;
+                    },
+                    true
+                ],
                 [
                     'another getter',
-                    accessorSlot(getter, undefined),
-                    accessorSlot({ value: 'other' }, undefined),
+                    function () {
+                        return [
+                            accessorSlot(getter, undefined),
+                            accessorSlot({ value: 'other' }, undefined)
+                        ] as const;
+                    },
                     false
                 ],
-                [ 'another setter', accessorSlot(getter, undefined), accessorSlot(getter, getter), false ],
-                [ 'an added getter', accessorSlot(undefined, undefined), accessorSlot(getter, undefined), false ],
-                [ 'a removed getter', accessorSlot(getter, undefined), accessorSlot(undefined, undefined), false ],
+                [ 'another setter', function () {
+                    return [ accessorSlot(getter, undefined), accessorSlot(getter, getter) ] as const;
+                }, false ],
+                [
+                    'an added getter',
+                    function () {
+                        return [ accessorSlot(undefined, undefined), accessorSlot(getter, undefined) ] as const;
+                    },
+                    false
+                ],
+                [
+                    'a removed getter',
+                    function () {
+                        return [ accessorSlot(getter, undefined), accessorSlot(undefined, undefined) ] as const;
+                    },
+                    false
+                ],
                 [
                     'an opaque value',
-                    dataSlot({ value: 1 }),
-                    dataSlot({ value: { opaque: 'value', origin: undefined } }),
+                    function () {
+                        return [
+                            dataSlot({ value: 1 }),
+                            dataSlot({ value: { opaque: 'value', origin: undefined } })
+                        ] as const;
+                    },
                     false
                 ]
             ] as const
         ) {
             test(`decides whether a slot rewritten with ${name} is restored`, function () {
+                const [ base, written ] = slots();
                 const record = recordWith({ value: base });
                 const journal = createStateJournal();
                 journal.defineSlot(record, 'value', written);

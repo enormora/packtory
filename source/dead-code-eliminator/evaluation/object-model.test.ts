@@ -48,6 +48,18 @@ function accessorRecord(context: EvaluationContext): AbstractValue {
     return { value: record };
 }
 
+function earlierEvaluationSlots(): Readonly<Record<string, PropertySlot>> {
+    const fixed: PropertySlot = { ...dataSlot({ value: 1 }), writable: false, configurable: false };
+    return {
+        fixed,
+        writable: { ...fixed, writable: true },
+        plain: dataSlot({ value: 1 }),
+        plainGetter: accessorSlot({ value: 'getter' }, undefined),
+        configurable: { ...fixed, configurable: true },
+        getter: { ...accessorSlot({ value: 'getter' }, undefined), configurable: false }
+    };
+}
+
 suite('object model', function () {
     test('lists array index keys first in ascending order', function () {
         const record = createOrdinaryRecord({}, null);
@@ -63,19 +75,9 @@ suite('object model', function () {
     });
 
     suite('objects from an earlier evaluation', function () {
-        const fixed: PropertySlot = { ...dataSlot({ value: 1 }), writable: false, configurable: false };
-        const slots = {
-            fixed,
-            writable: { ...fixed, writable: true },
-            plain: dataSlot({ value: 1 }),
-            plainGetter: accessorSlot({ value: 'getter' }, undefined),
-            configurable: { ...fixed, configurable: true },
-            getter: { ...accessorSlot({ value: 'getter' }, undefined), configurable: false }
-        };
-
         test('reads fixed data, unknown writable data and fixed getters', function () {
             const context = accessorContext();
-            const record = recordWith({}, slots);
+            const record = recordWith({}, earlierEvaluationSlots());
             assert.deepStrictEqual(readProperty(record, 'fixed', site(), context), { value: 1 });
             assert.deepStrictEqual(readProperty(record, 'writable', site(), context), {
                 value: { opaque: 'value', origin: undefined }
@@ -89,7 +91,7 @@ suite('object model', function () {
 
         test('refuses writes', function () {
             const reference = propertyReference(
-                recordWith({}, slots),
+                recordWith({}, earlierEvaluationSlots()),
                 'writable',
                 site(),
                 accessorContext()

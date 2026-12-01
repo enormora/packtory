@@ -4,30 +4,35 @@ import type { AllocatedRecord } from './abstract-value.ts';
 import { createOrdinaryRecord } from './object-model.ts';
 import { createSlotAccessOrder, type SlotAccessOrder } from './slot-access-order.ts';
 
-const first = createOrdinaryRecord({}, null);
-const second = createOrdinaryRecord({}, null);
+type RecordName = 'first' | 'second';
 
-type EnumerationAccess = readonly ['enumerate', AllocatedRecord];
+type Records = Readonly<Record<RecordName, AllocatedRecord>>;
+
+type EnumerationAccess = readonly ['enumerate', RecordName];
 
 type PresenceAccess = readonly ['test'];
 
-type ReadAccess = readonly ['read', AllocatedRecord, string];
+type ReadAccess = readonly ['read', RecordName, string];
 
-type WriteAccess = readonly ['write', AllocatedRecord, string, boolean];
+type WriteAccess = readonly ['write', RecordName, string, boolean];
 
 type Access = EnumerationAccess | PresenceAccess | ReadAccess | WriteAccess;
 
-function orderAfter(accesses: readonly Access[]): SlotAccessOrder {
+function createRecords(): Records {
+    return { first: createOrdinaryRecord({}, null), second: createOrdinaryRecord({}, null) };
+}
+
+function orderAfter(records: Records, accesses: readonly Access[]): SlotAccessOrder {
     const order = createSlotAccessOrder();
     for (const access of accesses) {
         if (access[0] === 'test') {
             order.testPresence();
         } else if (access[0] === 'enumerate') {
-            order.enumerate(access[1]);
+            order.enumerate(records[access[1]]);
         } else if (access[0] === 'read') {
-            order.read(access[1], access[2]);
+            order.read(records[access[1]], access[2]);
         } else {
-            order.write(access[1], access[2], access[3]);
+            order.write(records[access[1]], access[2], access[3]);
         }
     }
     return order;
@@ -36,55 +41,64 @@ function orderAfter(accesses: readonly Access[]): SlotAccessOrder {
 suite('slot access order', function () {
     for (
         const [ name, accesses, expected ] of [
-            [ 'a write without a read', [ [ 'write', first, 'a', true ] ], true ],
-            [ 'a read right before the write', [ [ 'read', first, 'a' ], [ 'write', first, 'a', true ] ], true ],
+            [ 'a write without a read', [ [ 'write', 'first', 'a', true ] ], true ],
+            [ 'a read right before the write', [ [ 'read', 'first', 'a' ], [ 'write', 'first', 'a', true ] ], true ],
             [
                 'a read separated by another read',
-                [ [ 'read', first, 'a' ], [ 'read', first, 'b' ], [ 'write', first, 'a', true ] ],
+                [ [ 'read', 'first', 'a' ], [ 'read', 'first', 'b' ], [ 'write', 'first', 'a', true ] ],
                 false
             ],
             [
                 'a read separated by another write',
-                [ [ 'read', first, 'a' ], [ 'write', first, 'b', true ], [ 'write', first, 'a', true ] ],
+                [ [ 'read', 'first', 'a' ], [ 'write', 'first', 'b', true ], [ 'write', 'first', 'a', true ] ],
                 false
             ],
             [
                 'a read of the same key on another object',
-                [ [ 'read', second, 'a' ], [ 'write', first, 'a', true ] ],
+                [ [ 'read', 'second', 'a' ], [ 'write', 'first', 'a', true ] ],
                 true
             ],
-            [ 'an enumeration before the write', [ [ 'enumerate', first ], [ 'write', first, 'a', true ] ], false ],
-            [ 'an enumeration of another object', [ [ 'enumerate', second ], [ 'write', first, 'a', true ] ], true ],
+            [ 'an enumeration before the write', [ [ 'enumerate', 'first' ], [ 'write', 'first', 'a', true ] ], false ],
+            [
+                'an enumeration of another object',
+                [ [ 'enumerate', 'second' ], [ 'write', 'first', 'a', true ] ],
+                true
+            ],
             [
                 'an enumeration before a non-enumerable write',
-                [ [ 'enumerate', first ], [ 'write', first, 'a', false ] ],
+                [ [ 'enumerate', 'first' ], [ 'write', 'first', 'a', false ] ],
                 true
             ],
             [
                 'reads after the first write',
-                [ [ 'write', first, 'a', true ], [ 'read', first, 'a' ], [ 'read', first, 'b' ] ],
+                [ [ 'write', 'first', 'a', true ], [ 'read', 'first', 'a' ], [ 'read', 'first', 'b' ] ],
                 true
             ],
             [ 'no access', [], false ],
-            [ 'a presence test before the write', [ [ 'test' ], [ 'write', first, 'a', true ] ], true ],
+            [ 'a presence test before the write', [ [ 'test' ], [ 'write', 'first', 'a', true ] ], true ],
             [
                 'a read separated by a presence test',
-                [ [ 'read', first, 'a' ], [ 'test' ], [ 'write', first, 'a', true ] ],
+                [ [ 'read', 'first', 'a' ], [ 'test' ], [ 'write', 'first', 'a', true ] ],
                 false
             ]
         ] as const
     ) {
         test(`decides whether a slot is written first after ${name}`, function () {
-            assert.strictEqual(orderAfter(accesses).writtenFirst(first, 'a'), expected);
+            const records = createRecords();
+            assert.strictEqual(orderAfter(records, accesses).writtenFirst(records.first, 'a'), expected);
         });
     }
 
     test('settles a pending read of one object when another object is written', function () {
-        const order = orderAfter([
-            [ 'read', first, 'a' ],
-            [ 'write', second, 'a', true ],
-            [ 'write', first, 'a', true ]
+        const records = createRecords();
+        const order = orderAfter(records, [
+            [ 'read', 'first', 'a' ],
+            [ 'write', 'second', 'a', true ],
+            [ 'write', 'first', 'a', true ]
         ]);
-        assert.deepStrictEqual([ order.writtenFirst(first, 'a'), order.writtenFirst(second, 'a') ], [ false, true ]);
+        assert.deepStrictEqual(
+            [ order.writtenFirst(records.first, 'a'), order.writtenFirst(records.second, 'a') ],
+            [ false, true ]
+        );
     });
 });
