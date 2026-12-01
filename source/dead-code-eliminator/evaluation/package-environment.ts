@@ -1,4 +1,3 @@
-import { constant } from 'remeda';
 import type { SourceFile } from 'ts-morph';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import type { EvaluationEnvironment } from './evaluation-environment.ts';
@@ -26,10 +25,13 @@ export function createPackageEnvironment(
         packageModule: packages.moduleOf,
         globalObject: { value: packages.globalObject },
         packageStateTrust(expression) {
-            const statement = loadTimeStatementOf(expression);
-            return statement === undefined ? constant(false) : function (allocation) {
+            return function (allocation) {
                 const root = packages.rootOf(allocation);
-                return root !== undefined && trust.trustsAt(root, statement);
+                if (root === undefined) {
+                    return false;
+                }
+                const statement = loadTimeStatementOf(expression);
+                return statement !== undefined && trust.trustsAt(root, statement);
             };
         },
         optimisticPackageStateTrust(allocation) {
