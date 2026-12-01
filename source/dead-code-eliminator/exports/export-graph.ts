@@ -60,7 +60,7 @@ export function createExportGraph(input: ExportGraphInput): ExportGraph {
         roots() {
             return Array
                 .from(graph.modules.values())
-                .filter(function (module) {
+                .filter(function (module): boolean {
                     return input.publicPaths.has(module.record.file.targetFilePath);
                 })
                 .flatMap(function (module) {
