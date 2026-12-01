@@ -46,6 +46,14 @@ function expressionValue(node: Expression, context: EvaluationContext): Abstract
         });
 }
 
+const unknownExpressions = new WeakMap<EvaluationContext, WeakSet<Expression>>();
+
+function unknownExpressionsIn(context: EvaluationContext): WeakSet<Expression> {
+    const expressions = unknownExpressions.get(context) ?? new WeakSet<Expression>();
+    unknownExpressions.set(context, expressions);
+    return expressions;
+}
+
 export function evaluateExpression(
     expression: TypeScriptMorphNodeType,
     context: EvaluationContext
@@ -54,5 +62,13 @@ export function evaluateExpression(
         return undefined;
     }
     const node = unwrapExpression(expression);
-    return expressionValue(node, context) ?? packageInterpretationValue(node, context, expressionValue);
+    const unknown = unknownExpressionsIn(context);
+    if (unknown.has(node)) {
+        return undefined;
+    }
+    const value = expressionValue(node, context) ?? packageInterpretationValue(node, context, expressionValue);
+    if (value === undefined) {
+        unknown.add(node);
+    }
+    return value;
 }
