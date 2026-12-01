@@ -146,7 +146,7 @@ suite('release-pull-request-handler', function () {
                 assert.strictEqual(log.lastCall.args[0], 'No release content remains');
             });
 
-            test('maintain updates the release PR when changelog content is prepared', async function () {
+            test('maintain updates the release PR when only some packages changed', async function () {
                 const createCommitOnBranch = fake.resolves('signed-release-head');
                 const createOrUpdateReleasePullRequest = fake.resolves(12);
                 const { dependencies, fileManager, log } = createReleaseContentDependencies({

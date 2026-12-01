@@ -203,7 +203,9 @@ export function createReleaseContentDependencies(
     overrides: Readonly<Partial<ReleasePullRequestHandlerDependencies>> = {}
 ): CreatedReleasePullRequestDependencies {
     const buildAllPackages = fake.resolves({
-        result: Result.ok({ packages: [ createReleasePackage() ] }),
+        result: Result.ok({
+            packages: [ createReleasePackage(), { ...unchangedReleasePackage(), name: 'unchanged' } ]
+        }),
         getReport() {
             return createBuildReportFixture();
         }
