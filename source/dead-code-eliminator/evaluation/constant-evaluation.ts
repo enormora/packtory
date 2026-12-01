@@ -9,7 +9,7 @@ import { createConstantBindingValues, localReadHasNoEffects, type KnownConstants
 import { createBoundedEvaluator, createOptimisticBoundedEvaluator } from './bounded-evaluation.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
 import { primitiveResult, type AbstractValue } from './abstract-value.ts';
-import { createRuntimeBoundedEvaluator } from './runtime-evaluation.ts';
+import { createBundleRuntimeBoundedEvaluator, createRuntimeBoundedEvaluator } from './runtime-evaluation.ts';
 import { shareableConstantValue } from './shareable-constant.ts';
 
 export type PrimitiveEvaluator = (expression: Expression) => EvaluatedValue | undefined;
@@ -88,4 +88,8 @@ export function createOptimisticSourceEvaluation(sourceFile: SourceFile): Source
 
 export function createRuntimeSourceEvaluation(sourceFile: SourceFile): SourceEvaluation {
     return sourceEvaluation(sourceFile, createRuntimeBoundedEvaluator);
+}
+
+export function createBundleRuntimeSourceEvaluation(sourceFile: SourceFile): SourceEvaluation {
+    return sourceEvaluation(sourceFile, createBundleRuntimeBoundedEvaluator);
 }

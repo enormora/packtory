@@ -6,9 +6,9 @@ import {
 } from 'ts-morph';
 import type { SourceTextEdit } from '../../source-transformation/text-edits.ts';
 import type { SourcePreparation } from '../../source-transformation/source-preparation.ts';
-import { createRuntimeSourceEvaluation, type PrimitiveEvaluator } from '../evaluation/constant-evaluation.ts';
 import type { EvaluatedValue } from '../evaluation/primitive-value.ts';
 import { createPureCallResolver, type PureCallResolver } from '../evaluation/pure-local-call.ts';
+import { createSpecializationEvaluator } from './specialization-evaluation.ts';
 import { createFunctionSpecialization } from './function-specialization.ts';
 import { expressionIsWriteTarget, expressionNeedsReference } from './expression-write.ts';
 import { primitiveSource } from './primitive-source.ts';
@@ -43,7 +43,7 @@ function isSpecializableExpression(node: TypeScriptMorphNodeType): node is Expre
 
 function valueSpecializationEdits(
     expression: TypeScriptMorphNodeType,
-    evaluate: PrimitiveEvaluator,
+    evaluate: (expression: Expression) => EvaluatedValue | undefined,
     resolveCall: PureCallResolver,
     specializeFunction: ReturnType<typeof createFunctionSpecialization>
 ): readonly SourceTextEdit[] {
@@ -59,7 +59,7 @@ function valueSpecializationEdits(
 }
 
 function expressionSpecializationEdits(sourceFile: SourceFile): readonly SourceTextEdit[] {
-    const evaluate = createRuntimeSourceEvaluation(sourceFile).primitiveValue;
+    const evaluate = createSpecializationEvaluator(sourceFile);
     const resolveCall = createPureCallResolver(sourceFile);
     const specializeFunction = createFunctionSpecialization(sourceFile);
     const changes: SourceTextEdit[] = [];

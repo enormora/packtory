@@ -1,6 +1,6 @@
 import type { Node as TypeScriptMorphNode, SourceFile } from 'ts-morph';
 import { runtimeSourceIsValid } from '../runtime-source-validity.ts';
-import { createBoundedEvaluator, type BoundedEvaluator } from './bounded-evaluation.ts';
+import { createBoundedEvaluator, createBundleBoundedEvaluator, type BoundedEvaluator } from './bounded-evaluation.ts';
 import type { KnownConstants } from './constant-binding.ts';
 
 function runtimeEvaluation<Value, Input extends TypeScriptMorphNode>(
@@ -18,4 +18,11 @@ export function createRuntimeBoundedEvaluator(
     values: KnownConstants
 ): BoundedEvaluator {
     return runtimeEvaluation(sourceFile, createBoundedEvaluator(sourceFile, values));
+}
+
+export function createBundleRuntimeBoundedEvaluator(
+    sourceFile: SourceFile,
+    values: KnownConstants
+): BoundedEvaluator {
+    return runtimeEvaluation(sourceFile, createBundleBoundedEvaluator(sourceFile, values));
 }

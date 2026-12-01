@@ -29,7 +29,7 @@ export function packageInterpretationValue(
     context: EvaluationContext,
     evaluate: (node: Expression, context: EvaluationContext) => AbstractValue | undefined
 ): AbstractValue | undefined {
-    if (context.interpretPackages || !readsPackageImport(node)) {
+    if (context.interpretPackages || !context.mayInterpretPackages || !readsPackageImport(node)) {
         return undefined;
     }
     return evaluate(node, {

@@ -13,7 +13,8 @@ type PackageStateTrustFor = (expression: TypeScriptMorphNode) => EvaluationConte
 function createTrustingEvaluator(
     sourceFile: SourceFile,
     values: KnownConstants,
-    trustFor: PackageStateTrustFor
+    trustFor: PackageStateTrustFor,
+    mayInterpretPackages: boolean
 ): BoundedEvaluator {
     const evaluateCallSite = createCallEvaluator(sourceFile);
     return function (expression) {
@@ -21,7 +22,8 @@ function createTrustingEvaluator(
             ...createEvaluationContext(evaluateCallSite(), function (identifier) {
                 return constantValueFor(identifier, values, expression);
             }),
-            trustsPackageState: trustFor(expression)
+            trustsPackageState: trustFor(expression),
+            mayInterpretPackages
         };
         const value = context.evaluate(expression, context);
         return changesAreUnobservable(context.journal, context.allocation) ? value : undefined;
@@ -29,12 +31,16 @@ function createTrustingEvaluator(
 }
 
 export function createBoundedEvaluator(sourceFile: SourceFile, values: KnownConstants): BoundedEvaluator {
-    return createTrustingEvaluator(sourceFile, values, evaluationEnvironmentOf(sourceFile).packageStateTrust);
+    return createTrustingEvaluator(sourceFile, values, evaluationEnvironmentOf(sourceFile).packageStateTrust, true);
+}
+
+export function createBundleBoundedEvaluator(sourceFile: SourceFile, values: KnownConstants): BoundedEvaluator {
+    return createTrustingEvaluator(sourceFile, values, evaluationEnvironmentOf(sourceFile).packageStateTrust, false);
 }
 
 export function createOptimisticBoundedEvaluator(sourceFile: SourceFile, values: KnownConstants): BoundedEvaluator {
     const trust = evaluationEnvironmentOf(sourceFile).optimisticPackageStateTrust;
     return createTrustingEvaluator(sourceFile, values, function () {
         return trust;
-    });
+    }, true);
 }

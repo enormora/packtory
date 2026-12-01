@@ -94,6 +94,7 @@ export type EvaluationContext = {
     readonly locals: LocalScope;
     readonly consume: () => boolean;
     readonly interpretPackages: boolean;
+    readonly mayInterpretPackages: boolean;
     readonly allocation: Allocation;
     readonly journal: StateJournal;
     readonly trustsPackageState: (allocation: Allocation) => boolean;

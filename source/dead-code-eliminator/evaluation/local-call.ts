@@ -21,6 +21,7 @@ export function createEvaluationContext(
         readConstant,
         consume: createEvaluationBudget(maximumEvaluationSteps),
         interpretPackages: false,
+        mayInterpretPackages: true,
         allocation: {},
         journal: createStateJournal(),
         trustsPackageState: constant(false),
