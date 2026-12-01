@@ -94,10 +94,15 @@ export function evaluateStringMethodCall(
         return undefined;
     }
     const method = stringMethods().get(callee.getName());
+    if (method === undefined) {
+        return undefined;
+    }
     const intact = intrinsicIntegrityOf(call.getSourceFile()).isIntact([ 'String', 'prototype', callee.getName() ]);
-    return method === undefined || !intact ? undefined : stringReceiverValue(callee, context, function (receiver) {
-        return method(receiver, argumentValues);
-    });
+    return intact
+        ? stringReceiverValue(callee, context, function (receiver) {
+            return method(receiver, argumentValues);
+        })
+        : undefined;
 }
 
 export function evaluateStringLength(
