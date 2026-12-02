@@ -5,8 +5,6 @@ import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import {
     distributedResult,
     eitherResult,
-    evaluateAbstractBinary,
-    evaluateAbstractUnary,
     isClosureResult,
     nullishOf,
     strictlyEqualResults,
@@ -18,6 +16,7 @@ import {
     typeOfResult,
     type AbstractValue
 } from './abstract-value.ts';
+import { evaluateAbstractBinary, evaluateAbstractUnary } from './abstract-operation.ts';
 import { createOrdinaryRecord } from './object-model.ts';
 import { evaluated } from './primitive-value.ts';
 

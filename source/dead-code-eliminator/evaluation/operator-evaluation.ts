@@ -13,14 +13,13 @@ import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
 import {
     eitherResult,
-    evaluateAbstractBinary,
-    evaluateAbstractUnary,
     isPrimitiveResult,
     opaqueResult,
     truthinessOf,
     typeOfResult,
     type AbstractValue
 } from './abstract-value.ts';
+import { evaluateAbstractBinary, evaluateAbstractUnary } from './abstract-operation.ts';
 import { evaluateAssignment, evaluateUpdate } from './assignment-evaluation.ts';
 import { evaluateLogicalOperands, speculativeValue } from './short-circuit-evaluation.ts';
 import { propertyPresence } from './object-model.ts';
