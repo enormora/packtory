@@ -1,12 +1,15 @@
-import { match } from 'ts-pattern';
-import { doNothing } from 'remeda';
-import type { AnalyzedBundle, BundleSymbolInspection, InspectedSymbol } from './analyzed-bundle.ts';
-import type { LoadedBundle } from './load-bundle.ts';
+import { createWorklist } from '../common/worklist.ts';
+import type {
+    AnalyzedBundle,
+    BundleSymbolInspection,
+    InspectedSymbol,
+    SymbolDecision,
+    SymbolRetentionChain,
+    SymbolSeedStep
+} from './analyzed-bundle.ts';
+import type { LoadedResource } from './load-resource.ts';
 import { bindingIdentifier } from './reachability/binding-identifier.ts';
-import type { DeadCodeEliminationTrace } from './trace.ts';
-
-type TraceEvent = Parameters<NonNullable<DeadCodeEliminationTrace>['collector']['record']>[0];
-type RetentionStep = InspectedSymbol['chain'][number];
+import type { RetentionPass, RetentionSeed, SymbolRetentionTrace } from './trace.ts';
 
 export type SymbolLocation = {
     readonly identifier: string;
@@ -16,79 +19,109 @@ export type SymbolLocation = {
     readonly kind: string;
 };
 
-export function locateSymbols(loaded: LoadedBundle): readonly SymbolLocation[] {
-    return loaded.loaded.flatMap(function (entry) {
+export function locateSymbols(loaded: readonly LoadedResource[]): readonly SymbolLocation[] {
+    return loaded.flatMap(function (entry) {
         if (entry.sourceFile === undefined) {
             return [];
         }
         const { targetFilePath } = entry.resource.fileDescription;
-        return entry.symbolLocations.map(function (location) {
+        return entry.bindings.map(function ({ name, declarationNode }) {
             return {
-                ...location,
-                identifier: bindingIdentifier(targetFilePath, location.name),
-                targetFilePath
+                identifier: bindingIdentifier(targetFilePath, name),
+                targetFilePath,
+                name,
+                line: declarationNode.getStartLineNumber(),
+                kind: declarationNode.getKindName()
             };
         });
     });
 }
 
-type RetentionPaths = {
-    readonly get: (identifier: string) => readonly RetentionStep[] | undefined;
-    readonly set: (identifier: string, chain: readonly RetentionStep[]) => unknown;
+type PackageRetention = SymbolRetentionTrace & {
+    readonly pathsForPackage: (bundleName: string) => ReadonlyMap<string, SymbolRetentionChain>;
 };
 
-type SeedEvent = Extract<TraceEvent, { readonly type: 'cross-bundle-seed-added' | 'local-seed-added'; }>;
-type SymbolRetentionCollector = NonNullable<DeadCodeEliminationTrace>['collector'] & {
-    readonly pathsForPackage: (packageName: string) => ReadonlyMap<string, readonly RetentionStep[]>;
-};
+type RetentionPaths = Readonly<Pick<Map<string, SymbolRetentionChain>, 'get' | 'set'>>;
+type ProvenBinding = readonly [binding: string, chain: SymbolRetentionChain];
 
-function recordSeed(paths: RetentionPaths, event: SeedEvent, consumerPackage: string | undefined): void {
-    paths.set(event.bindingIdentifier, [ { binding: event.bindingIdentifier, reason: event.reason, consumerPackage } ]);
+function accumulatePaths(
+    paths: RetentionPaths,
+    seeds: ReadonlySet<string>,
+    references: ReadonlyMap<string, ReadonlySet<string>>
+): void {
+    const pending = createWorklist<ProvenBinding>(
+        seeds.values().flatMap(function (binding) {
+            const chain = paths.get(binding);
+            return chain === undefined ? [] : [ [ binding, chain ] as const ];
+        })
+    );
+    for (const [ source, path ] of pending) {
+        references.get(source)?.forEach(function (target) {
+            const chain: SymbolRetentionChain = [
+                ...path,
+                { binding: target, reason: 'identifier-reference', consumerPackage: undefined }
+            ];
+            paths.set(target, chain);
+            pending.schedule([ target, chain ]);
+        });
+    }
 }
 
-function recordRetentionEvent(paths: RetentionPaths, event: TraceEvent): void {
-    match(event)
-        .with({ type: 'local-seed-added' }, function (seed) {
-            recordSeed(paths, seed, undefined);
-        })
-        .with({ type: 'cross-bundle-seed-added' }, function (seed) {
-            recordSeed(paths, seed, seed.sourceBundleName);
-        })
-        .with({ type: 'edge-added' }, function (edge) {
-            const chain = paths.get(edge.fromBindingIdentifier);
-            if (chain === undefined) {
-                throw new Error(
-                    `Missing retention proof for "${edge.fromBindingIdentifier}" in package "${edge.bundleName}"`
-                );
-            }
-            paths.set(edge.toBindingIdentifier, [ ...chain, {
-                binding: edge.toBindingIdentifier,
-                reason: 'identifier-reference',
-                consumerPackage: undefined
-            } ]);
-        })
-        .otherwise(doNothing());
-}
-
-export function createSymbolRetentionCollector(): SymbolRetentionCollector {
-    const packages = new Map<string, Map<string, readonly RetentionStep[]>>();
+function createPass(paths: RetentionPaths, seeds: ReadonlySet<string>): RetentionPass {
+    const references = new Map<string, Set<string>>();
     return {
-        record(event) {
-            const paths = packages.get(event.bundleName) ?? new Map<string, readonly RetentionStep[]>();
-            recordRetentionEvent(paths, event);
-            packages.set(event.bundleName, paths);
+        recordReference(source, target) {
+            const targets = references.get(source) ?? new Set<string>();
+            targets.add(target);
+            references.set(source, targets);
         },
-        pathsForPackage(packageName) {
-            return packages.get(packageName) ?? new Map<string, readonly RetentionStep[]>();
+        complete() {
+            accumulatePaths(paths, seeds, references);
         }
     };
 }
 
-function symbolReason(enabled: boolean, kept: boolean): InspectedSymbol['reason'] {
-    if (!enabled) {
-        return 'dead-code-elimination-disabled';
+function seedStep(seed: RetentionSeed): SymbolSeedStep {
+    const binding = seed.bindingIdentifier;
+    return seed.type === 'local-seed-added'
+        ? { binding, reason: seed.reason, consumerPackage: undefined }
+        : { binding, reason: seed.reason, consumerPackage: seed.sourceBundleName };
+}
+
+export function createSymbolRetention(): PackageRetention {
+    const packages = new Map<string, Map<string, SymbolRetentionChain>>();
+
+    function pathsForPackage(bundleName: string): Map<string, SymbolRetentionChain> {
+        const paths = packages.get(bundleName) ?? new Map<string, SymbolRetentionChain>();
+        packages.set(bundleName, paths);
+        return paths;
     }
-    return kept ? 'reachable' : 'unreachable';
+
+    return {
+        pathsForPackage,
+        recordSeed(seed) {
+            const step = seedStep(seed);
+            pathsForPackage(seed.bundleName).set(step.binding, [ step ]);
+        },
+        beginPass(bundleName, seeds) {
+            return createPass(pathsForPackage(bundleName), seeds);
+        }
+    };
+}
+
+type AnalyzedResources = ReadonlyMap<string, AnalyzedBundle['contents'][number]>;
+
+const disabledDecision = { decision: 'kept', reason: 'dead-code-elimination-disabled' } as const;
+const reachableDecision = { decision: 'kept', reason: 'reachable' } as const;
+const unreachableDecision = { decision: 'removed', reason: 'unreachable' } as const;
+
+function decideSymbol(location: SymbolLocation, resources: AnalyzedResources | undefined): SymbolDecision {
+    if (resources === undefined) {
+        return disabledDecision;
+    }
+    return resources.get(location.targetFilePath)?.analysis.survivingBindings.has(location.name) === true
+        ? reachableDecision
+        : unreachableDecision;
 }
 
 function compareSymbols(left: InspectedSymbol, right: InspectedSymbol): number {
@@ -103,24 +136,23 @@ export function inspectBundleSymbols(
     transformationsEnabled: boolean,
     locations: readonly SymbolLocation[],
     analyzed: AnalyzedBundle,
-    paths: ReadonlyMap<string, readonly RetentionStep[]>
+    paths: ReadonlyMap<string, SymbolRetentionChain>
 ): BundleSymbolInspection {
-    const resources = new Map(analyzed.contents.map(function (resource) {
-        return [ resource.fileDescription.targetFilePath, resource ];
-    }));
+    const resources = transformationsEnabled
+        ? new Map(analyzed.contents.map(function (resource) {
+            return [ resource.fileDescription.targetFilePath, resource ];
+        }))
+        : undefined;
     return {
         bundle: analyzed,
         symbols: locations
             .map(function (location): InspectedSymbol {
-                const kept = resources.get(location.targetFilePath)?.analysis.survivingBindings.has(location.name) ??
-                    false;
                 return {
                     packagePath: `./${location.targetFilePath}`,
                     name: location.name,
                     line: location.line,
                     kind: location.kind,
-                    decision: kept ? 'kept' : 'removed',
-                    reason: symbolReason(transformationsEnabled, kept),
+                    ...decideSymbol(location, resources),
                     chain: paths.get(location.identifier) ?? []
                 };
             })

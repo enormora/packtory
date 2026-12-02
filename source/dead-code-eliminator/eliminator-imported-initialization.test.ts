@@ -1,7 +1,11 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
-import { bundleResource, type BundleFixtureLinkedBundle as LinkedBundle } from '../test-libraries/bundle-fixtures.ts';
+import {
+    bindFixtureRoots,
+    bundleResource,
+    type BundleFixtureLinkedBundle as LinkedBundle
+} from '../test-libraries/bundle-fixtures.ts';
 import { assertDeadCodeEliminationExpectedOutput } from '../test-libraries/dead-code-elimination-output-assertions.ts';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import { bundleForCodeFile, inputs } from '../test-libraries/eliminator-test-support.ts';
@@ -99,16 +103,10 @@ function applicationBundle(): LinkedBundle {
             isSubstituted: false
         } ]
     });
+    const [ entryResource, ...extraResources ] = bundle.contents;
     return {
         ...bundle,
-        contents: bundle.contents.map(function (resource) {
-            return resource.fileDescription.targetFilePath === 'index.js'
-                ? {
-                    ...resource,
-                    directDependencies: new Set([ 'consumer.js' ])
-                }
-                : resource;
-        })
+        contents: [ { ...entryResource, directDependencies: new Set([ 'consumer.js' ]) }, ...extraResources ]
     };
 }
 function initializationEliminator(libraryFiles: Readonly<Record<string, string>>): InspectableDeadCodeEliminator {
@@ -163,9 +161,10 @@ async function assertInitialization(fixture: InitializationCase): Promise<void> 
         'index.js': fixture.metadata,
         ...fixture.modules
     };
-    const dependency = {
+    const dependency = bindFixtureRoots({
         name: 'schema-lib',
         roots: {},
+        surface: { mode: 'files' },
         contents: Object.entries(libraryFiles).map(function ([ targetFilePath, content ]) {
             return {
                 fileDescription: {
@@ -174,7 +173,7 @@ async function assertInitialization(fixture: InitializationCase): Promise<void> 
                 }
             };
         })
-    };
+    });
     const oracle = {
         name: fixture.name,
         entry: {

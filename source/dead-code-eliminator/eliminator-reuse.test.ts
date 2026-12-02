@@ -3,18 +3,39 @@ import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { assertDeepSubset, assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
-import { bundleForCodeFile, inputs } from '../test-libraries/eliminator-test-support.ts';
+import { bundleForCodeFile, inputForBundle } from '../test-libraries/eliminator-test-support.ts';
 import { createDeadCodeEliminator, type InspectableDeadCodeEliminator } from './eliminator.ts';
 import type { EliminationInput } from './analyzed-bundle.ts';
 import type { DeadCodeEliminationTrace } from './trace.ts';
 
-function eliminationInput(content: string): readonly EliminationInput[] {
-    return inputs(bundleForCodeFile({
+function eliminationInput(content: string): readonly [EliminationInput] {
+    return [ inputForBundle(bundleForCodeFile({
         name: 'package',
         inputFilePath: '/source/index.js',
         targetFilePath: 'index.js',
         content
-    }));
+    })) ];
+}
+
+type EditableEliminationInput = {
+    readonly inputs: readonly [EliminationInput];
+    readonly replaceContent: (content: string) => void;
+};
+
+function editableEliminationInput(content: string): EditableEliminationInput {
+    const [ input ] = eliminationInput(content);
+    const [ resource, ...otherResources ] = input.bundle.contents;
+    assertDefined(resource);
+    const fileDescription = { ...resource.fileDescription };
+    return {
+        inputs: [ {
+            ...input,
+            bundle: { ...input.bundle, contents: [ { ...resource, fileDescription }, ...otherResources ] }
+        } ],
+        replaceContent(nextContent) {
+            fileDescription.content = nextContent;
+        }
+    };
 }
 
 type ObservedEliminator = {
@@ -41,12 +62,10 @@ function observedEliminator(trace: DeadCodeEliminationTrace): ObservedEliminator
 suite('elimination reuse', function () {
     test('observes edits to a previously analyzed input object', async function () {
         const { projects, eliminator } = observedEliminator(undefined);
-        const original = eliminationInput('const dead = 1; export const value = 42;');
-        const resource = original[0]?.bundle.contents[0];
-        assertDefined(resource);
-        await eliminator.eliminate(original);
-        Object.assign(resource.fileDescription, { content: 'export const renamed = 43;' });
-        const changed = await eliminator.eliminate(original);
+        const { inputs, replaceContent } = editableEliminationInput('const dead = 1; export const value = 42;');
+        await eliminator.eliminate(inputs);
+        replaceContent('export const renamed = 43;');
+        const changed = await eliminator.eliminate(inputs);
         assert.match(changed[0]?.contents[0]?.fileDescription.content ?? '', /renamed/u);
         assert.strictEqual(projects.callCount, 2);
     });
@@ -71,11 +90,48 @@ suite('elimination reuse', function () {
 
     test('reuses identical graphs and preserves progress events without rebuilding compiler projects', async function () {
         const { projects, emit, eliminator } = observedEliminator(undefined);
-        const original = eliminationInput('const dead = 1; export const value = 42;');
-        const first = await eliminator.eliminate(original);
-        assert.deepStrictEqual(await eliminator.eliminate(structuredClone(original)), first);
-        assert.strictEqual(projects.callCount, 1);
-        assertDeepSubset(emit, { callCount: 2, firstCall: { arguments: emit.secondCall.args } });
+        const [ input ] = eliminationInput('const dead = 1; export const value = 42;');
+        const first = await eliminator.eliminateBundle(input);
+        const nextInput = { ...structuredClone(input), packageLabel: 'publish' };
+        const [ reused ] = await eliminator.eliminateWithInputs([ nextInput ]);
+        assert.strictEqual(reused?.input, nextInput);
+        assert.strictEqual(reused.bundle, first);
+        assert.strictEqual(await eliminator.eliminateBundle(structuredClone(input)), first);
+        assertDeepSubset(
+            { projects, emit },
+            {
+                projects: { callCount: 1 },
+                emit: {
+                    callCount: 3,
+                    firstCall: { arguments: emit.secondCall.args },
+                    thirdCall: {
+                        arguments: [ 'eliminationCompleted', { perBundle: [ { packageName: 'package' } ] } ]
+                    }
+                }
+            }
+        );
+    });
+
+    test('preserves the requested generations when reusing analysis results', async function () {
+        const { projects, eliminator } = observedEliminator(undefined);
+        const [ first ] = eliminationInput('export const value = 42;');
+        const [ other ] = eliminationInput('export const other = 43;');
+        const second = { ...other, bundle: { ...other.bundle, name: 'other-package' } };
+
+        await eliminator.eliminateGenerations([ [ first ], [ second ] ]);
+        const generations = [ [ first, second ] ] as const;
+        const regrouped = await eliminator.eliminateGenerations(generations);
+
+        assert.deepStrictEqual(
+            regrouped.map(function (generation) {
+                return generation.map(function ({ input }) {
+                    return input;
+                });
+            }),
+            generations
+        );
+        assert.deepStrictEqual(await eliminator.eliminateGenerations(generations), regrouped);
+        assert.strictEqual(projects.callCount, 4);
     });
 
     test('recomputes changed source contents and elimination settings', async function () {
@@ -86,7 +142,7 @@ suite('elimination reuse', function () {
         assert.strictEqual(output[0]?.contents[0]?.fileDescription.content.includes('43'), true);
         assert.strictEqual(projects.callCount, 2);
         const disabled = changed.map(function (input) {
-            return { ...input, transformationsEnabled: false };
+            return { ...input, deadCodeElimination: { ...input.deadCodeElimination, enabled: false } };
         });
         const preserved = await eliminator.eliminate(disabled);
         assert.strictEqual(preserved[0]?.contents[0]?.fileDescription.content.includes('dead'), true);
@@ -97,7 +153,7 @@ suite('elimination reuse', function () {
         const record = fake(function (): void {
             return undefined;
         });
-        const { projects, eliminator } = observedEliminator({ collector: { record } });
+        const { projects, eliminator } = observedEliminator({ collector: { record }, retention: undefined });
         const original = eliminationInput('const dead = 1; export const value = 42;');
         await eliminator.eliminate(original);
         const first = record.args.slice();

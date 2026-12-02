@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import type { Except } from 'type-fest';
 import type { PreviewPackage } from '../preview/preview-package.ts';
 import { renderPackage } from './package-renderer.ts';
 
@@ -8,7 +9,9 @@ const emptyDiagnostics: PreviewPackage['diagnostics'] = {
     timings: {}
 };
 
-function minimalPackage(overrides: Partial<PreviewPackage> = {}): PreviewPackage {
+function minimalPackage(
+    overrides: Partial<Except<PreviewPackage, 'comparisonRows' | 'sourceTree'>> = {}
+): PreviewPackage {
     return {
         name: 'package-a',
         hasChanges: false,
@@ -18,6 +21,8 @@ function minimalPackage(overrides: Partial<PreviewPackage> = {}): PreviewPackage
         artifactCounts: { emitted: 0, changed: 0 },
         eliminatedSourceFiles: [],
         diagnostics: emptyDiagnostics,
+        sourceTree: undefined,
+        comparisonRows: undefined,
         ...overrides
     };
 }

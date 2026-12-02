@@ -1,6 +1,8 @@
 import { fake, type SinonSpy } from 'sinon';
 import { Maybe, Result } from 'true-myth';
+import { mapDependencyGenerations } from '../directed-graph/graph.ts';
 import { createPacktory, type Packtory } from '../packtory/packtory.ts';
+import { createScheduler } from '../packtory/scheduler.ts';
 import {
     analyzedBundleResource,
     bundleResource,
@@ -17,41 +19,6 @@ import {
 } from './result-helpers.ts';
 
 type PublicationOutcome = { readonly type: 'none'; } | { readonly type: 'published'; };
-
-type ProgressEventInput = {
-    readonly packageName: string;
-    readonly result: unknown;
-    readonly options: unknown;
-};
-
-type ProgressEvent = {
-    readonly version: string;
-    readonly status: 'already-published' | 'initial-version' | 'new-version';
-    readonly publication: PublicationOutcome;
-};
-
-type StageResultList = readonly unknown[] & {
-    readonly push: (value: unknown) => unknown;
-};
-
-type StageCreateOptionsInput = {
-    readonly packageName: string;
-    readonly existing: StageResultList;
-    readonly configuration: unknown;
-};
-
-type SelectNextInput = {
-    readonly result: unknown;
-    readonly options: unknown;
-};
-
-type PackageEntryConfiguration = {
-    readonly name: string;
-};
-
-type SchedulerConfiguration = {
-    readonly packtoryConfiguration: { readonly packages: readonly PackageEntryConfiguration[]; };
-};
 
 type TestProgressBroadcasterFixture = TestProgressBroadcaster;
 
@@ -134,36 +101,13 @@ export function createConfigurationWithRegistry(overrides: Record<string, unknow
     };
 }
 
-type CreateProgressEvent = (input: ProgressEventInput) => ProgressEvent;
-
-type StageInput = {
-    readonly createOptions: (context: StageCreateOptionsInput) => unknown;
-    readonly execute: (options: unknown) => Promise<unknown>;
-    readonly selectNext: (input: SelectNextInput) => unknown;
-    readonly createProgressEvent?: CreateProgressEvent | undefined;
-    readonly configuration: SchedulerConfiguration;
-};
-
-type SchedulerOverrides = {
-    readonly resolveStage?: (input: StageInput) => Promise<Result<readonly unknown[], unknown>>;
-    readonly publishStage?: (input: StageInput) => Promise<Result<readonly unknown[], unknown>>;
-};
-
-export type PacktoryFactoryOverrides = SchedulerOverrides & {
+export type PacktoryFactoryOverrides = {
     readonly collectContents?: CollectContents;
     readonly resolveAndLink?: SinonSpy;
     readonly tryBuildAndPublish?: SinonSpy;
     readonly buildAndPublish?: SinonSpy;
     readonly deadCodeEliminator?: TestDeadCodeEliminator;
-    readonly packEmitterPack?: SinonSpy;
-    readonly versionManagerAddVersion?: SinonSpy;
 };
-
-type ScheduledStageInput = StageInput & {
-    readonly emitScheduledEvents?: boolean;
-};
-
-type DefaultRunStage = (input: StageInput) => Promise<Result<unknown[], never>>;
 
 export type PacktoryUnderTest = {
     readonly packtory: Packtory;
@@ -171,7 +115,7 @@ export type PacktoryUnderTest = {
     readonly tryBuildAndPublish: SinonSpy;
     readonly buildAndPublish: SinonSpy;
     readonly scheduler: {
-        readonly runForEachScheduledPackage: SinonSpy;
+        readonly runDependencySchedule: SinonSpy;
     };
     readonly progressBroadcaster: TestProgressBroadcasterFixture;
 };
@@ -220,51 +164,13 @@ function createBuildAndPublishSpy(): SinonSpy {
     });
 }
 
-function createDefaultRunStage(): DefaultRunStage {
-    return async function (input: StageInput): Promise<Result<unknown[], never>> {
-        const existing: unknown[] = [];
-        const results: unknown[] = [];
-
-        for (const packageConfiguration of input.configuration.packtoryConfiguration.packages) {
-            const options = input.createOptions({
-                packageName: packageConfiguration.name,
-                existing,
-                configuration: input.configuration
-            });
-            const result = await input.execute(options);
-            input.createProgressEvent?.({ packageName: packageConfiguration.name, result, options });
-            existing.push(input.selectNext({ result, options }));
-            results.push(result);
-        }
-
-        return Result.ok(results);
-    };
-}
-
-async function runScheduledStage(
-    input: ScheduledStageInput,
-    overrides: SchedulerOverrides,
-    defaultRunStage: DefaultRunStage
-): Promise<Result<readonly unknown[], unknown>> {
-    if (input.emitScheduledEvents === false) {
-        return overrides.publishStage === undefined ? defaultRunStage(input) : overrides.publishStage(input);
-    }
-    return overrides.resolveStage === undefined ? defaultRunStage(input) : overrides.resolveStage(input);
-}
-
 export function createPacktoryUnderTest(overrides: PacktoryFactoryOverrides = {}): PacktoryUnderTest {
     const resolveAndLink = fallback(overrides.resolveAndLink, createResolveAndLinkSpy());
     const tryBuildAndPublish = fallback(overrides.tryBuildAndPublish, createTryBuildAndPublishSpy());
     const buildAndPublish = fallback(overrides.buildAndPublish, createBuildAndPublishSpy());
-    const defaultRunStage = createDefaultRunStage();
-
-    const scheduler = {
-        runForEachScheduledPackage: fake(
-            async function (input: ScheduledStageInput) {
-                return runScheduledStage(input, overrides, defaultRunStage);
-            }
-        )
-    };
+    const progressBroadcaster = createTestProgressBroadcaster();
+    const scheduler = createScheduler({ progressBroadcastProvider: progressBroadcaster.provider });
+    const runDependencySchedule = fake();
     const packageProcessor: TestPackageProcessor = {
         resolveAndLink,
         resolveAndLinkWithPromotedDeclarationCompanions: resolveAndLink,
@@ -276,15 +182,20 @@ export function createPacktoryUnderTest(overrides: PacktoryFactoryOverrides = {}
         }
     };
 
-    const progressBroadcaster = createTestProgressBroadcaster();
     return {
         packtory: createPacktory({
             async withAnalysisInputs(analyze) {
                 return analyze();
             },
-            inspectSymbols: createTestEliminator().inspectSymbols,
+            inspectSymbols: createTestEliminator().inspectSymbolGenerations,
             packageProcessor,
-            scheduler: scheduler as never,
+            scheduler: {
+                async runDependencySchedule(input) {
+                    runDependencySchedule(input);
+                    return scheduler.runDependencySchedule(input);
+                },
+                runIndependentSchedule: scheduler.runIndependentSchedule
+            },
             deadCodeEliminator: fallback(overrides.deadCodeEliminator, createTestEliminator()),
             progressBroadcaster,
             artifactsBuilder: {
@@ -296,23 +207,17 @@ export function createPacktoryUnderTest(overrides: PacktoryFactoryOverrides = {}
             repositoryFolder: '/',
             runChecks: fakeCheckRunner(),
             versionManager: {
-                addVersion: fallback(
-                    overrides.versionManagerAddVersion,
-                    fake(function () {
-                        throw new Error('versionManager.addVersion not implemented in tests');
-                    })
-                ) as never,
+                addVersion() {
+                    throw new Error('versionManager.addVersion not implemented in tests');
+                },
                 increaseVersion() {
                     throw new Error('versionManager.increaseVersion not implemented in tests');
                 }
             },
             packEmitter: {
-                pack: fallback(
-                    overrides.packEmitterPack,
-                    fake(async function () {
-                        throw new Error('packEmitter.pack not implemented in tests');
-                    })
-                ) as never
+                async pack() {
+                    throw new Error('packEmitter.pack not implemented in tests');
+                }
             },
             vendorMaterializer: {
                 createSession() {
@@ -337,21 +242,27 @@ export function createPacktoryUnderTest(overrides: PacktoryFactoryOverrides = {}
         resolveAndLink,
         tryBuildAndPublish,
         buildAndPublish,
-        scheduler,
+        scheduler: { runDependencySchedule },
         progressBroadcaster
     };
 }
 
 export function createPureSideEffectsEliminator(): TestDeadCodeEliminator {
     return {
-        async eliminate(inputs) {
-            return inputs.map(function (input) {
+        eliminateEmptySchedule() {
+            return [];
+        },
+        async eliminateGenerations(generations) {
+            return mapDependencyGenerations(generations, function (input) {
                 return {
-                    ...input.bundle,
-                    contents: [
-                        analyzedBundleResource('/package-a/index.js', { targetFilePath: 'index.js' })
-                    ],
-                    sideEffectsField: false
+                    input,
+                    bundle: {
+                        ...input.bundle,
+                        contents: [
+                            analyzedBundleResource('/package-a/index.js', { targetFilePath: 'index.js' })
+                        ],
+                        sideEffectsField: false
+                    }
                 };
             });
         }

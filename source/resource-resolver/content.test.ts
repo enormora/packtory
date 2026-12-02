@@ -1,7 +1,12 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { Maybe } from 'true-myth';
+import { createDependencyGraph, type DependencyGraph } from '../dependency-scanner/dependency-graph.ts';
 import { moduleReferenceKind } from '../dependency-scanner/source-file-references.ts';
-import { combineAllBundleFiles } from './content.ts';
+import { createProject } from '../test-libraries/typescript-project.ts';
+import { combineAllBundleFiles, createBundleFileLocations } from './content.ts';
+
+const project = createProject();
 
 function assertDefined<T>(value: T | undefined): asserts value is T {
     if (value === undefined) {
@@ -15,21 +20,23 @@ function registerLocalFileTests(): void {
         assert.deepStrictEqual(result, []);
     });
 
-    test('rewrites local dependency paths to target paths and derives target paths from sourcesFolder', function () {
+    test('preserves the scanned target paths for local files and their dependencies', function () {
         const result = combineAllBundleFiles(
             '/source',
             [
                 {
                     filePath: '/source/nested/index.js',
-                    directDependencies: new Set([ '/source/nested/internal.js' ]),
+                    targetFilePath: 'nested/index.js',
+                    directDependencies: new Set([ 'nested/internal.js' ]),
                     moduleReferences: [],
-                    project: 'project' as never
+                    project
                 },
                 {
                     filePath: '/source/nested/internal.js',
+                    targetFilePath: 'nested/internal.js',
                     directDependencies: new Set(),
                     moduleReferences: [],
-                    project: 'project' as never
+                    project
                 }
             ],
             []
@@ -41,7 +48,7 @@ function registerLocalFileTests(): void {
                 targetFilePath: 'nested/index.js',
                 directDependencies: new Set([ 'nested/internal.js' ]),
                 moduleReferences: [],
-                project: 'project',
+                project,
                 isExplicitlyIncluded: false
             },
             {
@@ -49,60 +56,55 @@ function registerLocalFileTests(): void {
                 targetFilePath: 'nested/internal.js',
                 directDependencies: new Set(),
                 moduleReferences: [],
-                project: 'project',
+                project,
                 isExplicitlyIncluded: false
             }
         ]);
     });
 }
 
+function graphWithModuleReferences(): DependencyGraph {
+    const graph = createDependencyGraph(createBundleFileLocations('/source').targetFor);
+    const entry = graph.addDependency('/source/index.js', {
+        sourceMapFilePath: Maybe.nothing(),
+        project: {
+            getProject() {
+                return project;
+            }
+        }
+    });
+    const live = graph.addDependency('/source/live.js', { sourceMapFilePath: Maybe.nothing() });
+    const data = graph.addDependency('/source/data.json', { sourceMapFilePath: Maybe.nothing() });
+    const manifest = graph.addGeneratedManifest('/package.json');
+    entry.addLocalModuleReference({
+        kind: moduleReferenceKind.localCode,
+        sourceSpecifier: './live',
+        emittedSpecifier: './live.js'
+    }, live);
+    entry.addLocalModuleReference({
+        kind: moduleReferenceKind.localAsset,
+        sourceSpecifier: './data.json',
+        emittedSpecifier: './data.json'
+    }, data);
+    entry.addLocalModuleReference({
+        kind: moduleReferenceKind.generatedManifest,
+        sourceSpecifier: './package.json',
+        emittedSpecifier: './package.json'
+    }, manifest);
+    entry.addExternalModuleReference({
+        kind: moduleReferenceKind.externalPackage,
+        packageName: 'dep',
+        sourceSpecifier: 'dep/source',
+        emittedSpecifier: 'dep'
+    });
+    return graph;
+}
+
 function registerModuleReferenceTests(): void {
     test('rewrites scanner module references to artifact target paths', function () {
-        const result = combineAllBundleFiles(
-            '/source',
-            [
-                {
-                    filePath: '/source/index.js',
-                    directDependencies: new Set([ '/source/live.js', '/source/data.json', '/package.json' ]),
-                    moduleReferences: [
-                        {
-                            kind: moduleReferenceKind.localCode,
-                            filePath: '/source/live.js',
-                            sourceSpecifier: './live',
-                            emittedSpecifier: './live.js'
-                        },
-                        {
-                            kind: moduleReferenceKind.localAsset,
-                            filePath: '/source/data.json',
-                            sourceSpecifier: './data.json',
-                            emittedSpecifier: './data.json'
-                        },
-                        {
-                            kind: moduleReferenceKind.generatedManifest,
-                            filePath: '/package.json',
-                            sourceSpecifier: './package.json',
-                            emittedSpecifier: './package.json'
-                        },
-                        {
-                            kind: moduleReferenceKind.externalPackage,
-                            packageName: 'dep',
-                            sourceSpecifier: 'dep/source',
-                            emittedSpecifier: 'dep'
-                        }
-                    ],
-                    project: 'project' as never
-                },
-                { filePath: '/source/live.js', directDependencies: new Set(), moduleReferences: [] },
-                { filePath: '/source/data.json', directDependencies: new Set(), moduleReferences: [] },
-                {
-                    filePath: '/package.json',
-                    directDependencies: new Set(),
-                    moduleReferences: [],
-                    isGeneratedManifest: true
-                }
-            ],
-            []
-        );
+        const graph = graphWithModuleReferences();
+        const scanned = graph.flatten('/source/index.js');
+        const result = combineAllBundleFiles('/source', scanned.localFiles, []);
 
         const [ indexResource ] = result;
         assertDefined(indexResource);
@@ -142,50 +144,13 @@ function registerModuleReferenceTests(): void {
             }
         );
     });
-
-    test('rejects local module references missing from bundle contents', function () {
-        assert.throws(
-            function () {
-                combineAllBundleFiles(
-                    '/source',
-                    [
-                        {
-                            filePath: '/source/index.js',
-                            directDependencies: new Set(),
-                            moduleReferences: [
-                                {
-                                    kind: moduleReferenceKind.localCode,
-                                    filePath: '/source/missing.js',
-                                    sourceSpecifier: './missing.js',
-                                    emittedSpecifier: './missing.js'
-                                }
-                            ]
-                        }
-                    ],
-                    []
-                );
-            },
-            { message: 'Resolved local reference "/source/missing.js" is missing from bundle contents' }
-        );
-    });
 }
 
 function registerLocalValidationTests(): void {
     test('rejects local dependency paths outside sourcesFolder', function () {
         assert.throws(
             function () {
-                combineAllBundleFiles(
-                    '/source',
-                    [
-                        {
-                            filePath: '/secret.js',
-                            directDependencies: new Set(),
-                            moduleReferences: [],
-                            project: 'project' as never
-                        }
-                    ],
-                    []
-                );
+                createBundleFileLocations('/source').targetFor({ filePath: '/secret.js' });
             },
             {
                 message: 'Local file "/secret.js" must resolve to a valid bundle target inside "/source"'
@@ -196,18 +161,7 @@ function registerLocalValidationTests(): void {
     test('rejects local dependency paths that resolve to sourcesFolder itself', function () {
         assert.throws(
             function () {
-                combineAllBundleFiles(
-                    '/source',
-                    [
-                        {
-                            filePath: '/source',
-                            directDependencies: new Set(),
-                            moduleReferences: [],
-                            project: 'project' as never
-                        }
-                    ],
-                    []
-                );
+                createBundleFileLocations('/source').targetFor({ filePath: '/source' });
             },
             {
                 message: 'Local file "/source" must resolve to a valid bundle target inside "/source"'
@@ -221,7 +175,8 @@ function registerLocalValidationTests(): void {
             [
                 {
                     filePath: '/package.json',
-                    directDependencies: new Set(),
+                    targetFilePath: 'package.json',
+                    directDependencies: new Set<never>(),
                     moduleReferences: [],
                     isGeneratedManifest: true
                 }
@@ -320,17 +275,7 @@ function registerLocalManifestValidationTests(): void {
     test('rejects non-generated local files that target the generated package manifest', function () {
         assert.throws(
             function () {
-                combineAllBundleFiles(
-                    '/source',
-                    [
-                        {
-                            filePath: '/source/package.json',
-                            directDependencies: new Set(),
-                            moduleReferences: []
-                        }
-                    ],
-                    []
-                );
+                createBundleFileLocations('/source').targetFor({ filePath: '/source/package.json' });
             },
             {
                 message: 'Local file "/source/package.json" must resolve to a valid bundle target inside "/source"'
@@ -344,6 +289,7 @@ function registerLocalManifestValidationTests(): void {
             [
                 {
                     filePath: '/source/fixtures/package.json',
+                    targetFilePath: 'fixtures/package.json',
                     directDependencies: new Set(),
                     moduleReferences: []
                 }

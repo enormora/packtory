@@ -1,26 +1,30 @@
+import { mapValues } from 'remeda';
 import { contentDigest, valueFingerprint } from '../common/value-fingerprint.ts';
+import { mapDependencyGenerations, type NonEmptyDependencyGenerations } from '../directed-graph/graph.ts';
+import type { LinkedBundleResource } from '../linker/linked-bundle.ts';
 import type { EliminationInput } from './analyzed-bundle.ts';
 
 function bundleInputIdentity(input: EliminationInput): string {
-    const { bundle } = input;
+    const { bundle, entryPointFilePaths, deadCodeElimination } = input;
+    const { rootLayout, ...bundleFields } = bundle;
+    const { declaredSurface, roots } = rootLayout;
     return valueFingerprint({
-        ...input,
+        entryPointFilePaths,
+        deadCodeElimination,
         bundle: {
-            ...bundle,
-            contents: bundle.contents.map(function (resource) {
-                return valueFingerprint({
+            ...bundleFields,
+            surface: declaredSurface,
+            contents: bundle.contents.map(function (resource): string {
+                const fingerprintResource: LinkedBundleResource = {
                     ...resource,
                     fileDescription: {
                         ...resource.fileDescription,
                         content: contentDigest(resource.fileDescription.content)
                     }
-                });
+                };
+                return valueFingerprint(fingerprintResource);
             }),
-            roots: Object.fromEntries(
-                Object.entries(bundle.roots).map(function ([ name, root ]) {
-                    return [ name, valueFingerprint(root) ];
-                })
-            ),
+            roots: mapValues(roots, valueFingerprint),
             sourceMapTransformsByTargetPath: new Map(Array.from(
                 bundle.sourceMapTransformsByTargetPath,
                 function ([ target, transforms ]) {
@@ -31,9 +35,9 @@ function bundleInputIdentity(input: EliminationInput): string {
     });
 }
 
-export function eliminationInputIdentity(inputs: readonly EliminationInput[]): string | null {
+export function eliminationInputIdentity(generations: NonEmptyDependencyGenerations<EliminationInput>): string | null {
     try {
-        return valueFingerprint(inputs.map(bundleInputIdentity));
+        return valueFingerprint(mapDependencyGenerations(generations, bundleInputIdentity));
     } catch {
         return null;
     }

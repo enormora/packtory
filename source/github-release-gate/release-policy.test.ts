@@ -165,17 +165,17 @@ suite('github-release-gate-release-policy', function () {
         );
     });
 
-    test('logs unpublished package versions as "(unpublished)" when the latest version label is unknown', function () {
+    test('logs first releases as unpublished', function () {
         const decision = applyPacktoryReleasePolicy({
             baseDecision: baseDecision(),
             dependencyOnlyMinimumAgeDays: 7,
             now: new Date('2026-05-20T00:00:00.000Z'),
             releaseAnalysis: releaseAnalysis({
+                classification: 'first-publish',
+                mostRecentPublishedAt: undefined,
                 packageAnalyses: [
                     {
-                        classification: 'substantive',
-                        latestPublishedAt: undefined,
-                        latestPublishedVersion: undefined,
+                        classification: 'first-publish',
                         name: 'package-a'
                     }
                 ]
@@ -184,9 +184,9 @@ suite('github-release-gate-release-policy', function () {
 
         assert.deepStrictEqual(decision.logs, [
             'Publishing is allowed by the release gate.',
-            'release classification: substantive',
-            'most recent published package timestamp: 2026-05-01T00:00:00.000Z',
-            'package package-a: substantive latest=(unpublished) publishedAt=(unknown)',
+            'release classification: first-publish',
+            'most recent published package timestamp: (unknown)',
+            'package package-a: first-publish latest=(unpublished) publishedAt=(unknown)',
             'Publishing is allowed by the Packtory release policy.'
         ]);
     });

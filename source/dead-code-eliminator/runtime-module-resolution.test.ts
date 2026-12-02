@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { SourceFile } from 'ts-morph';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
-import type { ArtifactModuleReference } from '../resource-resolver/resolved-bundle.ts';
+import type { ArtifactModuleReference } from '../dependency-scanner/artifact-module-reference.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import { createRuntimeModuleResolver, type RuntimeModuleResolver } from './runtime-module-resolution.ts';
 

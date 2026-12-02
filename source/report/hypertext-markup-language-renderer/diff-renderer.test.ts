@@ -1,9 +1,12 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { ChangedPreviewArtifact, PreviewPackage } from '../preview/preview-package.ts';
+import type { ChangedPreviewArtifact } from '../preview/artifact-tree-builder.ts';
 import { renderPackageDiffs } from './diff-renderer.ts';
 
-function changedArtifact(path: string, overrides: Partial<ChangedPreviewArtifact> = {}): ChangedPreviewArtifact {
+function changedArtifact(
+    path: ChangedPreviewArtifact['path'],
+    overrides: Partial<ChangedPreviewArtifact> = {}
+): ChangedPreviewArtifact {
     return {
         path,
         sizeBytes: 0,
@@ -16,16 +19,10 @@ function changedArtifact(path: string, overrides: Partial<ChangedPreviewArtifact
     };
 }
 
-function packageWithChangedArtifacts(
-    changedArtifacts: readonly ChangedPreviewArtifact[]
-): Pick<PreviewPackage, 'changedArtifacts'> {
-    return { changedArtifacts };
-}
-
 suite('diff-renderer', function () {
     test('renderPackageDiffs renders a Changed files section when at least one file has a diff', function () {
         const hypertextMarkupLanguage = renderPackageDiffs(
-            packageWithChangedArtifacts([
+            [
                 changedArtifact('source/a.js', {
                     diff: [
                         {
@@ -37,7 +34,7 @@ suite('diff-renderer', function () {
                         }
                     ]
                 })
-            ]) as PreviewPackage
+            ]
         );
 
         assert.ok(hypertextMarkupLanguage.includes('<h3>Changed files</h3>'));
@@ -48,6 +45,6 @@ suite('diff-renderer', function () {
     });
 
     test('renderPackageDiffs returns an empty string when the precomputed diff list is empty', function () {
-        assert.strictEqual(renderPackageDiffs(packageWithChangedArtifacts([]) as PreviewPackage), '');
+        assert.strictEqual(renderPackageDiffs([]), '');
     });
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { InMemoryFileSystemHost, Project, type ProjectOptions } from 'ts-morph';
+import { InMemoryFileSystemHost, Project } from 'ts-morph';
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
 import { checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
 import {
@@ -25,19 +25,14 @@ const manifest = '{"types":"./index.d.ts"}';
 
 function validationFixture(): ValidationFixture {
     let projectCount = 0;
-    const ObservedProject = new Proxy(Project, {
-        construct(projectConstructor, [ options ]: readonly (Readonly<ProjectOptions> | undefined)[]): Project {
-            projectCount += 1;
-            const project: unknown = Reflect.construct(projectConstructor, [ {
-                ...options,
-                compilerOptions: { ...options?.compilerOptions, noLib: true, types: [] }
-            } ]);
-            assert.ok(project instanceof Project);
-            return project;
-        }
-    });
     const createProjects = createDeclarationProjectFactory({
-        Project: ObservedProject,
+        createProject(options) {
+            projectCount += 1;
+            return new Project({
+                ...options,
+                compilerOptions: { ...options.compilerOptions, noLib: true, types: [] }
+            });
+        },
         fileSystemHost: new InMemoryFileSystemHost(),
         packageResolutionBaseFolder: '/repo'
     });

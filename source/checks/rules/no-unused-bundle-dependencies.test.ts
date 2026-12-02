@@ -3,7 +3,7 @@ import { suite, test } from 'mocha';
 import { emptyCheckContext } from '../../test-libraries/check-fixtures.ts';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
 import type { ExternalDependency } from '../../dependency-scanner/external-dependencies.ts';
-import { analyzedBundle } from '../../test-libraries/bundle-fixtures.ts';
+import { analyzedBundle, externalDependencyAtPaths } from '../../test-libraries/bundle-fixtures.ts';
 import { noUnusedBundleDependenciesRule } from './no-unused-bundle-dependencies.ts';
 
 function bundleWithLinkedDependencies(name: string, linked: readonly string[]): AnalyzedBundle {
@@ -11,7 +11,7 @@ function bundleWithLinkedDependencies(name: string, linked: readonly string[]): 
         name,
         linkedBundleDependencies: new Map<string, ExternalDependency>(
             linked.map(function (dependencyName) {
-                return [ dependencyName, { name: dependencyName, referencedFrom: [ `/${name}/index.js` ] } ];
+                return [ dependencyName, externalDependencyAtPaths(dependencyName, [ `/${name}/index.js` ]) ];
             })
         )
     });

@@ -36,6 +36,79 @@ function assertCommonAdditionalFiles(
 }
 
 suite('validation package graph', function () {
+    suite('effective source settings', function () {
+        test('uses the common manifest only for packages without their own manifest', function () {
+            const shared = { type: 'module', dependencies: { shared: '1.0.0' } };
+            const override = { type: 'module', dependencies: { own: '2.0.0' } };
+            const result = validateConfiguration(withRegistry({
+                commonPackageSettings: { mainPackageManifest: shared, publishSettings: { access: 'public' } },
+                packages: [
+                    { ...fooPackage('first'), sourcesFolder: 'first-source', mainPackageManifest: override },
+                    { ...fooPackage('second'), sourcesFolder: 'second-source', mainPackageManifest: undefined }
+                ]
+            }));
+            assert.ok(result.isOk);
+            assert.partialDeepStrictEqual(result.value.packageGenerations, [ [
+                { name: 'first', sourcesFolder: 'first-source', mainPackageManifest: override },
+                { name: 'second', sourcesFolder: 'second-source', mainPackageManifest: shared }
+            ] ]);
+            assert.strictEqual(result.value.packtoryConfiguration.packages[1]?.mainPackageManifest, undefined);
+        });
+
+        test('uses the common source folder only for packages without their own folder', function () {
+            const ownManifest = { type: 'module', dependencies: { own: '2.0.0' } };
+            const result = validateConfiguration(withRegistry({
+                commonPackageSettings: { sourcesFolder: 'shared-source', publishSettings: { access: 'public' } },
+                packages: [
+                    { ...fooPackage('first'), sourcesFolder: 'first-source', mainPackageManifest: ownManifest },
+                    { ...fooPackage('second'), sourcesFolder: undefined, mainPackageManifest: ownManifest }
+                ]
+            }));
+            assert.ok(result.isOk);
+            assert.partialDeepStrictEqual(result.value.packageGenerations, [ [
+                { name: 'first', sourcesFolder: 'first-source', mainPackageManifest: ownManifest },
+                { name: 'second', sourcesFolder: 'shared-source', mainPackageManifest: ownManifest }
+            ] ]);
+            assert.strictEqual(result.value.packtoryConfiguration.packages[1]?.sourcesFolder, undefined);
+        });
+    });
+
+    test('schedules explicit packages with a single resolved surface', function () {
+        const packageInterface = { modules: [ { root: 'main', export: '.' } ] };
+        const result = validateConfiguration(withRegistry({
+            packages: [ { ...fooPackage('package-a'), packageInterface } ]
+        }));
+
+        assert.ok(result.isOk);
+        const scheduled = result.value.packageGenerations[0][0];
+        assert.deepStrictEqual(scheduled.surface, { mode: 'explicit', packageInterface });
+        assert.strictEqual(Object.hasOwn(scheduled, 'packageInterface'), false);
+        assert.deepStrictEqual(result.value.packtoryConfiguration.packages[0].packageInterface, packageInterface);
+    });
+
+    test('schedules the bundle dependency closure in declaration order without duplicates', function () {
+        const config = withRegistry({
+            packages: [
+                {
+                    ...packageWithDependencies('app', 'bundleDependencies', [ 'b', 'c' ]),
+                    bundlePeerDependencies: [ 'peer' ]
+                },
+                packageWithDependencies('b', 'bundleDependencies', [ 'shared' ]),
+                packageWithDependencies('c', 'bundlePeerDependencies', [ 'shared', 'last' ]),
+                fooPackage('peer'),
+                fooPackage('shared'),
+                fooPackage('last'),
+                fooPackage('unrelated')
+            ]
+        });
+
+        const result = validateConfiguration(config);
+        assert.ok(result.isOk);
+        assert.partialDeepStrictEqual(result.value.packageGenerations.at(-1), [
+            { name: 'app', bundleDependencyClosureNames: [ 'b', 'c', 'peer', 'shared', 'last' ] }
+        ]);
+    });
+
     suite('duplicate packages and dependency cycles', function () {
         test('returns the issues when the given config doesn’t match the schema', function () {
             const result = validateConfiguration({ not: 'valid' });
@@ -102,6 +175,17 @@ suite('validation package graph', function () {
 
         test('returns an issue when a package with the same name exists twice', function () {
             const result = validateConfiguration(withRegistry({ packages: [ fooPackage(), fooPackage() ] }));
+
+            assert.deepStrictEqual(result, Result.err([ 'Duplicate package definition with the name "foo"' ]));
+        });
+
+        test('validates the last declaration of a duplicated package for graph diagnostics', function () {
+            const result = validateConfiguration(withRegistry({
+                packages: [
+                    { ...fooPackage(), defaultModuleRoot: 'missing' },
+                    fooPackage()
+                ]
+            }));
 
             assert.deepStrictEqual(result, Result.err([ 'Duplicate package definition with the name "foo"' ]));
         });
@@ -289,6 +373,27 @@ suite('validation package graph', function () {
                 result,
                 Result.err([
                     'Package "foo" cannot combine defaultModuleRoot with packageInterface; remove defaultModuleRoot in explicit mode'
+                ])
+            );
+        });
+
+        test('reports explicit root errors alongside conflicting root selection settings', function () {
+            const result = validateConfiguration(withRegistry({
+                packages: [ {
+                    ...fooPackage(),
+                    roots: { main: { javaScript: 'index.js' } },
+                    defaultModuleRoot: 'main',
+                    packageInterface: { modules: [ { root: 'missing', export: '.' } ] }
+                } ]
+            }));
+
+            assert.deepStrictEqual(
+                result,
+                Result.err([
+                    'Package "foo" cannot combine defaultModuleRoot with packageInterface; ' +
+                    'remove defaultModuleRoot in explicit mode',
+                    'Package "foo" module export "." references unknown root "missing"',
+                    'Package "foo" defines unused root "main" in explicit mode'
                 ])
             );
         });

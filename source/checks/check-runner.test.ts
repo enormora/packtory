@@ -36,7 +36,6 @@ suite('check-runner', function () {
         const issues = await createCheckRunner({ rules: fakeCheckRules() })(
             checkInput({
                 settings: { noDuplicatedFiles: { enabled: true } },
-                sourceFolders: new Map(),
                 perPackageSettings: new Map([
                     [ 'a', consent ],
                     [ 'b', consent ]

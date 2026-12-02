@@ -4,6 +4,7 @@ import type { LinkedBundle, LinkedBundleResource } from '../linker/linked-bundle
 import { linkedBundle, bundleResource } from '../test-libraries/bundle-fixtures.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import type { EliminationInput } from './analyzed-bundle.ts';
+import { prepareEliminationInput } from './elimination-input.ts';
 import { loadBundle } from './load-bundle.ts';
 
 const indexFile = {
@@ -36,7 +37,7 @@ function loadInput(
     bundle: LinkedBundle,
     substitutionPublicModuleInputFilePaths: ReadonlySet<string> = new Set<string>()
 ): EliminationInput {
-    return { bundle, transformationsEnabled: true, substitutionPublicModuleInputFilePaths };
+    return prepareEliminationInput(bundle, substitutionPublicModuleInputFilePaths, undefined);
 }
 
 suite('load-bundle', function () {
@@ -88,21 +89,6 @@ suite('load-bundle', function () {
 
         assert.strictEqual(result.fileBindings.length, 2);
         assert.strictEqual(result.fileBindings[1]?.sourceFile.getFullText(), duplicateResource.fileDescription.content);
-    });
-
-    test('loadBundle() throws when the public surface references a missing root', function () {
-        const bundle = packageABundle({
-            surface: {
-                mode: 'explicit',
-                packageInterface: {
-                    modules: [ { root: 'missing', export: '.' } ]
-                }
-            }
-        });
-
-        assert.throws(function () {
-            loadBundle(createProject, loadInput(bundle), undefined);
-        }, /^Error: Bundle "package-a" is missing root "missing" referenced by its entry surface$/u);
     });
 
     test('loadBundle() seeds substitution public modules by target path', function () {

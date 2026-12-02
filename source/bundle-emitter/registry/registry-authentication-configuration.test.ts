@@ -32,8 +32,7 @@ const stagedVersionLookupRequiresTokenAuthenticationMessage =
 function expectedBasicAuthenticationOptionsResult(): AuthenticationResolution {
     return {
         authorization: `Basic ${basicEncoded}`,
-        allowsAutomaticRetry: false,
-        registry: undefined,
+        retry: undefined,
         options: {
             alwaysAuth: true,
             registry: undefined,
@@ -80,8 +79,7 @@ suite('registry-auth-config', function () {
         test('buildAuthenticationOptions forces a bearer token when the strategy is bearer-token', function () {
             assert.deepStrictEqual(buildAuthenticationOptions(tokenAuthentication, settings()), {
                 authorization: 'Bearer abc',
-                allowsAutomaticRetry: false,
-                registry: undefined,
+                retry: undefined,
                 options: { alwaysAuth: true, registry: undefined, forceAuth: { token: 'abc' } }
             });
         });
@@ -91,8 +89,7 @@ suite('registry-auth-config', function () {
                 buildAuthenticationOptions(basicAuthentication, settings({ authentication: basicAuthentication })),
                 {
                     authorization: `Basic ${basicEncoded}`,
-                    allowsAutomaticRetry: false,
-                    registry: undefined,
+                    retry: undefined,
                     options: {
                         alwaysAuth: true,
                         registry: undefined,
@@ -108,8 +105,7 @@ suite('registry-auth-config', function () {
                 buildAuthenticationOptions({ type: 'basic', username: 'u', password: 'p' }, settings()),
                 {
                     authorization: `Basic ${Buffer.from('u:p').toString('base64')}`,
-                    allowsAutomaticRetry: false,
-                    registry: undefined,
+                    retry: undefined,
                     options: {
                         alwaysAuth: true,
                         registry: undefined,
@@ -137,24 +133,23 @@ suite('registry-auth-config', function () {
         test('resolveMetadataAuthenticationOptions falls back to publish auth when no metadata mode is configured', function () {
             assert.deepStrictEqual(resolveMetadataAuthenticationOptions(settings()), {
                 authorization: 'Bearer abc',
-                allowsAutomaticRetry: false,
-                registry: undefined,
+                retry: undefined,
                 options: { alwaysAuth: true, registry: undefined, forceAuth: { token: 'abc' } }
             });
         });
 
-        test('resolveMetadataAuthenticationOptions returns anonymous options with retry enabled when metadata mode is auto', function () {
-            assert.deepStrictEqual(
-                resolveMetadataAuthenticationOptions({
-                    authentication: { publish: tokenAuthentication, metadata: 'automatic' }
-                }),
-                {
-                    authorization: undefined,
-                    allowsAutomaticRetry: true,
-                    registry: undefined,
-                    options: { alwaysAuth: true, registry: undefined }
-                }
-            );
+        test('automatic metadata starts anonymously and prepares bearer credentials for a retry', function () {
+            const { authorization, options, retry } = resolveMetadataAuthenticationOptions({
+                authentication: { publish: tokenAuthentication, metadata: 'automatic' }
+            });
+
+            assert.strictEqual(authorization, undefined);
+            assert.deepStrictEqual(options, { alwaysAuth: true, registry: undefined });
+            assert.deepStrictEqual(retry?.(), {
+                authorization: 'Bearer abc',
+                retry: undefined,
+                options: { alwaysAuth: true, registry: undefined, forceAuth: { token: 'abc' } }
+            });
         });
 
         test('resolveMetadataAuthenticationOptions returns anonymous options when publish auth is npm-oidc', function () {
@@ -162,8 +157,7 @@ suite('registry-auth-config', function () {
                 resolveMetadataAuthenticationOptions({ authentication: { type: 'npm-open-identity-connect' } }),
                 {
                     authorization: undefined,
-                    allowsAutomaticRetry: false,
-                    registry: undefined,
+                    retry: undefined,
                     options: { alwaysAuth: true, registry: undefined }
                 }
             );
@@ -176,8 +170,7 @@ suite('registry-auth-config', function () {
                 }),
                 {
                     authorization: 'Bearer abc',
-                    allowsAutomaticRetry: false,
-                    registry: undefined,
+                    retry: undefined,
                     options: { alwaysAuth: true, registry: undefined, forceAuth: { token: 'abc' } }
                 }
             );
@@ -195,8 +188,7 @@ suite('registry-auth-config', function () {
         test('resolveMetadataAuthenticationOptions returns anonymous options when auth is undefined', function () {
             assert.deepStrictEqual(resolveMetadataAuthenticationOptions({}), {
                 authorization: undefined,
-                allowsAutomaticRetry: false,
-                registry: undefined,
+                retry: undefined,
                 options: { alwaysAuth: true, registry: undefined }
             });
         });
@@ -223,8 +215,7 @@ suite('registry-auth-config', function () {
                 }),
                 {
                     authorization: undefined,
-                    allowsAutomaticRetry: false,
-                    registry: undefined,
+                    retry: undefined,
                     options: { alwaysAuth: true, registry: undefined }
                 }
             );
@@ -247,8 +238,7 @@ suite('registry-auth-config', function () {
         test('resolveStageListingAuthenticationOptions uses shorthand publish auth when it is token-based', function () {
             assert.deepStrictEqual(resolveStageListingAuthenticationOptions({ authentication: tokenAuthentication }), {
                 authorization: 'Bearer abc',
-                allowsAutomaticRetry: false,
-                registry: undefined,
+                retry: undefined,
                 options: { alwaysAuth: true, registry: undefined, forceAuth: { token: 'abc' } }
             });
         });
@@ -272,19 +262,6 @@ suite('registry-auth-config', function () {
                 resolveStageListingAuthenticationOptions({
                     authentication: { publish: tokenAuthentication, metadata: basicAuthentication }
                 }),
-                expectedBasicAuthenticationOptionsResult()
-            );
-        });
-
-        test('resolveStageListingAuthenticationOptions still prefers explicit metadata auth when auth includes unrelated keys', function () {
-            assert.deepStrictEqual(
-                resolveStageListingAuthenticationOptions({
-                    authentication: {
-                        '': { type: 'npm-open-identity-connect', provider: 'environment' },
-                        metadata: basicAuthentication,
-                        publish: tokenAuthentication
-                    }
-                } as unknown as RegistrySettings),
                 expectedBasicAuthenticationOptionsResult()
             );
         });

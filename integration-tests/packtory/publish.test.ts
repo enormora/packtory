@@ -95,7 +95,7 @@ suite('publish', function () {
                 }
                 assert.strictEqual(result.error.succeeded.length, 0);
                 assert.match(
-                    result.error.failures[0]?.message ?? '',
+                    result.error.failures[0].message,
                     /Package "second" version "0\.0\.1" already exists/u
                 );
                 await assertPackageNotPublished('first', registryDetails);

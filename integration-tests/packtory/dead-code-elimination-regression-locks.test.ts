@@ -72,7 +72,7 @@ function findPackage(packages: readonly ResolvedPackage[], name: string): Resolv
 }
 
 function findAnalyzedResource(
-    analyzedBundle: AnalyzedBundle,
+    analyzedBundle: Pick<AnalyzedBundle, 'contents'>,
     regressionCase: Pick<DeadCodeEliminationRegressionCase, 'identifier'>,
     targetFilePath: string
 ): AnalyzedBundle['contents'][number] {
@@ -177,7 +177,7 @@ function assertContentAssertion(
 
 function assertContentAssertions(
     regressionCase: DeadCodeEliminationRegressionCase,
-    analyzedBundle: AnalyzedBundle
+    analyzedBundle: Pick<AnalyzedBundle, 'contents'>
 ): void {
     for (const contentAssertion of regressionCase.contentAssertions) {
         const resource = findAnalyzedResource(analyzedBundle, regressionCase, contentAssertion.targetFilePath);

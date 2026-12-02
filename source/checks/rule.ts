@@ -33,11 +33,13 @@ export type RulePackageConfiguration = {
     readonly mainPackageManifest?: MainPackageManifestShape | undefined;
 };
 
+type RuleSettings<TName extends string, TGlobal extends RuleGlobalConfiguration> = Partial<
+    Readonly<Record<TName, TGlobal | undefined>>
+>;
+
 export type RuleRunInput<TName extends string, TGlobal extends RuleGlobalConfiguration, TPerPackage> = {
     readonly bundles: readonly AnalyzedBundle[];
-    readonly sourceFolders: ReadonlyMap<string, string>;
-    readonly publishedPackages?: ReadonlyMap<string, PublishedPackageWithManifest> | undefined;
-    readonly settings: Readonly<Partial<Readonly<Record<TName, TGlobal | undefined>>>> | undefined;
+    readonly settings: RuleSettings<TName, TGlobal> | undefined;
     readonly perPackageSettings: ReadonlyMap<
         string,
         Readonly<Partial<Readonly<Record<TName, TPerPackage | undefined>>>> | undefined
@@ -49,5 +51,29 @@ export type CheckRuleDefinition<TName extends string, TGlobal extends RuleGlobal
     readonly name: TName;
     readonly globalSchema: ZodMiniType<TGlobal>;
     readonly perPackageSchema: ZodMiniType<TPerPackage>;
+    readonly requiresPublishedPackages?: never;
     readonly run: (input: RuleRunInput<TName, TGlobal, TPerPackage>) => Promise<readonly string[]>;
+};
+
+export type PublishedCheckPackage = {
+    readonly bundle: AnalyzedBundle;
+    readonly publishedPackage: PublishedPackageWithManifest;
+    readonly sourceFolder: string;
+};
+
+export type PublishedRuleRunInput<TName extends string, TGlobal extends RuleGlobalConfiguration> = {
+    readonly packages: ReadonlyMap<string, PublishedCheckPackage>;
+    readonly settings: RuleSettings<TName, TGlobal> | undefined;
+};
+
+export type PublishedCheckRuleDefinition<
+    TName extends string,
+    TGlobal extends RuleGlobalConfiguration,
+    TPerPackage
+> = {
+    readonly name: TName;
+    readonly globalSchema: ZodMiniType<TGlobal>;
+    readonly perPackageSchema: ZodMiniType<TPerPackage>;
+    readonly requiresPublishedPackages: true;
+    readonly run: (input: PublishedRuleRunInput<TName, TGlobal>) => Promise<readonly string[]>;
 };

@@ -40,7 +40,7 @@ async function inspectModifiedFixture(registryDetails: RegistryDetails): Promise
                 return configuration;
             }
         },
-        spinnerRenderer: { add: fake(), updateMessage: fake(), stop: fake(), stopAll: fake() },
+        spinnerRenderer: { stopAll: fake() },
         flags: { packageName: 'second', filesOnly: false }
     });
     assert.strictEqual(exitCode, 0, errors.join('\n'));

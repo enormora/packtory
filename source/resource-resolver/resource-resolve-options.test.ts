@@ -1,44 +1,24 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { resolveRootsAndSurface } from './resource-resolve-options.ts';
+import { resolvePackageSurface } from './resource-resolve-options.ts';
 
 const mainRoot = { javaScript: '/source/index.js', declarationFile: '/source/index.d.ts' } as const;
 const helperRoot = { javaScript: '/source/helper.js' } as const;
 
-type BaseOptions = {
-    readonly name: string;
-    readonly sourcesFolder: string;
-    readonly includeSourceMapFiles: boolean;
-    readonly additionalFiles: readonly [];
-    readonly mainPackageManifest: { readonly type: 'module'; };
-};
-
-function baseOptions(): BaseOptions {
-    return {
-        name: 'package-a',
-        sourcesFolder: '/source',
-        includeSourceMapFiles: false,
-        additionalFiles: [],
-        mainPackageManifest: { type: 'module' }
-    };
-}
-
 suite('resource-resolve-options', function () {
-    test('resolveRootsAndSurface() derives an implicit surface defaulting to the first root', function () {
-        const result = resolveRootsAndSurface({
-            ...baseOptions(),
+    test('resolvePackageSurface() derives an implicit surface defaulting to the first root', function () {
+        const result = resolvePackageSurface({
             roots: { feature: helperRoot, main: mainRoot }
         });
 
         assert.deepStrictEqual(result, {
-            roots: { feature: helperRoot, main: mainRoot },
-            surface: { mode: 'implicit', defaultModuleRoot: 'feature' }
+            mode: 'implicit',
+            defaultModuleRoot: 'feature'
         });
     });
 
-    test('resolveRootsAndSurface() preserves an explicit surface override', function () {
-        const result = resolveRootsAndSurface({
-            ...baseOptions(),
+    test('resolvePackageSurface() preserves an explicit surface override', function () {
+        const result = resolvePackageSurface({
             roots: { main: mainRoot, helper: helperRoot },
             surface: {
                 mode: 'explicit',
@@ -49,20 +29,14 @@ suite('resource-resolve-options', function () {
         });
 
         assert.deepStrictEqual(result, {
-            roots: { main: mainRoot, helper: helperRoot },
-            surface: {
-                mode: 'explicit',
-                packageInterface: {
-                    modules: [ { root: 'main', export: '.' } ]
-                }
+            mode: 'explicit',
+            packageInterface: {
+                modules: [ { root: 'main', export: '.' } ]
             }
         });
     });
 
-    test('resolveRootsAndSurface() supports packages without code roots', function () {
-        assert.deepStrictEqual(resolveRootsAndSurface({ ...baseOptions(), roots: {} }), {
-            roots: {},
-            surface: { mode: 'files' }
-        });
+    test('resolvePackageSurface() supports packages without code roots', function () {
+        assert.deepStrictEqual(resolvePackageSurface({ roots: {} }), { mode: 'files' });
     });
 });

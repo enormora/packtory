@@ -4,7 +4,7 @@ import fixtures from './expected-elimination-output.json' with { type: 'json' };
 
 type Bundles = readonly {
     readonly name: string;
-    readonly roots: AnalyzedBundle['roots'];
+    readonly rootLayout: AnalyzedBundle['rootLayout'];
     readonly contents: readonly {
         readonly fileDescription: {
             readonly targetFilePath: string;
@@ -25,7 +25,7 @@ function bundleContents(bundles: Bundles): unknown {
         return {
             name: bundle.name,
             roots: Object.fromEntries(
-                Object.entries(bundle.roots).map(function ([ name, root ]) {
+                Object.entries(bundle.rootLayout.roots).map(function ([ name, root ]) {
                     return [
                         name,
                         Object.fromEntries(

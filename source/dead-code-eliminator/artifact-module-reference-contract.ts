@@ -1,50 +1,42 @@
 import { isBuiltin } from 'node:module';
-import type { SourceFile } from 'ts-morph';
 import { getModuleReferenceLiterals } from '../dependency-scanner/source-file-references.ts';
-import type { ArtifactModuleReference } from '../resource-resolver/resolved-bundle.ts';
-
-type ArtifactReferenceContractFile = {
-    readonly targetFilePath: string;
-    readonly sourceFile: Readonly<SourceFile>;
-    readonly moduleReferences: readonly ArtifactModuleReference[];
-};
+import { indexArtifactReferences } from '../dependency-scanner/artifact-module-reference.ts';
+import type { FileBindings, IndexedFileBindings } from './reachability/binding-identifier.ts';
 
 type ArtifactReferenceContract = {
     readonly bundleName: string;
-    readonly files: readonly ArtifactReferenceContractFile[];
+    readonly files: readonly FileBindings[];
 };
-
-function hasArtifactReference(
-    moduleReferences: readonly ArtifactModuleReference[],
-    emittedSpecifier: string
-): boolean {
-    return moduleReferences.some(function (reference) {
-        return reference.emittedSpecifier === emittedSpecifier;
-    });
-}
 
 function missingReferenceIssue(
     bundleName: string,
-    file: ArtifactReferenceContractFile,
+    targetFilePath: string,
     emittedSpecifier: string
 ): string {
-    return `${bundleName}: ${file.targetFilePath} is missing artifact module reference for "${emittedSpecifier}"`;
+    return `${bundleName}: ${targetFilePath} is missing artifact module reference for "${emittedSpecifier}"`;
 }
 
-function fileIssues(bundleName: string, file: ArtifactReferenceContractFile): readonly string[] {
+function fileIssues(
+    bundleName: string,
+    file: IndexedFileBindings
+): readonly string[] {
     return getModuleReferenceLiterals(file.sourceFile).flatMap(function (literal) {
         const emittedSpecifier = literal.getLiteralValue();
-        return isBuiltin(emittedSpecifier) || hasArtifactReference(file.moduleReferences, emittedSpecifier)
+        return isBuiltin(emittedSpecifier) || file.referencesBySpecifier.has(emittedSpecifier)
             ? []
-            : missingReferenceIssue(bundleName, file, emittedSpecifier);
+            : missingReferenceIssue(bundleName, file.targetFilePath, emittedSpecifier);
     });
 }
 
-export function assertArtifactModuleReferenceContract(input: ArtifactReferenceContract): void {
-    const issues = input.files.flatMap(function (file) {
+export function bindArtifactModuleReferences(input: ArtifactReferenceContract): readonly IndexedFileBindings[] {
+    const files = input.files.map(function ({ moduleReferences, ...file }) {
+        return { ...file, referencesBySpecifier: indexArtifactReferences(moduleReferences) };
+    });
+    const issues = files.flatMap(function (file) {
         return fileIssues(input.bundleName, file);
     });
     if (issues.length > 0) {
         throw new Error(`Dead code elimination artifact reference contract failed:\n${issues.join('\n')}`);
     }
+    return files;
 }

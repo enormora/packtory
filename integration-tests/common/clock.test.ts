@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { clearTimeout as clearTimer, setTimeout as setTimer } from 'node:timers';
+import { setTimeout as waitForTimer } from 'node:timers/promises';
 import { suite, test } from 'mocha';
 import { createClock } from '../../source/common/clock.ts';
 
@@ -13,11 +13,12 @@ suite('clock', function () {
         assert.ok(currentTime <= after);
     });
 
-    test('createClock() exposes the global timeout functions', function () {
-        const clock = createClock();
-        assert.partialDeepStrictEqual(clock, {
-            setTimeout: setTimer,
-            clearTimeout: clearTimer
-        });
+    test('disposing a timer skips its callback', async function () {
+        const timer = createClock().setTimeout(function () {
+            assert.fail('A disposed timer ran');
+        }, 0);
+
+        timer[Symbol.dispose]();
+        await waitForTimer(0);
     });
 });

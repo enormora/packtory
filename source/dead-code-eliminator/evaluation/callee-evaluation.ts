@@ -1,5 +1,5 @@
 import { Node as TypeScriptMorphNode, type CallExpression, type ParameterDeclaration, type SourceFile } from 'ts-morph';
-import { isDefined, isNonNullish } from 'remeda';
+import { isDefined } from 'remeda';
 import { isPrimitiveResult, primitiveResult, type AbstractValue } from './abstract-value.ts';
 import {
     createCallTargetResolver,
@@ -9,11 +9,11 @@ import {
     type LocalFunction
 } from './call-target.ts';
 import {
-    createBindingReference,
     createLocalScope,
     maximumEvaluationDepth,
     type Completion,
-    type EvaluationContext
+    type EvaluationContext,
+    writableBinding
 } from './evaluation-context.ts';
 import { evaluated, type EvaluatedValue, type PrimitiveValue } from './primitive-value.ts';
 import { initializeHoistedLocals } from './hoisted-locals.ts';
@@ -24,6 +24,8 @@ type CalleeEvaluation = (
     argumentValues: readonly AbstractValue[],
     context: EvaluationContext
 ) => AbstractValue | undefined;
+
+const evaluatingCall = Symbol('Evaluating call');
 
 type NumberIdentity = (value: number) => bigint;
 type CallResults = {
@@ -46,7 +48,7 @@ function bindParameter(parameter: ParameterDeclaration, value: AbstractValue, co
     ) {
         return false;
     }
-    context.locals.set(parameter, createBindingReference(value, true));
+    context.locals.set(parameter, writableBinding(value));
     return true;
 }
 
@@ -103,28 +105,36 @@ function primitiveArguments(values: readonly AbstractValue[]): readonly Primitiv
 function createCallResults(numberIdentity: NumberIdentity): CallResults {
     const numericArguments = new Map<PrimitiveValue, CallResults>();
     const primitiveArgumentsByValue = new Map<PrimitiveValue, CallResults>();
-    let result: EvaluatedValue | null | undefined = null;
-    let evaluating = false;
+    let result: EvaluatedValue | typeof evaluatingCall | null = null;
+    function evaluateAndCache(invoke: () => AbstractValue | undefined): AbstractValue | undefined {
+        const value = invoke();
+        result = primitiveResult(value) ?? null;
+        return value;
+    }
+
     return {
         argument(value) {
             const numeric = typeof value === 'number';
             const argumentsToEvaluate = numeric ? numericArguments : primitiveArgumentsByValue;
             const key = numeric ? numberIdentity(value) : value;
-            const next = argumentsToEvaluate.get(key) ?? createCallResults(numberIdentity);
+            const cached = argumentsToEvaluate.get(key);
+            if (cached !== undefined) {
+                return cached;
+            }
+            const next = createCallResults(numberIdentity);
             argumentsToEvaluate.set(key, next);
             return next;
         },
         evaluate(invoke) {
-            if (evaluating || isNonNullish(result)) {
-                return result ?? undefined;
+            if (result !== null) {
+                return result === evaluatingCall ? undefined : result;
             }
-            evaluating = true;
+            result = evaluatingCall;
             try {
-                const value = invoke();
-                result = primitiveResult(value);
-                return value;
-            } finally {
-                evaluating = false;
+                return evaluateAndCache(invoke);
+            } catch (error: unknown) {
+                result = null;
+                throw error;
             }
         }
     };

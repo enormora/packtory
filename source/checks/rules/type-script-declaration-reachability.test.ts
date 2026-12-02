@@ -69,6 +69,21 @@ suite('type-script-declaration-reachability', function () {
         assert.deepStrictEqual(sortedPaths(visited), [ 'index.d.ts', 'leaf.d.ts' ]);
     });
 
+    test('reads only declarations reachable from the public roots', function () {
+        const readPaths: string[] = [];
+        const reachable = reachableDeclarationPaths({
+            declarationPaths: new Set([ 'index.d.ts', 'private.d.ts', 'leaf.d.ts', 'feature.d.ts' ]),
+            rootPaths: new Set([ 'index.d.ts', 'feature.d.ts' ]),
+            moduleSpecifiersOf(declarationPath) {
+                readPaths.push(declarationPath);
+                return [ './leaf.js' ];
+            }
+        });
+
+        assert.deepStrictEqual(sortedPaths(reachable), [ 'feature.d.ts', 'index.d.ts', 'leaf.d.ts' ]);
+        assert.deepStrictEqual(sortedPaths(readPaths), [ 'feature.d.ts', 'index.d.ts', 'leaf.d.ts' ]);
+    });
+
     test('follows a declaration that imports itself', function () {
         assert.deepStrictEqual(
             reachablePathsOf({

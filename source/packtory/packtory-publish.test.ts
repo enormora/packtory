@@ -2,43 +2,33 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { Result } from 'true-myth';
 import {
-    emptyScheduler,
+    unusedScheduler,
     failingScheduler,
     stubPackageProcessor,
     stubProgressBroadcaster
 } from '../test-libraries/orchestrator-stub-fixtures.ts';
+import {
+    publishableConfigurationFixture,
+    resolvedPublishScheduleFixture
+} from '../test-libraries/publish-stage-fixtures.ts';
 import type { PublishStageDependencies } from './stages/publish-stage.ts';
 import { createRunBuildAndPublishValidated } from './packtory-publish.ts';
 
 function happyDependencies(): PublishStageDependencies {
     return {
         packageProcessor: stubPackageProcessor,
-        scheduler: emptyScheduler,
+        scheduler: unusedScheduler,
         progressBroadcaster: stubProgressBroadcaster,
         repositoryFolder: '/'
     };
 }
 
 suite('packtory-publish', function () {
-    test('createRunBuildAndPublishValidated returns Ok([]) when resolve and publish both succeed with no packages', async function () {
-        const run = createRunBuildAndPublishValidated(happyDependencies());
-
-        const result = await run(
-            { packageConfigurations: {}, packtoryConfiguration: { packages: [] } } as never,
-            { dryRun: false, stage: false },
-            async function () {
-                return Result.ok([]);
-            }
-        );
-
-        assert.strictEqual(result.isOk, true);
-    });
-
     test('createRunBuildAndPublishValidated maps resolve failures into publish failures via the mapping helper', async function () {
         const run = createRunBuildAndPublishValidated(happyDependencies());
 
         const result = await run(
-            { packageConfigurations: {}, packtoryConfiguration: { packages: [] } } as never,
+            publishableConfigurationFixture('package-a'),
             { dryRun: false, stage: false },
             async function () {
                 return Result.err({ type: 'configuration', issues: [ 'bad' ] });
@@ -60,10 +50,10 @@ suite('packtory-publish', function () {
         const run = createRunBuildAndPublishValidated(dependencies);
 
         const result = await run(
-            { packageConfigurations: {}, packtoryConfiguration: { packages: [] } } as never,
+            publishableConfigurationFixture('package-a'),
             { dryRun: false, stage: false },
-            async function () {
-                return Result.ok([]);
+            async function (configuration) {
+                return Result.ok(await resolvedPublishScheduleFixture(configuration));
             }
         );
 

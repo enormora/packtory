@@ -3,6 +3,7 @@ import { isTextDiffablePath } from '../../common/code-files.ts';
 import { areFileDescriptionEqual } from '../../file-manager/equal.ts';
 import type { FileDescription } from '../../file-manager/file-description.ts';
 import { toPreviewDiffHunk, type PreviewDiffHunk } from '../preview/preview-document-diff.ts';
+import type { FirstReleaseVersionLabels, ReleaseVersionLabels } from './release-version-transition.ts';
 
 const diffContextLines = 3;
 
@@ -65,17 +66,26 @@ export type FileSetDiff = {
     readonly unchanged: readonly UnchangedFile[];
 };
 
-type PackageReleaseDiffState = typeof packageReleaseDiffState[keyof typeof packageReleaseDiffState];
+type EmptyFileSet = { readonly [TGroup in keyof FileSetDiff]: readonly []; };
 
-export type PackageReleaseDiff = {
-    readonly name: string;
-    readonly state: PackageReleaseDiffState;
-    readonly versionTransition: string;
-    readonly previousVersionLabel: string;
+type ChangedPackageFiles = {
+    readonly state: typeof packageReleaseDiffState.changed;
     readonly files: FileSetDiff;
 };
+type FirstPublicationFiles = {
+    readonly state: typeof packageReleaseDiffState.firstPublish;
+    readonly files: Pick<EmptyFileSet, 'modified' | 'removed' | 'unchanged'> & Pick<FileSetDiff, 'added'>;
+};
+type UnchangedPackageFiles = {
+    readonly state: typeof packageReleaseDiffState.unchanged;
+    readonly files: EmptyFileSet;
+};
+export type PackageReleaseDiffStateView = ChangedPackageFiles | FirstPublicationFiles | UnchangedPackageFiles;
 
-export type PackageReleaseDiffStateView = Pick<PackageReleaseDiff, 'files' | 'state'>;
+type ExistingPublicationDiff = ReleaseVersionLabels & (ChangedPackageFiles | UnchangedPackageFiles);
+type FirstPublicationDiff = FirstPublicationFiles & FirstReleaseVersionLabels;
+
+export type PackageReleaseDiff = { readonly name: string; } & (ExistingPublicationDiff | FirstPublicationDiff);
 
 function sizeOf(content: string): number {
     return Buffer.byteLength(content);

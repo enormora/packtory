@@ -1,210 +1,165 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { prop } from 'remeda';
 import { Maybe } from 'true-myth';
-import { type SinonSpy, fake } from 'sinon';
+import { fake } from 'sinon';
+import { externalDependencyAtPaths } from '../test-libraries/bundle-fixtures.ts';
+import { createProject } from '../test-libraries/typescript-project.ts';
+import type { ExternalModuleReference } from './artifact-module-reference.ts';
 import {
     createDependencyGraph,
     type DependencyFiles,
     type DependencyGraph,
-    type DependencyGraphNodeData,
     mergeDependencyFiles
 } from './dependency-graph.ts';
 
-type DependencyNode = Parameters<Parameters<DependencyGraph['walk']>[1]>[0];
+type ScannedDependency = ReturnType<DependencyGraph['addDependency']>;
+type DependencyGraphNodeData = Parameters<DependencyGraph['addDependency']>[1];
 
-type Overrides = {
-    readonly topLevelDependencies?: readonly string[];
-    readonly getProject?: SinonSpy;
-};
-function dependencyGraphNodeDataFactory(overrides: Overrides = {}): DependencyGraphNodeData {
-    const { topLevelDependencies = [], getProject = fake.returns({}) } = overrides;
+const project = createProject();
 
+function dependencyGraphNodeDataFactory(): DependencyGraphNodeData {
     return {
         sourceMapFilePath: Maybe.nothing(),
-        externalDependencies: topLevelDependencies.map(function (dependencyName) {
-            return {
-                name: dependencyName,
-                sourceSpecifier: dependencyName,
-                emittedSpecifier: dependencyName
-            };
-        }),
-        moduleReferences: [],
         project: {
-            getProject
+            getProject: fake.returns(project)
         }
-    } as unknown as DependencyGraphNodeData;
+    };
 }
 
-function collectVisitorNodes(graph: DependencyGraph, startFilePath: string): readonly DependencyNode[] {
-    const collected: DependencyNode[] = [];
-
-    graph.walk(startFilePath, function (node) {
-        collected.push(node);
+function externalModuleReferences(packageNames: readonly string[]): readonly ExternalModuleReference[] {
+    return packageNames.map(function (packageName) {
+        return { kind: 'external-package', packageName, sourceSpecifier: packageName, emittedSpecifier: packageName };
     });
-
-    return collected;
 }
 
+function dependencyWithExternalReferences(
+    graph: Readonly<Pick<DependencyGraph, 'addDependency'>>,
+    path: string,
+    packageNames: readonly string[]
+): ScannedDependency {
+    const dependency = graph.addDependency(path, dependencyGraphNodeDataFactory());
+    externalModuleReferences(packageNames).forEach(dependency.addExternalModuleReference);
+    return dependency;
+}
+
+const barSpecifier = { kind: 'local-code', sourceSpecifier: './bar.js', emittedSpecifier: './bar.js' } as const;
+const barReference = {
+    type: 'local-code',
+    sourceSpecifier: './bar.js',
+    emittedSpecifier: './bar.js',
+    targetFilePath: 'bar.js'
+};
 const fooBarLocalFiles = [
-    { directDependencies: new Set([ 'bar.js' ]), filePath: 'foo.js', moduleReferences: [], project: {} },
-    { directDependencies: new Set(), filePath: 'bar.js', moduleReferences: [], project: {} }
+    {
+        directDependencies: new Set([ 'bar.js' ]),
+        filePath: 'foo.js',
+        targetFilePath: 'foo.js',
+        moduleReferences: [ barReference ],
+        project
+    },
+    { directDependencies: new Set(), filePath: 'bar.js', targetFilePath: 'bar.js', moduleReferences: [], project }
 ];
 
 suite('dependency-graph', function () {
     suite('nodes and connections', function () {
-        test('isKnown() returns false when the given file hasn’t been added', function () {
-            const graph = createDependencyGraph();
-            assert.strictEqual(graph.isKnown('foo.js'), false);
+        test('dependencyAt() returns undefined for an unregistered file', function () {
+            const graph = createDependencyGraph(prop('filePath'));
+            assert.strictEqual(graph.dependencyAt('foo.js'), undefined);
         });
 
-        test('isKnown() returns true when the given file has been added', function () {
-            const graph = createDependencyGraph();
+        test('dependencyAt() returns an endpoint for a registered file', function () {
+            const graph = createDependencyGraph(prop('filePath'));
 
             graph.addDependency('foo.js', dependencyGraphNodeDataFactory());
 
-            assert.strictEqual(graph.isKnown('foo.js'), true);
+            assert.notStrictEqual(graph.dependencyAt('foo.js'), undefined);
         });
 
-        test('hasConnection() returns false when the given files are not connected', function () {
-            const graph = createDependencyGraph();
+        test('rejects two registrations for the same file', function () {
+            const graph = createDependencyGraph(prop('filePath'));
+            graph.addDependency('entry.js', dependencyGraphNodeDataFactory());
 
-            graph.addDependency('foo.js', dependencyGraphNodeDataFactory());
-            graph.addDependency('bar.js', dependencyGraphNodeDataFactory());
-
-            assert.strictEqual(graph.hasConnection('foo.js', 'bar.js'), false);
+            assert.throws(function () {
+                graph.addDependency('entry.js', dependencyGraphNodeDataFactory());
+            }, { message: 'Node with id "entry.js" already exists' });
         });
 
-        test('hasConnection() returns true when the given files are connected', function () {
-            const graph = createDependencyGraph();
+        test('connecting a scanned dependency again keeps a single edge', function () {
+            const graph = createDependencyGraph(prop('filePath'));
 
-            graph.addDependency('foo.js', dependencyGraphNodeDataFactory());
-            graph.addDependency('bar.js', dependencyGraphNodeDataFactory());
-            graph.connect('foo.js', 'bar.js');
+            const foo = graph.addDependency('foo.js', dependencyGraphNodeDataFactory());
+            const bar = graph.addDependency('bar.js', dependencyGraphNodeDataFactory());
+            foo.addLocalModuleReference(barSpecifier, bar);
+            foo.addLocalModuleReference(barSpecifier, bar);
 
-            assert.strictEqual(graph.hasConnection('foo.js', 'bar.js'), true);
-        });
-    });
-
-    suite('walking', function () {
-        test('walk() visits the start node only if it has no connections', function () {
-            const graph = createDependencyGraph();
-            const getProject = fake.returns({});
-
-            graph.addDependency('foo.js', dependencyGraphNodeDataFactory({ getProject }));
-            const result = collectVisitorNodes(graph, 'foo.js');
-
-            assert.deepStrictEqual(result, [
-                {
-                    filePath: 'foo.js',
-                    sourceMapFilePath: Maybe.nothing(),
-                    externalDependencies: [],
-                    moduleReferences: [],
-                    localFiles: [],
-                    project: { getProject }
-                }
-            ]);
-        });
-
-        test('walk() visits the start node and all its connections', function () {
-            const graph = createDependencyGraph();
-            const getProject = fake.returns({});
-
-            graph.addDependency('foo.js', dependencyGraphNodeDataFactory({ getProject }));
-            graph.addDependency('bar.js', dependencyGraphNodeDataFactory({ getProject }));
-            graph.addDependency('baz.js', dependencyGraphNodeDataFactory({ getProject }));
-            graph.connect('foo.js', 'bar.js');
-            graph.connect('bar.js', 'baz.js');
-
-            const result = collectVisitorNodes(graph, 'foo.js');
-
-            assert.deepStrictEqual(result, [
-                {
-                    filePath: 'foo.js',
-                    sourceMapFilePath: Maybe.nothing(),
-                    externalDependencies: [],
-                    moduleReferences: [],
-                    localFiles: [ 'bar.js' ],
-                    project: { getProject }
-                },
-                {
-                    filePath: 'bar.js',
-                    sourceMapFilePath: Maybe.nothing(),
-                    externalDependencies: [],
-                    moduleReferences: [],
-                    localFiles: [ 'baz.js' ],
-                    project: { getProject }
-                },
-                {
-                    filePath: 'baz.js',
-                    sourceMapFilePath: Maybe.nothing(),
-                    externalDependencies: [],
-                    moduleReferences: [],
-                    localFiles: [],
-                    project: { getProject }
-                }
-            ]);
-        });
-
-        test('walk() preserves generated-manifest markers', function () {
-            const graph = createDependencyGraph();
-
-            graph.addDependency('package.json', {
-                sourceMapFilePath: Maybe.nothing(),
-                externalDependencies: [],
-                moduleReferences: [],
-                isGeneratedManifest: true
-            });
-
-            const result = collectVisitorNodes(graph, 'package.json');
-
-            assert.deepStrictEqual(result, [
-                {
-                    filePath: 'package.json',
-                    sourceMapFilePath: Maybe.nothing(),
-                    externalDependencies: [],
-                    moduleReferences: [],
-                    localFiles: [],
-                    project: undefined,
-                    isGeneratedManifest: true
-                }
+            const { entryFile, localFiles } = graph.flatten('foo.js');
+            assert.deepStrictEqual(entryFile.directDependencies, new Set([ 'bar.js' ]));
+            assert.deepStrictEqual(localFiles, [
+                { ...fooBarLocalFiles[0], moduleReferences: [ barReference, barReference ] },
+                fooBarLocalFiles[1]
             ]);
         });
     });
 
     suite('flattening', function () {
-        test('flatten() collects all nodes and returns a single list for all local files', function () {
-            const graph = createDependencyGraph();
+        test('rejects an unregistered entry in a manually assembled graph', function () {
+            const graph = createDependencyGraph(prop('filePath'));
+            assert.throws(function () {
+                graph.flatten('missing.js');
+            }, { message: 'Node with id "missing.js" does not exist' });
+        });
 
-            graph.addDependency('foo.js', dependencyGraphNodeDataFactory());
-            graph.addDependency('bar.js', dependencyGraphNodeDataFactory());
-            graph.connect('foo.js', 'bar.js');
+        test('flatten() collects all nodes and returns a single list for all local files', function () {
+            const graph = createDependencyGraph(prop('filePath'));
+
+            const foo = graph.addDependency('foo.js', dependencyGraphNodeDataFactory());
+            const bar = graph.addDependency('bar.js', dependencyGraphNodeDataFactory());
+            foo.addLocalModuleReference(barSpecifier, bar);
             const result = graph.flatten('foo.js');
 
             assert.deepStrictEqual(result, {
+                entryFile: fooBarLocalFiles[0],
                 localFiles: fooBarLocalFiles,
                 externalDependencies: new Map()
             });
         });
 
         test('flatten() collects all nodes and returns a single map for topLevelDependencies eliminating duplicates', function () {
-            const graph = createDependencyGraph();
+            const graph = createDependencyGraph(prop('filePath'));
 
-            graph.addDependency('foo.js', dependencyGraphNodeDataFactory({ topLevelDependencies: [ 'a', 'b' ] }));
-            graph.addDependency('bar.js', dependencyGraphNodeDataFactory({ topLevelDependencies: [ 'b', 'c' ] }));
-            graph.connect('foo.js', 'bar.js');
+            const foo = dependencyWithExternalReferences(graph, 'foo.js', [ 'a', 'b' ]);
+            const bar = dependencyWithExternalReferences(graph, 'bar.js', [ 'b', 'c' ]);
+            foo.addLocalModuleReference(barSpecifier, bar);
             const result = graph.flatten('foo.js');
 
+            const [ fooFile, barFile ] = fooBarLocalFiles;
+            const entryFile = {
+                ...fooFile,
+                moduleReferences: [
+                    { type: 'external-package', packageName: 'a', sourceSpecifier: 'a', emittedSpecifier: 'a' },
+                    { type: 'external-package', packageName: 'b', sourceSpecifier: 'b', emittedSpecifier: 'b' },
+                    barReference
+                ]
+            };
             assert.deepStrictEqual(result, {
-                localFiles: fooBarLocalFiles,
+                entryFile,
+                localFiles: [ entryFile, {
+                    ...barFile,
+                    moduleReferences: [
+                        { type: 'external-package', packageName: 'b', sourceSpecifier: 'b', emittedSpecifier: 'b' },
+                        { type: 'external-package', packageName: 'c', sourceSpecifier: 'c', emittedSpecifier: 'c' }
+                    ]
+                } ],
                 externalDependencies: new Map([
                     [ 'a', {
                         name: 'a',
-                        referencedFrom: [ 'foo.js' ],
+
                         references: [ { targetFilePath: 'foo.js', sourceSpecifier: 'a', emittedSpecifier: 'a' } ]
                     } ],
                     [ 'b', {
                         name: 'b',
-                        referencedFrom: [ 'foo.js', 'bar.js' ],
+
                         references: [
                             { targetFilePath: 'foo.js', sourceSpecifier: 'b', emittedSpecifier: 'b' },
                             { targetFilePath: 'bar.js', sourceSpecifier: 'b', emittedSpecifier: 'b' }
@@ -212,7 +167,7 @@ suite('dependency-graph', function () {
                     } ],
                     [ 'c', {
                         name: 'c',
-                        referencedFrom: [ 'bar.js' ],
+
                         references: [ { targetFilePath: 'bar.js', sourceSpecifier: 'c', emittedSpecifier: 'c' } ]
                     } ]
                 ])
@@ -220,21 +175,27 @@ suite('dependency-graph', function () {
         });
 
         test('flatten() keeps source map files projectless when the owning node has no project', function () {
-            const graph = createDependencyGraph();
+            const graph = createDependencyGraph(prop('filePath'));
 
             graph.addDependency('foo.js', {
-                sourceMapFilePath: Maybe.just('foo.js.map'),
-                externalDependencies: [],
-                moduleReferences: []
+                sourceMapFilePath: Maybe.just('foo.js.map')
             });
 
-            const result = graph.flatten('foo.js');
+            const { entryFile, localFiles } = graph.flatten('foo.js');
 
-            assert.deepStrictEqual(result.localFiles, [
-                { directDependencies: new Set(), filePath: 'foo.js.map', moduleReferences: [], project: undefined },
+            assert.strictEqual(entryFile, localFiles[1]);
+            assert.deepStrictEqual(localFiles, [
+                {
+                    directDependencies: new Set(),
+                    filePath: 'foo.js.map',
+                    targetFilePath: 'foo.js.map',
+                    moduleReferences: [],
+                    project: undefined
+                },
                 {
                     directDependencies: new Set([ 'foo.js.map' ]),
                     filePath: 'foo.js',
+                    targetFilePath: 'foo.js',
                     moduleReferences: [],
                     project: undefined
                 }
@@ -245,36 +206,36 @@ suite('dependency-graph', function () {
     test('mergeDependencyFiles() merges two sets of dependency files', function () {
         const firstSet: DependencyFiles = {
             localFiles: [
-                { filePath: 'foo.js', directDependencies: new Set(), moduleReferences: [] },
-                { filePath: 'bar.js', directDependencies: new Set(), moduleReferences: [] }
+                { filePath: 'foo.js', targetFilePath: 'foo.js', directDependencies: new Set(), moduleReferences: [] },
+                { filePath: 'bar.js', targetFilePath: 'bar.js', directDependencies: new Set(), moduleReferences: [] }
             ],
             externalDependencies: new Map([
-                [ 'a', { name: 'a', referencedFrom: [ 'foo.js' ] } ],
-                [ 'b', { name: 'b', referencedFrom: [ 'foo.js' ] } ]
+                [ 'a', externalDependencyAtPaths('a', [ 'foo.js' ]) ],
+                [ 'b', externalDependencyAtPaths('b', [ 'foo.js' ]) ]
             ])
         };
         const secondSet: DependencyFiles = {
             localFiles: [
-                { filePath: 'bar.js', directDependencies: new Set(), moduleReferences: [] },
-                { filePath: 'baz.js', directDependencies: new Set(), moduleReferences: [] }
+                { filePath: 'bar.js', targetFilePath: 'bar.js', directDependencies: new Set(), moduleReferences: [] },
+                { filePath: 'baz.js', targetFilePath: 'baz.js', directDependencies: new Set(), moduleReferences: [] }
             ],
             externalDependencies: new Map([
-                [ 'b', { name: 'b', referencedFrom: [ 'baz.js' ] } ],
-                [ 'd', { name: 'c', referencedFrom: [ 'baz.js' ] } ]
+                [ 'b', externalDependencyAtPaths('b', [ 'baz.js' ]) ],
+                [ 'd', externalDependencyAtPaths('c', [ 'baz.js' ]) ]
             ])
         };
-        const result = mergeDependencyFiles(firstSet, secondSet);
+        const result = mergeDependencyFiles(firstSet, [ secondSet ]);
 
         assert.deepStrictEqual(result, {
             localFiles: [
-                { filePath: 'foo.js', directDependencies: new Set(), moduleReferences: [] },
-                { filePath: 'bar.js', directDependencies: new Set(), moduleReferences: [] },
-                { filePath: 'baz.js', directDependencies: new Set(), moduleReferences: [] }
+                { filePath: 'foo.js', targetFilePath: 'foo.js', directDependencies: new Set(), moduleReferences: [] },
+                { filePath: 'bar.js', targetFilePath: 'bar.js', directDependencies: new Set(), moduleReferences: [] },
+                { filePath: 'baz.js', targetFilePath: 'baz.js', directDependencies: new Set(), moduleReferences: [] }
             ],
             externalDependencies: new Map([
-                [ 'a', { name: 'a', referencedFrom: [ 'foo.js' ] } ],
-                [ 'b', { name: 'b', referencedFrom: [ 'foo.js', 'baz.js' ] } ],
-                [ 'c', { name: 'c', referencedFrom: [ 'baz.js' ] } ]
+                [ 'a', externalDependencyAtPaths('a', [ 'foo.js' ]) ],
+                [ 'b', externalDependencyAtPaths('b', [ 'foo.js', 'baz.js' ]) ],
+                [ 'c', externalDependencyAtPaths('c', [ 'baz.js' ]) ]
             ])
         });
     });

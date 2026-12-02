@@ -1,10 +1,10 @@
-import type { ReleasePlanPackage, ReleasePlanResult } from '../../packtory/packtory.ts';
 import {
-    checksErrorType,
-    configurationErrorType,
-    partialFailureType,
-    type ReleasePlanFailure
+    type ReleasePlanPackage,
+    type ReleasePlanResult,
+    type ReleasePlanFailure,
+    checksErrorType
 } from '../../packtory/packtory-results.ts';
+import { configurationErrorType, partialFailureType } from '../../packtory/operation-failures.ts';
 import { formatTerminalErrorBullet, formatTerminalErrorTraceBullet } from './terminal-error-chain.ts';
 
 type Logger = (message: string) => void;

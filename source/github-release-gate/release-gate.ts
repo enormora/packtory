@@ -30,24 +30,23 @@ type MainWorkflowStatuses = {
 };
 export type MainContinuousIntegrationRunStatus = MainWorkflowStatuses[keyof MainWorkflowStatuses];
 
-type ContinuousIntegrationDecisionReason = 'activity_not_stale' | 'ci_in_progress' | 'ci_not_green';
-type DependencyPolicyDecisionReason = keyof {
-    readonly dependency_only_minimum_age_elapsed: true;
-    readonly dependency_only_minimum_age_not_elapsed: true;
-    readonly dependency_only_published_at_unknown: true;
-};
-type PublishWindowDecisionReason = 'max_latency_elapsed' | 'quiet_period_elapsed' | 'release_unchanged';
-type GateDecisionReasons = {
-    readonly continuousIntegration: ContinuousIntegrationDecisionReason;
-    readonly dependencyPolicy: DependencyPolicyDecisionReason;
-    readonly publishWindow: PublishWindowDecisionReason;
-};
-type GitHubReleaseGateDecisionReason = GateDecisionReasons[keyof GateDecisionReasons];
+type WindowApprovalReason = 'max_latency_elapsed' | 'quiet_period_elapsed';
+type PolicyApprovalReason = 'dependency_only_minimum_age_elapsed' | 'dependency_only_published_at_unknown';
+type ContinuousIntegrationDeferral = 'activity_not_stale' | 'ci_in_progress' | 'ci_not_green';
+type PolicyDeferral = 'dependency_only_minimum_age_not_elapsed' | 'release_unchanged';
 
-export type GitHubReleaseGateDecision = {
+type AllowedRelease = {
+    readonly shouldPublish: true;
+    readonly reason: PolicyApprovalReason | WindowApprovalReason;
+};
+type DeferredRelease = {
+    readonly shouldPublish: false;
+    readonly reason: ContinuousIntegrationDeferral | PolicyDeferral;
+};
+type ReleaseGateOutcome = AllowedRelease | DeferredRelease;
+
+export type GitHubReleaseGateDecision = ReleaseGateOutcome & {
     readonly logs: readonly string[];
-    readonly reason: GitHubReleaseGateDecisionReason;
-    readonly shouldPublish: boolean;
 };
 
 export type GitHubReleaseGateInput = {
@@ -78,15 +77,13 @@ type ElapsedFlags = {
     readonly quietPeriodElapsed: boolean;
 };
 
-function createDecision(
-    shouldPublish: boolean,
-    reason: GitHubReleaseGateDecision['reason'],
+export function releaseGateDecision(
+    outcome: ReleaseGateOutcome,
     logs: readonly string[],
     decisionLog: string
 ): GitHubReleaseGateDecision {
     return {
-        shouldPublish,
-        reason,
+        ...outcome,
         logs: [ ...logs, decisionLog ]
     };
 }
@@ -126,7 +123,7 @@ function createMissingContinuousIntegrationDecision(input: GitHubReleaseGateInpu
         `found for ${input.mainBranch} ` +
         `HEAD ${input.mainHeadHash}.`;
 
-    return createDecision(false, 'ci_not_green', [], missingContinuousIntegrationLog);
+    return releaseGateDecision({ shouldPublish: false, reason: 'ci_not_green' }, [], missingContinuousIntegrationLog);
 }
 
 function createInProgressContinuousIntegrationDecision(input: GitHubReleaseGateInput): GitHubReleaseGateDecision {
@@ -135,7 +132,7 @@ function createInProgressContinuousIntegrationDecision(input: GitHubReleaseGateI
         `for ${input.mainBranch} ` +
         `HEAD ${input.mainHeadHash}.`;
 
-    return createDecision(false, 'ci_in_progress', [], inProgressLog);
+    return releaseGateDecision({ shouldPublish: false, reason: 'ci_in_progress' }, [], inProgressLog);
 }
 
 function hasElapsed(now: Date, since: Date, elapsedMilliseconds: number): boolean {
@@ -161,11 +158,11 @@ function getElapsedFlags(
     };
 }
 
-function isBranchActivityEvent(eventName: string | undefined): boolean {
-    const activityEventName = String(eventName);
-    return [ 'committed', 'head_ref_deleted', 'head_ref_force_pushed', 'head_ref_restored' ].includes(
-        activityEventName
-    );
+function isBranchActivityEvent(event: PullRequestTimelineEvent['event']): boolean {
+    return event === 'committed' ||
+        event === 'head_ref_deleted' ||
+        event === 'head_ref_force_pushed' ||
+        event === 'head_ref_restored';
 }
 
 function lastRelevantActivityAtFor(input: GitHubReleaseGateInput, mainHeadContinuousIntegrationSuccessAt: Date): Date {
@@ -215,17 +212,15 @@ function evaluateGreenContinuousIntegrationGate(
     });
 
     if (!quietPeriodElapsed && !maximumLatencyElapsed) {
-        return createDecision(
-            false,
-            'activity_not_stale',
+        return releaseGateDecision(
+            { shouldPublish: false, reason: 'activity_not_stale' },
             logs,
             'Skipping publish: repository activity is not stale enough yet.'
         );
     }
 
-    return createDecision(
-        true,
-        quietPeriodElapsed ? 'quiet_period_elapsed' : 'max_latency_elapsed',
+    return releaseGateDecision(
+        { shouldPublish: true, reason: quietPeriodElapsed ? 'quiet_period_elapsed' : 'max_latency_elapsed' },
         logs,
         'Publishing is allowed by the release gate.'
     );

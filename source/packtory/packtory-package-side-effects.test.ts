@@ -1,20 +1,22 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { mapDependencyGenerations } from '../directed-graph/graph.ts';
 import {
     validateConfigurationWithoutRegistry,
     type ValidConfigurationWithoutRegistryResult
 } from '../configuration/validation.ts';
-import type { AnalyzedBundle, DeadCodeEliminator } from '../dead-code-eliminator/analyzed-bundle.ts';
+import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { LinkedBundle } from '../linker/linked-bundle.ts';
 import { createProgressBroadcaster } from '../progress/progress-broadcaster.ts';
 import { analyzedBundleResource, linkedBundle } from '../test-libraries/bundle-fixtures.ts';
-import type { PackageProcessor } from './package-processor.ts';
 import { createScheduler } from './scheduler.ts';
-import { createInspectPackageSideEffectsValidated } from './packtory-package-side-effects.ts';
+import {
+    createInspectPackageSideEffectsValidated,
+    type PackageSideEffectsInspectionDependencies
+} from './packtory-package-side-effects.ts';
 
-type DeadCodeEliminatorInput = {
-    readonly bundle: LinkedBundle;
-};
+type PackageProcessor = PackageSideEffectsInspectionDependencies['packageProcessor'];
+type DeadCodeEliminator = PackageSideEffectsInspectionDependencies['deadCodeEliminator'];
 
 type AnalyzedBundleState = Pick<AnalyzedBundle, 'contents' | 'sideEffectsField'>;
 
@@ -70,9 +72,15 @@ function failingPackageProcessor(error: Error): PackageProcessor {
 
 function deadCodeEliminator(state: AnalyzedBundleState): DeadCodeEliminator {
     return {
-        async eliminate(inputs: readonly DeadCodeEliminatorInput[]) {
-            return inputs.map(function (input) {
-                return { ...input.bundle, contents: state.contents, sideEffectsField: state.sideEffectsField };
+        eliminateEmptySchedule() {
+            return [];
+        },
+        async eliminateGenerations(generations) {
+            return mapDependencyGenerations(generations, function (input) {
+                return {
+                    input,
+                    bundle: { ...input.bundle, contents: state.contents, sideEffectsField: state.sideEffectsField }
+                };
             });
         }
     };

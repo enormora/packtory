@@ -1,41 +1,48 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { prop } from 'remeda';
 import { stub, fake, type SinonSpy } from 'sinon';
 import { Maybe } from 'true-myth';
+import { createProject } from '../test-libraries/typescript-project.ts';
 import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
-import type { MainPackageManifest } from '../configuration/package-manifest.ts';
 import type { DependencyFiles } from './dependency-graph.ts';
 import type { ModuleReference } from './source-file-references.ts';
 import { createDependencyScanner, type DependencyScanner, type DependencyScannerDependencies } from './scanner.ts';
 
-const defaultMainPackageManifest: MainPackageManifest = { type: 'module' };
+const defaultMainPackageManifest = { type: 'module' } as const;
+const project = createProject();
+
+type AnalyzeProject = DependencyScannerDependencies['typescriptProjectAnalyzer']['analyzeProject'];
+type LocateSourceMap = DependencyScannerDependencies['sourceMapFileLocator']['locate'];
+type ProjectForScan = ReturnType<AnalyzeProject>;
+type AnalyzeProjectSpy = SinonSpy<Parameters<AnalyzeProject>, ProjectForScan>;
 
 type ProjectOverrides = {
     readonly getReferencedModules?: SinonSpy;
     readonly getProject?: SinonSpy;
 };
 
-function createFakeAnalyzeProject(overrides: ProjectOverrides = {}): Readonly<SinonSpy> {
-    const { getReferencedModules = fake.returns([]), getProject = fake.returns({}) } = overrides;
-
-    return fake.returns({
+function createFakeAnalyzeProject(overrides: ProjectOverrides = {}): AnalyzeProjectSpy {
+    const { getReferencedModules = fake.returns([]), getProject = fake.returns(project) } = overrides;
+    const analyzedProject: ProjectForScan = {
         includeEntryFiles: fake(),
         getReferencedModules,
         getProject
-    });
+    };
+    return fake.returns(analyzedProject);
 }
 
 type Overrides = {
-    readonly locate?: SinonSpy;
-    readonly analyzeProject?: Readonly<SinonSpy>;
+    readonly locate?: LocateSourceMap;
+    readonly analyzeProject?: AnalyzeProject;
 };
 
 function dependencyScannerFactory(overrides: Overrides = {}): DependencyScanner {
-    const { analyzeProject = createFakeAnalyzeProject(), locate = fake.resolves(null) } = overrides;
-    const fakeDependencies = {
+    const { analyzeProject = createFakeAnalyzeProject(), locate = fake.resolves(Maybe.nothing<string>()) } = overrides;
+    const fakeDependencies: DependencyScannerDependencies = {
         sourceMapFileLocator: { locate },
         typescriptProjectAnalyzer: { analyzeProject }
-    } as unknown as DependencyScannerDependencies;
+    };
 
     return createDependencyScanner(fakeDependencies);
 }
@@ -79,6 +86,14 @@ function localFileShapes(localFiles: DependencyFiles['localFiles']): readonly Re
     });
 }
 
+function expectedScannedFile(
+    filePath: string,
+    dependencies: readonly string[],
+    fileProject: typeof project | undefined
+): Record<string, unknown> {
+    return { filePath, targetFilePath: filePath, directDependencies: new Set(dependencies), project: fileProject };
+}
+
 async function expectScanReturnsOnlyEntry(scanArguments: Parameters<DependencyScanner['scan']>): Promise<void> {
     const getReferencedModules = fake.returns([]);
     const analyzeProject = createFakeAnalyzeProject({ getReferencedModules });
@@ -91,7 +106,7 @@ async function expectScanReturnsOnlyEntry(scanArguments: Parameters<DependencySc
     const result = graph.flatten('/dir/entry.js');
 
     assert.partialDeepStrictEqual(result, {
-        localFiles: [ { directDependencies: new Set(), filePath: '/dir/entry.js', project: {} } ],
+        localFiles: [ expectedScannedFile('/dir/entry.js', [], project) ],
         externalDependencies: new Map()
     });
 }
@@ -104,7 +119,7 @@ async function scanWithSourceMapLocate(locate: SinonSpy): Promise<DependencyFile
     const graph = await dependencyScanner.scan('/dir/entry.js', '/dir', {
         includeSourceMapFiles: true,
         mainPackageManifest: defaultMainPackageManifest
-    });
+    }, prop('filePath'));
     return graph.flatten('/dir/entry.js');
 }
 
@@ -117,7 +132,7 @@ async function scanWithReferencedModules(
 
     const graph = await dependencyScanner.scan('/dir/entry.js', '/dir', {
         mainPackageManifest: defaultMainPackageManifest
-    });
+    }, prop('filePath'));
     return graph.flatten('/dir/entry.js');
 }
 
@@ -128,21 +143,14 @@ async function scanWithReferencedModuleStub(getReferencedModules: SinonSpy): Pro
 
     const graph = await dependencyScanner.scan('/dir/entry.js', '/dir', {
         mainPackageManifest: defaultMainPackageManifest
-    });
+    }, prop('filePath'));
 
     return graph.flatten('/dir/entry.js');
 }
 
 async function expectExternalDependencies(
     referencedModules: readonly ModuleReference[],
-    expectedDependencies: ReadonlyMap<
-        string,
-        {
-            readonly name: string;
-            readonly referencedFrom: readonly string[];
-            readonly references?: readonly unknown[];
-        }
-    >
+    expectedDependencies: DependencyFiles['externalDependencies']
 ): Promise<void> {
     const result = await scanWithReferencedModules(referencedModules);
 
@@ -155,7 +163,12 @@ suite('scanner', function () {
             const analyzeProject = createFakeAnalyzeProject();
             const dependencyScanner = dependencyScannerFactory({ analyzeProject });
 
-            await dependencyScanner.scan('/foo/bar.js', '/foo', { mainPackageManifest: defaultMainPackageManifest });
+            await dependencyScanner.scan(
+                '/foo/bar.js',
+                '/foo',
+                { mainPackageManifest: defaultMainPackageManifest },
+                prop('filePath')
+            );
 
             assertDeepSubset(analyzeProject, {
                 callCount: 1,
@@ -175,7 +188,7 @@ suite('scanner', function () {
             await dependencyScanner.scan('/foo/bar.js', '/foo', {
                 resolveDeclarationFiles: true,
                 mainPackageManifest: defaultMainPackageManifest
-            });
+            }, prop('filePath'));
 
             assertDeepSubset(analyzeProject, {
                 callCount: 1,
@@ -193,7 +206,12 @@ suite('scanner', function () {
             const analyzeProject = createFakeAnalyzeProject({ getReferencedModules });
             const dependencyScanner = dependencyScannerFactory({ analyzeProject });
 
-            await dependencyScanner.scan('/foo/bar.js', '/foo', { mainPackageManifest: defaultMainPackageManifest });
+            await dependencyScanner.scan(
+                '/foo/bar.js',
+                '/foo',
+                { mainPackageManifest: defaultMainPackageManifest },
+                prop('filePath')
+            );
 
             assertDeepSubset(getReferencedModules, {
                 callCount: 1,
@@ -210,7 +228,7 @@ suite('scanner', function () {
 
             await dependencyScanner.scanEntries([ '/foo/first.js', '/foo/second.js' ], '/foo', {
                 mainPackageManifest: defaultMainPackageManifest
-            });
+            }, prop('filePath'));
 
             assert.strictEqual(analyzeProject.callCount, 1);
             assert.deepStrictEqual(
@@ -232,7 +250,7 @@ suite('scanner', function () {
 
             await dependencyScanner.scanEntries([ '/foo/first.js', '/foo/second.js' ], '/foo', {
                 mainPackageManifest: defaultMainPackageManifest
-            });
+            }, prop('filePath'));
 
             assert.deepStrictEqual(
                 getReferencedModules.getCalls().map(function (call) {
@@ -247,14 +265,19 @@ suite('scanner', function () {
         test('returns no dependencies if the given file doesn’t have any dependencies', async function () {
             await expectScanReturnsOnlyEntry([ '/dir/entry.js', '/dir', {
                 mainPackageManifest: defaultMainPackageManifest
-            } ]);
+            }, prop('filePath') ]);
         });
 
         test('doesn’t try to locate source map files by default', async function () {
             const locate = fake.resolves(Maybe.nothing());
             const dependencyScanner = dependencyScannerFactory({ locate });
 
-            await dependencyScanner.scan('/dir/entry.js', '/dir', { mainPackageManifest: defaultMainPackageManifest });
+            await dependencyScanner.scan(
+                '/dir/entry.js',
+                '/dir',
+                { mainPackageManifest: defaultMainPackageManifest },
+                prop('filePath')
+            );
 
             assert.strictEqual(locate.callCount, 0);
         });
@@ -274,7 +297,7 @@ suite('scanner', function () {
             await dependencyScanner.scan('/dir/entry.js', '/dir', {
                 includeSourceMapFiles: true,
                 mainPackageManifest: defaultMainPackageManifest
-            });
+            }, prop('filePath'));
 
             assertDeepSubset(locate, {
                 callCount: 2,
@@ -293,7 +316,7 @@ suite('scanner', function () {
 
             assert.strictEqual(locate.callCount, 1);
             assert.partialDeepStrictEqual(result, {
-                localFiles: [ { directDependencies: new Set(), filePath: '/dir/entry.js', project: {} } ],
+                localFiles: [ expectedScannedFile('/dir/entry.js', [], project) ],
                 externalDependencies: new Map()
             });
         });
@@ -303,8 +326,8 @@ suite('scanner', function () {
 
             assert.partialDeepStrictEqual(result, {
                 localFiles: [
-                    { directDependencies: new Set(), filePath: '/dir/foo.map', project: {} },
-                    { directDependencies: new Set([ '/dir/foo.map' ]), filePath: '/dir/entry.js', project: {} }
+                    expectedScannedFile('/dir/foo.map', [], project),
+                    expectedScannedFile('/dir/entry.js', [ '/dir/foo.map' ], project)
                 ],
                 externalDependencies: new Map()
             });
@@ -319,17 +342,13 @@ suite('scanner', function () {
 
             const graph = await dependencyScanner.scan('/dir/entry.js', '/dir', {
                 mainPackageManifest: defaultMainPackageManifest
-            });
+            }, prop('filePath'));
             const result = graph.flatten('/dir/entry.js');
 
             assert.deepStrictEqual(localFileShapes(result.localFiles), [
-                {
-                    directDependencies: new Set([ '/dir/foo.js', '/dir/bar.js' ]),
-                    filePath: '/dir/entry.js',
-                    project: {}
-                },
-                { directDependencies: new Set([ '/dir/foo.js', '/dir/bar.js' ]), filePath: '/dir/foo.js', project: {} },
-                { directDependencies: new Set([ '/dir/foo.js', '/dir/bar.js' ]), filePath: '/dir/bar.js', project: {} }
+                expectedScannedFile('/dir/entry.js', [ '/dir/foo.js', '/dir/bar.js' ], project),
+                expectedScannedFile('/dir/foo.js', [ '/dir/foo.js', '/dir/bar.js' ], project),
+                expectedScannedFile('/dir/bar.js', [ '/dir/foo.js', '/dir/bar.js' ], project)
             ]);
         });
 
@@ -349,7 +368,7 @@ suite('scanner', function () {
 
             const graph = await dependencyScanner.scan('/dir/entry.js', '/dir', {
                 mainPackageManifest: defaultMainPackageManifest
-            });
+            }, prop('filePath'));
             const result = graph.flatten('/dir/entry.js');
 
             assertDeepSubset(getReferencedModules, {
@@ -366,14 +385,10 @@ suite('scanner', function () {
             });
             assert.deepStrictEqual(getReferencedModules.getCall(3).args, [ '/dir/baz.js' ]);
             assert.deepStrictEqual(localFileShapes(result.localFiles), [
-                {
-                    directDependencies: new Set([ '/dir/foo.js', '/dir/bar.js' ]),
-                    filePath: '/dir/entry.js',
-                    project: {}
-                },
-                { directDependencies: new Set(), filePath: '/dir/foo.js', project: {} },
-                { directDependencies: new Set([ '/dir/baz.js' ]), filePath: '/dir/bar.js', project: {} },
-                { directDependencies: new Set(), filePath: '/dir/baz.js', project: {} }
+                expectedScannedFile('/dir/entry.js', [ '/dir/foo.js', '/dir/bar.js' ], project),
+                expectedScannedFile('/dir/foo.js', [], project),
+                expectedScannedFile('/dir/bar.js', [ '/dir/baz.js' ], project),
+                expectedScannedFile('/dir/baz.js', [], project)
             ]);
         });
 
@@ -385,8 +400,8 @@ suite('scanner', function () {
                 ]);
 
                 assert.deepStrictEqual(localFileShapes(result.localFiles), [
-                    { directDependencies: new Set([ '/dir/foo.js' ]), filePath: '/dir/entry.js', project: {} },
-                    { directDependencies: new Set([ '/dir/foo.js' ]), filePath: '/dir/foo.js', project: {} }
+                    expectedScannedFile('/dir/entry.js', [ '/dir/foo.js' ], project),
+                    expectedScannedFile('/dir/foo.js', [ '/dir/foo.js' ], project)
                 ]);
             });
 
@@ -395,7 +410,7 @@ suite('scanner', function () {
                     [ externalPackage('any-module') ],
                     new Map([ [ 'any-module', {
                         name: 'any-module',
-                        referencedFrom: [ '/dir/entry.js' ],
+
                         references: [
                             {
                                 targetFilePath: '/dir/entry.js',
@@ -412,7 +427,7 @@ suite('scanner', function () {
                     [ externalPackage('@scope/any-module') ],
                     new Map([ [ '@scope/any-module', {
                         name: '@scope/any-module',
-                        referencedFrom: [ '/dir/entry.js' ],
+
                         references: [
                             {
                                 targetFilePath: '/dir/entry.js',
@@ -441,7 +456,7 @@ suite('scanner', function () {
                     result.externalDependencies,
                     new Map([ [ 'any-module', {
                         name: 'any-module',
-                        referencedFrom: [ '/dir/entry.js' ],
+
                         references: [
                             {
                                 targetFilePath: '/dir/entry.js',
@@ -459,8 +474,8 @@ suite('scanner', function () {
                 const result = await scanWithReferencedModules([ localCode('/dir/foo.js'), localCode('/dir/foo.js') ]);
 
                 assert.deepStrictEqual(localFileShapes(result.localFiles), [
-                    { directDependencies: new Set([ '/dir/foo.js' ]), filePath: '/dir/entry.js', project: {} },
-                    { directDependencies: new Set([ '/dir/foo.js' ]), filePath: '/dir/foo.js', project: {} }
+                    expectedScannedFile('/dir/entry.js', [ '/dir/foo.js' ], project),
+                    expectedScannedFile('/dir/foo.js', [ '/dir/foo.js' ], project)
                 ]);
             });
 
@@ -468,8 +483,8 @@ suite('scanner', function () {
                 const result = await scanWithReferencedModules([ localAsset() ]);
 
                 assert.deepStrictEqual(localFileShapes(result.localFiles), [
-                    { directDependencies: new Set([ '/dir/data.json' ]), filePath: '/dir/entry.js', project: {} },
-                    { directDependencies: new Set(), filePath: '/dir/data.json', project: undefined }
+                    expectedScannedFile('/dir/entry.js', [ '/dir/data.json' ], project),
+                    expectedScannedFile('/dir/data.json', [], undefined)
                 ]);
             });
 
@@ -477,12 +492,12 @@ suite('scanner', function () {
                 const result = await scanWithReferencedModules([ generatedManifest() ]);
 
                 assert.deepStrictEqual(localFileShapes(result.localFiles), [
-                    { directDependencies: new Set([ '/dir/package.json' ]), filePath: '/dir/entry.js', project: {} },
+                    expectedScannedFile('/dir/entry.js', [ 'package.json' ], project),
                     {
                         directDependencies: new Set(),
                         filePath: '/dir/package.json',
-                        isGeneratedManifest: true,
-                        project: undefined
+                        targetFilePath: 'package.json',
+                        isGeneratedManifest: true
                     }
                 ]);
             });
@@ -495,17 +510,13 @@ suite('scanner', function () {
 
                 assert.strictEqual(getReferencedModules.callCount, 1);
                 assert.deepStrictEqual(localFileShapes(result.localFiles), [
-                    {
-                        directDependencies: new Set([ '/dir/data.json', '/dir/package.json' ]),
-                        filePath: '/dir/entry.js',
-                        project: {}
-                    },
-                    { directDependencies: new Set(), filePath: '/dir/data.json', project: undefined },
+                    expectedScannedFile('/dir/entry.js', [ '/dir/data.json', 'package.json' ], project),
+                    expectedScannedFile('/dir/data.json', [], undefined),
                     {
                         directDependencies: new Set(),
                         filePath: '/dir/package.json',
-                        isGeneratedManifest: true,
-                        project: undefined
+                        targetFilePath: 'package.json',
+                        isGeneratedManifest: true
                     }
                 ]);
             });

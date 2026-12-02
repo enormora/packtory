@@ -1,9 +1,8 @@
 import type { WorkspaceInspector } from '../report/inspectors/inspect-workspace.ts';
-import type { AnalyzedBundle, DeadCodeEliminator } from '../dead-code-eliminator/analyzed-bundle.ts';
-import type { DeadCodeEliminationSettings } from '../configuration/dead-code-elimination-settings.ts';
+import { prepareEliminationInput } from '../dead-code-eliminator/elimination-input.ts';
+import type { EliminateBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { BundleLinker } from '../linker/linker.ts';
 import type { ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
-import { resolveRootsAndSurface } from '../resource-resolver/resource-resolve-options.ts';
 import type { ResourceResolver } from '../resource-resolver/resource-resolver.ts';
 import { reportResolvedBundle, reportLinkedBundle } from '../report/resolution-reporting.ts';
 import type { VersionManager } from '../version-manager/manager.ts';
@@ -12,49 +11,22 @@ import type { BuildOptions, ResolveAndLinkOptions } from './map-configuration.ts
 type LinkedBundle = Awaited<ReturnType<BundleLinker['linkBundle']>>;
 type VersionedBundleWithManifest = Awaited<ReturnType<VersionManager['addVersion']>>;
 type ResolvedBundle = Awaited<ReturnType<ResourceResolver['resolve']>>;
-type MainPackageTypeField = { readonly type?: string | undefined; };
+type DeclarationPromotions = Parameters<ResourceResolver['resolveWithPromotedDeclarationCompanions']>[1];
 export type ResolveAndBuildDependencies = {
     readonly inspectWorkspace: WorkspaceInspector;
-    readonly deadCodeEliminator: DeadCodeEliminator;
+    readonly eliminateBundle: EliminateBundle;
     readonly linker: BundleLinker;
     readonly progressBroadcaster: ProgressBroadcastProvider;
     readonly resourceResolver: ResourceResolver;
-    readonly versionManager: VersionManager;
+    readonly versionManager: Pick<VersionManager, 'addVersion'>;
 };
-
-function assertEcmaScriptModuleMainPackageManifest(mainPackageManifest: MainPackageTypeField): void {
-    if (mainPackageManifest.type !== 'module') {
-        throw new Error('mainPackageManifest.type must be "module"');
-    }
-}
-
-async function analyzeOne(
-    dependencies: Pick<ResolveAndBuildDependencies, 'deadCodeEliminator'>,
-    linkedBundle: LinkedBundle,
-    transformationsEnabled: boolean,
-    deadCodeElimination: DeadCodeEliminationSettings | undefined
-): Promise<AnalyzedBundle> {
-    const [ analyzedBundle ] = await dependencies.deadCodeEliminator.eliminate([
-        {
-            bundle: linkedBundle,
-            transformationsEnabled,
-            substitutionPublicModuleInputFilePaths: new Set<string>(),
-            deadCodeElimination
-        }
-    ]);
-    if (analyzedBundle === undefined) {
-        throw new Error(`Dead code eliminator returned no bundle for "${linkedBundle.name}"`);
-    }
-
-    return analyzedBundle;
-}
 
 export type ResolveAndBuildOperations = {
     readonly build: (options: BuildOptions) => Promise<VersionedBundleWithManifest>;
     readonly resolveAndLink: (options: ResolveAndLinkOptions) => Promise<LinkedBundle>;
     readonly resolveAndLinkWithPromotedDeclarationCompanions: (
         options: ResolveAndLinkOptions,
-        substitutedInputFilePaths: ReadonlySet<string>
+        promotions: DeclarationPromotions
     ) => Promise<LinkedBundle>;
 };
 
@@ -83,7 +55,6 @@ export function createResolveAndBuildOperations(dependencies: ResolveAndBuildDep
         options: ResolveAndLinkOptions,
         resolveBundle: () => Promise<ResolvedBundle>
     ): Promise<LinkedBundle> {
-        assertEcmaScriptModuleMainPackageManifest(options.mainPackageManifest);
         dependencies.progressBroadcaster.emit('resolving', { packageName: options.name });
         return await linkResolvedBundle(options, await resolveBundle());
     }
@@ -106,18 +77,17 @@ export function createResolveAndBuildOperations(dependencies: ResolveAndBuildDep
 
     async function resolveAndLinkWithPromotedDeclarationCompanions(
         options: ResolveAndLinkOptions,
-        substitutedInputFilePaths: ReadonlySet<string>
+        promotions: DeclarationPromotions
     ): Promise<LinkedBundle> {
         return await resolveAndLinkResolvedBundle(options, async function () {
             return await dependencies.resourceResolver.resolveWithPromotedDeclarationCompanions(
                 options,
-                substitutedInputFilePaths
+                promotions
             );
         });
     }
 
     async function build(options: BuildOptions): Promise<VersionedBundleWithManifest> {
-        assertEcmaScriptModuleMainPackageManifest(options.mainPackageManifest);
         const {
             additionalFiles,
             bundleDependencies,
@@ -126,12 +96,11 @@ export function createResolveAndBuildOperations(dependencies: ResolveAndBuildDep
             name,
             sourcesFolder
         } = options;
-        const normalizedResolveInputs = resolveRootsAndSurface(options);
         const linkedBundle = await resolveAndLink({
             name,
             sourcesFolder,
-            roots: normalizedResolveInputs.roots,
-            surface: normalizedResolveInputs.surface,
+            roots: options.roots,
+            surface: options.surface,
             includeSourceMapFiles,
             additionalFiles,
             mainPackageManifest: options.mainPackageManifest,
@@ -142,12 +111,8 @@ export function createResolveAndBuildOperations(dependencies: ResolveAndBuildDep
             bundlePeerDependencies
         });
 
-        const transformationsEnabled = options.deadCodeElimination?.enabled ?? true;
-        const analyzedBundle = await analyzeOne(
-            dependencies,
-            linkedBundle,
-            transformationsEnabled,
-            options.deadCodeElimination
+        const analyzedBundle = await dependencies.eliminateBundle(
+            prepareEliminationInput(linkedBundle, new Set(), options.deadCodeElimination)
         );
         return dependencies.versionManager.addVersion({
             bundle: analyzedBundle,

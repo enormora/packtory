@@ -2,19 +2,19 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Result } from 'true-myth';
-import { configurationError } from '../../packtory/packtory-results.ts';
+import { configurationError } from '../../packtory/operation-failures.ts';
 import type { Packtory } from '../../packtory/packtory.ts';
 import { createFakeFileManager } from '../../test-libraries/fake-file-manager.ts';
 import {
     createConfigurationLoaderStub,
     createSpinnerRendererStub
 } from '../../test-libraries/handler-stub-fixtures.ts';
-import { runPreviewHandler } from './preview-handler.ts';
+import { runPreviewHandler, type PreviewHandlerDependencies } from './preview-handler.ts';
 
 type BuildOutcome = Awaited<ReturnType<Packtory['buildAndPublishAll']>>;
 
-function packtoryStub(outcome: BuildOutcome): Packtory {
-    return { buildAndPublishAll: fake.resolves(outcome) } as unknown as Packtory;
+function packtoryStub(outcome: BuildOutcome): PreviewHandlerDependencies['packtory'] {
+    return { buildAndPublishAll: fake.resolves(outcome) };
 }
 
 function emptyOutcome(overrides: Partial<BuildOutcome> = {}): BuildOutcome {
@@ -52,12 +52,8 @@ suite('preview-handler', function () {
     });
 
     test('runPreviewHandler returns 1 when the build fails', async function () {
-        const configurationFailure = Result.err(configurationError([]));
-        const failedPacktory = packtoryStub(
-            emptyOutcome({
-                result: configurationFailure
-            })
-        );
+        const result = Result.err(configurationError([ 'Invalid configuration' ]));
+        const outcome = emptyOutcome({ result });
         const code = await runPreviewHandler({
             log() {
                 return undefined;
@@ -67,7 +63,7 @@ suite('preview-handler', function () {
             createTemporaryFilePath() {
                 return '/var/folders/preview.html';
             },
-            packtory: failedPacktory,
+            packtory: packtoryStub(outcome),
             spinnerRenderer: createSpinnerRendererStub(),
             configurationLoader: createConfigurationLoaderStub(),
             fileManager: createFakeFileManager(),

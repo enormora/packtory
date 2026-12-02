@@ -2,6 +2,10 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { linkedBundle } from '../../test-libraries/bundle-fixtures.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
+import {
+    indexArtifactReferences,
+    type ArtifactModuleReference
+} from '../../dependency-scanner/artifact-module-reference.ts';
 import type { FileBindings } from '../reachability/binding-identifier.ts';
 import { indexBundles, type IndexedBundle } from './bundle-index.ts';
 import { walkCrossBundleStatements, type WalkContext } from './import-export-walker.ts';
@@ -11,28 +15,36 @@ function emptyIndex(): ReadonlyMap<string, IndexedBundle> {
     return indexBundles([ { bundle: linkedBundle({ name: 'package-a' }), fileBindings: [] } ]);
 }
 
+type WalkFixtureOptions = Partial<Pick<WalkContext, 'indexed'>> & {
+    readonly moduleReferences?: readonly ArtifactModuleReference[];
+};
+
 function walkContent(
     content: string,
     localReachable: ReadonlySet<string> = new Set(),
-    overrides: Partial<WalkContext> = {}
+    overrides: WalkFixtureOptions = {}
 ): SeedMap {
     const project = createProject({ withFiles: [ { filePath: '/a/index.ts', content } ] });
     const sourceFile = project.getSourceFileOrThrow('/a/index.ts');
-    const seeds = createSeedStore();
-    return walkCrossBundleStatements(sourceFile, {
+    const seedStore = createSeedStore();
+    const { moduleReferences = [], ...context } = overrides;
+    walkCrossBundleStatements(sourceFile, {
         indexed: emptyIndex(),
         originalLineFor(node) {
             return node.getStartLineNumber();
         },
-        seeds,
+        registerSeed: seedStore.register,
         sourceBundleName: 'package-a',
         inputFilePath: sourceFile.getFilePath(),
         sourceTargetFilePath: 'index.ts',
-        moduleReferences: [],
+        linkedReferences: indexArtifactReferences(moduleReferences.filter(function (reference) {
+            return reference.type === 'linked-code';
+        })),
         localReachable,
         trace: undefined,
-        ...overrides
+        ...context
     });
+    return seedStore.seeds;
 }
 
 function indexedBundleWithFiles(files: readonly string[]): ReadonlyMap<string, IndexedBundle> {
@@ -67,18 +79,6 @@ function indexedBundleWithFiles(files: readonly string[]): ReadonlyMap<string, I
     return indexBundles([ { bundle: linkedBundle({ name: 'package-b' }), fileBindings } ]);
 }
 
-function indexedBundleWithMissingBindings(name: string, targetFilePath: string): ReadonlyMap<string, IndexedBundle> {
-    return new Map([
-        [
-            name,
-            {
-                bundle: linkedBundle({ name }),
-                bindingsByFilePath: new Map([ [ targetFilePath, undefined as unknown as FileBindings ] ])
-            }
-        ]
-    ]);
-}
-
 suite('import-export-walker', function () {
     test('walkCrossBundleStatements does nothing when the file has no import or export statements', function () {
         assert.strictEqual(walkContent('const x = 1;').size, 0);
@@ -94,27 +94,6 @@ suite('import-export-walker', function () {
 
     test('walkCrossBundleStatements skips bare re-exports that have no module specifier', function () {
         assert.strictEqual(walkContent('function helper() { return 1; }\nexport { helper };').size, 0);
-    });
-
-    test('walkCrossBundleStatements does not resolve bare re-exports through malformed references', function () {
-        const seeds = walkContent(
-            'function helper() { return 1; }\nexport { helper };',
-            new Set(),
-            {
-                indexed: indexedBundleWithFiles([ 'remote.js' ]),
-                moduleReferences: [
-                    {
-                        type: 'linked-code',
-                        packageName: 'package-b',
-                        sourceSpecifier: 'package-b',
-                        emittedSpecifier: undefined as unknown as string,
-                        targetFilePath: 'remote.js'
-                    }
-                ]
-            }
-        );
-
-        assert.strictEqual(seeds.size, 0);
     });
 
     test('walkCrossBundleStatements ignores linked references whose package is not indexed', function () {
@@ -158,27 +137,6 @@ suite('import-export-walker', function () {
         assert.strictEqual(seeds.size, 0);
     });
 
-    test('walkCrossBundleStatements skips namespace imports when indexed bindings are missing', function () {
-        const seeds = walkContent(
-            'import * as remote from "package-b/remote.js";\nconsole.log(remote);',
-            new Set([ 'index.ts::remote' ]),
-            {
-                indexed: indexedBundleWithMissingBindings('package-b', 'remote.js'),
-                moduleReferences: [
-                    {
-                        type: 'linked-code',
-                        packageName: 'package-b',
-                        sourceSpecifier: './remote.js',
-                        emittedSpecifier: 'package-b/remote.js',
-                        targetFilePath: 'remote.js'
-                    }
-                ]
-            }
-        );
-
-        assert.strictEqual(seeds.size, 0);
-    });
-
     test('walkCrossBundleStatements seeds only the linked reference matching the emitted specifier', function () {
         const seeds = walkContent(
             'import { remote } from "package-b/remote.js";\nconsole.log(remote);',
@@ -210,6 +168,6 @@ suite('import-export-walker', function () {
             }
         );
 
-        assert.deepStrictEqual(seeds.get('package-b'), new Set([ 'remote.js::remote' ]));
+        assert.deepStrictEqual(new Set(seeds.get('package-b')), new Set([ 'remote.js::remote' ]));
     });
 });

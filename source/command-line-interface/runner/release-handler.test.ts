@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import { rejectWithNonError } from '../../test-libraries/non-error-failures.ts';
-import type { ReleasePlanPackage } from '../../packtory/packtory.ts';
+import type { ReleasePlanPackage } from '../../packtory/packtory-results.ts';
 import {
     assertAnnotatedTagCreated,
     assertNoReleaseWork,
@@ -34,19 +34,19 @@ suite('release-handler', function () {
 
         test('prints unpublished packages in the release plan', async function () {
             const dependencies = createDependencies({
-                packages: [ releasePackage({ previousVersion: undefined }) ]
+                packages: [ releasePackage({ artifactState: 'first-publish' }) ]
             });
 
             assert.strictEqual(await runReleaseHandler(dependencies), 0);
             assert.strictEqual(
                 dependencies.log.firstCall.args[0],
-                'Release plan:\n- package-a: unpublished -> 1.0.1 (changed)'
+                'Release plan:\n- package-a: unpublished -> 1.0.1 (first-publish)'
             );
         });
 
         test('prints no release work when the plan has no changed packages', async function () {
             const dependencies = createDependencies({
-                packages: [ releasePackage({ artifactState: 'unchanged', changed: false }) ]
+                packages: [ releasePackage({ artifactState: 'unchanged' }) ]
             });
 
             await assertNoReleaseWork(dependencies);
@@ -111,7 +111,7 @@ suite('release-handler', function () {
                 flags: { publish: false, tag: true, push: true, githubRelease: false, noDryRun: true },
                 packages: [
                     releasePackage({
-                        changed: false,
+                        artifactState: 'unchanged',
                         currentGitHead: 'current-head',
                         latestRegistryMetadata
                     })
@@ -246,7 +246,7 @@ suite('release-handler', function () {
             const dependencies = createDependencies({
                 createGitHubReleaseClient: fake.returns(createGitHubReleaseClientFixture({ ensureAnnotatedTag })),
                 flags: { publish: false, tag: true, push: true, githubRelease: false, noDryRun: true },
-                packages: [ currentHeadPublishedPackage({ artifactState: 'changed' }) ]
+                packages: [ currentHeadPublishedPackage() ]
             });
 
             assert.strictEqual(await runReleaseHandler(dependencies), 0);
@@ -259,7 +259,6 @@ suite('release-handler', function () {
                 currentHeadPublishedPackage({
                     latestRegistryMetadata: { version: '1.0.1', publishedAt: undefined, gitHead: 'other-head' }
                 }),
-                currentHeadPublishedPackage({ latestRegistryMetadata: undefined }),
                 currentHeadPublishedPackage({
                     currentGitHead: undefined,
                     latestRegistryMetadata: { version: '1.0.1', publishedAt: undefined, gitHead: undefined }
@@ -326,7 +325,7 @@ suite('release-handler', function () {
         const dependencies = createDependencies({
             flags: { publish: false, tag: true, push: true, githubRelease: false, noDryRun: true },
             packages: [ releasePackage({
-                changed: false,
+                artifactState: 'unchanged',
                 currentGitHead: 'current-head',
                 latestRegistryMetadata: { gitHead: 'current-head', publishedAt: undefined, version: '1.0.1' }
             }) ],

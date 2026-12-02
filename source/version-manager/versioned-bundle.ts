@@ -1,4 +1,5 @@
 import type { Except } from 'type-fest';
+import type { packageManifestFilePath } from '../common/package-layout.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { AdditionalPackageManifestAttributes, MainPackageManifest } from '../configuration/package-manifest.ts';
 import type {
@@ -6,10 +7,7 @@ import type {
     PublishedPackageManifest,
     PublishedPackageWithManifest
 } from '../published-package/published-package.ts';
-import { buildExecutableField } from '../package-surface/executable-field.ts';
-import { buildExportsField } from '../package-surface/export-map.ts';
-import { buildOptionalVersionedBundleFields } from './optional-bundle-fields.ts';
-import { resolveRepresentativeRoot } from './representative-root.ts';
+import { buildBundleEntryFields, buildOptionalVersionedBundleFields } from './optional-bundle-fields.ts';
 import { distributeDependencies } from './dependencies/versioned-bundle-dependencies.ts';
 import { buildImportsField } from './imports/versioned-bundle-imports.ts';
 
@@ -17,7 +15,14 @@ export type BundlePackageManifest = PublishedPackageManifest;
 type VersionedDependency = Pick<PublishedPackage, 'name' | 'version'>;
 
 export type VersionedBundle = Except<PublishedPackage, 'contents'> & Pick<AnalyzedBundle, 'contents'>;
-type VersionedBundleManifestFields = Pick<PublishedPackageWithManifest, 'manifestFile' | 'packageManifest'>;
+
+type VersionedBundleManifestFields = Pick<PublishedPackageWithManifest, 'packageManifest'> & {
+    readonly manifestFile: {
+        readonly content: string;
+        readonly filePath: typeof packageManifestFilePath;
+        readonly isExecutable: false;
+    };
+};
 export type VersionedBundleWithManifest = VersionedBundle & VersionedBundleManifestFields;
 
 export type BuildVersionedBundleOptions = {
@@ -36,17 +41,17 @@ export function buildVersionedBundle(options: BuildVersionedBundleOptions): Vers
 
     const distributedDependencies = distributeDependencies(options);
     const importsField = buildImportsField(bundle, mainPackageManifest);
-    const exportsField = buildExportsField(bundle, options.substitutionPublicModuleSourcePaths ?? new Set<string>());
-    const executableField = buildExecutableField(bundle);
-    const representativeRoot = resolveRepresentativeRoot(bundle);
+    const { exportsField, executableField, representativeRoot } = buildBundleEntryFields(
+        bundle,
+        options.substitutionPublicModuleSourcePaths ?? new Set()
+    );
     const mainFile = representativeRoot?.javaScript;
     const typesMainFile = representativeRoot?.declarationFile;
 
     return {
         name: bundle.name,
         version,
-        roots: bundle.roots,
-        surface: bundle.surface,
+        rootLayout: bundle.rootLayout,
         dependencies: distributedDependencies.dependencies,
         peerDependencies: distributedDependencies.peerDependencies,
         exportsField,

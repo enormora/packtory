@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { linkedBundle } from '../test-libraries/bundle-fixtures.ts';
+import { bindPackageRootLayout } from './manifest-surface.ts';
 import { buildExportsField } from './export-map.ts';
 import { explicitPackageSurface, implicitPackageSurface } from './surface.ts';
 
@@ -23,17 +24,27 @@ suite('export-map', function () {
                 { fileDescription: { inputFilePath: '/source/readme.md', targetFilePath: 'readme.md' } }
             ]
         };
-        assert.deepStrictEqual(buildExportsField(bundle, new Set()), {
-            './tsconfig.json': './tsconfig.json',
-            './presets/node.json': './presets/node.json',
-            './readme.md': './readme.md'
-        });
-        assert.deepStrictEqual(buildExportsField({ ...bundle, exportPackageManifest: true }, new Set()), {
-            './tsconfig.json': './tsconfig.json',
-            './presets/node.json': './presets/node.json',
-            './readme.md': './readme.md',
-            './package.json': './package.json'
-        });
+        const rootLayout = bindPackageRootLayout(bundle);
+        assert.deepStrictEqual(
+            buildExportsField({ ...bundle, rootLayout }, new Set()),
+            {
+                './tsconfig.json': './tsconfig.json',
+                './presets/node.json': './presets/node.json',
+                './readme.md': './readme.md'
+            }
+        );
+        assert.deepStrictEqual(
+            buildExportsField(
+                { ...bundle, rootLayout, exportPackageManifest: true },
+                new Set()
+            ),
+            {
+                './tsconfig.json': './tsconfig.json',
+                './presets/node.json': './presets/node.json',
+                './readme.md': './readme.md',
+                './package.json': './package.json'
+            }
+        );
     });
 
     test('buildExportsField uses the explicit-mode builder when the bundle surface is explicit', function () {

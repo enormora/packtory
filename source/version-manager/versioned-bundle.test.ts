@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { bindPackageRootLayout } from '../package-surface/manifest-surface.ts';
 import {
     analyzedBundle as createAnalyzedBundle,
     analyzedBundleResource,
@@ -7,6 +8,7 @@ import {
     standardVersionedBundle,
     versionedBundle
 } from '../test-libraries/bundle-fixtures.ts';
+import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import type { PackageInterface } from '../configuration/package-interface.ts';
 import type { MainPackageManifest } from '../configuration/package-manifest.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
@@ -79,37 +81,37 @@ suite('versioned-bundle', function () {
     });
 
     test('buildVersionedBundle() uses the representative root as the main and types files', function () {
-        const result = buildVersionedBundle(buildOptions({ additionalPackageManifestAttributes: { custom: true } }));
+        const result = buildVersionedBundle(
+            buildOptions({ additionalPackageManifestAttributes: { custom: true } })
+        );
 
         assert.deepStrictEqual(result, standardVersionedBundle({ additionalAttributes: { custom: true } }));
     });
 
     test('buildVersionedBundle() groups bundle dependencies and peer dependencies by package name', function () {
-        const sourceBundle = createAnalyzedBundle({
-            linkedBundleDependencies: new Map([
-                [ 'bundle-dependency', createReferencedDependency('bundle-dependency') ],
-                [ 'peer-dependency', createReferencedDependency('peer-dependency') ]
-            ])
-        });
-        const versioningOptions = buildOptions({
-            bundle: sourceBundle,
-            bundleDependencies: [
-                versionedBundle({
-                    name: 'bundle-dependency',
-                    version: '2.0.0',
-                    mainFile: { inputFilePath: '/source/dep.js', targetFilePath: 'dep.js' }
-                })
-            ],
-            bundlePeerDependencies: [
-                versionedBundle({
-                    name: 'peer-dependency',
-                    version: '3.0.0',
-                    mainFile: { inputFilePath: '/source/peer.js', targetFilePath: 'peer.js' }
-                })
-            ]
-        });
+        const linkedBundleDependencies = new Map([
+            [ 'bundle-dependency', createReferencedDependency('bundle-dependency') ],
+            [ 'peer-dependency', createReferencedDependency('peer-dependency') ]
+        ]);
+        const bundle = createAnalyzedBundle({ linkedBundleDependencies });
         const result = buildVersionedBundle(
-            versioningOptions
+            buildOptions({
+                bundle,
+                bundleDependencies: [
+                    versionedBundle({
+                        name: 'bundle-dependency',
+                        version: '2.0.0',
+                        mainFile: { inputFilePath: '/source/dep.js', targetFilePath: 'dep.js' }
+                    })
+                ],
+                bundlePeerDependencies: [
+                    versionedBundle({
+                        name: 'peer-dependency',
+                        version: '3.0.0',
+                        mainFile: { inputFilePath: '/source/peer.js', targetFilePath: 'peer.js' }
+                    })
+                ]
+            })
         );
 
         assert.partialDeepStrictEqual(result, {
@@ -139,48 +141,44 @@ suite('versioned-bundle', function () {
         assert.strictEqual(Object.hasOwn(result, 'typesMainFile'), false);
     });
 
-    test('buildVersionedBundle() throws when an implicit surface references an unknown defaultModuleRoot', function () {
-        assert.throws(function () {
-            buildVersionedBundle(
-                buildOptions({
-                    bundle: createAnalyzedBundle({
-                        roots: {},
-                        surface: { mode: 'implicit', defaultModuleRoot: 'missing' }
-                    })
-                })
-            );
-        }, /^Error: Package "package-a" references unknown root "missing"$/u);
-    });
+    test('buildVersionedBundle() reads a root shared by exports and executables once', function () {
+        const bundle = explicitCommandLineInterfaceBundle({
+            modules: [ { root: 'commandLineInterface', export: '.' } ],
+            executables: [ { root: 'commandLineInterface', name: 'package-a' } ]
+        });
+        const root = bundle.rootLayout.roots.commandLineInterface;
+        assertDefined(root, 'Expected the command line root');
+        let rootReads = 0;
+        const rootLayout = bindPackageRootLayout({
+            name: bundle.name,
+            surface: bundle.rootLayout.declaredSurface,
+            roots: {
+                get commandLineInterface() {
+                    rootReads += 1;
+                    return root;
+                }
+            }
+        });
+        const result = buildVersionedBundle(buildOptions({ bundle: { ...bundle, rootLayout } }));
 
-    test('buildVersionedBundle() throws when an explicit module entry references an unknown root', function () {
-        assert.throws(function () {
-            buildVersionedBundle(
-                buildOptions({
-                    bundle: createAnalyzedBundle({
-                        roots: {},
-                        surface: {
-                            mode: 'explicit',
-                            packageInterface: { modules: [ { root: 'missing', export: '.' } ] }
-                        }
-                    })
-                })
-            );
-        }, /^Error: Package "package-a" references unknown root "missing"$/u);
+        assert.strictEqual(rootReads, 1);
+        assertCommandLineInterfaceMainFile(result);
+        const { exportsField, executableField } = result;
+        assert.deepStrictEqual(
+            { exportsField, executableField },
+            { exportsField: { '.': { import: './cli.js' } }, executableField: { 'package-a': './cli.js' } }
+        );
     });
 
     test('buildVersionedBundle() exposes the imports field for surviving #imports specifiers', function () {
-        const versioningOptions = buildOptions({
-            bundle: createAnalyzedBundle({
-                contents: [
-                    analyzedBundleResource('/source/index.js', {
-                        content: 'export { foo } from "#foo";\n'
-                    })
-                ]
-            }),
-            mainPackageManifest: { type: 'module', imports: { '#foo': './source/foo.js' } }
-        });
+        const contents = [ analyzedBundleResource('/source/index.js', {
+            content: 'export { foo } from "#foo";\n'
+        }) ];
         const result = buildVersionedBundle(
-            versioningOptions
+            buildOptions({
+                bundle: createAnalyzedBundle({ contents }),
+                mainPackageManifest: { type: 'module', imports: { '#foo': './source/foo.js' } }
+            })
         );
 
         assert.deepStrictEqual(result.importsField, { '#foo': './source/foo.js' });

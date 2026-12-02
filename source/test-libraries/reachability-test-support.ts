@@ -1,16 +1,27 @@
 import assert from 'node:assert';
 import path from 'node:path';
+import { createSeedStore, type ExternalSeeds } from '../dead-code-eliminator/cross-bundle/seed-store.ts';
 import { getModuleReferenceLiterals } from '../dependency-scanner/source-file-references.ts';
 import { extractTopLevelBindings } from '../dead-code-eliminator/reachability/binding-extractor.ts';
-import { bindingIdentifier, type FileBindings } from '../dead-code-eliminator/reachability/binding-identifier.ts';
+import {
+    bindingIdentifier,
+    classifyFileBindings,
+    type ClassifiedFileBindings,
+    type FileBindings,
+    type IndexedFileBindings
+} from '../dead-code-eliminator/reachability/binding-identifier.ts';
 import { buildReachabilityIndex, type ReachabilityIndex } from '../dead-code-eliminator/reachability/reachability.ts';
-import type { ArtifactModuleReference } from '../resource-resolver/resolved-bundle.ts';
+import {
+    indexArtifactReferences,
+    type ArtifactModuleReference
+} from '../dependency-scanner/artifact-module-reference.ts';
 import { classifySideEffects } from './side-effect-classifier-test-support.ts';
 import { createProject } from './typescript-project.ts';
 
-function localModuleReferences(filePath: string, content: string): readonly ArtifactModuleReference[] {
-    const project = createProject({ withFiles: [ { filePath, content } ] });
-    const sourceFile = project.getSourceFileOrThrow(filePath);
+function localModuleReferences(
+    filePath: string,
+    sourceFile: FileBindings['sourceFile']
+): readonly ArtifactModuleReference[] {
     return getModuleReferenceLiterals(sourceFile).flatMap(function (literal) {
         const specifier = literal.getLiteralValue();
         if (!specifier.startsWith('.')) {
@@ -25,14 +36,16 @@ function localModuleReferences(filePath: string, content: string): readonly Arti
     });
 }
 
-export function fileBindingsFor(filePath: string, content: string): FileBindings {
-    const project = createProject({ withFiles: [ { filePath, content } ] });
-    const sourceFile = project.getSourceFileOrThrow(filePath);
+type FileBindingFixture = FileBindings & IndexedFileBindings;
+
+function bindingsForSource(filePath: string, sourceFile: FileBindings['sourceFile']): FileBindingFixture {
+    const moduleReferences = localModuleReferences(filePath, sourceFile);
     return {
         inputFilePath: filePath,
         parsedInputFilePath: sourceFile.getFilePath(),
         targetFilePath: filePath,
-        moduleReferences: localModuleReferences(filePath, content),
+        moduleReferences,
+        referencesBySpecifier: indexArtifactReferences(moduleReferences),
         sourceFile,
         originalLineFor(node) {
             return node.getStartLineNumber();
@@ -41,28 +54,26 @@ export function fileBindingsFor(filePath: string, content: string): FileBindings
     };
 }
 
+export function fileBindingsFor(filePath: string, content: string): FileBindingFixture {
+    const project = createProject({ withFiles: [ { filePath, content } ] });
+    return bindingsForSource(filePath, project.getSourceFileOrThrow(filePath));
+}
+
 export function multiFileBindingsFor(
     files: readonly { readonly filePath: string; readonly content: string; }[]
-): readonly FileBindings[] {
+): readonly FileBindingFixture[] {
     const project = createProject({
         withFiles: files.map(function (file) {
             return { filePath: file.filePath, content: file.content };
         })
     });
-    return files.map(function (file): FileBindings {
-        const sourceFile = project.getSourceFileOrThrow(file.filePath);
-        return {
-            inputFilePath: file.filePath,
-            parsedInputFilePath: sourceFile.getFilePath(),
-            targetFilePath: file.filePath,
-            moduleReferences: localModuleReferences(file.filePath, file.content),
-            sourceFile,
-            originalLineFor(node) {
-                return node.getStartLineNumber();
-            },
-            bindings: extractTopLevelBindings(sourceFile)
-        };
+    return files.map(function (file) {
+        return bindingsForSource(file.filePath, project.getSourceFileOrThrow(file.filePath));
     });
+}
+
+export function classifyReachabilityFixture(files: readonly IndexedFileBindings[]): readonly ClassifiedFileBindings[] {
+    return classifyFileBindings(files, classifySideEffects);
 }
 
 export function reachabilityForReExportTarget(entryPointExportDeclaration: string): ReachabilityIndex {
@@ -122,4 +133,14 @@ export function assertLocalValueExportIsReachable(index: ReachabilityIndex): voi
     assert.ok(index.localReachable.has(bindingIdentifier('entry.ts', 'localValue')));
     assert.ok(index.localReachable.has(bindingIdentifier('entry.ts', 'buildValue')));
     assert.strictEqual(index.localReachable.has(bindingIdentifier('entry.ts', 'unusedValue')), false);
+}
+
+export function externalSeedsStartingWith(first: string): ExternalSeeds {
+    const store = createSeedStore();
+    store.register('package', first);
+    const seeds = store.seeds.get('package');
+    if (seeds === undefined) {
+        assert.fail('Expected registered external seeds');
+    }
+    return seeds;
 }

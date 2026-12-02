@@ -21,9 +21,6 @@ import {
     type PlanReleaseAgainstLatestPublishedFunction,
     type PublishError,
     type PublishOk,
-    type ReleasePlanArtifactState,
-    type ReleasePlanError,
-    type ReleasePlanOk,
     type ResolveAndLinkAllFunction,
     type ResultFailureType,
     type Root
@@ -44,10 +41,7 @@ import {
     type planReleaseAgainstLatestPublished,
     type PublishAllOutcome,
     type PublishAllResult,
-    type ReleasePlan,
     type ReleasePlanOutcome,
-    type ReleasePlanPackage,
-    type ReleasePlanRegistryMetadata,
     type ReleasePlanResult,
     type resolveAndLinkAll,
     type ResolveAndLinkAllOutcome,
@@ -119,7 +113,7 @@ describe('PackAllOutcome', function () {
 
     test('returns the packed package names on success', function () {
         expect<Extract<PackAllResult, { readonly isOk: true; }>['value']>().type.toBe<{
-            readonly packageNames: readonly string[];
+            readonly packageNames: readonly [string, ...(readonly string[])];
         }>();
     });
 
@@ -344,23 +338,6 @@ describe('PacktoryConfiguration - exposed structure', function () {
         expect<PacktoryConfiguration['packages']>().type.toBe<readonly PackageConfiguration[]>();
     });
 
-    test('registrySettings exposes the documented auth fields', function () {
-        type RequiredRegistrySettings = NonNullable<PacktoryConfiguration['registrySettings']>;
-        expect<RequiredRegistrySettings['registryAddress']>().type.toBe<string | undefined>();
-        type ExpandedAuthentication = Extract<
-            RequiredRegistrySettings['authentication'],
-            { readonly publish: unknown; }
-        >;
-        expect<ExpandedAuthentication['publish']>().type.toBe<PublishAuthenticationStrategy>();
-        expect<ExpandedAuthentication['metadata']>().type.toBe<MetadataAuthenticationMode | undefined>();
-    });
-
-    test('registrySettings is optional on PacktoryConfiguration', function () {
-        expect<PacktoryConfiguration['registrySettings']>().type.toBe<
-            NonNullable<PacktoryConfiguration['registrySettings']> | undefined
-        >();
-    });
-
     test('PackageConfiguration requires name and roots', function () {
         expect<PackageConfiguration['name']>().type.toBe<string>();
         expect<PackageConfiguration['roots']>().type.toBe<Readonly<Record<string, Root>>>();
@@ -369,13 +346,24 @@ describe('PacktoryConfiguration - exposed structure', function () {
     test('Root supports JavaScript, JSON, and declaration-only entry points', function () {
         expect<Root['javaScript']>().type.toBe<string | undefined>();
         expect<Root['declarationFile']>().type.toBe<string | undefined>();
-        expect<Root['json']>().type.toBe<string | undefined>();
+        expect<Root['json']>().type.toBe<`${string}.json` | undefined>();
         expect<Root>().type.toBeAssignableFrom<{ readonly javaScript: string; readonly declarationFile: string; }>();
-        expect<Root>().type.toBeAssignableFrom<{ readonly json: string; }>();
-        expect<Root>().type.toBeAssignableFrom<{ readonly declarationFile: string; }>();
+        expect<Root>().type.toBeAssignableFrom<{ readonly json: 'settings.json'; }>();
+        expect<Root>().type.not.toBeAssignableFrom<{ readonly json: 'settings.js'; }>();
         expect<Root>().type.not.toBeAssignableFrom<Record<string, never>>();
         expect<Root>().type.not.toBeAssignableFrom<{ readonly javaScript: string; readonly json: string; }>();
         expect<Root>().type.not.toBeAssignableFrom<{ readonly declarationFile: string; readonly json: string; }>();
+    });
+
+    test('declaration-only roots require a declaration filename', function () {
+        expect<Root>().type.toBeAssignableFrom<
+            { readonly declarationFile: 'types.d.cts' | 'types.d.mts' | 'types.d.ts'; }
+        >();
+        expect<Root>().type.not.toBeAssignableFrom<{ readonly declarationFile: 'types.ts'; }>();
+        expect<Root>().type.not.toBeAssignableFrom<{ readonly declarationFile: string; }>();
+        expect<Root>().type.toBeAssignableFrom<
+            { readonly javaScript: 'index.js'; readonly declarationFile: string; }
+        >();
     });
 
     test('checks.noDuplicatedFiles is toggled at the top level via `enabled`', function () {
@@ -401,6 +389,25 @@ describe('PacktoryConfiguration - exposed structure', function () {
         type PackageChecks = NonNullable<PackageConfiguration['checks']>;
         type TypeScriptIntegrity = NonNullable<PackageChecks['typeScriptIntegrity']>;
         expect<TypeScriptIntegrity>().type.toBe<Readonly<Record<string, never>>>();
+    });
+});
+
+describe('registrySettings structure', function () {
+    test('registrySettings exposes the documented auth fields', function () {
+        type RequiredRegistrySettings = NonNullable<PacktoryConfiguration['registrySettings']>;
+        expect<RequiredRegistrySettings['registryAddress']>().type.toBe<string | undefined>();
+        type ExpandedAuthentication = Extract<
+            RequiredRegistrySettings['authentication'],
+            { readonly publish: unknown; }
+        >;
+        expect<ExpandedAuthentication['publish']>().type.toBe<PublishAuthenticationStrategy>();
+        expect<ExpandedAuthentication['metadata']>().type.toBe<MetadataAuthenticationMode | undefined>();
+    });
+
+    test('registrySettings is optional on PacktoryConfiguration', function () {
+        expect<PacktoryConfiguration['registrySettings']>().type.toBe<
+            NonNullable<PacktoryConfiguration['registrySettings']> | undefined
+        >();
     });
 });
 
@@ -460,24 +467,30 @@ describe('PublishAllResult', function () {
         expect<BuildAndPublishResult['publication']>().type.toBe<PublicationOutcome>();
     });
 
+    test('an already-published build has matching release artifacts and performs no publication', function () {
+        type AlreadyPublished = Extract<BuildAndPublishResult, { readonly status: 'already-published'; }>;
+        expect<AlreadyPublished['previousReleaseArtifacts']['isJust']>().type.toBe<true>();
+        expect<AlreadyPublished['publication']['type']>().type.toBe<'none'>();
+    });
+
     test('the failure variant is a discriminated union keyed by `type`', function () {
         expect<PublishError['type']>().type.toBe<ResultFailureType>();
     });
 
-    test('a checks failure exposes a readonly issues array of strings', function () {
+    test('a checks failure exposes a non-empty readonly issues list', function () {
         type ChecksFailure = Extract<PublishError, { readonly type: 'checks'; }>;
-        expect<ChecksFailure['issues']>().type.toBe<readonly string[]>();
+        expect<ChecksFailure['issues']>().type.toBe<readonly [string, ...(readonly string[])]>();
     });
 
-    test('a config failure exposes a readonly issues array of strings', function () {
+    test('a config failure exposes a non-empty readonly issues list', function () {
         type ConfigurationFailure = Extract<PublishError, { readonly type: 'configuration'; }>;
-        expect<ConfigurationFailure['issues']>().type.toBe<readonly string[]>();
+        expect<ConfigurationFailure['issues']>().type.toBe<readonly [string, ...(readonly string[])]>();
     });
 
     test('a partial failure carries succeeded results and a list of errors', function () {
         type PartialFailure = Extract<PublishError, { readonly type: 'partial'; }>;
         expect<PartialFailure['succeeded']>().type.toBe<readonly BuildAndPublishResult[]>();
-        expect<PartialFailure['failures']>().type.toBe<readonly Error[]>();
+        expect<PartialFailure['failures']>().type.toBe<readonly [Error, ...(readonly Error[])]>();
     });
 });
 
@@ -491,51 +504,6 @@ describe('ResolveAndLinkAllResult', function () {
     });
 });
 
-describe('ReleasePlanResult', function () {
-    test('is a Result of a release plan with a discriminated failure union', function () {
-        expect<ReleasePlanResult>().type.toBe<Result<ReleasePlan, ReleasePlanError>>();
-        expect<ReleasePlanError['type']>().type.toBe<ResultFailureType>();
-    });
-
-    test('the ok value exposes release-plan packages', function () {
-        expect<ReleasePlanOk['packages']>().type.toBe<readonly ReleasePlanPackage[]>();
-    });
-
-    test('each package exposes planned versions, artifacts, and registry metadata', function () {
-        expect<ReleasePlanPackage['name']>().type.toBe<string>();
-        expect<ReleasePlanPackage['previousVersion']>().type.toBe<string | undefined>();
-        expect<ReleasePlanPackage['nextVersion']>().type.toBe<string>();
-        expect<ReleasePlanPackage['artifactState']>().type.toBe<ReleasePlanArtifactState>();
-        expect<ReleasePlanPackage['changed']>().type.toBe<boolean>();
-        expect<ReleasePlanPackage['previousGitHead']>().type.toBe<string | undefined>();
-        expect<ReleasePlanPackage['currentGitHead']>().type.toBe<string | undefined>();
-        expect<ReleasePlanPackage['latestRegistryMetadata']>().type.toBe<ReleasePlanRegistryMetadata | undefined>();
-    });
-
-    test('each package exposes artifact and source file lists', function () {
-        expect<ReleasePlanPackage['artifactFiles']>().type.toBe<readonly string[]>();
-        expect<ReleasePlanPackage['changedArtifactFiles']>().type.toBe<readonly string[]>();
-        expect<ReleasePlanPackage['sourceFiles']>().type.toBe<readonly string[]>();
-        expect<ReleasePlanPackage['changelogDependencyNames']>().type.toBe<readonly string[]>();
-        expect<ReleasePlanPackage['changelogDependencyUpdates']>().type.toBe<
-            readonly { readonly name: string; readonly version: string; }[]
-        >();
-        expect<ReleasePlanPackage['changelogSourceFiles']>().type.toBe<readonly string[]>();
-    });
-
-    test('registry metadata exposes the latest version, publish date, and git head', function () {
-        expect<ReleasePlanRegistryMetadata['version']>().type.toBe<string>();
-        expect<ReleasePlanRegistryMetadata['publishedAt']>().type.toBe<Date | undefined>();
-        expect<ReleasePlanRegistryMetadata['gitHead']>().type.toBe<string | undefined>();
-    });
-
-    test('a partial failure carries succeeded package plans and a list of errors', function () {
-        type PartialFailure = Extract<ReleasePlanError, { readonly type: 'partial'; }>;
-        expect<PartialFailure['succeeded']>().type.toBe<readonly ReleasePlanPackage[]>();
-        expect<PartialFailure['failures']>().type.toBe<readonly Error[]>();
-    });
-});
-
 describe('ResolvedPackage', function () {
     test('exposes name, analyzedBundle, and resolveOptions', function () {
         expect<ResolvedPackage>().type.toHaveProperty('name');
@@ -543,4 +511,13 @@ describe('ResolvedPackage', function () {
         expect<ResolvedPackage>().type.toHaveProperty('resolveOptions');
         expect<ResolvedPackage['name']>().type.toBe<string>();
     });
+});
+
+test('PackageConfiguration requires an explicit interface to expose a module or executable', function () {
+    type PackageInterface = NonNullable<PackageConfiguration['packageInterface']>;
+    expect<PackageInterface>().type.not.toBeAssignableFrom<{ readonly privateRoots: readonly ['worker']; }>();
+    expect<PackageInterface>().type.not.toBeAssignableFrom<{ readonly modules: readonly []; }>();
+    expect<PackageInterface>().type.toBeAssignableFrom<{
+        readonly executables: readonly [{ readonly root: 'cli'; readonly name: 'packtory'; }];
+    }>();
 });

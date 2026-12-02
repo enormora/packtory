@@ -3,15 +3,35 @@ import { unwrapExpression } from '../expression-unwrapping.ts';
 import { shortCircuitOperators } from '../syntax-kind-sets.ts';
 import type { SourceEvaluation } from './constant-evaluation.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
-import { nullishOf, truthinessOf } from './abstract-value.ts';
+import { knownConditionOf } from './abstract-value.ts';
 
-export type ConditionOutcome = {
-    readonly truthy: boolean | undefined;
-    readonly nullish: boolean | undefined;
+type ConditionFacts<TTruthy, TNullish> = {
+    readonly truthy: TTruthy;
+    readonly nullish: TNullish;
 };
-const unknownOutcome: ConditionOutcome = { truthy: undefined, nullish: undefined };
 
-type ShortCircuitKind = SyntaxKind.AmpersandAmpersandToken | SyntaxKind.BarBarToken | SyntaxKind.QuestionQuestionToken;
+type Conditions = {
+    readonly unknown: ConditionFacts<undefined, undefined>;
+    readonly truthy: ConditionFacts<true, false>;
+    readonly nullish: ConditionFacts<false, true>;
+    readonly falsyNonNullish: ConditionFacts<false, false>;
+    readonly falsy: ConditionFacts<false, undefined>;
+    readonly nonNullish: ConditionFacts<undefined, false>;
+};
+
+export type ConditionOutcome = Conditions[keyof Conditions];
+
+const outcomes: Conditions = {
+    unknown: { truthy: undefined, nullish: undefined },
+    truthy: { truthy: true, nullish: false },
+    nullish: { truthy: false, nullish: true },
+    falsyNonNullish: { truthy: false, nullish: false },
+    falsy: { truthy: false, nullish: undefined },
+    nonNullish: { truthy: undefined, nullish: false }
+};
+
+type BooleanShortCircuitKind = SyntaxKind.AmpersandAmpersandToken | SyntaxKind.BarBarToken;
+export type ShortCircuitKind = BooleanShortCircuitKind | SyntaxKind.QuestionQuestionToken;
 
 export function isShortCircuitOperator(operator: SyntaxKind): operator is ShortCircuitKind {
     return shortCircuitOperators.has(operator);
@@ -29,11 +49,11 @@ export function selectsLeft(operator: ShortCircuitKind, outcome: ConditionOutcom
 
 function logicalOutcome(operator: ShortCircuitKind, right: ConditionOutcome): ConditionOutcome {
     if (operator === SyntaxKind.AmpersandAmpersandToken && right.truthy === false) {
-        return { truthy: false, nullish: undefined };
+        return outcomes.falsy;
     }
     return operator === SyntaxKind.BarBarToken && right.truthy === true
-        ? { truthy: true, nullish: false }
-        : unknownOutcome;
+        ? outcomes.truthy
+        : outcomes.unknown;
 }
 
 function shortCircuitOutcome(
@@ -58,19 +78,28 @@ function binaryOutcome(
     if (operator === SyntaxKind.CommaToken) {
         return outcomeOf(node.getRight());
     }
-    return isShortCircuitOperator(operator) ? shortCircuitOutcome(node, operator, outcomeOf) : unknownOutcome;
+    return isShortCircuitOperator(operator) ? shortCircuitOutcome(node, operator, outcomeOf) : outcomes.unknown;
+}
+
+function isTruthyCreationKind(kind: SyntaxKind): boolean {
+    return kind === SyntaxKind.ObjectLiteralExpression ||
+        kind === SyntaxKind.ArrayLiteralExpression ||
+        kind === SyntaxKind.FunctionExpression ||
+        kind === SyntaxKind.ArrowFunction ||
+        kind === SyntaxKind.TypeOfExpression;
 }
 
 function creationOutcome(node: Expression): ConditionOutcome {
-    const truthyKinds = new Set([
-        SyntaxKind.ObjectLiteralExpression,
-        SyntaxKind.ArrayLiteralExpression,
-        SyntaxKind.FunctionExpression,
-        SyntaxKind.ArrowFunction,
-        SyntaxKind.TypeOfExpression
-    ]);
     const ordinaryClass = TypeScriptMorphNode.isClassExpression(node) && node.getDecorators().length === 0;
-    return ordinaryClass || truthyKinds.has(node.getKind()) ? { truthy: true, nullish: false } : unknownOutcome;
+    return ordinaryClass || isTruthyCreationKind(node.getKind()) ? outcomes.truthy : outcomes.unknown;
+}
+
+function negatedOutcome(outcome: ConditionOutcome): ConditionOutcome {
+    const { truthy } = outcome;
+    if (truthy === undefined) {
+        return outcomes.nonNullish;
+    }
+    return truthy ? outcomes.falsyNonNullish : outcomes.truthy;
 }
 
 function syntaxOutcome(
@@ -78,11 +107,12 @@ function syntaxOutcome(
     outcomeOf: (expression: Expression) => ConditionOutcome
 ): ConditionOutcome {
     if (TypeScriptMorphNode.isVoidExpression(node)) {
-        return { truthy: false, nullish: true };
+        return outcomes.nullish;
     }
-    if (TypeScriptMorphNode.isPrefixUnaryExpression(node) && node.getOperatorToken() === SyntaxKind.ExclamationToken) {
-        const operand = outcomeOf(node.getOperand());
-        return { truthy: operand.truthy === undefined ? undefined : !operand.truthy, nullish: false };
+    if (TypeScriptMorphNode.isPrefixUnaryExpression(node)) {
+        return node.getOperatorToken() === SyntaxKind.ExclamationToken
+            ? negatedOutcome(outcomeOf(node.getOperand()))
+            : outcomes.unknown;
     }
     return TypeScriptMorphNode.isBinaryExpression(node) ? binaryOutcome(node, outcomeOf) : creationOutcome(node);
 }
@@ -93,12 +123,12 @@ export function conditionOutcome(
     depth: number
 ): ConditionOutcome {
     if (depth >= maximumEvaluationDepth) {
-        return unknownOutcome;
+        return outcomes.unknown;
     }
     const value = evaluation.knownValue(expression);
-    const outcome = value === undefined ? unknownOutcome : { truthy: truthinessOf(value), nullish: nullishOf(value) };
-    if (outcome.truthy !== undefined) {
-        return outcome;
+    const condition = value === undefined ? undefined : knownConditionOf(value);
+    if (condition !== undefined) {
+        return outcomes[condition];
     }
     return syntaxOutcome(unwrapExpression(expression), function (operand) {
         return conditionOutcome(operand, evaluation, depth + 1);

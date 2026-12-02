@@ -3,13 +3,12 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { MainPackageManifest } from '../../source/configuration/package-manifest.ts';
 import { packageProcessor } from '../../source/packages/package-processor/package-processor.entry-point.ts';
-import type { VersionedBundleWithManifest } from '../../source/version-manager/versioned-bundle.ts';
 
 async function buildRuntimePackage(
     rootFileName: string,
     mainPackageManifest: MainPackageManifest,
     deadCodeEliminationEnabled: boolean
-): Promise<VersionedBundleWithManifest> {
+): ReturnType<typeof packageProcessor.build> {
     const sourcesFolder = path.join(process.cwd(), 'integration-tests/fixtures/runtime-extension-dependencies/source');
     return packageProcessor.build({
         name: 'runtime-package',

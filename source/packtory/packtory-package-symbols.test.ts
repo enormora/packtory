@@ -1,7 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
-import { Result } from 'true-myth';
 import { linkedBundle, analyzedBundleResource } from '../test-libraries/bundle-fixtures.ts';
 import {
     createConfigurationWithoutRegistry,
@@ -72,9 +71,7 @@ suite('packtory package symbols', function () {
     test('propagates partial resolution failures', async function () {
         const error = new Error('missing resource');
         const { packtory } = createPacktoryUnderTest({
-            async resolveStage() {
-                return Result.err({ skipped: [], succeeded: [], failures: [ error ] });
-            }
+            resolveAndLink: fake.rejects(error)
         });
         const outcome = await packtory.inspectPackageSymbols(createConfigurationWithoutRegistry(), 'package-a');
         const failure = getErrorResult(

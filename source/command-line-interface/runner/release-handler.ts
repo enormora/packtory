@@ -1,4 +1,4 @@
-import type { Packtory, ReleasePlanPackage } from '../../packtory/packtory.ts';
+import type { Packtory, ReleasePlanPackage } from '../../packtory/packtory-results.ts';
 import { printPublishFailure } from './failure-printing.ts';
 import type { GitHubReleaseClient } from './github-release-client.ts';
 import { collectGitHubReleaseNotes } from './github-release-notes.ts';
@@ -44,7 +44,7 @@ export type ReleaseHandlerDependencies = ReleasePreparationDependencies & {
     readonly createGitHubReleaseClient: (context: GitHubReleaseClientContext) => GitHubReleaseClient;
     readonly fileManager: ReleasePreparationDependencies['fileManager'];
     readonly flags: ReleaseFlags;
-    readonly packtory: Packtory;
+    readonly packtory: Pick<Packtory, 'buildAndPublishAll'>;
     readonly readEnvironmentVariable: (name: EnvironmentVariableName) => string | undefined;
     readonly trace: boolean;
 };
@@ -104,15 +104,13 @@ function selectChangedTargets(packages: readonly ReleasePlanPackage[]): readonly
 }
 
 function selectCurrentHeadPublishedTargets(packages: readonly ReleasePlanPackage[]): readonly PublishedReleaseTarget[] {
-    return packages
-        .filter(function (packagePlan) {
-            return (
-                packagePlan.currentGitHead !== undefined &&
-                packagePlan.latestRegistryMetadata?.gitHead === packagePlan.currentGitHead
-            );
-        })
-        .map(targetFromPlanPackage)
-        .map(requireTargetHead);
+    return packages.flatMap(function (packagePlan) {
+        const targetHead = packagePlan.currentGitHead;
+        if (targetHead === undefined || packagePlan.latestRegistryMetadata?.gitHead !== targetHead) {
+            return [];
+        }
+        return { ...targetFromPlanPackage(packagePlan), targetHead };
+    });
 }
 
 function mapTargetsByName(targets: readonly ReleaseTarget[]): ReadonlyMap<string, ReleaseTarget> {
@@ -219,7 +217,6 @@ async function createGitHubClientAsynchronous(dependencies: ReleaseHandlerDepend
 
 async function preflightGitHubReleaseActions(
     dependencies: ReleaseHandlerDependencies,
-    planned: PlannedRelease,
     changedTargets: readonly ReleaseTarget[]
 ): Promise<GitHubReleaseClient | undefined> {
     if (!dependencies.flags.tag && !dependencies.flags.githubRelease) {
@@ -229,7 +226,6 @@ async function preflightGitHubReleaseActions(
     for (const target of changedTargets) {
         requireTargetHead(target);
     }
-    selectCurrentHeadPublishedTargets(planned.packages);
     return await createGitHubClientAsynchronous(dependencies);
 }
 
@@ -308,7 +304,7 @@ async function finishReleaseActions(
 async function runMutatingRelease(dependencies: ReleaseHandlerDependencies, planned: PlannedRelease): Promise<number> {
     const changedTargets = selectChangedTargets(planned.packages);
     assertTagRule(dependencies.flags, changedTargets);
-    const githubClient = await preflightGitHubReleaseActions(dependencies, planned, changedTargets);
+    const githubClient = await preflightGitHubReleaseActions(dependencies, changedTargets);
     const publishedTargets = await publishTargets(dependencies, planned, changedTargets);
     if (publishedTargets === undefined) {
         return 1;

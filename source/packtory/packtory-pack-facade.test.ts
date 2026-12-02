@@ -1,7 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
-import { Result } from 'true-myth';
 import { fakeCheckRunner } from '../test-libraries/check-fixtures.ts';
 import {
     linkedBundle,
@@ -10,31 +9,14 @@ import {
     type BundleFixtureVersionedBundleWithManifest
 } from '../test-libraries/bundle-fixtures.ts';
 import { createTestEliminator } from '../test-libraries/eliminator-fixtures.ts';
-import { createFakeFileManager } from '../test-libraries/fake-file-manager.ts';
+import { buildDependenciesWith } from '../test-libraries/packtory-pack-test-support.ts';
 import { createTestProgressBroadcaster, getErrorResult, getOkResult } from '../test-libraries/result-helpers.ts';
-import { createPacktory, type Packtory, type PacktoryDependencies } from './packtory.ts';
+import { createPacktory, type Packtory } from './packtory.ts';
+import { createScheduler } from './scheduler.ts';
 
 type PackageEntry = {
     readonly name: string;
     readonly roots: { readonly main: { readonly javaScript: string; }; };
-};
-
-type StageCreateOptionsContext = {
-    readonly packageName: string;
-    readonly existing: readonly unknown[];
-    readonly configuration: unknown;
-};
-
-type StageSelectNextInput = {
-    readonly result: unknown;
-    readonly options: unknown;
-};
-
-type StageInput = {
-    readonly configuration: { readonly packtoryConfiguration: { readonly packages: readonly PackageEntry[]; }; };
-    readonly createOptions: (context: StageCreateOptionsContext) => unknown;
-    readonly execute: (options: unknown) => Promise<unknown>;
-    readonly selectNext: (input: StageSelectNextInput) => unknown;
 };
 
 type ResolveInput = {
@@ -100,29 +82,6 @@ function createVersionedBundle(name: string): BundleFixtureVersionedBundleWithMa
     });
 }
 
-async function runStage(input: StageInput): Promise<Result<unknown[], never>> {
-    const existing: unknown[] = [];
-    async function runPackage(accumulator: Promise<unknown[]>, packageConfiguration: PackageEntry): Promise<unknown[]> {
-        const results = await accumulator;
-        const options = input.createOptions({
-            packageName: packageConfiguration.name,
-            existing,
-            configuration: input.configuration
-        });
-        const result = await input.execute(options);
-        existing.push(input.selectNext({ result, options }));
-
-        return [ ...results, result ];
-    }
-
-    const results = await input.configuration.packtoryConfiguration.packages.reduce(
-        runPackage,
-        Promise.resolve([] as unknown[])
-    );
-
-    return Result.ok(results);
-}
-
 function packOutputPaths(packEmitterPack: SinonSpy): readonly string[] {
     return packEmitterPack.args.map(function (call) {
         const options = call[0] as PackEmitterInput;
@@ -139,52 +98,35 @@ function createPacktoryForPackAll(packEmitterPack: SinonSpy = fake.resolves(unde
         return createLinkedBundle(options.name);
     });
     const progressBroadcaster = createTestProgressBroadcaster();
-    const scheduler: PacktoryDependencies['scheduler'] = { runForEachScheduledPackage: fake(runStage) as never };
     const addVersion = fake(function (input: AddVersionInput) {
         return createVersionedBundle(input.bundle.name);
     });
-    const sessionMaterializationResult = Result.ok({ entries: [], packageNames: [], peerRequirements: new Map() });
-    const createConfiguredVendorMaterializer = fake.returns({
-        materializeExternals: fake.resolves(sessionMaterializationResult)
-    });
-    const materializeExternals = fake.resolves(
-        Result.ok({ entries: [], packageNames: [], peerRequirements: new Map<string, readonly string[]>() })
-    );
+    const packDependencies = buildDependenciesWith(addVersion, packEmitterPack);
     return {
         packEmitterPack,
         packtory: createPacktory({
             async withAnalysisInputs(analyze) {
                 return analyze();
             },
-            inspectSymbols: createTestEliminator().inspectSymbols,
+            inspectSymbols: createTestEliminator().inspectSymbolGenerations,
             packageProcessor: {
                 resolveAndLink,
                 resolveAndLinkWithPromotedDeclarationCompanions: resolveAndLink,
                 tryBuildAndPublish: fake.rejects(new Error('unused publish')),
                 buildAndPublish: fake.rejects(new Error('unused publish')),
                 publishPreparedPackage: fake.rejects(new Error('unused publish')),
-                build: fake.rejects(new Error('unused build')) as never
+                build: fake.rejects(new Error('unused build'))
             },
-            scheduler,
+            scheduler: createScheduler({ progressBroadcastProvider: progressBroadcaster.provider }),
             deadCodeEliminator: createTestEliminator(),
             progressBroadcaster,
             artifactsBuilder: { collectContents: fake.returns([]) },
-            fileManager: createFakeFileManager({
-                simulatedCheckReadabilityResponses: [
-                    { value: { isReadable: false } },
-                    { value: { isReadable: false } }
-                ]
-            }),
+            ...packDependencies,
             repositoryFolder: '/',
             runChecks: fakeCheckRunner(),
             versionManager: {
-                addVersion,
-                increaseVersion: fake.rejects(new Error('unused version increase')) as never
-            },
-            packEmitter: { pack: packEmitterPack as never },
-            vendorMaterializer: {
-                createSession: createConfiguredVendorMaterializer as never,
-                materializeExternals
+                ...packDependencies.versionManager,
+                increaseVersion: fake.throws(new Error('unused version increase'))
             },
             async readCurrentGitHead() {
                 return undefined;

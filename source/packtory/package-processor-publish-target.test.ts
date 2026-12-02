@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Maybe } from 'true-myth';
+import { publishedReleaseArtifactsFixture } from '../test-libraries/published-release-artifact-fixtures.ts';
 import { noPublication, publishedToRegistry } from '../bundle-emitter/publication-outcome.ts';
 import {
     createAnalyzedBundle,
@@ -11,7 +12,7 @@ import {
     createVersionedBundle,
     type ProcessorContext
 } from '../test-libraries/package-processor-test-support.ts';
-import type { BuildAndPublishResult } from './package-processor.ts';
+import type { BuildAndPublishResult } from './package-publication.ts';
 
 type AutomaticBumpOverrides = {
     readonly generateSoftwareBillOfMaterials?: SinonSpy;
@@ -76,17 +77,15 @@ suite('package-processor publish target preflight', function () {
         assert.deepStrictEqual(verifyBundlePublishTarget.firstCall.args, [
             {
                 bundle: rebuiltBundle,
-                registrySettings: { authentication: { type: 'bearer-token', token: 'token' } }
+                registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },
+                extraFiles: []
             }
         ]);
         assert.strictEqual(publish.callCount, 0);
     });
 
     test('tryBuildAndPublish() smoke-checks changed target artifacts after exact target checks', async function () {
-        const verifyBundlePublishTarget = fake.resolves({
-            alreadyPublished: false,
-            publishedArtifacts: Maybe.nothing()
-        });
+        const verifyBundlePublishTarget = fake.resolves(Maybe.nothing());
         const smokePublishedArtifact = fake.resolves(undefined);
         const { processor, rebuiltBundle } = createAutomaticBumpProcessor({
             verifyBundlePublishTarget,
@@ -113,10 +112,7 @@ suite('package-processor publish target preflight', function () {
         const smokePublishedArtifact = fake.rejects(new Error('artifact import failed'));
         const publish = fake.resolves(publishedToRegistry);
         const { processor } = createAutomaticBumpProcessor({
-            verifyBundlePublishTarget: fake.resolves({
-                alreadyPublished: false,
-                publishedArtifacts: Maybe.nothing()
-            }),
+            verifyBundlePublishTarget: fake.resolves(Maybe.nothing()),
             smokePublishedArtifact,
             publish
         });
@@ -158,10 +154,7 @@ suite('package-processor publish target preflight', function () {
     test('tryBuildAndPublish() returns already-published when the exact latest target artifacts match', async function () {
         const smokePublishedArtifact = fake.rejects(new Error('should not smoke-check unchanged artifacts'));
         const { processor, rebuiltBundle } = createAutomaticBumpProcessor({
-            verifyBundlePublishTarget: fake.resolves({
-                alreadyPublished: true,
-                publishedArtifacts: publishedArtifacts()
-            }),
+            verifyBundlePublishTarget: fake.resolves(publishedArtifacts()),
             smokePublishedArtifact
         });
 
@@ -186,7 +179,11 @@ suite('package-processor publish target preflight', function () {
         const { processor } = createProcessor({
             checkBundleAlreadyPublished: fake.resolves({
                 alreadyPublishedAsLatest: true,
-                previousReleaseArtifacts: Maybe.nothing()
+                previousReleaseArtifacts: publishedReleaseArtifactsFixture({
+                    version: '1.2.3',
+                    gitHead: undefined,
+                    files: []
+                })
             }),
             smokePublishedArtifact,
             verifyBundlePublishTarget: fake.rejects(new Error('should not verify unchanged artifacts'))
@@ -206,10 +203,7 @@ suite('package-processor publish target preflight', function () {
             '/software-bill-of-materials.cyclonedx.json',
             'software-bill-of-materials.cyclonedx.json'
         );
-        const verifyBundlePublishTarget = fake.resolves({
-            alreadyPublished: false,
-            publishedArtifacts: Maybe.nothing()
-        });
+        const verifyBundlePublishTarget = fake.resolves(Maybe.nothing());
         const { processor, rebuiltBundle } = createAutomaticBumpProcessor({
             generateSoftwareBillOfMaterials: fake.resolves([ softwareBillOfMaterialsFile ]),
             verifyBundlePublishTarget

@@ -1,5 +1,5 @@
 import { packageManifestFilePath } from '../../common/package-layout.ts';
-import type { BuildAndPublishResult } from '../../packtory/package-processor.ts';
+import type { PublicBuildAndPublishResult } from '../../packtory/package-publication.ts';
 
 type FinalArtifactContent = {
     readonly content: string;
@@ -8,7 +8,19 @@ type FinalArtifactContent = {
 
 export type BundleArtifactIndex = ReadonlyMap<string, ReadonlyMap<string, FinalArtifactContent>>;
 
-export function buildBundleArtifactIndex(results: readonly BuildAndPublishResult[]): BundleArtifactIndex {
+type BuiltBundle = PublicBuildAndPublishResult['bundle'];
+type ArtifactPath = Pick<
+    BuiltBundle['contents'][number]['fileDescription'],
+    'content' | 'inputFilePath' | 'targetFilePath'
+>;
+type BundleArtifacts = {
+    readonly bundle: Pick<BuiltBundle, 'name'> & {
+        readonly contents: readonly { readonly fileDescription: ArtifactPath; }[];
+        readonly manifestFile: Pick<BuiltBundle['manifestFile'], 'content'>;
+    };
+};
+
+export function buildBundleArtifactIndex(results: readonly BundleArtifacts[]): BundleArtifactIndex {
     return new Map(
         results.map(function (result) {
             const entries = new Map<string, FinalArtifactContent>([

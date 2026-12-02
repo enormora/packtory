@@ -1,14 +1,10 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import type { ExternalDependency } from '../dependency-scanner/external-dependencies.ts';
 import type { LinkedBundle } from '../linker/linked-bundle.ts';
 import { bundleResource, externalDependency, linkedBundle } from '../test-libraries/bundle-fixtures.ts';
 import { createTestEliminator } from '../test-libraries/eliminator-fixtures.ts';
 import { collectTargetPaths, inputWithoutTransformations, inputs } from '../test-libraries/eliminator-test-support.ts';
-
-type TestDependency = {
-    readonly name: string;
-    readonly referencedFrom: readonly [string, ...(readonly string[])];
-};
 
 function assertDefined<T>(value: T | undefined): asserts value is T {
     if (value === undefined) {
@@ -21,10 +17,17 @@ function mapKeys(map: ReadonlyMap<string, unknown> | undefined): readonly string
     return Array.from(map.keys());
 }
 
-function dependencyMap(...names: readonly string[]): ReadonlyMap<string, TestDependency> {
+function dependencyMap(...names: readonly string[]): ReadonlyMap<string, ExternalDependency> {
     return new Map(names.map(function (name) {
         return [ name, externalDependency(name) ];
     }));
+}
+
+function subpathDependency(name: string, specifier: string): ReadonlyMap<string, ExternalDependency> {
+    return new Map([ [ name, {
+        name,
+        references: [ { targetFilePath: 'index.js', sourceSpecifier: specifier, emittedSpecifier: specifier } ]
+    } ] ]);
 }
 
 function substitutedInputPaths(...names: readonly string[]): ReadonlyMap<string, ReadonlySet<string>> {
@@ -51,7 +54,7 @@ function oneFileBundle(
     });
 }
 
-function externalIndexBundle(content: string, dependencies: ReadonlyMap<string, TestDependency>): LinkedBundle {
+function externalIndexBundle(content: string, dependencies: ReadonlyMap<string, ExternalDependency>): LinkedBundle {
     return oneFileBundle(
         content,
         {
@@ -110,7 +113,7 @@ suite('eliminator dependency metadata', function () {
             });
             const [ analyzed ] = await eliminator.eliminate(inputs(input));
             assertDefined(analyzed);
-            assert.strictEqual(analyzed.roots, input.roots);
+            assert.strictEqual(analyzed.rootLayout, input.rootLayout);
             assert.deepStrictEqual(mapKeys(analyzed.externalDependencies), [ 'dep' ]);
             assert.deepStrictEqual(mapKeys(analyzed.linkedBundleDependencies), []);
         });
@@ -157,7 +160,7 @@ suite('eliminator dependency metadata', function () {
             const eliminator = createTestEliminator();
             const input = externalIndexBundle(
                 'import { api } from "@scope/package/subpath";\nexport const value = api;\n',
-                dependencyMap('@scope/package', '@scope')
+                subpathDependency('@scope/package', '@scope/package/subpath')
             );
             const [ analyzed ] = await eliminator.eliminate(inputs(input));
             assert.deepStrictEqual(mapKeys(analyzed?.externalDependencies), [ '@scope/package' ]);
@@ -167,7 +170,7 @@ suite('eliminator dependency metadata', function () {
             const eliminator = createTestEliminator();
             const input = externalIndexBundle(
                 'import { api } from "dep/subpath";\nexport const value = api;\n',
-                dependencyMap('dep', 'dep/subpath')
+                subpathDependency('dep', 'dep/subpath')
             );
             const [ analyzed ] = await eliminator.eliminate(inputs(input));
             assert.deepStrictEqual(mapKeys(analyzed?.externalDependencies), [ 'dep' ]);
@@ -482,7 +485,7 @@ suite('eliminator dependency metadata', function () {
             assertDefined(analyzed);
             assert.deepStrictEqual(analyzed.externalDependencies.get('dep'), {
                 name: 'dep',
-                referencedFrom: [ 'a.js', 'b.js' ],
+
                 references: [
                     { targetFilePath: 'a.js', sourceSpecifier: 'dep', emittedSpecifier: 'dep' },
                     { targetFilePath: 'b.js', sourceSpecifier: 'dep', emittedSpecifier: 'dep' }

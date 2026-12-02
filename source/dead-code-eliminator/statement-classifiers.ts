@@ -1,6 +1,6 @@
+import { match } from 'ts-pattern';
 import {
     Node as TypeScriptMorphNode,
-    SyntaxKind,
     VariableDeclarationKind,
     type ClassDeclaration,
     type EnumDeclaration,
@@ -15,12 +15,6 @@ import { hasClassImpurity, type ClassPropertyKeyResolver } from './class-purity.
 import { sideEffectAssetImportKind } from './liveness/asset-side-effects.ts';
 import { createRuntimeSourceEvaluation } from './evaluation/constant-evaluation.ts';
 import { resourceDeclarationIsHarmless } from './evaluation/resource-binding.ts';
-
-type StatementClassifier = (
-    statement: Statement,
-    isPure: ExpressionPurityChecker,
-    propertyKeyFor: ClassPropertyKeyResolver
-) => string | undefined;
 
 function classifyImportDeclaration(statement: ImportDeclaration): string | undefined {
     return sideEffectAssetImportKind(statement.getModuleSpecifierValue());
@@ -102,57 +96,30 @@ function classifyVariableStatement(
     return undefined;
 }
 
-function importDeclarationClassifier(statement: Statement): string | undefined {
-    return classifyImportDeclaration(statement.asKindOrThrow(SyntaxKind.ImportDeclaration));
-}
-
-function exportAssignmentClassifier(
-    statement: Statement,
-    isPure: ExpressionPurityChecker
-): string | undefined {
-    return classifyExportAssignment(statement.asKindOrThrow(SyntaxKind.ExportAssignment), isPure);
-}
-
-function classDeclarationClassifier(
+export function classifyStatement(
     statement: Statement,
     isPure: ExpressionPurityChecker,
     propertyKeyFor: ClassPropertyKeyResolver
 ): string | undefined {
-    return classifyClassDeclaration(statement.asKindOrThrow(SyntaxKind.ClassDeclaration), isPure, propertyKeyFor);
-}
-
-function enumDeclarationClassifier(
-    statement: Statement,
-    isPure: ExpressionPurityChecker
-): string | undefined {
-    return classifyEnumDeclaration(statement.asKindOrThrow(SyntaxKind.EnumDeclaration), isPure);
-}
-
-function moduleDeclarationClassifier(statement: Statement): string | undefined {
-    return classifyModuleDeclaration(statement.asKindOrThrow(SyntaxKind.ModuleDeclaration));
-}
-
-function variableStatementClassifier(
-    statement: Statement,
-    isPure: ExpressionPurityChecker
-): string | undefined {
-    return classifyVariableStatement(statement.asKindOrThrow(SyntaxKind.VariableStatement), isPure);
-}
-
-function expressionStatementClassifier(): string {
-    return 'expression statement';
-}
-
-const statementClassifiers: Readonly<Partial<Record<SyntaxKind, StatementClassifier>>> = {
-    [SyntaxKind.ImportDeclaration]: importDeclarationClassifier,
-    [SyntaxKind.ExportAssignment]: exportAssignmentClassifier,
-    [SyntaxKind.ClassDeclaration]: classDeclarationClassifier,
-    [SyntaxKind.EnumDeclaration]: enumDeclarationClassifier,
-    [SyntaxKind.ModuleDeclaration]: moduleDeclarationClassifier,
-    [SyntaxKind.VariableStatement]: variableStatementClassifier,
-    [SyntaxKind.ExpressionStatement]: expressionStatementClassifier
-};
-
-export function statementClassifierFor(kind: SyntaxKind): StatementClassifier | undefined {
-    return statementClassifiers[kind];
+    return match(statement)
+        .when(TypeScriptMorphNode.isImportDeclaration, classifyImportDeclaration)
+        .when(TypeScriptMorphNode.isExportAssignment, function (assignment) {
+            return classifyExportAssignment(assignment, isPure);
+        })
+        .when(TypeScriptMorphNode.isClassDeclaration, function (declaration) {
+            return classifyClassDeclaration(declaration, isPure, propertyKeyFor);
+        })
+        .when(TypeScriptMorphNode.isEnumDeclaration, function (declaration) {
+            return classifyEnumDeclaration(declaration, isPure);
+        })
+        .when(TypeScriptMorphNode.isModuleDeclaration, classifyModuleDeclaration)
+        .when(TypeScriptMorphNode.isVariableStatement, function (declaration) {
+            return classifyVariableStatement(declaration, isPure);
+        })
+        .when(TypeScriptMorphNode.isExpressionStatement, function () {
+            return 'expression statement';
+        })
+        .otherwise(function () {
+            return 'unknown statement';
+        });
 }

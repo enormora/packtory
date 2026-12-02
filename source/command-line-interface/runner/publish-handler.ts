@@ -10,8 +10,8 @@ type BuildOutcome = Awaited<ReturnType<Packtory['buildAndPublishAll']>>;
 
 export type PublishHandlerDependencies = {
     readonly log: Logger;
-    readonly packtory: Packtory;
-    readonly spinnerRenderer: TerminalSpinnerRenderer;
+    readonly packtory: Pick<Packtory, 'buildAndPublishAll'>;
+    readonly spinnerRenderer: Pick<TerminalSpinnerRenderer, 'stopAll'>;
     readonly configurationLoader: ConfigurationLoader;
     readonly fileManager: Pick<FileManager, 'readFile' | 'writeFile'>;
     readonly flags: ReportFlags & { readonly noDryRun: boolean; readonly stage: boolean; readonly trace: boolean; };

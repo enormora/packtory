@@ -2,22 +2,15 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { assertDeepSubset } from '../../test-libraries/deep-subset-assertion.ts';
 import { stagedForApproval } from '../../bundle-emitter/publication-outcome.ts';
+import type { FileDecision } from '../../progress/progress-broadcaster.ts';
 import { createReportEventHandlers, type AggregatorState } from './report-event-handlers.ts';
 import type { PackageReport } from './report-types.ts';
-
-type EliminationFileInput = {
-    readonly path: string;
-    readonly decision: 'eliminated' | 'kept' | 'transformed';
-    readonly reason: string;
-    readonly sourceBytes: number;
-    readonly outputBytes?: number;
-};
 
 function freshState(): AggregatorState {
     return { packages: new Map() };
 }
 
-function emitEliminationForPackageA(files: readonly EliminationFileInput[]): AggregatorState {
+function emitEliminationForPackageA(files: readonly FileDecision[]): AggregatorState {
     const state = freshState();
     const broadcaster = { provider: createReportEventHandlers(state) };
 
@@ -159,7 +152,6 @@ function registerPackageEventTests(): void {
                     path: 'a.js',
                     sizeBytes: 10,
                     kind: 'source',
-                    sourcePath: '/source/a.js',
                     status: 'generated',
                     badges: []
                 },
@@ -167,7 +159,6 @@ function registerPackageEventTests(): void {
                     path: 'b.js',
                     sizeBytes: 20,
                     kind: 'source',
-                    sourcePath: '/source/b.js',
                     status: 'generated',
                     badges: []
                 }
@@ -203,22 +194,6 @@ function registerEliminationTests(): void {
 
         const entry = expectPackageEntry(state);
         assert.strictEqual(Object.hasOwn(entry, 'eliminatedSourceFiles'), false);
-    });
-
-    test('createReportEventHandlers preserves outputBytes on eliminated files when it is provided', function () {
-        const state = emitEliminationForPackageA([
-            {
-                path: '/source/a.js',
-                decision: 'eliminated',
-                reason: 'not-emitted-after-analysis',
-                sourceBytes: 5,
-                outputBytes: 1
-            }
-        ]);
-
-        assert.deepStrictEqual(state.packages.get('package-a')?.eliminatedSourceFiles, [
-            { path: '/source/a.js', reason: 'not-emitted-after-analysis', sourceBytes: 5, outputBytes: 1 }
-        ]);
     });
 
     test('createReportEventHandlers separates eliminated source files from kept files when elimination completes', function () {

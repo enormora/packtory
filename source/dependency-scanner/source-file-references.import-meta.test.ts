@@ -52,8 +52,7 @@ function resolveFirstImportLiteral(files: readonly SourceFileFixture[]): Resolve
         result: resolveTypescriptModuleFilePath({
             moduleSpecifier: literal.getLiteralValue(),
             containingSourceFile: sourceFile,
-            containingFilePath: sourceFile.getFilePath(),
-            resolutionMode: 'type'
+            containingFilePath: sourceFile.getFilePath()
         })
     };
 }

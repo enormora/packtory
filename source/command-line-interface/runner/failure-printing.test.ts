@@ -4,8 +4,16 @@ import { suite, test } from 'mocha';
 import { dim } from 'yoctocolors';
 import { noPublication, stagedForApproval } from '../../bundle-emitter/publication-outcome.ts';
 import type { PublishFailure } from '../../packtory/packtory-results.ts';
+import { createPublicBuildResultFixture } from '../../test-libraries/preview-fixtures.ts';
+import {
+    publishedReleaseArtifactsFixture,
+    type PublicationFixtureOverrides
+} from '../../test-libraries/published-release-artifact-fixtures.ts';
 import { printDryRunNote, printPublishFailure, printSuccessSummary } from './failure-printing.ts';
 import { getSuccessSymbol } from './runner-symbols.ts';
+
+type PartialPublishFailure = Extract<PublishFailure, { readonly type: 'partial'; }>;
+type BuildAndPublishResult = PartialPublishFailure['succeeded'][number];
 
 type CapturedLogger = {
     readonly log: (message: string) => void;
@@ -20,6 +28,20 @@ function captureLogger(): CapturedLogger {
         },
         messages
     };
+}
+
+function publishResult(
+    name: string,
+    state: PublicationFixtureOverrides
+): BuildAndPublishResult {
+    return createPublicBuildResultFixture({ packageName: name, version: '1.0.0', contents: [], ...state });
+}
+
+function alreadyPublishedResult(name: string): BuildAndPublishResult {
+    return publishResult(name, {
+        status: 'already-published',
+        previousReleaseArtifacts: publishedReleaseArtifactsFixture({ version: '1.0.0', gitHead: undefined, files: [] })
+    });
 }
 
 suite('failure-printing', function () {
@@ -71,14 +93,14 @@ suite('failure-printing', function () {
             skipped: [],
             type: 'partial',
             succeeded: [
-                { bundle: { name: 'package-a', version: '1.0.0' }, publication: stagedForApproval('stage-a') },
-                { bundle: { name: 'package-b', version: '1.0.0' }, publication: noPublication }
-            ] as never,
+                publishResult('package-a', { publication: stagedForApproval('stage-a') }),
+                publishResult('package-b', { publication: noPublication })
+            ],
             failures: [
                 new Error('package-c failed', {
                     cause: new Error('registry failed', { cause: new Error('connection reset') })
                 })
-            ] as never
+            ]
         };
 
         printPublishFailure(sink.log, failure, true, false);
@@ -94,7 +116,7 @@ suite('failure-printing', function () {
         const sink = captureLogger();
         const failure: PublishFailure = {
             type: 'partial',
-            succeeded: [ { bundle: { name: 'package-a' } } ] as never,
+            succeeded: [ publishResult('package-a', { publication: noPublication }) ],
             failures: [ new Error('package-b failed') ],
             skipped: [ { packageName: 'package-c', reason: 'An earlier dependency generation failed' } ]
         };
@@ -111,12 +133,12 @@ suite('failure-printing', function () {
         const failure: PublishFailure = {
             skipped: [],
             type: 'partial',
-            succeeded: [] as never,
+            succeeded: [],
             failures: [
                 new Error('package-c failed', {
                     cause: new Error('registry failed')
                 })
-            ] as never
+            ]
         };
 
         printPublishFailure(sink.log, failure, false, true);
@@ -132,8 +154,8 @@ suite('failure-printing', function () {
         const failure: PublishFailure = {
             skipped: [],
             type: 'partial',
-            succeeded: [ { bundle: { name: 'package-a', version: '1.0.0' }, publication: noPublication } ] as never,
-            failures: [ { message: 'package-b failed' } ] as never
+            succeeded: [ publishResult('package-a', { publication: noPublication }) ],
+            failures: [ new Error('package-b failed') ]
         };
 
         printPublishFailure(sink.log, failure, true, false);
@@ -145,7 +167,10 @@ suite('failure-printing', function () {
     test('printSuccessSummary logs the count of published packages', function () {
         const sink = captureLogger();
 
-        printSuccessSummary(sink.log, [ { name: 'a' }, { name: 'b' } ] as never, { stage: false });
+        printSuccessSummary(sink.log, [
+            publishResult('a', { publication: noPublication }),
+            publishResult('b', { publication: noPublication })
+        ], { stage: false });
 
         assert.strictEqual(sink.messages[0], `${getSuccessSymbol()} Success: all 2 package(s) have been published`);
     });
@@ -156,17 +181,9 @@ suite('failure-printing', function () {
         printSuccessSummary(
             sink.log,
             [
-                {
-                    bundle: { name: 'a', version: '1.0.0' },
-                    publication: stagedForApproval('stage-a'),
-                    status: 'new-version'
-                },
-                {
-                    bundle: { name: 'b', version: '1.0.0' },
-                    publication: noPublication,
-                    status: 'already-published'
-                }
-            ] as never,
+                publishResult('a', { publication: stagedForApproval('stage-a') }),
+                alreadyPublishedResult('b')
+            ],
             { stage: true }
         );
 
@@ -183,12 +200,8 @@ suite('failure-printing', function () {
         printSuccessSummary(
             sink.log,
             [
-                {
-                    bundle: { name: 'a', version: '1.0.0' },
-                    publication: stagedForApproval('stage-a'),
-                    status: 'new-version'
-                }
-            ] as never,
+                publishResult('a', { publication: stagedForApproval('stage-a') })
+            ],
             { stage: true }
         );
 
@@ -202,8 +215,8 @@ suite('failure-printing', function () {
         printSuccessSummary(
             sink.log,
             [
-                { bundle: { name: 'a', version: '1.0.0' }, publication: noPublication, status: 'already-published' }
-            ] as never,
+                alreadyPublishedResult('a')
+            ],
             { stage: true }
         );
 

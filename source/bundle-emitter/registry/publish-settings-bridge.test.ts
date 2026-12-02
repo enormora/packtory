@@ -259,18 +259,6 @@ suite('publish-settings-bridge', function () {
             assert.strictEqual(result, original);
         });
 
-        test('remapPublishError() guards against a runtime-only restricted+provenance combination that bypasses the type system', function () {
-            const restrictedWithProvenance = {
-                access: 'restricted',
-                provenance: { type: 'file', path: '/build/pkg.sigstore' }
-            } as unknown as PublishSettings;
-            const original = new Error('Bundle is invalid: malformed protobuf');
-
-            const result = remapPublishError(original, restrictedWithProvenance);
-
-            assert.strictEqual(result, original);
-        });
-
         test('remapPublishError() ignores a non-string message field on an object-like rejection value', function () {
             const result = remapPublishError({ message: 12_345 }, { access: 'public' });
 

@@ -11,8 +11,8 @@ type PackageFilesFlags = {
 
 export type PackageFilesHandlerDependencies = {
     readonly log: (message: string) => void;
-    readonly packtory: Packtory;
-    readonly spinnerRenderer: TerminalSpinnerRenderer;
+    readonly packtory: Pick<Packtory, 'inspectPackageFiles'>;
+    readonly spinnerRenderer: Pick<TerminalSpinnerRenderer, 'stopAll'>;
     readonly configurationLoader: ConfigurationLoader;
     readonly flags: PackageFilesFlags;
 };

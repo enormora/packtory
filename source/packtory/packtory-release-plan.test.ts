@@ -2,7 +2,11 @@ import assert from 'node:assert';
 import virtualMachine from 'node:vm';
 import { suite, test } from 'mocha';
 import { Result } from 'true-myth';
-import { analyzedBundleResource } from '../test-libraries/bundle-fixtures.ts';
+import {
+    analyzedBundleResource,
+    analyzedGeneratedManifest,
+    versionedBundleWithManifest
+} from '../test-libraries/bundle-fixtures.ts';
 import {
     buildResultFor,
     packageProcessorCheckingStage,
@@ -21,9 +25,8 @@ import {
     type ReleaseArtifactDescription,
     type ReleasePackageResolver
 } from '../test-libraries/release-plan-test-support.ts';
-import type { BuildAndPublishResult } from './package-processor.ts';
+import type { PreparedBuildResult } from './package-publication.ts';
 import type { ResolveAndLinkFailure } from './packtory-results.ts';
-import type { ResolvedPackage } from './resolved-package.ts';
 
 const previousPublishedAt = new Date('2026-05-01T00:00:00.000Z');
 
@@ -35,8 +38,17 @@ function manifestArtifact(dependencies: Readonly<Record<string, string>>): Relea
     return artifact('package/package.json', JSON.stringify({ dependencies }));
 }
 
-function buildResultWithPreviousArtifacts(files: readonly ReleaseArtifactDescription[]): BuildAndPublishResult {
+function buildResultWithPreviousArtifacts(
+    files: readonly ReleaseArtifactDescription[],
+    dependencies: Readonly<Record<string, string>>
+): PreparedBuildResult {
     return buildResultFor({
+        bundle: versionedBundleWithManifest({
+            name: 'package-a',
+            version: '1.0.1',
+            packageManifest: { name: 'package-a', version: '1.0.1', dependencies },
+            manifestFile: { filePath: 'package.json', content: JSON.stringify({ dependencies }), isExecutable: false }
+        }),
         previousReleaseArtifacts: previousReleaseArtifactsFor({
             version: '1.0.0',
             publishedAt: previousPublishedAt,
@@ -54,7 +66,7 @@ function registerPlanningTests(): void {
         });
 
         const result = await plan(validated, async function () {
-            return Result.ok<readonly ResolvedPackage[], ResolveAndLinkFailure>(resolvedPackagesFor(validated));
+            return Result.ok(await resolvedPackagesFor(validated));
         });
 
         assert.strictEqual(result.isOk, true);
@@ -175,7 +187,9 @@ function registerPlanningTests(): void {
 
         const partial = expectPartialFailure(
             await plan(validated, async function () {
-                return Result.ok<readonly ResolvedPackage[], ResolveAndLinkFailure>(resolvedPackagesFor(validated));
+                return Result.ok(
+                    await resolvedPackagesFor(validated)
+                );
             })
         );
 
@@ -187,18 +201,18 @@ function registerPlanningTests(): void {
 
 function registerMetadataTests(): void {
     test('plans previous and current git heads for published packages', async function () {
-        const buildResult = buildResultFor({
-            previousReleaseArtifacts: previousReleaseArtifactsFor({
-                version: '1.0.0',
-                publishedAt: new Date('2026-05-01T00:00:00.000Z'),
-                gitHead: 'old-head',
-                files: [ { filePath: 'package/index.js', content: 'old', isExecutable: false } ]
-            })
-        });
+        const publishedAt = new Date('2026-05-01T00:00:00.000Z');
         const result = await planFor({
             packageNames: [ 'package-a' ],
             buildResults: [
-                buildResult
+                buildResultFor({
+                    previousReleaseArtifacts: previousReleaseArtifactsFor({
+                        version: '1.0.0',
+                        publishedAt,
+                        gitHead: 'old-head',
+                        files: [ { filePath: 'package/index.js', content: 'old', isExecutable: false } ]
+                    })
+                })
             ],
             currentGitHead: 'current-head',
             collectContents() {
@@ -224,12 +238,10 @@ function registerDependencyAttributionTests(): void {
             buildResults: [
                 buildResultWithPreviousArtifacts([
                     manifestArtifact({ react: '^18.0.0', shared: '^1.0.0' })
-                ])
+                ], { react: '^19.0.0', shared: '^1.0.0' })
             ],
-            collectContents() {
-                return [
-                    manifestArtifact({ react: '^19.0.0', shared: '^1.0.0' })
-                ];
+            collectContents(bundle) {
+                return [ artifact('package/package.json', bundle.manifestFile.content) ];
             },
             bundleContents: {
                 'package-a': [
@@ -255,11 +267,11 @@ function registerDependencyAttributionTests(): void {
                 buildResultWithPreviousArtifacts([
                     manifestArtifact({ react: '^18.0.0' }),
                     artifact('readme.md', 'same readme')
-                ])
+                ], { react: '^19.0.0' })
             ],
-            collectContents() {
+            collectContents(bundle) {
                 return [
-                    manifestArtifact({ react: '^19.0.0' }),
+                    artifact('package/package.json', bundle.manifestFile.content),
                     artifact('readme.md', 'same readme')
                 ];
             },
@@ -279,27 +291,10 @@ function registerDependencyAttributionTests(): void {
             changelogSourceFiles: []
         });
     });
-
-    test('omits changed dependency names when the current artifact set has no manifest', async function () {
-        const result = await planFor({
-            packageNames: [ 'package-a' ],
-            buildResults: [
-                buildResultWithPreviousArtifacts([
-                    manifestArtifact({ react: '^18.0.0' })
-                ])
-            ],
-            collectContents() {
-                return [ { filePath: 'package/index.js', content: 'new', isExecutable: false } ];
-            }
-        });
-
-        assert.deepStrictEqual(expectFirstPackage(result).changelogDependencyNames, []);
-        assert.deepStrictEqual(expectFirstPackage(result).changelogDependencyUpdates, []);
-    });
 }
 
 const stopWithConfigurationFailure = async function (): ReturnType<ReleasePackageResolver> {
-    return Result.err<readonly ResolvedPackage[], ResolveAndLinkFailure>({
+    return Result.err<never, ResolveAndLinkFailure>({
         type: 'configuration',
         issues: [ 'bad' ]
     });
@@ -317,7 +312,7 @@ function registerFailureTests(): void {
 
         const partial = expectPartialFailure(result);
         assert.deepStrictEqual(partial.succeeded, []);
-        assert.match(partial.failures[0]?.message ?? '', /collect failed/u);
+        assert.match(partial.failures[0].message, /collect failed/u);
     });
 
     test('returns a partial failure when changelog source attribution fails', async function () {
@@ -339,21 +334,7 @@ function registerFailureTests(): void {
 
         const partial = expectPartialFailure(result);
         assert.deepStrictEqual(partial.succeeded, []);
-        assert.match(partial.failures[0]?.message ?? '', /Source map "\/source\/index\.js\.map".*not readable/u);
-    });
-
-    test('returns a partial failure when a publish result has no matching analyzed bundle', async function () {
-        const result = await planFor({
-            packageNames: [ 'package-a' ],
-            buildResults: [ buildResultFor({ packageName: 'package-other' }) ],
-            collectContents() {
-                return [ { filePath: 'package/index.js', content: 'new', isExecutable: false } ];
-            }
-        });
-
-        const partial = expectPartialFailure(result);
-        assert.deepStrictEqual(partial.succeeded, []);
-        assert.match(partial.failures[0]?.message ?? '', /Resolved package "package-other" is missing/u);
+        assert.match(partial.failures[0].message, /Source map "\/source\/index\.js\.map".*not readable/u);
     });
 
     test('wraps non-Error plan failures in Error objects', async function () {
@@ -368,7 +349,7 @@ function registerFailureTests(): void {
         });
 
         const partial = expectPartialFailure(result);
-        assert.match(partial.failures[0]?.message ?? '', /collect failed/u);
+        assert.match(partial.failures[0].message, /collect failed/u);
     });
 
     test('falls back to plan-stage succeeded entries when publish and plan mapping both fail', async function () {
@@ -386,12 +367,14 @@ function registerFailureTests(): void {
 
         const partial = expectPartialFailure(
             await plan(validated, async function () {
-                return Result.ok<readonly ResolvedPackage[], ResolveAndLinkFailure>(resolvedPackagesFor(validated));
+                return Result.ok(
+                    await resolvedPackagesFor(validated)
+                );
             })
         );
 
         assert.deepStrictEqual(partial.succeeded, []);
-        assert.match(partial.failures[0]?.message ?? '', /publish failed/u);
+        assert.match(partial.failures[0].message, /publish failed/u);
     });
 
     test('passes non-partial resolve failures through unchanged', async function () {
@@ -417,7 +400,7 @@ function registerSourceFileTests(): void {
                 buildResultWithPreviousArtifacts([
                     artifact('package/index.js', 'old'),
                     artifact('package/unused.js', 'unchanged')
-                ])
+                ], {})
             ],
             collectContents() {
                 return [
@@ -447,10 +430,7 @@ function registerSourceFileTests(): void {
     });
 
     test('excludes generated manifests and includes substituted and additional source files', async function () {
-        const generatedManifest = {
-            ...analyzedBundleResource('/source/package.json', { targetFilePath: 'package.json' }),
-            isGeneratedManifest: true as const
-        };
+        const generatedManifest = analyzedGeneratedManifest('/source/package.json', '{}');
         const result = await planFor({
             packageNames: [ 'package-a' ],
             buildResults: [ buildResultFor() ],
@@ -474,12 +454,12 @@ function registerSourceFileTests(): void {
             }
         });
 
-        assert.deepStrictEqual(expectPlan(result).packages[0]?.sourceFiles, [
+        assert.deepStrictEqual(expectPlan(result).packages[0].sourceFiles, [
             '/assets/readme.md',
             '/source/index.js',
             '/source/substituted.js'
         ]);
-        assert.deepStrictEqual(expectPlan(result).packages[0]?.changelogSourceFiles, [
+        assert.deepStrictEqual(expectPlan(result).packages[0].changelogSourceFiles, [
             'assets/readme.md',
             'source/index.js',
             'source/substituted.js'
@@ -493,7 +473,7 @@ function registerSourceFileTests(): void {
 
         const partial = expectPartialFailure(
             await plan(validated, async function () {
-                return Result.err<readonly ResolvedPackage[], ResolveAndLinkFailure>({
+                return Result.err<never, ResolveAndLinkFailure>({
                     type: 'partial',
                     error: { skipped: [], succeeded: [], failures: [ failure ] }
                 });

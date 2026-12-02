@@ -1,13 +1,14 @@
-import type { PackageJson as PackageManifest } from 'type-fest';
 import { buildExplicitExecutableField } from './explicit-executable.ts';
 import { buildImplicitExecutableField } from './implicit-executable.ts';
-import type { BundleLike } from './package-shape.ts';
+import type { PackageRootLayout } from './manifest-surface.ts';
+import type { ExecutableTargets } from './package-shape.ts';
 
-export type SurfaceBundleLike = Pick<BundleLike, 'name' | 'roots' | 'surface'>;
+type ExecutableBundle = { readonly name: string; readonly rootLayout: PackageRootLayout; };
 
-export function buildExecutableField(bundle: SurfaceBundleLike): PackageManifest['bin'] | undefined {
-    if (bundle.surface.mode === 'explicit') {
-        return buildExplicitExecutableField(bundle, bundle.surface);
+export function buildExecutableField(bundle: ExecutableBundle): ExecutableTargets | undefined {
+    const { manifestSurface: surface, roots } = bundle.rootLayout;
+    if (surface.mode === 'explicit') {
+        return buildExplicitExecutableField(bundle.name, surface);
     }
-    return buildImplicitExecutableField(bundle);
+    return buildImplicitExecutableField({ name: bundle.name, roots });
 }

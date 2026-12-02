@@ -2,7 +2,6 @@ import assert from 'node:assert';
 import path from 'node:path';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
-import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
 import {
     assertRejectsWithMessages,
     bundle,
@@ -13,20 +12,12 @@ import {
     type SmokeGateContext,
     verify
 } from '../test-libraries/published-artifact-smoke-gate-fixtures.ts';
-import { runtimeExportsFromExportsField } from './published-artifact-smoke-gate.ts';
+import {
+    runtimeExportsFromExportsField
+} from './published-artifact-smoke-gate.ts';
 
 function assertNoSmokeProbe(context: SmokeGateContext): void {
     assert.deepStrictEqual([ context.createTemporaryFolder.callCount, context.runImportProbe.callCount ], [ 0, 0 ]);
-}
-
-async function assertVerifyRejectsWithMessages(
-    context: SmokeGateContext,
-    targetBundle: VersionedBundleWithManifest,
-    messages: readonly string[]
-): Promise<void> {
-    await assertRejectsWithMessages(async function () {
-        await verify(context.gate, targetBundle);
-    }, messages);
 }
 
 suite('published artifact smoke gate', function () {
@@ -141,19 +132,14 @@ suite('published artifact smoke gate', function () {
                 assert.strictEqual(probeInputAt(context.runImportProbe, 0).targetFilePath, 'index.js');
             });
 
-            test('falls back from non-string conditional exports to default runtime targets', async function () {
-                const targetBundle = bundle({
-                    contents: [ resource('index.js') ],
-                    exportsField: {
+            test('falls back from non-string conditional exports to default runtime targets', function () {
+                assert.deepStrictEqual(
+                    runtimeExportsFromExportsField('package-a', {
                         import: false,
                         default: './index.js'
-                    } as unknown as VersionedBundleWithManifest['exportsField']
-                });
-                const context = createContext();
-
-                await verify(context.gate, targetBundle);
-
-                assert.strictEqual(probeInputAt(context.runImportProbe, 0).targetFilePath, 'index.js');
+                    }),
+                    [ { specifier: 'package-a', targetFilePath: 'index.js' } ]
+                );
             });
 
             test('treats mixed private and public export maps as export maps', async function () {
@@ -231,86 +217,29 @@ suite('published artifact smoke gate', function () {
                 assertNoSmokeProbe(context);
             });
 
-            test('skips invalid export fields', async function () {
-                const invalidExportBundle = bundle({
-                    exportsField: null as unknown as VersionedBundleWithManifest['exportsField']
-                });
-                const context = createContext();
-
-                await verify(context.gate, invalidExportBundle);
-
-                assert.deepStrictEqual(
-                    [ context.createTemporaryFolder.callCount, context.runImportProbe.callCount ],
-                    [ 0, 0 ]
-                );
+            test('skips invalid export fields', function () {
+                assert.deepStrictEqual(runtimeExportsFromExportsField('package-a', null), []);
             });
         });
 
         suite('executables', function () {
-            test('accepts string bin targets and ignores non-string bin map values', async function () {
-                const stringExecutableBundle = bundle({
+            test('marks each published bin target executable', async function () {
+                const targetBundle = bundle({
                     contents: [ resource('index.js'), resource('cli.js') ],
-                    executableField: './cli.js'
-                });
-                const objectExecutableBundle = bundle({
-                    contents: [ resource('index.js'), resource('cli.js') ],
-                    executableField: {
-                        'package-a': './cli.js',
-                        ignored: false
-                    } as unknown as VersionedBundleWithManifest['executableField']
+                    executableField: { 'package-a': './cli.js' }
                 });
                 const context = createContext();
 
-                await verify(context.gate, stringExecutableBundle);
-                await verify(context.gate, objectExecutableBundle);
+                await verify(context.gate, targetBundle);
 
                 assert.deepStrictEqual([
                     context.setExecutable.getCall(0).args[0],
                     context.setExecutable.getCall(0).args[1],
-                    context.setExecutable.getCall(1).args[0],
-                    context.setExecutable.getCall(1).args[1],
                     context.setExecutable.callCount
                 ], [
                     path.join(temporaryFolderPath, 'node_modules', 'package-a', 'cli.js'),
                     true,
-                    path.join(temporaryFolderPath, 'node_modules', 'package-a', 'cli.js'),
-                    true,
-                    2
-                ]);
-            });
-
-            test('skips invalid bin fields', async function () {
-                const invalidExecutableBundle = bundle({
-                    exportsField: false as unknown as VersionedBundleWithManifest['exportsField'],
-                    executableField: false as unknown as VersionedBundleWithManifest['executableField']
-                });
-                const invalidExecutableArrayBundle = bundle({
-                    exportsField: false as unknown as VersionedBundleWithManifest['exportsField'],
-                    executableField: [ './cli.js' ] as unknown as VersionedBundleWithManifest['executableField']
-                });
-                const context = createContext();
-
-                await verify(context.gate, invalidExecutableBundle);
-                await verify(context.gate, invalidExecutableArrayBundle);
-
-                assert.deepStrictEqual(
-                    [
-                        context.createTemporaryFolder.callCount,
-                        context.runImportProbe.callCount,
-                        context.setExecutable.callCount
-                    ],
-                    [ 0, 0, 0 ]
-                );
-            });
-
-            test('reports missing string bin targets', async function () {
-                const targetBundle = bundle({
-                    executableField: './missing-cli.js'
-                });
-                const context = createContext();
-
-                await assertVerifyRejectsWithMessages(context, targetBundle, [
-                    'bin "package-a" points to missing artifact target "missing-cli.js"'
+                    1
                 ]);
             });
         });
@@ -390,5 +319,10 @@ suite('published artifact smoke gate', function () {
 
     test('ignores null and numeric runtime export values', function () {
         assert.deepStrictEqual(runtimeExportsFromExportsField('package-a', { './null': null, './number': 42 }), []);
+    });
+
+    test('ignores runtime export values with a non-plain prototype', function () {
+        const conditionalExport = Object.assign(new URL('https://example.com'), { import: './index.js' });
+        assert.deepStrictEqual(runtimeExportsFromExportsField('package-a', { '.': conditionalExport }), []);
     });
 });

@@ -4,7 +4,9 @@ import { createPackageReleaseDiff } from '../../test-libraries/release-diff-fixt
 import type { ReleaseDiffDocument } from '../release-diff/release-diff-document.ts';
 import { renderFailureOnlyTerminalReleaseDiff, renderTerminalReleaseDiff } from './terminal-release-diff-renderer.ts';
 
-function document(overrides: Partial<ReleaseDiffDocument> = {}): ReleaseDiffDocument {
+type SuccessfulReleaseDiff = Extract<ReleaseDiffDocument, { readonly resultType: 'success'; }>;
+
+function document(overrides: Partial<SuccessfulReleaseDiff> = {}): SuccessfulReleaseDiff {
     return {
         title: 'Packtory release diff',
         modeLabel: 'vs registry latest',
@@ -101,15 +103,19 @@ suite('terminal-release-diff-renderer', function () {
     });
 
     test('renderTerminalReleaseDiff includes an Issues section header followed by each issue prefixed with "- "', function () {
-        const output = renderTerminalReleaseDiff(document({ issues: [ 'first issue', 'second issue' ] }), {
-            color: false
-        });
+        const output = renderTerminalReleaseDiff(
+            { ...document(), resultType: 'partial', issues: [ 'first issue', 'second issue' ] },
+            { color: false }
+        );
 
         assert.match(output, /Issues\n- first issue\n- second issue/u);
     });
 
     test('renderTerminalReleaseDiff joins document sections with a blank line separator and ends with a newline', function () {
-        const output = renderTerminalReleaseDiff(document({ issues: [ 'the issue' ] }), { color: false });
+        const output = renderTerminalReleaseDiff(
+            { ...document(), resultType: 'partial', issues: [ 'the issue' ] },
+            { color: false }
+        );
         assert.match(output, /\[vs registry latest\]\n\n0 package/u);
         assert.match(output, /0 modified\n\nIssues/u);
         assert.ok(output.endsWith('\n'));
@@ -136,7 +142,7 @@ suite('terminal-release-diff-renderer', function () {
 
     test('renderFailureOnlyTerminalReleaseDiff joins each header line with a single newline and ends with a newline', function () {
         const output = renderFailureOnlyTerminalReleaseDiff(
-            document({ resultType: 'configuration', issues: [ 'invalid config' ] }),
+            { ...document(), previewable: false, resultType: 'configuration', issues: [ 'invalid config' ] },
             { color: false }
         );
 

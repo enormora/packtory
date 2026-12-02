@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import { Result } from 'true-myth';
+import type { PublishedPackageManifest } from '../published-package/published-package.ts';
 import { vendorMaterializerFailureType } from '../vendor-materializer/vendor-materializer.ts';
 import { createFakeFileManager } from '../test-libraries/fake-file-manager.ts';
 import {
@@ -12,13 +13,14 @@ import {
     createTransitiveBundleClosureScenario,
     expectError,
     makeResolvedPackage,
+    packBundle,
     packEmitterInput,
     packEmitterOutputPaths,
     runVendorAndExpectExtraFiles,
     sortedFilePaths,
     validatedConfiguration,
     type CreatedDependencies,
-    type FakeVersionedBundle,
+    validatedWithPackages,
     type PackEmitterInput
 } from '../test-libraries/packtory-pack-test-support.ts';
 import { createRunPackAllValidated, createRunPackValidated } from './packtory-pack.ts';
@@ -33,23 +35,11 @@ async function runVendoredPackage(fixture: CreatedDependencies): ReturnType<Retu
     );
 }
 
-async function runVendoredPackageWithManifest(content: string): Promise<{
+async function runVendoredPackageWithManifest(manifest: PublishedPackageManifest): Promise<{
     readonly fixture: CreatedDependencies;
     readonly result: Awaited<ReturnType<ReturnType<typeof createRunPackValidated>>>;
 }> {
-    const fixture = createDependencies({
-        versionedBundle: {
-            name: 'package-a',
-            version: '0.0.0',
-            manifestFile: {
-                content,
-                isExecutable: false,
-                filePath: 'package.json'
-            },
-            contents: [],
-            peerDependencies: {}
-        }
-    });
+    const fixture = createDependencies({ versionedBundle: packBundle(manifest) });
     return { fixture, result: await runVendoredPackage(fixture) };
 }
 
@@ -68,16 +58,6 @@ function createReadableOutputDependencies(): CreatedDependencies {
             simulatedCheckReadabilityResponses: [ { value: { isReadable: true } } ]
         })
     });
-}
-
-function validatedWithPackages(packageNames: readonly string[]): typeof validatedConfiguration {
-    return {
-        packtoryConfiguration: {
-            packages: packageNames.map(function (name) {
-                return { name };
-            })
-        }
-    } as unknown as typeof validatedConfiguration;
 }
 
 const batchFolderOptions = { outputPath: '/out', version: '1.2.3', vendorDependencies: false } as const;
@@ -413,13 +393,7 @@ suite('packtory-pack', function () {
         });
 
         test('silently skips bundle dependencies whose names are not present in the resolved package list', async function () {
-            const versionedBundle: FakeVersionedBundle = {
-                name: 'package-a',
-                version: '0.0.0',
-                manifestFile: { content: '{}', isExecutable: false, filePath: 'package.json' },
-                contents: [],
-                peerDependencies: {}
-            };
+            const versionedBundle = packBundle({ name: 'package-a', version: '0.0.0' });
             const addVersion = fake.returns(versionedBundle);
             const packEmitterPack = fake.resolves(undefined);
             const target = makeResolvedPackage({ bundleDependencyNames: [ 'missing' ] });
@@ -431,33 +405,28 @@ suite('packtory-pack', function () {
         });
 
         test('preserves vendored peers and export order while stripping runtime dependencies', async function () {
-            const { fixture, result } = await runVendoredPackageWithManifest(JSON.stringify({
+            const { fixture, result } = await runVendoredPackageWithManifest({
                 name: 'package-a',
+                version: '0.0.0',
                 dependencies: { left: '1.0.0' },
                 peerDependencies: { right: '1.0.0' },
                 exports: [ './z.js', './a.js' ],
-                imports: [ '#z', '#a' ],
+                imports: { '#entry': [ './z.js', './a.js' ] },
                 keywords: [ 'z', 'a' ]
-            }));
+            });
 
             assert.deepStrictEqual(result.isOk ? result.value : 'errored', undefined);
             assert.deepStrictEqual(
                 JSON.parse(packEmitterInput(fixture.fakes.packEmitterPack).bundle.manifestFile.content),
                 {
                     exports: [ './z.js', './a.js' ],
-                    imports: [ '#z', '#a' ],
+                    imports: { '#entry': [ './z.js', './a.js' ] },
                     keywords: [ 'a', 'z' ],
                     name: 'package-a',
+                    version: '0.0.0',
                     peerDependencies: { right: '1.0.0' }
                 }
             );
-        });
-
-        test('keeps the original vendored manifest when it is not a JSON object', async function () {
-            const { fixture, result } = await runVendoredPackageWithManifest('[]');
-
-            assert.deepStrictEqual(result.isOk ? result.value : 'errored', undefined);
-            assert.strictEqual(packEmitterInput(fixture.fakes.packEmitterPack).bundle.manifestFile.content, '[]');
         });
 
         test('returns a peer-dependencies-unsatisfied failure listing only the peers that are missing from the closure', async function () {

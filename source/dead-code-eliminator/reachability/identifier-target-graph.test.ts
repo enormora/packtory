@@ -4,7 +4,6 @@ import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { createExportGraph, type ExportGraph } from '../exports/export-graph.ts';
-import { classifySideEffects } from '../../test-libraries/side-effect-classifier-test-support.ts';
 import { buildDeclarationNodeIndex } from './binding-identifier.ts';
 import { collectIdentifierTargets } from './identifier-target-collector.ts';
 
@@ -12,7 +11,6 @@ function emptyGraph(): ExportGraph {
     return createExportGraph({
         files: [],
         publicPaths: new Set(),
-        classifySideEffects,
         observedBindings: undefined
     });
 }

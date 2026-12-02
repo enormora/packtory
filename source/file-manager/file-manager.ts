@@ -1,6 +1,5 @@
 import fileSystem from 'node:fs';
 import path from 'node:path';
-import type { TransferableFileDescription } from './file-description.ts';
 import { isExecutableFileMode } from './permissions.ts';
 
 export type FileManagerDependencies = {
@@ -11,11 +10,23 @@ type FileOrFolderReadability = {
     readonly isReadable: boolean;
 };
 
-type DirectoryEntry = {
-    readonly name: string;
-    readonly isDirectory: boolean;
+type DirectoryEntryKind = {
+    readonly isDirectory: true;
+    readonly isSymbolicLink: false;
+};
+
+type NonDirectoryEntryKind = {
+    readonly isDirectory: false;
     readonly isSymbolicLink: boolean;
 };
+
+export type DirectoryEntry = { readonly name: string; } & (DirectoryEntryKind | NonDirectoryEntryKind);
+
+function describeDirectoryEntry(name: string, isDirectory: boolean, isSymbolicLink: boolean): DirectoryEntry {
+    return isDirectory
+        ? { name, isDirectory: true, isSymbolicLink: false }
+        : { name, isDirectory: false, isSymbolicLink };
+}
 
 type DirectoryStatus = {
     readonly exists: false;
@@ -39,10 +50,6 @@ export type FileManager = {
     copyDirectory: (from: string, to: string) => Promise<void>;
     listDirectoryEntries: (directoryPath: string) => Promise<readonly DirectoryEntry[]>;
     getRealPath: (filePath: string) => Promise<string>;
-    getTransferableFileDescriptionFromPath: (
-        inputFilePath: string,
-        targetFilePath: string
-    ) => Promise<TransferableFileDescription>;
 };
 
 const executableFileMode = 0o755;
@@ -143,17 +150,6 @@ export function createFileManager(dependencies: FileManagerDependencies): FileMa
 
         readFileBytes,
 
-        async getTransferableFileDescriptionFromPath(inputFilePath, targetFilePath) {
-            const mode = await getFileMode(inputFilePath);
-
-            return {
-                inputFilePath,
-                targetFilePath,
-                content: await readFile(inputFilePath),
-                isExecutable: isExecutableFileMode(mode)
-            };
-        },
-
         async copyFile(from, to) {
             const content = await readFile(from);
             await writeFile(to, content);
@@ -176,11 +172,7 @@ export function createFileManager(dependencies: FileManagerDependencies): FileMa
         async listDirectoryEntries(directoryPath) {
             const entries = await hostFileSystem.readdir(directoryPath, { withFileTypes: true });
             return entries.map(function (entry) {
-                return {
-                    name: entry.name,
-                    isDirectory: entry.isDirectory(),
-                    isSymbolicLink: entry.isSymbolicLink()
-                };
+                return describeDirectoryEntry(entry.name, entry.isDirectory(), entry.isSymbolicLink());
             });
         },
 

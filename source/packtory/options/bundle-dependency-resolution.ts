@@ -1,74 +1,135 @@
-import {
-    getBundledDependencies,
-    type PackageConfiguration,
-    type PackageConfigurationsByName
-} from '../../configuration/configuration.ts';
-import { packageNameMap } from '../../common/package-name-map.ts';
+import type { PackageForBuild } from '../../configuration/configuration.ts';
+import type {
+    PackageDependencyPlan,
+    PackageDependencySource,
+    PackageDependencyTopology,
+    PackageWithPlan
+} from '../../configuration/package-graph-builder.ts';
+import { mapDependencyGenerations, type NonEmptyDependencyGenerations } from '../../directed-graph/graph.ts';
 
-function dependencyNamesToBundles<TBundle extends { readonly name: string; }>(
-    dependencyNames: readonly string[],
-    bundlesByName: ReadonlyMap<string, TBundle>
-): readonly TBundle[] {
-    return dependencyNames.map(function (dependencyName) {
-        const matchingBundle = bundlesByName.get(dependencyName);
-        if (matchingBundle === undefined) {
-            throw new Error(`Dependent bundle "${dependencyName}" not found`);
-        }
-        return matchingBundle;
-    });
-}
-
-type ResolvedBundleDependencies<TBundle extends { readonly name: string; }> = {
+export type ResolvedBundleDependencies<TBundle> = {
     readonly bundleDependencies: readonly TBundle[];
     readonly bundlePeerDependencies: readonly TBundle[];
 };
 
-function packageConfigurationByName(
-    packageName: string,
-    packageConfigurations: PackageConfigurationsByName
-): PackageConfiguration {
-    const packageConfiguration = packageConfigurations[packageName];
-    if (packageConfiguration === undefined) {
-        throw new Error(`Config for package "${packageName}" is missing`);
+export type CompletedBundleDependencies<TBundle> = ResolvedBundleDependencies<TBundle> & {
+    readonly bundleDependencyClosure: readonly TBundle[];
+};
+
+type ReceiveDependency<TBundle> = (bundle: TBundle) => void;
+type DirectDependencyGroup = keyof ResolvedBundleDependencies<unknown>;
+type DependencyGroup = DirectDependencyGroup | 'bundleDependencyClosureNames';
+type BindDependencyGroup<TBundle, TGroup extends DependencyGroup = DependencyGroup> = (
+    group: TGroup
+) => () => readonly TBundle[];
+
+type BindDependencyGroups<TBundle, TDependencies> = (
+    bindGroup: BindDependencyGroup<TBundle>
+) => () => TDependencies;
+
+export type ScheduledEntry<TEntry, TBundle, TDependencies> = {
+    readonly entry: TEntry;
+    readonly packagePlan: PackageDependencyPlan;
+    readonly completedDependencies: () => TDependencies;
+    readonly complete: (bundle: TBundle) => void;
+};
+
+function bindDependencyGroup<TBundle>(
+    sources: readonly PackageDependencySource[],
+    receiversFor: (source: PackageDependencySource) => ReceiveDependency<TBundle>[]
+): () => readonly TBundle[] {
+    const completed: Record<number, TBundle> = {};
+    for (const [ index, source ] of sources.entries()) {
+        receiversFor(source).push(function (bundle) {
+            completed[index] = bundle;
+        });
     }
-    return packageConfiguration;
-}
-
-export function resolveBundleDependencies<TBundle extends { readonly name: string; }>(
-    packageConfiguration: PackageConfiguration,
-    existingBundles: readonly TBundle[]
-): ResolvedBundleDependencies<TBundle> {
-    const bundlesByName = packageNameMap(existingBundles);
-
-    return {
-        bundleDependencies: dependencyNamesToBundles(packageConfiguration.bundleDependencies ?? [], bundlesByName),
-        bundlePeerDependencies: dependencyNamesToBundles(
-            packageConfiguration.bundlePeerDependencies ?? [],
-            bundlesByName
-        )
+    return function () {
+        return Object.values(completed);
     };
 }
 
-function collectBundleDependencyClosureNames(
-    packageName: string,
-    packageConfigurations: PackageConfigurationsByName
-): readonly string[] {
-    const dependencyNames = new Set([ packageName ]);
-    dependencyNames.forEach(function (currentPackageName) {
-        const packageConfiguration = packageConfigurationByName(currentPackageName, packageConfigurations);
-        for (const dependencyName of getBundledDependencies(packageConfiguration)) {
-            dependencyNames.add(dependencyName);
-        }
-    });
-    dependencyNames.delete(packageName);
-    return Array.from(dependencyNames);
+function bindDirectDependencyGroups<TBundle>(
+    bindGroup: BindDependencyGroup<TBundle, DirectDependencyGroup>
+): () => ResolvedBundleDependencies<TBundle> {
+    const direct = bindGroup('bundleDependencies');
+    const peers = bindGroup('bundlePeerDependencies');
+    return function () {
+        return { bundleDependencies: direct(), bundlePeerDependencies: peers() };
+    };
 }
 
-export function resolveBundleDependencyClosure<TBundle extends { readonly name: string; }>(
-    packageConfiguration: PackageConfiguration,
-    packageConfigurations: PackageConfigurationsByName,
-    existingBundles: readonly TBundle[]
-): readonly TBundle[] {
-    const dependencyNames = collectBundleDependencyClosureNames(packageConfiguration.name, packageConfigurations);
-    return dependencyNamesToBundles(dependencyNames, packageNameMap(existingBundles));
+function bindCompletedDependencyGroups<TBundle>(
+    bindGroup: BindDependencyGroup<TBundle>
+): () => CompletedBundleDependencies<TBundle> {
+    const directDependencies = bindDirectDependencyGroups(bindGroup);
+    const closure = bindGroup('bundleDependencyClosureNames');
+    return function () {
+        return { ...directDependencies(), bundleDependencyClosure: closure() };
+    };
+}
+
+function bindKnownSchedule<TRow extends PackageWithPlan, TEntry, TBundle, TDependencies>(
+    generations: NonEmptyDependencyGenerations<TRow>,
+    selectEntry: (row: TRow) => TEntry,
+    bindGroups: BindDependencyGroups<TBundle, TDependencies>
+): NonEmptyDependencyGenerations<ScheduledEntry<TEntry, TBundle, TDependencies>> {
+    const receiversBySource = new Map<PackageDependencySource, ReceiveDependency<TBundle>[]>();
+    function receiversFor(source: PackageDependencySource): ReceiveDependency<TBundle>[] {
+        const known = receiversBySource.get(source);
+        if (known !== undefined) {
+            return known;
+        }
+        const receivers: ReceiveDependency<TBundle>[] = [];
+        receiversBySource.set(source, receivers);
+        return receivers;
+    }
+
+    return mapDependencyGenerations(generations, function (row): ScheduledEntry<TEntry, TBundle, TDependencies> {
+        const { packagePlan } = row;
+        const { source } = packagePlan;
+        const receivers = receiversFor(source);
+        const completedDependencies = bindGroups(function (group) {
+            return bindDependencyGroup(packagePlan[group], receiversFor);
+        });
+        return {
+            entry: selectEntry(row),
+            packagePlan,
+            completedDependencies,
+            complete(bundle) {
+                for (const receive of receivers) {
+                    receive(bundle);
+                }
+            }
+        };
+    });
+}
+
+export function bindValidatedDirectSchedule<TBundle>(
+    topology: PackageDependencyTopology
+): NonEmptyDependencyGenerations<ScheduledEntry<PackageForBuild, TBundle, ResolvedBundleDependencies<TBundle>>> {
+    return bindKnownSchedule<
+        PackageWithPlan,
+        PackageForBuild,
+        TBundle,
+        ResolvedBundleDependencies<TBundle>
+    >(
+        topology.generations,
+        function (planned) {
+            return planned.packagePlan.packageConfiguration;
+        },
+        bindDirectDependencyGroups
+    );
+}
+
+export function bindPublicationDependencySchedule<TEntry extends PackageWithPlan, TBundle>(
+    generations: NonEmptyDependencyGenerations<TEntry>
+): NonEmptyDependencyGenerations<ScheduledEntry<TEntry, TBundle, CompletedBundleDependencies<TBundle>>> {
+    return bindKnownSchedule<TEntry, TEntry, TBundle, CompletedBundleDependencies<TBundle>>(
+        generations,
+        function (entry) {
+            return entry;
+        },
+        bindCompletedDependencyGroups
+    );
 }

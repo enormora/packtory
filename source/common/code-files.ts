@@ -1,4 +1,8 @@
-export function isCodeFile(targetFilePath: string): boolean {
+type CodeFileExtension = `${'' | 'c' | 'm'}${'j' | 't'}s${'' | 'x'}`;
+
+export type CodeFilePath = `${string}.${CodeFileExtension}`;
+
+export function isCodeFile(targetFilePath: string): targetFilePath is CodeFilePath {
     return /\.[cm]?[jt]sx?$/u.test(targetFilePath);
 }
 

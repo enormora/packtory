@@ -1,17 +1,16 @@
-import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
-import { summarizePackageSurface } from '../package-surface/package-surface-index.ts';
+import type { ManifestSurface } from '../package-surface/manifest-surface.ts';
 import type { RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
 
-type RepresentativeRootBundle = Pick<AnalyzedBundle, 'name' | 'roots' | 'surface'>;
-
-export function resolveRepresentativeRoot(bundle: RepresentativeRootBundle): RootFileDescription | undefined {
-    const { representativeRootIdentifier } = summarizePackageSurface(bundle);
-    if (representativeRootIdentifier === undefined) {
+export function resolveRepresentativeRoot(
+    surface: ManifestSurface<RootFileDescription>
+): RootFileDescription | undefined {
+    if (surface.mode === 'files') {
         return undefined;
     }
-    const root = bundle.roots[representativeRootIdentifier];
-    if (root === undefined) {
-        throw new Error(`Package "${bundle.name}" references unknown root "${representativeRootIdentifier}"`);
+    if (surface.mode === 'implicit') {
+        return surface.defaultRoot;
     }
-    return root;
+
+    const [ representative ] = surface.modules ?? surface.executables;
+    return representative.root;
 }

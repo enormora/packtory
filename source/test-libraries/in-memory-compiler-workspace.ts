@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { InMemoryFileSystemHost } from 'ts-morph';
-import type { FileManager } from '../file-manager/file-manager.ts';
+import type { DirectoryEntry, FileManager } from '../file-manager/file-manager.ts';
 import { type CompilerWorkspace, createCompilerWorkspace } from './compiler-workspace.ts';
 
 import { createFakeFileManager } from './fake-file-manager.ts';
@@ -33,12 +33,11 @@ function createWorkspaceFileManager(host: InMemoryFileSystemHost): FileManager {
         },
         async listDirectoryEntries(folder) {
             // eslint-disable-next-line node/no-sync -- This ts-morph host reads only in-memory entries.
-            return host.readDirSync(folder).map(function (entry) {
-                return {
-                    name: path.basename(entry.name),
-                    isDirectory: entry.isDirectory,
-                    isSymbolicLink: entry.isSymlink
-                };
+            return host.readDirSync(folder).map(function (entry): DirectoryEntry {
+                const name = path.basename(entry.name);
+                return entry.isDirectory
+                    ? { name, isDirectory: true, isSymbolicLink: false }
+                    : { name, isDirectory: false, isSymbolicLink: entry.isSymlink };
             });
         }
     };

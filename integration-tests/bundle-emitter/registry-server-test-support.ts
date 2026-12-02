@@ -1,6 +1,27 @@
 import assert from 'node:assert';
 import { once } from 'node:events';
 import { createServer, type RequestListener } from 'node:http';
+import npmFetch from 'npm-registry-fetch';
+import { createRegistryClient, type RegistryClient } from '../../source/bundle-emitter/registry/registry-client.ts';
+import { createClock } from '../../source/common/clock.ts';
+
+export function createReadOnlyRegistryClient(): RegistryClient {
+    return createRegistryClient({
+        npmFetch: {
+            async javaScriptObjectNotation(address, options) {
+                return npmFetch.json(address, options);
+            }
+        },
+        fetch,
+        async publish() {
+            throw new Error('Publishing is outside this test');
+        },
+        async resolveIdentifierToken() {
+            throw new Error('OIDC is outside this test');
+        },
+        clock: createClock()
+    });
+}
 
 export async function withRegistryServer(
     handleRequest: RequestListener,

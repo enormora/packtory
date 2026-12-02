@@ -1,4 +1,4 @@
-import type { Except } from 'type-fest';
+import type { Except, UnionToIntersection } from 'type-fest';
 import { flag, positional, string } from 'cmd-ts';
 import { defineCommand, defineCommandGroup } from '../command-definition.ts';
 import { runPackageDependenciesHandler } from './package-dependencies-handler.ts';
@@ -7,11 +7,23 @@ import { runPackageSideEffectsHandler } from './package-side-effects-handler.ts'
 import { runPackageSymbolsHandler } from './package-symbols-handler.ts';
 import { runReleaseDiffHandler } from './release-diff-handler.ts';
 
-type InspectionCommandsDependencies = Except<PackageFilesHandlerDependencies, 'flags'> & {
+type InspectionHandlers = readonly [
+    typeof runPackageDependenciesHandler,
+    typeof runPackageFilesHandler,
+    typeof runPackageSideEffectsHandler,
+    typeof runPackageSymbolsHandler,
+    typeof runReleaseDiffHandler
+];
+
+type InspectionPacktory = UnionToIntersection<Parameters<InspectionHandlers[number]>[0]['packtory']>;
+
+type InspectionCommandsDependencies = Except<PackageFilesHandlerDependencies, 'flags' | 'packtory'> & {
+    readonly packtory: InspectionPacktory;
     readonly getTraceEnabled: () => boolean;
     readonly recordExitCode: (exitCode: number) => void;
     readonly pageOutput: (content: string) => Promise<void>;
 };
+type PackageInspectionInput = InspectionCommandsDependencies & Pick<PackageFilesHandlerDependencies, 'flags'>;
 type PackageArguments = { readonly packageName: ReturnType<typeof positional<typeof string>>; };
 type PackageValues = { readonly packageName: string; };
 type PackageCommand = Readonly<
@@ -39,7 +51,7 @@ export function createInspectionCommands(
     function packageInspectionCommand(
         name: string,
         description: string,
-        inspect: (input: PackageFilesHandlerDependencies) => Promise<number>
+        inspect: (input: PackageInspectionInput) => Promise<number>
     ): PackageCommand {
         return defineCommand({
             name,

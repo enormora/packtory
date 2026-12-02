@@ -5,7 +5,7 @@ import type {
     NpmOpenIdentityConnectPublishAuthentication,
     RegistrySettings
 } from '../../configuration/registry-settings.ts';
-import { publishedToRegistry, stagedForApproval, type PublicationOutcome } from '../publication-outcome.ts';
+import { publishedToRegistry, stagedForApproval, type RegistryPublicationOutcome } from '../publication-outcome.ts';
 import { createOpenIdentityConnectTokenExchanger } from './open-identity-connect-token-exchange.ts';
 import {
     fetchLatestPackageReleaseMetadata,
@@ -18,13 +18,14 @@ import {
     type PackageVersionReleaseMetadata
 } from './package-metadata-fetcher.ts';
 import { buildPublishOptionsForPublishSettings, remapPublishError } from './publish-settings-bridge.ts';
+import type { RegistryAddressOptions } from './registry-authentication-configuration.ts';
 import { fetchPackageTarball, type TarballFetcher } from './package-tarball-fetcher.ts';
 
 type PublishManifest = Readonly<Record<string, unknown>> & {
     readonly name: string;
     readonly version: string;
 };
-type PublishLibraryOptions = Readonly<Record<string, unknown>>;
+type PublishLibraryOptions = Readonly<Record<string, unknown>> & RegistryAddressOptions;
 type PublishOptionsForLibrary = PublishLibraryOptions & {
     readonly stage?: boolean;
 };
@@ -61,7 +62,7 @@ export type RegistryClient = {
     ) => Promise<Maybe<PackageVersionReleaseMetadata>>;
     fetchLatestVersion: (packageName: string, configuration: RegistrySettings) => Promise<Maybe<PackageVersionDetails>>;
     fetchStagedVersions: (packageName: string, configuration: RegistrySettings) => Promise<readonly string[]>;
-    publishPackage: (...publishArguments: PublishPackageArguments) => Promise<PublicationOutcome>;
+    publishPackage: (...publishArguments: PublishPackageArguments) => Promise<RegistryPublicationOutcome>;
     readonly fetchTarball: TarballFetcher;
 };
 
@@ -85,20 +86,20 @@ function readStageIdentifier(response: unknown): string {
     return response.stageId;
 }
 
-async function readPublishedPublicationOutcome(publishPromise: PublishPromise): Promise<PublicationOutcome> {
+async function readPublishedPublicationOutcome(publishPromise: PublishPromise): Promise<RegistryPublicationOutcome> {
     await publishPromise;
     return publishedToRegistry;
 }
 
-async function readStagedPublicationOutcome(publishPromise: PublishPromise): Promise<PublicationOutcome> {
+async function readStagedPublicationOutcome(publishPromise: PublishPromise): Promise<RegistryPublicationOutcome> {
     return stagedForApproval(readStageIdentifier(await publishPromise));
 }
 
 async function readPublicationOutcome(
     publishPromise: PublishPromise,
-    readOutcome: (publishPromise: PublishPromise) => Promise<PublicationOutcome>,
+    readOutcome: (publishPromise: PublishPromise) => Promise<RegistryPublicationOutcome>,
     publishSettings: PublishSettings
-): Promise<PublicationOutcome> {
+): Promise<RegistryPublicationOutcome> {
     try {
         return await readOutcome(publishPromise);
     } catch (error: unknown) {

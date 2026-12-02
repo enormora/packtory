@@ -20,10 +20,10 @@ suite('workspace comparison', function () {
             { ...empty, dependencies: { changed: '4' }, peerDependencies: { moved: '2' } }
         );
         assert.deepStrictEqual(rows, [
-            { label: 'dependencies: changed', before: '3', after: '4' },
-            { label: 'dependencies: moved', before: '2', after: 'absent' },
-            { label: 'dependencies: removed', before: '1', after: 'absent' },
-            { label: 'peerDependencies: moved', before: 'absent', after: '2' }
+            { label: 'dependencies: changed', before: '3', after: '4', status: 'changed' },
+            { label: 'dependencies: moved', before: '2', after: 'absent', status: 'changed' },
+            { label: 'dependencies: removed', before: '1', after: 'absent', status: 'changed' },
+            { label: 'peerDependencies: moved', before: 'absent', after: '2', status: 'changed' }
         ]);
     });
 
@@ -43,7 +43,7 @@ suite('workspace comparison', function () {
     test('preserves unchanged rows for the all-files view', function () {
         const snapshot = { ...empty, dependencies: { retained: '^1.0.0' } };
         assert.deepStrictEqual(compareWorkspace(snapshot, snapshot), [
-            { label: 'dependencies: retained', before: '^1.0.0', after: '^1.0.0' }
+            { label: 'dependencies: retained', before: '^1.0.0', after: '^1.0.0', status: 'unchanged' }
         ]);
     });
 });

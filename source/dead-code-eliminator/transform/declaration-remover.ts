@@ -1,5 +1,5 @@
 import type { SourceFile } from 'ts-morph';
-import { buildTextTransformMap, type PositionAtom } from '../../source-transformation/text-edits.ts';
+import { buildTextTransformMap, type TextTransformMap } from '../../source-transformation/text-edits.ts';
 import {
     processStatements,
     repairImportDeclarations,
@@ -9,21 +9,12 @@ import {
 import { removeUnusedExports } from './export-removal.ts';
 import { removeRedundantEmptyStatements } from './empty-statements.ts';
 
-export type RemovalResult = {
-    readonly mutated: boolean;
-    readonly atoms: readonly PositionAtom[];
-};
-
-export function applyRemovalPlan(sourceFile: SourceFile, plan: RemovalPlan): RemovalResult {
+export function applyRemovalPlan(sourceFile: SourceFile, plan: RemovalPlan): TextTransformMap {
     const originalCode = sourceFile.getFullText();
     const wasModule = hasModuleSyntax(sourceFile);
     removeUnusedExports(sourceFile, plan);
     processStatements(sourceFile, plan);
     repairImportDeclarations(sourceFile, plan, wasModule);
     removeRedundantEmptyStatements(sourceFile);
-    const transformedCode = sourceFile.getFullText();
-    return {
-        mutated: transformedCode !== originalCode,
-        atoms: buildTextTransformMap(originalCode, transformedCode).atoms
-    };
+    return buildTextTransformMap(originalCode, sourceFile.getFullText());
 }

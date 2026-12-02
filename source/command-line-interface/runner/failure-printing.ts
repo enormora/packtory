@@ -1,19 +1,14 @@
 import { match } from 'ts-pattern';
 import { bold, dim, green, red } from 'yoctocolors';
 import type { PublicationOutcome } from '../../bundle-emitter/publication-outcome.ts';
-import {
-    checksErrorType,
-    configurationErrorType,
-    partialFailureType,
-    type PublishFailure
-} from '../../packtory/packtory-results.ts';
-import type { BuildAndPublishResult } from '../../packtory/package-processor.ts';
-import type { PartialError } from '../../packtory/scheduler.ts';
+import { configurationErrorType, partialFailureType, type PartialError } from '../../packtory/operation-failures.ts';
+import { checksErrorType, type PublishFailure } from '../../packtory/packtory-results.ts';
+import type { PublicBuildAndPublishResult } from '../../packtory/package-publication.ts';
 import { getErrorSymbol, getSuccessSymbol, getWarningSymbol } from './runner-symbols.ts';
 import { formatTerminalErrorBullet, formatTerminalErrorTraceBullet } from './terminal-error-chain.ts';
 
-type PublishPartialError = PartialError<BuildAndPublishResult>;
-type StagedResult = BuildAndPublishResult & {
+type PublishPartialError = PartialError<PublicBuildAndPublishResult>;
+type StagedResult = PublicBuildAndPublishResult & {
     readonly publication: Extract<PublicationOutcome, { readonly type: 'staged'; }>;
 };
 type Logger = (message: string) => void;
@@ -46,15 +41,15 @@ function formatStageReceipt(result: StagedResult): string {
     return `- ${result.bundle.name}@${result.bundle.version}: ${result.publication.stageIdentifier}`;
 }
 
-function isStagedResult(result: BuildAndPublishResult): result is StagedResult {
+function isStagedResult(result: PublicBuildAndPublishResult): result is StagedResult {
     return result.publication.type === 'staged';
 }
 
-function selectStagedResults(results: readonly BuildAndPublishResult[]): readonly StagedResult[] {
+function selectStagedResults(results: readonly PublicBuildAndPublishResult[]): readonly StagedResult[] {
     return results.filter(isStagedResult);
 }
 
-function printStagedPackageList(log: Logger, results: readonly BuildAndPublishResult[]): void {
+function printStagedPackageList(log: Logger, results: readonly PublicBuildAndPublishResult[]): void {
     const stagedResults = selectStagedResults(results);
     if (stagedResults.length === 0) {
         return;
@@ -67,7 +62,7 @@ function printIssueSummary(log: Logger, title: string, issues: readonly string[]
     log(`${header}\n\n- ${issues.join('\n- ')}`);
 }
 
-function formatStageSuccessSummary(results: readonly BuildAndPublishResult[]): string {
+function formatStageSuccessSummary(results: readonly PublicBuildAndPublishResult[]): string {
     const stagedResults = selectStagedResults(results);
     if (stagedResults.length === 0) {
         return (
@@ -116,7 +111,7 @@ export function printPublishFailure(log: Logger, error: PublishFailure, stage: b
 
 export function printSuccessSummary(
     log: Logger,
-    results: readonly BuildAndPublishResult[],
+    results: readonly PublicBuildAndPublishResult[],
     flags: PublishSuccessFlags
 ): void {
     if (!flags.stage) {

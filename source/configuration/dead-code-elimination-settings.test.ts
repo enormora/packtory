@@ -10,14 +10,10 @@ suite('dead-code-elimination-settings', function () {
         assert.strictEqual(resolveDeadCodeEliminationSettings(undefined, undefined), undefined);
     });
 
-    test('resolveDeadCodeEliminationSettings() defaults enabled to true when settings exist but do not set it', function () {
-        const packageSettings = {
-            pureImports: [ { from: 'builder-library' } ]
-        } as unknown as Parameters<typeof resolveDeadCodeEliminationSettings>[0];
-
-        assert.deepStrictEqual(resolveDeadCodeEliminationSettings(packageSettings, undefined), {
-            enabled: true,
-            pureImports: [ { from: 'builder-library' } ]
+    test('preserves an explicit disabled setting without a trust list', function () {
+        assert.deepStrictEqual(resolveDeadCodeEliminationSettings({ enabled: false }, undefined), {
+            enabled: false,
+            pureImports: undefined
         });
     });
 

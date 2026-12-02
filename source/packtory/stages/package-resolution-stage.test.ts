@@ -1,21 +1,25 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { PackageConfiguration, PacktoryConfigurationWithoutRegistry } from '../../configuration/configuration.ts';
-import { buildPackageGraph } from '../../configuration/package-graph-builder.ts';
+import { bindFixtureRoots } from '../../test-libraries/bundle-fixtures.ts';
+import type { PackageConfiguration } from '../../configuration/configuration.ts';
 import type { ValidConfigurationWithoutRegistryResult } from '../../configuration/validation.ts';
-import type { LinkedBundle } from '../../linker/linked-bundle.ts';
 import { createProgressBroadcaster } from '../../progress/progress-broadcaster.ts';
+import { validConfigurationWithoutRegistryFixture } from '../../test-libraries/configuration-fixtures.ts';
 import {
-    createIteratingScheduler as iteratingScheduler,
-    type IteratingSchedulerCapture
+    captureSchedulerCalls,
+    createIteratingScheduler as iteratingScheduler
 } from '../../test-libraries/iterating-scheduler.ts';
 import {
-    emptyScheduler,
     failingDependencies,
     stubPackageProcessor,
     stubProgressBroadcaster
 } from '../../test-libraries/orchestrator-stub-fixtures.ts';
-import { resolvePackages } from './package-resolution-stage.ts';
+import { resolvePackages, type LinkedPackage, type PackageResolutionDependencies } from './package-resolution-stage.ts';
+
+type LinkedBundle = LinkedPackage['linkedBundle'];
+type DeclarationPromotions = Parameters<
+    PackageResolutionDependencies['packageProcessor']['resolveAndLinkWithPromotedDeclarationCompanions']
+>[1];
 
 type InputsResolvedPayload = {
     readonly packageName: string;
@@ -38,39 +42,15 @@ function packageConfiguration(name: string): PackageConfiguration {
     };
 }
 
-function configurationWithoutRegistry(
-    packages: readonly PackageConfiguration[]
-): ValidConfigurationWithoutRegistryResult {
-    const packageConfigurations: Readonly<Record<string, PackageConfiguration>> = Object.fromEntries(
-        packages.map(function (entry) {
-            return [ entry.name, entry ];
-        })
-    );
-    const packtoryConfiguration: PacktoryConfigurationWithoutRegistry = {
-        commonPackageSettings: {
-            sourcesFolder: '/source',
-            mainPackageManifest: { type: 'module' },
-            publishSettings: { access: 'public' }
-        },
-        packages
-    };
-
-    return { packageConfigurations, packtoryConfiguration, packageGraph: buildPackageGraph(packageConfigurations) };
-}
-
-function emptyConfiguration(): ValidConfigurationWithoutRegistryResult {
-    return configurationWithoutRegistry([]);
-}
-
 function configurationWithPackage(): ValidConfigurationWithoutRegistryResult {
-    return configurationWithoutRegistry([ packageConfiguration('package-a') ]);
+    return validConfigurationWithoutRegistryFixture({ packages: [ packageConfiguration('package-a') ] });
 }
 
 function linkedBundle(
     name: string,
     substitutedInputFilePathsByPackageName: ReadonlyMap<string, ReadonlySet<string>>
 ): LinkedBundle {
-    return {
+    return bindFixtureRoots({
         name,
         contents: [],
         roots: {
@@ -88,27 +68,12 @@ function linkedBundle(
         substitutedInputFilePathsByPackageName,
         sourceMapTransformsByTargetPath: new Map(),
         externalDependencies: new Map()
-    };
+    });
 }
 
 suite('package-resolution-stage', function () {
-    test('resolvePackages returns Ok with the scheduler result when nothing is scheduled', async function () {
-        const result = await resolvePackages(
-            {
-                packageProcessor: stubPackageProcessor,
-                scheduler: emptyScheduler,
-                progressBroadcaster: stubProgressBroadcaster
-            },
-            emptyConfiguration()
-        );
-
-        assert.strictEqual(result.isOk, true);
-    });
-
     test('resolvePackages forwards scheduler failures unchanged to its caller', async function () {
-        const result = await resolvePackages(failingDependencies('boom'), {
-            ...emptyConfiguration()
-        });
+        const result = await resolvePackages(failingDependencies('boom'), configurationWithPackage());
 
         assert.strictEqual(result.isErr, true);
     });
@@ -145,7 +110,7 @@ suite('package-resolution-stage', function () {
     });
 
     test('resolvePackages asks the scheduler to emit scheduled package events', async function () {
-        const capture: IteratingSchedulerCapture = { events: [] as unknown[], selected: [] as unknown[] };
+        const capture = captureSchedulerCalls();
 
         await resolvePackages(
             {
@@ -159,21 +124,25 @@ suite('package-resolution-stage', function () {
         assert.strictEqual(capture.emitScheduledEvents, true);
     });
 
-    test('resolvePackages reruns resolution with runtime paths from substitution records', async function () {
-        const capture: IteratingSchedulerCapture = { events: [] as unknown[], selected: [] as unknown[] };
+    test('resolvePackages reruns with one ordered candidate list per substituted runtime path', async function () {
+        const capture = captureSchedulerCalls();
         const promotionCalls: {
             readonly packageName: string;
-            readonly inputFilePaths: ReadonlySet<string>;
+            readonly promotions: DeclarationPromotions;
         }[] = [];
         let resolveAndLinkCallCount = 0;
         async function resolveAndLink(options: ResolutionInput): Promise<LinkedBundle> {
             resolveAndLinkCallCount += 1;
-            const substitutions = options.name === 'package-b'
-                ? new Map([ [
+            const substitutions = options.name === 'package-a'
+                ? new Map()
+                : new Map([ [
                     'package-a',
-                    new Set([ '/source/package-a/internal.js', '/source/package-a/internal.d.ts' ])
-                ] ])
-                : new Map();
+                    new Set([
+                        '/source/package-a/internal.js',
+                        '/source/package-a/internal.d.ts',
+                        '/source/package-a/feature.mjs'
+                    ])
+                ] ]);
             return linkedBundle(options.name, substitutions);
         }
 
@@ -182,20 +151,32 @@ suite('package-resolution-stage', function () {
                 packageProcessor: {
                     ...stubPackageProcessor,
                     resolveAndLink,
-                    async resolveAndLinkWithPromotedDeclarationCompanions(options, inputFilePaths) {
-                        promotionCalls.push({ packageName: options.name, inputFilePaths });
+                    async resolveAndLinkWithPromotedDeclarationCompanions(options, promotions) {
+                        promotionCalls.push({ packageName: options.name, promotions });
                         return linkedBundle(options.name, new Map());
                     }
                 },
-                scheduler: iteratingScheduler([ 'package-a', 'package-b' ], capture),
+                scheduler: iteratingScheduler([ 'package-a', 'package-b', 'package-c' ], capture),
                 progressBroadcaster: stubProgressBroadcaster
             },
-            configurationWithoutRegistry([ packageConfiguration('package-a'), packageConfiguration('package-b') ])
+            validConfigurationWithoutRegistryFixture({
+                packages: [
+                    packageConfiguration('package-a'),
+                    packageConfiguration('package-b'),
+                    packageConfiguration('package-c')
+                ]
+            })
         );
 
-        assert.strictEqual(resolveAndLinkCallCount, 3);
+        assert.strictEqual(resolveAndLinkCallCount, 5);
         assert.deepStrictEqual(promotionCalls, [
-            { packageName: 'package-a', inputFilePaths: new Set([ '/source/package-a/internal.js' ]) }
+            {
+                packageName: 'package-a',
+                promotions: [
+                    [ '/source/package-a/internal.d.ts' ],
+                    [ '/source/package-a/feature.d.mts', '/source/package-a/feature.d.ts' ]
+                ]
+            }
         ]);
         assert.strictEqual(capture.emitScheduledEvents, false);
     });
@@ -252,19 +233,17 @@ suite('package-resolution-stage', function () {
     test('resolvePackages does NOT emit inputsResolved when no subscriber is registered', async function () {
         const realBroadcaster = createProgressBroadcaster();
         let emitCount = 0;
-        const trackingBroadcaster = {
+        const trackingBroadcaster: typeof realBroadcaster = {
             observe: realBroadcaster.observe,
             consumer: realBroadcaster.consumer,
             provider: {
-                emit(eventName: string, payload: unknown) {
+                emit(eventName, payload) {
                     if (eventName === 'inputsResolved') {
                         emitCount += 1;
                     }
-                    realBroadcaster.provider.emit(eventName as never, payload as never);
+                    realBroadcaster.provider.emit(eventName, payload);
                 },
-                hasSubscribers(eventName: string) {
-                    return realBroadcaster.provider.hasSubscribers(eventName as never);
-                }
+                hasSubscribers: realBroadcaster.provider.hasSubscribers
             }
         };
 

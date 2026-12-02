@@ -1,41 +1,36 @@
-import { Node as TypeScriptMorphNode, SyntaxKind, type CaseOrDefaultClause, type Statement } from 'ts-morph';
+import { Node as TypeScriptMorphNode, type CaseClause, type CaseOrDefaultClause, type SwitchStatement } from 'ts-morph';
 import { strictlyEqualResults, type AbstractValue } from './abstract-value.ts';
 import { normalCompletion, type Completion, type EvaluationContext } from './evaluation-context.ts';
 
-function clauseMatches(
-    clause: CaseOrDefaultClause,
+function caseMatches(
+    clause: CaseClause,
     discriminant: AbstractValue,
     context: EvaluationContext
 ): boolean | undefined {
-    if (!context.consume()) {
-        return undefined;
-    }
-    if (TypeScriptMorphNode.isDefaultClause(clause)) {
-        return false;
-    }
     const candidate = context.evaluate(clause.getExpression(), context);
     return candidate === undefined ? undefined : strictlyEqualResults(candidate, discriminant);
 }
 
-function selectClause(
+function selectClauses(
     clauses: readonly CaseOrDefaultClause[],
     discriminant: AbstractValue,
     context: EvaluationContext
-): CaseOrDefaultClause | null | undefined {
-    let fallback: CaseOrDefaultClause | null = null;
-    for (const clause of clauses) {
-        const matches = clauseMatches(clause, discriminant, context);
-        if (matches === undefined) {
+): readonly CaseOrDefaultClause[] | undefined {
+    let fallback = clauses.length;
+    for (const [ index, clause ] of clauses.entries()) {
+        if (!context.consume()) {
             return undefined;
         }
-        if (matches) {
-            return clause;
-        }
         if (TypeScriptMorphNode.isDefaultClause(clause)) {
-            fallback = clause;
+            fallback = index;
+        } else {
+            const matches = caseMatches(clause, discriminant, context);
+            if (matches !== false) {
+                return matches === undefined ? undefined : clauses.slice(index);
+            }
         }
     }
-    return fallback;
+    return clauses.slice(fallback);
 }
 
 function executeClause(clause: CaseOrDefaultClause, context: EvaluationContext): Completion | undefined {
@@ -53,11 +48,9 @@ function executeClause(clause: CaseOrDefaultClause, context: EvaluationContext):
 
 function executeSelectedClauses(
     clauses: readonly CaseOrDefaultClause[],
-    selected: CaseOrDefaultClause,
     context: EvaluationContext
 ): Completion | undefined {
-    const remaining = clauses.slice(clauses.indexOf(selected));
-    for (const clause of remaining) {
+    for (const clause of clauses) {
         const completion = executeClause(clause, context);
         if (completion?.type !== 'normal') {
             return completion?.type === 'break' ? normalCompletion : completion;
@@ -66,17 +59,12 @@ function executeSelectedClauses(
     return normalCompletion;
 }
 
-export function evaluateSwitch(statement: Statement, context: EvaluationContext): Completion | undefined {
-    const branch = statement.asKindOrThrow(SyntaxKind.SwitchStatement);
+export function evaluateSwitch(branch: SwitchStatement, context: EvaluationContext): Completion | undefined {
     const discriminant = context.evaluate(branch.getExpression(), context);
     if (discriminant === undefined) {
         return undefined;
     }
     const local = { ...context, locals: context.locals.fork() };
-    const clauses = branch.getClauses();
-    const selected = selectClause(clauses, discriminant, local);
-    if (selected === undefined) {
-        return undefined;
-    }
-    return selected === null ? normalCompletion : executeSelectedClauses(clauses, selected, local);
+    const selected = selectClauses(branch.getClauses(), discriminant, local);
+    return selected === undefined ? undefined : executeSelectedClauses(selected, local);
 }

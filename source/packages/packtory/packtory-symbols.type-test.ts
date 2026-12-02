@@ -19,4 +19,18 @@ describe('inspectPackageSymbols', function () {
         expect<Symbol['line']>().type.toBe<number>();
         expect<Symbol['chain'][number]['consumerPackage']>().type.toBe<string | undefined>();
     });
+
+    test('symbol decisions agree with their reasons and retention chains start at a seed', function () {
+        type Symbol = PackageSymbolInspection['symbols'][number];
+        expect<Extract<Symbol, { readonly decision: 'removed'; }>['reason']>().type.toBe<'unreachable'>();
+        expect<Extract<Symbol, { readonly decision: 'kept'; }>['reason']>().type.toBe<
+            'dead-code-elimination-disabled' | 'reachable'
+        >();
+        type ChainWithoutSeed = readonly [{
+            readonly binding: string;
+            readonly reason: 'identifier-reference';
+            readonly consumerPackage: undefined;
+        }];
+        expect<Symbol['chain']>().type.not.toBeAssignableFrom<ChainWithoutSeed>();
+    });
 });

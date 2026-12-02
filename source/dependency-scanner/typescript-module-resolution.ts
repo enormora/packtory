@@ -5,13 +5,11 @@ type TypescriptModuleFilePathResolution = {
     readonly moduleSpecifier: string;
     readonly containingSourceFile: Readonly<SourceFile>;
     readonly containingFilePath: string;
-    readonly resolutionMode: TypescriptModuleResolutionMode;
 };
 type PackageTypeLookup = {
     readonly filePath: string;
     readonly containingSourceFile: Readonly<SourceFile>;
 };
-type TypescriptModuleResolutionMode = 'runtime' | 'type';
 type PackageSpecifier = {
     readonly packageName: string;
     readonly subpath: string;
@@ -20,14 +18,6 @@ type PackageManifest = {
     readonly type: string | undefined;
     readonly exports: unknown;
     readonly main: string | undefined;
-};
-type RuntimePackageResolution = {
-    readonly filePath: string | undefined;
-    readonly canUseTypeFallback: boolean;
-};
-type RuntimeRelativeResolution = {
-    readonly filePath: string | undefined;
-    readonly canUseTypeFallback: boolean;
 };
 type TargetResolver = (value: unknown) => string | undefined;
 
@@ -55,7 +45,7 @@ function unscopedPackageSpecifierFrom(specifier: string): PackageSpecifier {
 }
 
 function packageSpecifierFrom(specifier: string): PackageSpecifier | undefined {
-    if (isRelativeOrAbsoluteSpecifier(specifier) || specifier.startsWith('#')) {
+    if (specifier.startsWith('#')) {
         return undefined;
     }
     return specifier.startsWith('@') ? scopedPackageSpecifierFrom(specifier) : unscopedPackageSpecifierFrom(specifier);
@@ -224,51 +214,8 @@ function runtimePackageFilePath(
     return target === undefined ? undefined : targetPathInsidePackage(packageRoot, target);
 }
 
-function runtimePackageResolution(
-    moduleSpecifier: string,
-    containingSourceFile: Readonly<SourceFile>,
-    containingFilePath: string
-): RuntimePackageResolution {
-    const specifier = packageSpecifierFrom(moduleSpecifier);
-    if (specifier === undefined) {
-        return { filePath: undefined, canUseTypeFallback: true };
-    }
-    const packageRoot = packageRootPath(specifier, containingSourceFile, containingFilePath);
-    if (packageRoot === undefined) {
-        return { filePath: undefined, canUseTypeFallback: true };
-    }
-    const manifest = readPackageManifest(packageRoot, containingSourceFile);
-    return {
-        filePath: manifest === undefined ? undefined : runtimePackageFilePath(packageRoot, manifest, specifier),
-        canUseTypeFallback: false
-    };
-}
-
-function runtimeRelativeResolution(
-    moduleSpecifier: string,
-    containingSourceFile: Readonly<SourceFile>,
-    containingFilePath: string
-): RuntimeRelativeResolution {
-    if (!isRelativeOrAbsoluteSpecifier(moduleSpecifier)) {
-        return { filePath: undefined, canUseTypeFallback: true };
-    }
-    const resolved = path.resolve(path.dirname(containingFilePath), moduleSpecifier);
-    const candidates = path.extname(resolved) === ''
-        ? [ resolved, `${resolved}.mjs`, `${resolved}.js` ]
-        : [ resolved ];
-    return {
-        filePath: candidates.find(function (candidate) {
-            return hostFileExists(containingSourceFile, candidate);
-        }),
-        canUseTypeFallback: false
-    };
-}
-
-function typeResolution(
-    moduleSpecifier: string,
-    containingSourceFile: Readonly<SourceFile>,
-    containingFilePath: string
-): string | undefined {
+export function resolveTypescriptModuleFilePath(input: TypescriptModuleFilePathResolution): string | undefined {
+    const { moduleSpecifier, containingSourceFile, containingFilePath } = input;
     const project = containingSourceFile.getProject();
     return typeScript
         .resolveModuleName(
@@ -281,32 +228,37 @@ function typeResolution(
         ?.resolvedFileName;
 }
 
-export function resolveTypescriptModuleFilePath(
-    input: TypescriptModuleFilePathResolution
+function runtimePackageResolution(
+    input: TypescriptModuleFilePathResolution,
+    specifier: PackageSpecifier
 ): string | undefined {
-    const { containingSourceFile, containingFilePath, moduleSpecifier, resolutionMode } = input;
-    const resolutionByMode = new Map<string, () => string | undefined>([
-        [ 'type', function () {
-            return typeResolution(moduleSpecifier, containingSourceFile, containingFilePath);
-        } ],
-        [ 'runtime', function () {
-            const relativeResolution = runtimeRelativeResolution(
-                moduleSpecifier,
-                containingSourceFile,
-                containingFilePath
-            );
-            const packageResolution = runtimePackageResolution(
-                moduleSpecifier,
-                containingSourceFile,
-                containingFilePath
-            );
-            return relativeResolution.filePath ??
-                packageResolution.filePath ??
-                (relativeResolution.canUseTypeFallback && packageResolution.canUseTypeFallback
-                    ? typeResolution(moduleSpecifier, containingSourceFile, containingFilePath)
-                    : undefined);
-        } ]
-    ]);
-    const resolve = resolutionByMode.get(resolutionMode);
-    return resolve === undefined ? undefined : resolve();
+    const { containingSourceFile, containingFilePath } = input;
+    const packageRoot = packageRootPath(specifier, containingSourceFile, containingFilePath);
+    if (packageRoot === undefined) {
+        return resolveTypescriptModuleFilePath(input);
+    }
+    const manifest = readPackageManifest(packageRoot, containingSourceFile);
+    return manifest === undefined ? undefined : runtimePackageFilePath(packageRoot, manifest, specifier);
+}
+
+function runtimeRelativeResolution(input: TypescriptModuleFilePathResolution): string | undefined {
+    const { moduleSpecifier, containingSourceFile, containingFilePath } = input;
+    const resolved = path.resolve(path.dirname(containingFilePath), moduleSpecifier);
+    const candidates = path.extname(resolved) === ''
+        ? [ resolved, `${resolved}.mjs`, `${resolved}.js` ]
+        : [ resolved ];
+    return candidates.find(function (candidate) {
+        return hostFileExists(containingSourceFile, candidate);
+    });
+}
+
+export function resolveRuntimeModuleFilePath(input: TypescriptModuleFilePathResolution): string | undefined {
+    const { moduleSpecifier } = input;
+    if (isRelativeOrAbsoluteSpecifier(moduleSpecifier)) {
+        return runtimeRelativeResolution(input);
+    }
+    const packageSpecifier = packageSpecifierFrom(moduleSpecifier);
+    return packageSpecifier === undefined
+        ? resolveTypescriptModuleFilePath(input)
+        : runtimePackageResolution(input, packageSpecifier);
 }

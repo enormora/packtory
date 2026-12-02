@@ -1,8 +1,9 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { bindFixtureRoots } from '../test-libraries/bundle-fixtures.ts';
 import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
-import type { ResolvedBundle } from '../resource-resolver/resolved-bundle.ts';
+import type { ResolvedBundle, RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
 import { createBundleLinker, type BundleLinker } from './linker.ts';
 
 type LinkedBundleResult = Awaited<ReturnType<BundleLinker['linkBundle']>>;
@@ -34,7 +35,7 @@ function testSubstitutionResource(inputFilePath: string): BundleSubstitutionSour
     const targetFilePath = sourceTargetFilePath(inputFilePath);
     return {
         fileDescription: testFileDescription(inputFilePath, targetFilePath, ''),
-        directDependencies: new Set()
+        directDependencies: new Set<string>()
     };
 }
 
@@ -43,7 +44,7 @@ function testBundleDependency(
 ): BundleSubstitutionSource {
     const rootInputFilePath = inputFilePaths[0];
     const rootTargetFilePath = sourceTargetFilePath(rootInputFilePath);
-    return {
+    return bindFixtureRoots({
         name: 'bundle-dependency',
         roots: {
             main: {
@@ -55,15 +56,20 @@ function testBundleDependency(
         },
         surface: { mode: 'implicit', defaultModuleRoot: 'main' },
         contents: inputFilePaths.map(testSubstitutionResource)
-    };
+    });
 }
+
+type DiscoveredContent = Extract<ResolvedBundle['contents'][number], {
+    readonly isGeneratedManifest?: never;
+    readonly isExplicitlyIncluded: false;
+}>;
 
 function testResource(
     inputFilePath: string,
     targetFilePath: string,
     content: string,
     directDependencies: readonly string[]
-): ResolvedBundle['contents'][number] {
+): DiscoveredContent {
     return {
         fileDescription: testFileDescription(inputFilePath, targetFilePath, content),
         directDependencies: new Set(directDependencies.map(sourceTargetFilePath)),
@@ -72,7 +78,7 @@ function testResource(
     };
 }
 
-function testRootWithDeclaration(): ResolvedBundle['roots'][string] {
+function testRootWithDeclaration(): RootFileDescription {
     return {
         javaScript: testFileDescription('/source/index.js', 'index.js', ''),
         declarationFile: testFileDescription('/source/index.d.ts', 'index.d.ts', '')
@@ -80,18 +86,18 @@ function testRootWithDeclaration(): ResolvedBundle['roots'][string] {
 }
 
 async function linkTestBundle(
-    root: ResolvedBundle['roots'][string],
+    root: RootFileDescription,
     contents: ResolvedBundle['contents']
 ): Promise<LinkedBundleResult> {
     const linker = createBundleLinker();
     return await linker.linkBundle({
-        bundle: {
+        bundle: bindFixtureRoots({
             name: 'package-a',
             contents,
             roots: { main: root },
             surface: { mode: 'implicit', defaultModuleRoot: 'main' },
             externalDependencies: new Map()
-        },
+        }),
         bundleDependencies: [],
         bundlePeerDependencies: []
     });
@@ -118,7 +124,7 @@ suite('linker', function () {
         } as const;
 
         const result = await linker.linkBundle({
-            bundle: {
+            bundle: bindFixtureRoots({
                 name: 'package-a',
                 exportPackageManifest: true,
                 contents: [
@@ -146,7 +152,7 @@ suite('linker', function () {
                             inputFilePath: '/source/internal.js',
                             targetFilePath: 'internal.js'
                         },
-                        directDependencies: new Set(),
+                        directDependencies: new Set<string>(),
                         moduleReferences: [],
                         isExplicitlyIncluded: false
                     }
@@ -154,28 +160,31 @@ suite('linker', function () {
                 roots: { main: root },
                 surface: { mode: 'implicit', defaultModuleRoot: 'main' },
                 externalDependencies: new Map()
-            },
+            }),
             bundleDependencies: [],
             bundlePeerDependencies: []
         });
 
-        assertDeepSubset(result, {
-            name: 'package-a',
-            exportPackageManifest: true,
-            roots: {
-                main: {
-                    javaScript: {
-                        content: '',
-                        isExecutable: false,
-                        inputFilePath: '/source/index.js',
-                        targetFilePath: 'index.js'
+        assertDeepSubset(
+            { ...result, roots: result.rootLayout.roots },
+            {
+                name: 'package-a',
+                exportPackageManifest: true,
+                roots: {
+                    main: {
+                        javaScript: {
+                            content: '',
+                            isExecutable: false,
+                            inputFilePath: '/source/index.js',
+                            targetFilePath: 'index.js'
+                        }
                     }
+                },
+                contents: {
+                    length: 2
                 }
-            },
-            contents: {
-                length: 2
             }
-        });
+        );
     });
 
     test('linkBundle() flattens declaration roots and substitutes matching bundle dependencies', async function () {
@@ -202,7 +211,7 @@ suite('linker', function () {
         } as const;
 
         const result = await linker.linkBundle({
-            bundle: {
+            bundle: bindFixtureRoots({
                 name: 'package-a',
                 contents: [
                     {
@@ -250,7 +259,7 @@ suite('linker', function () {
                             inputFilePath: '/source/dep.js',
                             targetFilePath: 'dep.js'
                         },
-                        directDependencies: new Set(),
+                        directDependencies: new Set<string>(),
                         moduleReferences: [],
                         isExplicitlyIncluded: false
                     },
@@ -261,7 +270,7 @@ suite('linker', function () {
                             inputFilePath: '/source/dep.d.ts',
                             targetFilePath: 'dep.d.ts'
                         },
-                        directDependencies: new Set(),
+                        directDependencies: new Set<string>(),
                         moduleReferences: [],
                         isExplicitlyIncluded: false
                     }
@@ -269,7 +278,7 @@ suite('linker', function () {
                 roots: { main: root },
                 surface: { mode: 'implicit', defaultModuleRoot: 'main' },
                 externalDependencies: new Map()
-            },
+            }),
             bundleDependencies: [ testBundleDependency([ '/source/dep.js', '/source/dep.d.ts' ]) ],
             bundlePeerDependencies: []
         });
@@ -299,7 +308,7 @@ suite('linker', function () {
         };
 
         const result = await linker.linkBundle({
-            bundle: {
+            bundle: bindFixtureRoots({
                 name: 'package-a',
                 contents: [
                     {
@@ -312,7 +321,7 @@ suite('linker', function () {
                 roots: { main: root },
                 surface: { mode: 'implicit', defaultModuleRoot: 'main' },
                 externalDependencies: new Map()
-            },
+            }),
             bundleDependencies: [ testBundleDependency([ '/source/dep.js' ]) ],
             bundlePeerDependencies: []
         });
@@ -350,7 +359,7 @@ suite('linker', function () {
             ]
         });
         const result = await createBundleLinker().linkBundle({
-            bundle: {
+            bundle: bindFixtureRoots({
                 name: 'package-a',
                 roots: { main: testRootWithDeclaration() },
                 surface: { mode: 'implicit', defaultModuleRoot: 'main' },
@@ -374,8 +383,8 @@ suite('linker', function () {
                     testResource('/source/local.js', 'local.js', 'export const local = 1;', []),
                     testResource('/source/local.d.ts', 'local.d.ts', 'export interface Local {}', [])
                 ]
-            },
-            bundleDependencies: [ {
+            }),
+            bundleDependencies: [ bindFixtureRoots({
                 name: 'package-b',
                 surface: { mode: 'implicit', defaultModuleRoot: 'main' },
                 roots: {
@@ -389,7 +398,7 @@ suite('linker', function () {
                     }
                 },
                 contents: [ testSubstitutionResource('/source/local.d.ts') ]
-            } ],
+            }) ],
             bundlePeerDependencies: []
         });
 
@@ -429,7 +438,7 @@ suite('linker', function () {
         const linker = createBundleLinker();
 
         const result = await linker.linkBundle({
-            bundle: {
+            bundle: bindFixtureRoots({
                 name: '@packtory/cli',
                 contents: [
                     {
@@ -463,7 +472,7 @@ suite('linker', function () {
                             inputFilePath: '/source/shared.js',
                             targetFilePath: 'shared.js'
                         },
-                        directDependencies: new Set(),
+                        directDependencies: new Set<string>(),
                         moduleReferences: [],
                         isExplicitlyIncluded: false,
                         project
@@ -495,7 +504,7 @@ suite('linker', function () {
                     }
                 },
                 externalDependencies: new Map()
-            },
+            }),
             bundleDependencies: [],
             bundlePeerDependencies: []
         });

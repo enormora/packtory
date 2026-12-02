@@ -1,3 +1,5 @@
+import type { PreviewArtifactNode } from '../preview/artifact-tree-builder.ts';
+import type { ComparisonRow } from '../preview/workspace-import-comparison.ts';
 import type { PreviewPackage } from '../preview/preview-package.ts';
 import { hiddenArtifactCount, visibleArtifactTree } from '../preview/artifact-visibility.ts';
 import { renderArtifactNode } from './terminal-artifact-renderer.ts';
@@ -25,25 +27,19 @@ export function renderPackageSummary(previewPackage: PreviewPackage): string {
     return `${previewPackage.name}: ${counts}${failure}`;
 }
 
-function renderComparison(previewPackage: PreviewPackage, allFiles: boolean): string {
-    if (previewPackage.comparisonRows === undefined) {
-        return 'Comparison unavailable';
-    }
-    const rows = previewPackage.comparisonRows.filter(function (row) {
-        return allFiles || row.before !== row.after || row.before.includes('unknown');
+function renderComparison(comparisonRows: readonly ComparisonRow[], allFiles: boolean): string {
+    const rows = comparisonRows.filter(function (row) {
+        return allFiles || row.status !== 'unchanged';
     });
-    const hidden = previewPackage.comparisonRows.length - rows.length;
+    const hidden = comparisonRows.length - rows.length;
     const changes = rows.map(function (row) {
         return `${row.label}: ${row.before} -> ${row.after}`;
     });
     return [ ...changes, `${hidden} unchanged comparison rows hidden` ].join('\n');
 }
 
-function renderSources(previewPackage: PreviewPackage, allFiles: boolean, colors: Colors): string {
-    if (previewPackage.sourceTree === undefined) {
-        return 'Comparison unavailable';
-    }
-    return visibleArtifactTree(previewPackage.sourceTree, allFiles)
+function renderSources(sourceTree: readonly PreviewArtifactNode[], allFiles: boolean, colors: Colors): string {
+    return visibleArtifactTree(sourceTree, allFiles)
         .map(function (node) {
             return renderArtifactNode(node, colors);
         })
@@ -51,14 +47,22 @@ function renderSources(previewPackage: PreviewPackage, allFiles: boolean, colors
 }
 
 export function renderWorkspacePackage(previewPackage: PreviewPackage, allFiles: boolean, colors: Colors): string {
+    const { sourceTree, comparisonRows } = previewPackage;
     const tree = visibleArtifactTree(previewPackage.tree, allFiles);
+    const unavailable = 'Comparison unavailable';
+    const [ sources, comparison ] = sourceTree === undefined
+        ? [ unavailable, unavailable ]
+        : [
+            renderSources(sourceTree, allFiles, colors),
+            comparisonRows === undefined ? unavailable : renderComparison(comparisonRows, allFiles)
+        ];
     return [
         renderPackage({ ...previewPackage, tree }, colors),
         `${hiddenArtifactCount(previewPackage.tree, allFiles)} unchanged output files hidden`,
         'Workspace sources',
-        renderSources(previewPackage, allFiles, colors),
+        sources,
         'API and dependencies',
-        renderComparison(previewPackage, allFiles)
+        comparison
     ]
         .join('\n');
 }

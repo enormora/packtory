@@ -115,19 +115,19 @@ function registerPassThroughTests(): void {
         });
     });
 
-    test('does not rewrite unresolved imports through malformed replacements', function () {
+    test('leaves an unresolved import unchanged when other files have replacements', function () {
         const project = createProject({
             withFiles: [
                 { filePath: '/folder/foo.ts', content: 'import "./missing";' }
             ]
         });
-        const replacements = new Map<unknown, ImportPathReplacement>([ [ undefined, replacement('replacement') ] ]);
+        const replacements = new Map([ [ '/folder/other.ts', replacement('replacement') ] ]);
 
         const result = replaceImportPathsWithTransform(
             project,
             '/folder/foo.ts',
             'import "./missing";',
-            replacements as Replacements
+            replacements
         );
 
         assert.deepStrictEqual(result, {
@@ -261,9 +261,12 @@ suite('import-paths', function () {
 
             const result = replaceImportPathsWithTransform(project, '/folder/foo.ts', content, replacements);
             const passThrough = replaceImportPathsWithTransform(project, '/folder/foo.ts', content, new Map());
-            const transform = result.sourceMapTransform as Record<string, unknown>;
+            const { sourceMapTransform: transform } = result;
+            if (transform === undefined) {
+                assert.fail('Expected an import source-map transform');
+            }
 
-            assert.deepStrictEqual(result.sourceMapTransform?.atoms, [
+            assert.deepStrictEqual(transform.atoms, [
                 { originalStart: 0, originalEnd: 8, newStart: 0 },
                 { originalStart: 13, originalEnd: content.length, newStart: 19 }
             ]);

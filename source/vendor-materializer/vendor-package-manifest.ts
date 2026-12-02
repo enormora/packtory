@@ -4,14 +4,11 @@ import { z } from 'zod/mini';
 import { safeParse } from '../common/schema-validation.ts';
 
 const dependencyMapSchema = z.optional(z.record(z.string(), z.string()));
-const peerMetadataFields = { optional: z.optional(z.boolean()) };
-const peerMetadataSchema = z.record(
-    z.string(),
-    z.object(peerMetadataFields)
-);
-const peerDependencyMetadataSchema = z.optional(
-    peerMetadataSchema
-);
+const peerMetadataFields: { readonly optional: z.ZodMiniOptional<z.ZodMiniBoolean>; } = {
+    optional: z.optional(z.boolean())
+};
+const peerMetadataSchema = z.record(z.string(), z.object(peerMetadataFields));
+const peerDependencyMetadataSchema = z.optional(peerMetadataSchema);
 
 type OptionalPeerMetadata = Readonly<Record<string, { readonly optional?: boolean | undefined; }>> | undefined;
 

@@ -60,7 +60,7 @@ export function importedBindingValue(identifier: Expression): AbstractValue | un
         return undefined;
     }
     const environment = evaluationEnvironmentOf(identifier.getSourceFile());
-    return originIsTrustedPureImport(origin, environment.settings)
+    return originIsTrustedPureImport(origin, environment.pureImports)
         ? importedResult('object', origin)
         : summarizedImportValue(origin, identifier, environment);
 }
@@ -100,7 +100,7 @@ export function importedMemberValue(
         return undefined;
     }
     const environment = evaluationEnvironmentOf(expression.getSourceFile());
-    if (originIsTrustedPureImport(origin, environment.settings)) {
+    if (originIsTrustedPureImport(origin, environment.pureImports)) {
         return importedResult('object', origin);
     }
     const purity = exportPurity(origin, expression, environment);
@@ -116,7 +116,7 @@ export function importedCallValue(call: CallExpression, context: EvaluationConte
         return undefined;
     }
     const environment = evaluationEnvironmentOf(call.getSourceFile());
-    if (originIsTrustedPureImport(origin, environment.settings)) {
+    if (originIsTrustedPureImport(origin, environment.pureImports)) {
         return importedResult('object', callResultOrigin(origin));
     }
     if (
@@ -136,7 +136,7 @@ export function importedCallIsPure(call: CallExpression): boolean {
     const callee = call.getExpression();
     const origin = resolveImportedExpressionPropertyPath(callee);
     const environment = evaluationEnvironmentOf(call.getSourceFile());
-    if (origin === undefined || originIsTrustedPureImport(origin, environment.settings)) {
+    if (origin === undefined || originIsTrustedPureImport(origin, environment.pureImports)) {
         return origin !== undefined;
     }
     return exportPurity(origin, call, environment) === 'pure-callable' && shapeIsStable(callee, environment);

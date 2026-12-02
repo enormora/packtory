@@ -1,20 +1,24 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { fake, type SinonSpy } from 'sinon';
+import { fake } from 'sinon';
+import { bindFixtureRoots } from '../../test-libraries/bundle-fixtures.ts';
+import type { PublishedCheckPackage } from '../rule.ts';
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
-import { emptyCheckContext, checkBundle, checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
-import type { PackageResolutionReport } from './type-script-package-resolution.ts';
+import { publishedCheckPackages, checkBundle, checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
+import type { PackageResolutionAnalyzer, PackageResolutionReport } from './type-script-package-resolution.ts';
 import {
     createTypeScriptIntegrityRule,
     type TypeScriptIntegrityDependencies,
     type TypeScriptIntegrityRule
 } from './type-script-integrity.ts';
 
-type CheckBundle = Parameters<TypeScriptIntegrityRule['run']>[0]['bundles'][number];
+type CheckBundle = PublishedCheckPackage['bundle'];
+type PackageResolutionArguments = Parameters<PackageResolutionAnalyzer>;
+type PackageResolutionResponse = Promise<PackageResolutionReport>;
 
 type RuleOverrides = {
-    readonly analyzePackageResolution?: SinonSpy;
-    readonly summarizeDeclarationIntegrity?: SinonSpy;
+    readonly analyzePackageResolution?: TypeScriptIntegrityDependencies['analyzePackageResolution'];
+    readonly summarizeDeclarationIntegrity?: TypeScriptIntegrityDependencies['summarizeDeclarationIntegrity'];
 };
 
 const noProblemsReport: PackageResolutionReport = { kind: 'analyzed', entrypoints: [ '.' ], problems: [] };
@@ -24,10 +28,10 @@ function ruleFor(overrides: RuleOverrides = {}): TypeScriptIntegrityRule {
         analyzePackageResolution = fake.resolves(noProblemsReport),
         summarizeDeclarationIntegrity = fake.returns([])
     } = overrides;
-    const fakeDependencies = {
+    const fakeDependencies: TypeScriptIntegrityDependencies = {
         analyzePackageResolution,
         summarizeDeclarationIntegrity
-    } as unknown as TypeScriptIntegrityDependencies;
+    };
 
     return createTypeScriptIntegrityRule(fakeDependencies);
 }
@@ -42,19 +46,19 @@ type Settings = {
 type RunOptions = {
     readonly rule: TypeScriptIntegrityRule;
     readonly settings: Settings | undefined;
-    readonly publishedPackages: ReadonlyMap<string, PublishedPackageWithManifest> | undefined;
+    readonly publishedPackages: ReadonlyMap<string, PublishedPackageWithManifest>;
     readonly bundleNames: readonly string[];
 };
 
 async function runRule(options: RunOptions): Promise<readonly string[]> {
     return await options.rule.run({
-        bundles: options.bundleNames.map(function (bundleName) {
-            return checkBundle(bundleName, [ 'index.js', 'index.d.ts' ]);
-        }),
-        publishedPackages: options.publishedPackages,
-        settings: options.settings,
-        ...emptyCheckContext(),
-        packageConfigurations: {}
+        packages: publishedCheckPackages(
+            options.bundleNames.map(function (bundleName) {
+                return checkBundle(bundleName, [ 'index.js', 'index.d.ts' ]);
+            }),
+            options.publishedPackages
+        ),
+        settings: options.settings
     });
 }
 
@@ -64,11 +68,8 @@ async function runRuleForBundles(
     publishedPackages: ReadonlyMap<string, PublishedPackageWithManifest>
 ): Promise<readonly string[]> {
     return await rule.run({
-        bundles,
-        publishedPackages,
-        settings: { typeScriptIntegrity: { enabled: true } },
-        ...emptyCheckContext(),
-        packageConfigurations: {}
+        packages: publishedCheckPackages(bundles, publishedPackages),
+        settings: { typeScriptIntegrity: { enabled: true } }
     });
 }
 
@@ -82,12 +83,12 @@ function publishedPackagesFor(...names: readonly string[]): ReadonlyMap<string, 
 
 function executableOnlyBundle(hasDeclaration: boolean): CheckBundle {
     const base = checkBundle('package', hasDeclaration ? [ 'cli.js', 'cli.d.ts' ] : [ 'cli.js' ]);
-    return {
+    return bindFixtureRoots({
         ...base,
         roots: {
             commandLineInterface: {
                 javaScript: {
-                    content: '',
+                    content: '#!/usr/bin/env node\n',
                     isExecutable: true,
                     inputFilePath: 'cli.js',
                     targetFilePath: 'cli.js'
@@ -108,12 +109,12 @@ function executableOnlyBundle(hasDeclaration: boolean): CheckBundle {
             mode: 'explicit',
             packageInterface: { executables: [ { root: 'commandLineInterface', name: 'package' } ] }
         }
-    };
+    });
 }
 
 function moduleAndExecutableBundle(name: string): CheckBundle {
     const base = checkBundle(name, [ 'index.js', 'cli.js' ]);
-    return {
+    return bindFixtureRoots({
         ...base,
         roots: {
             main: {
@@ -140,7 +141,7 @@ function moduleAndExecutableBundle(name: string): CheckBundle {
                 executables: [ { root: 'commandLineInterface', name } ]
             }
         }
-    };
+    });
 }
 
 suite('type-script-integrity', function () {
@@ -150,8 +151,8 @@ suite('type-script-integrity', function () {
             const summarizeDeclarationIntegrity = fake.throws(new Error('must not check declarations'));
             const source = checkBundle('configs', [ 'base.json' ]);
             const bundles: readonly CheckBundle[] = [
-                { ...source, roots: {}, surface: { mode: 'files' } },
-                {
+                bindFixtureRoots({ ...source, roots: {}, surface: { mode: 'files' } }),
+                bindFixtureRoots({
                     ...source,
                     roots: {
                         main: {
@@ -164,7 +165,7 @@ suite('type-script-integrity', function () {
                         }
                     },
                     surface: { mode: 'implicit', defaultModuleRoot: 'main' }
-                }
+                })
             ];
             for (const bundle of bundles) {
                 assert.deepStrictEqual(
@@ -184,8 +185,9 @@ suite('type-script-integrity', function () {
             const analyzePackageResolution = fake.rejects(new Error('must not require runtime code'));
             const summarizeDeclarationIntegrity = fake.returns([ 'invalid declaration' ]);
             const source = checkBundle('types', [ 'index.d.ts' ]);
-            const declaredBundle: CheckBundle = {
+            const declaredBundle: CheckBundle = bindFixtureRoots({
                 ...source,
+                surface: source.rootLayout.declaredSurface,
                 roots: {
                     main: {
                         declarationFile: {
@@ -196,7 +198,7 @@ suite('type-script-integrity', function () {
                         }
                     }
                 }
-            };
+            });
             assert.deepStrictEqual(
                 await runRuleForBundles(ruleFor({ analyzePackageResolution, summarizeDeclarationIntegrity }), [
                     declaredBundle
@@ -295,12 +297,12 @@ suite('type-script-integrity', function () {
         test('summarizes the reported resolution problems', async function () {
             const issues = await runRule({
                 rule: ruleFor({
-                    analyzePackageResolution: fake.resolves({
+                    analyzePackageResolution: fake.resolves<PackageResolutionArguments, PackageResolutionResponse>({
                         kind: 'analyzed',
                         entrypoints: [ '.' ],
                         problems: [
                             {
-                                kind: 'CommonJavaScriptResolvesToEcmaScriptModule',
+                                kind: 'MissingExportEquals',
                                 shortDescription: 'Missing `export =`',
                                 affectedResolutionKinds: [ 'bundler' ],
                                 affectedEntrypoints: [ '.' ]
@@ -373,7 +375,9 @@ suite('type-script-integrity', function () {
     test('reports resolution issues before declaration issues of every package', async function () {
         const issues = await runRule({
             rule: ruleFor({
-                analyzePackageResolution: fake.resolves({ kind: 'missing-declarations' }),
+                analyzePackageResolution: fake.resolves<PackageResolutionArguments, PackageResolutionResponse>({
+                    kind: 'missing-declarations'
+                }),
                 summarizeDeclarationIntegrity: fake.returns([ 'declaration issue' ])
             }),
             settings: { typeScriptIntegrity: { enabled: true } },
@@ -432,18 +436,30 @@ suite('type-script-integrity', function () {
 
         test('runs declaration integrity when any bin-only root has declarations', async function () {
             const summarizeDeclarationIntegrity = fake.returns([ 'declaration issue' ]);
-            const bundle = {
-                ...executableOnlyBundle(true),
+            const typedBundle = executableOnlyBundle(true);
+            const bundle = bindFixtureRoots({
+                ...typedBundle,
+                roots: {
+                    ...typedBundle.rootLayout.roots,
+                    auxiliary: {
+                        javaScript: {
+                            content: '#!/usr/bin/env node\n',
+                            isExecutable: true,
+                            inputFilePath: 'auxiliary.js',
+                            targetFilePath: 'auxiliary.js'
+                        }
+                    }
+                },
                 surface: {
                     mode: 'explicit' as const,
                     packageInterface: {
                         executables: [
-                            { root: 'missing', name: 'missing-bin' },
+                            { root: 'auxiliary', name: 'auxiliary' },
                             { root: 'commandLineInterface', name: 'package' }
                         ] as const
                     }
                 }
-            };
+            });
 
             const issues = await runRuleForBundles(
                 ruleFor({ summarizeDeclarationIntegrity }),
@@ -452,28 +468,6 @@ suite('type-script-integrity', function () {
             );
 
             assert.deepStrictEqual(issues, [ 'declaration issue' ]);
-        });
-
-        test('skips checks for an explicit package without module or bin entries', async function () {
-            const analyzePackageResolution = fake.resolves({ kind: 'missing-declarations' });
-            const summarizeDeclarationIntegrity = fake.returns([ 'declaration issue' ]);
-            const bundle = {
-                ...executableOnlyBundle(false),
-                surface: {
-                    mode: 'explicit' as const,
-                    packageInterface: {}
-                }
-            };
-
-            const issues = await runRuleForBundles(
-                ruleFor({ analyzePackageResolution, summarizeDeclarationIntegrity }),
-                [ bundle ],
-                publishedPackagesFor('package')
-            );
-
-            assert.deepStrictEqual(issues, []);
-            assert.strictEqual(analyzePackageResolution.callCount, 0);
-            assert.strictEqual(summarizeDeclarationIntegrity.callCount, 0);
         });
 
         test('checks package resolution normally when a package declares modules and executables', async function () {
@@ -488,36 +482,6 @@ suite('type-script-integrity', function () {
 
             assert.deepStrictEqual(issues, [ 'Package "package" does not expose TypeScript declarations' ]);
             assert.strictEqual(analyzePackageResolution.callCount, 1);
-        });
-    });
-
-    suite('published packages', function () {
-        test('throws when the rule is enabled but no emitted packages are present', async function () {
-            await assert.rejects(
-                async function () {
-                    await runRule({
-                        rule: ruleFor(),
-                        settings: { typeScriptIntegrity: { enabled: true } },
-                        publishedPackages: undefined,
-                        bundleNames: [ 'package' ]
-                    });
-                },
-                /Published packages missing for TypeScript integrity/u
-            );
-        });
-
-        test('throws when one checked bundle has no emitted package', async function () {
-            await assert.rejects(
-                async function () {
-                    await runRule({
-                        rule: ruleFor(),
-                        settings: { typeScriptIntegrity: { enabled: true } },
-                        publishedPackages: publishedPackagesFor('package-a'),
-                        bundleNames: [ 'package-a', 'package-b' ]
-                    });
-                },
-                /Published package missing for "package-b"/u
-            );
         });
     });
 });

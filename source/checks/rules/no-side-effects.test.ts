@@ -53,7 +53,7 @@ function consentMap(
 }
 
 async function runWithInitializationSideEffect(
-    settings: NoSideEffectsRunInput['settings'],
+    settings: Readonly<NoSideEffectsRunInput['settings']>,
     perPackageSettings: ReadonlyMap<string, PackageChecksSettings>
 ): Promise<readonly string[]> {
     return await noSideEffectsRule.run({
@@ -63,7 +63,6 @@ async function runWithInitializationSideEffect(
             ])
         ],
         settings,
-        sourceFolders: new Map(),
         perPackageSettings
     });
 }
@@ -217,7 +216,6 @@ suite('no-side-effects', function () {
                     ])
                 ],
                 settings: { noSideEffects: { enabled: true, allowList: [] } },
-                sourceFolders: new Map(),
                 perPackageSettings: consentMap([ [ 'a', [ '/shared.ts' ] ] ])
             });
 
@@ -284,7 +282,6 @@ suite('no-side-effects', function () {
                     ])
                 ],
                 settings: { noSideEffects: { enabled: true, allowList: [] } },
-                sourceFolders: new Map(),
                 perPackageSettings: consentMap([ [ 'a', [ '/shared.ts' ] ], [ 'b', [ '/shared.ts' ] ] ])
             });
 

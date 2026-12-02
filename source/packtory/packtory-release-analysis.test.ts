@@ -13,19 +13,15 @@ import {
     validatedReleaseConfigurationFor,
     type ReleaseFileCollection
 } from '../test-libraries/release-orchestrator-fixtures.ts';
-import type { BuildAndPublishResult } from './package-processor.ts';
 import {
     createAnalyzeReleaseAgainstLatestPublishedValidated,
     type ReleaseAnalysisOrchestratorDependencies
 } from './packtory-release-analysis.ts';
-import type {
-    partialFailureType,
-    ReleaseAnalysisResult,
-    ResolveAndLinkFailure
-} from './packtory-results.ts';
-import type { ResolvedPackage } from './resolved-package.ts';
+import { resolvePartialFailure, type ReleaseAnalysisResult, type ResolveAndLinkFailure } from './packtory-results.ts';
+import type { ResolvedPackageForBuild } from './resolved-package.ts';
 
 type PackageProcessor = ReleaseAnalysisOrchestratorDependencies['packageProcessor'];
+type BuildAndPublishResult = Awaited<ReturnType<PackageProcessor['tryBuildAndPublish']>>;
 type FileCollection = ReleaseFileCollection;
 type ReleaseAnalyzer = ReturnType<typeof createAnalyzeReleaseAgainstLatestPublishedValidated>;
 type AnalyzerSpecification = {
@@ -43,11 +39,8 @@ type DependencyOnlyFile = {
     readonly filePath: string;
     readonly isExecutable: false;
 };
-type PartialFailureMarker = {
-    readonly type: typeof partialFailureType;
-};
 type ReleaseAnalysisFailure = Extract<ReleaseAnalysisResult, { readonly isErr: true; }>['error'];
-type ReleaseAnalysisPartialFailure = Extract<ReleaseAnalysisFailure, PartialFailureMarker>;
+type ReleaseAnalysisPartialFailure = Extract<ReleaseAnalysisFailure, { readonly type: 'partial'; }>;
 
 function createAnalyzer(input: AnalyzerSpecification): ReleaseAnalyzer {
     return createAnalyzeReleaseAgainstLatestPublishedValidated(createReleaseTestDependencies(input));
@@ -88,7 +81,7 @@ async function analyzePublishedBuildResult(
     const validated = validatedReleaseConfigurationFor([ 'package-a' ]);
 
     return analyze(validated, async function () {
-        return Result.ok<readonly ResolvedPackage[], ResolveAndLinkFailure>(resolvedPackagesFor(validated));
+        return Result.ok(await resolvedPackagesFor(validated));
     });
 }
 
@@ -104,7 +97,7 @@ async function analyzePartialPublishFailure(
 
     return expectPartialFailure(
         await analyze(validated, async function () {
-            return Result.ok<readonly ResolvedPackage[], ResolveAndLinkFailure>(resolvedPackagesFor(validated));
+            return Result.ok(await resolvedPackagesFor(validated));
         })
     );
 }
@@ -126,7 +119,7 @@ suite('packtory-release-analysis', function () {
         });
 
         const result = await analyze(validated, async function () {
-            return Result.ok<readonly ResolvedPackage[], ResolveAndLinkFailure>(resolvedPackagesFor(validated));
+            return Result.ok(await resolvedPackagesFor(validated));
         });
 
         assert.strictEqual(result.isOk, true);
@@ -137,7 +130,7 @@ suite('packtory-release-analysis', function () {
         const validated = validatedReleaseConfigurationFor([ 'package-a' ]);
 
         const result = await analyze(validated, async function () {
-            return Result.err<readonly ResolvedPackage[], ResolveAndLinkFailure>({
+            return Result.err<never, ResolveAndLinkFailure>({
                 type: 'configuration',
                 issues: [ 'bad' ]
             });
@@ -156,11 +149,10 @@ suite('packtory-release-analysis', function () {
         const validated = validatedReleaseConfigurationFor([ 'package-a' ]);
 
         const result = await analyze(validated, async function () {
-            const resolvedPackages: readonly ResolvedPackage[] = [];
-            return Result.err<readonly ResolvedPackage[], ResolveAndLinkFailure>({
-                type: 'partial',
-                error: { skipped: [], succeeded: resolvedPackages, failures: [ failure ] }
-            });
+            const resolvedPackages: readonly ResolvedPackageForBuild[] = [];
+            return Result.err<never, ResolveAndLinkFailure>(
+                resolvePartialFailure({ skipped: [], succeeded: resolvedPackages, failures: [ failure ] })
+            );
         });
 
         const partial = expectPartialFailure(result);
@@ -184,7 +176,7 @@ suite('packtory-release-analysis', function () {
         }
 
         assert.strictEqual(result.value.classification, 'unchanged');
-        assert.strictEqual(result.value.packageAnalyses[0]?.classification, 'unchanged');
+        assert.strictEqual(result.value.packageAnalyses[0].classification, 'unchanged');
     });
 
     test('collects package files with the package artifact prefix for newly analyzed releases', async function () {
@@ -208,10 +200,7 @@ suite('packtory-release-analysis', function () {
         const analyze = createAnalyzer({
             packageNames: [ 'package-a' ],
             buildResults: [
-                buildResultFor({
-                    status: 'already-published',
-                    packageName: 'package-a'
-                })
+                publishedBuildResultFor('already-published')
             ],
             collectContents() {
                 throw new Error('collectContents() should not be called');
@@ -220,14 +209,14 @@ suite('packtory-release-analysis', function () {
         const validated = validatedReleaseConfigurationFor([ 'package-a' ]);
 
         const result = await analyze(validated, async function () {
-            return Result.ok<readonly ResolvedPackage[], ResolveAndLinkFailure>(resolvedPackagesFor(validated));
+            return Result.ok(await resolvedPackagesFor(validated));
         });
 
         if (result.isErr) {
             assert.fail(`Expected Ok, got ${result.error.type}`);
         }
 
-        assert.strictEqual(result.value.packageAnalyses[0]?.classification, 'unchanged');
+        assert.strictEqual(result.value.packageAnalyses[0].classification, 'unchanged');
     });
 
     test('returns a partial failure when release analysis of a published package throws after publish succeeds', async function () {
@@ -247,7 +236,7 @@ suite('packtory-release-analysis', function () {
                 length: 1
             }
         });
-        assert.match(partial.failures[0]?.message ?? '', /collect failed/u);
+        assert.match(partial.failures[0].message, /collect failed/u);
     });
 
     test('wraps non-Error analysis failures in Error objects', async function () {
@@ -263,14 +252,14 @@ suite('packtory-release-analysis', function () {
             })
         );
 
-        assert.match(partial.failures[0]?.message ?? '', /collect failed/u);
+        assert.match(partial.failures[0].message, /collect failed/u);
     });
 
     test('keeps analyzed successes when publish later fails after at least one package was analyzed', async function () {
         const partial = await analyzePartialPublishFailure(dependencyOnlyFiles);
 
         assert.strictEqual(partial.succeeded.length, 1);
-        assert.match(partial.failures[0]?.message ?? '', /publish failed/u);
+        assert.match(partial.failures[0].message, /publish failed/u);
     });
 
     test('falls back to analysis-stage succeeded entries when both publish and analysis fail', async function () {
@@ -279,6 +268,6 @@ suite('packtory-release-analysis', function () {
         });
 
         assert.strictEqual(partial.succeeded.length, 0);
-        assert.match(partial.failures[0]?.message ?? '', /publish failed/u);
+        assert.match(partial.failures[0].message, /publish failed/u);
     });
 });

@@ -7,7 +7,6 @@ import {
 } from '../../common/package-layout.ts';
 import { createWorklist } from '../../common/worklist.ts';
 import { compareValues } from '../../common/sort-values.ts';
-import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
 import {
     readNodeEngineManifest,
@@ -18,110 +17,130 @@ import {
 import {
     emptyPerPackageSchema,
     enabledOnlyGlobalSchema,
-    type CheckRuleDefinition,
-    type RuleRunInput
+    type PublishedCheckPackage,
+    type PublishedCheckRuleDefinition,
+    type PublishedRuleRunInput
 } from '../rule.ts';
 
 const ruleName = 'nodeEngineCompatibility';
 type GlobalConfiguration = Readonly<z.infer<typeof enabledOnlyGlobalSchema>>;
 type PerPackageConfiguration = Readonly<z.infer<typeof emptyPerPackageSchema>>;
-type RunInput = RuleRunInput<typeof ruleName, GlobalConfiguration, PerPackageConfiguration>;
+type RunInput = PublishedRuleRunInput<typeof ruleName, GlobalConfiguration>;
 
-export type NodeEngineCompatibilityRule = CheckRuleDefinition<
+export type NodeEngineCompatibilityRule = PublishedCheckRuleDefinition<
     typeof ruleName,
     GlobalConfiguration,
     PerPackageConfiguration
 >;
-export const nodeEngineCompatibilitySchemas = {
+export const nodeEngineCompatibilitySchemas: Pick<
+    NodeEngineCompatibilityRule,
+    'globalSchema' | 'name' | 'perPackageSchema' | 'requiresPublishedPackages'
+> = {
+    name: ruleName,
     globalSchema: enabledOnlyGlobalSchema,
-    perPackageSchema: emptyPerPackageSchema
+    perPackageSchema: emptyPerPackageSchema,
+    requiresPublishedPackages: true
 };
 
 export type NodeEngineCompatibilityDependencies = {
     readonly fileManager: InstalledPackageFileManager;
 };
 
+type InstalledTarget = { readonly kind: 'installed'; readonly fromFolder: string; };
+type MissingPublishedTarget = { readonly kind: 'missing-published'; };
+type PublishedTarget = { readonly kind: 'published'; readonly node: PublishedNode; };
+type DependencyTarget = InstalledTarget | MissingPublishedTarget | PublishedTarget;
+
 type DependencyRequest = {
     readonly name: string;
-    readonly fromFolder: string;
-    readonly sibling: boolean;
     readonly chain: readonly string[];
+    readonly target: DependencyTarget;
 };
 
-type DependencyNode = {
+type InstalledNode = {
+    readonly kind: 'installed';
     readonly identity: string;
     readonly folder: string;
-    readonly bundle: AnalyzedBundle | undefined;
     readonly manifest: unknown;
 };
 
-function sourceFolder(input: RunInput, name: string): string {
-    const folder = input.sourceFolders.get(name);
-    if (folder === undefined) {
-        throw new Error(`Source folder missing for "${name}"`);
-    }
-    return folder;
-}
+type PublishedNode = {
+    readonly kind: 'published';
+    readonly identity: `generated:${string}`;
+    readonly folder: string;
+    readonly bundle: AnalyzedBundle;
+    readonly manifest: PublishedCheckPackage['publishedPackage']['packageManifest'];
+};
+
+type DependencyNode = InstalledNode | PublishedNode;
 
 function dependencySourceFolders(
-    input: RunInput,
     bundle: AnalyzedBundle,
-    dependencyName: string
+    dependencyName: string,
+    sourceFolder: string
 ): readonly string[] {
-    const references = new Set(bundle.externalDependencies.get(dependencyName)?.referencedFrom);
+    const references = new Set(
+        bundle.externalDependencies.get(dependencyName)?.references.map(function (reference) {
+            return reference.targetFilePath;
+        })
+    );
     const folders = bundle.contents.flatMap(function (resource) {
         return references.has(resource.fileDescription.targetFilePath)
             ? path.dirname(resource.fileDescription.inputFilePath)
             : [];
     });
     return folders.length === 0
-        ? [ sourceFolder(input, bundle.name) ]
+        ? [ sourceFolder ]
         : Array.from(new Set(folders)).toSorted(compareValues);
 }
 
-function dependencyRequests(
-    input: RunInput,
-    node: DependencyNode,
-    manifest: NodeEngineManifest,
-    chain: readonly string[]
-): readonly DependencyRequest[] {
-    return manifest.requiredDependencyNames.flatMap(function (name) {
-        const folders = node.bundle === undefined
-            ? [ node.folder ]
-            : dependencySourceFolders(input, node.bundle, name);
-        return folders.map(function (fromFolder) {
-            return {
-                name,
-                fromFolder,
-                sibling: node.bundle?.linkedBundleDependencies.has(name) === true,
-                chain
-            };
-        });
-    });
-}
-
-function publishedPackageFor(input: RunInput, name: string): PublishedPackageWithManifest {
-    const publishedPackage = input.publishedPackages?.get(name);
-    if (publishedPackage === undefined) {
-        throw new Error(`Published package missing for "${name}"`);
-    }
-    return publishedPackage;
-}
-
-function generatedNode(input: RunInput, name: string): DependencyNode {
-    const publishedPackage = publishedPackageFor(input, name);
-    const bundle = input.bundles.find(function (candidate) {
-        return candidate.name === name;
-    });
-    if (bundle === undefined) {
-        throw new Error(`Generated package missing for "${name}"`);
-    }
+function generatedNode(entry: PublishedCheckPackage): PublishedNode {
+    const { bundle, publishedPackage, sourceFolder } = entry;
     return {
-        identity: `generated:${name}`,
-        folder: sourceFolder(input, name),
+        kind: 'published',
+        identity: `generated:${bundle.name}`,
+        folder: sourceFolder,
         bundle,
         manifest: publishedPackage.packageManifest
     };
+}
+
+function dependencyTargets(
+    node: DependencyNode,
+    name: string,
+    packages: RunInput['packages']
+): readonly DependencyTarget[] {
+    if (node.kind === 'installed') {
+        return [ { kind: 'installed', fromFolder: node.folder } ];
+    }
+
+    const { bundle, folder } = node;
+    if (bundle.linkedBundleDependencies.has(name)) {
+        const entry = packages.get(name);
+        if (entry !== undefined) {
+            return [ { kind: 'published', node: generatedNode(entry) } ];
+        }
+        return dependencySourceFolders(bundle, name, folder).map(function () {
+            return { kind: 'missing-published' };
+        });
+    }
+
+    return dependencySourceFolders(bundle, name, folder).map(function (fromFolder) {
+        return { kind: 'installed', fromFolder };
+    });
+}
+
+function dependencyRequests(
+    node: DependencyNode,
+    manifest: NodeEngineManifest,
+    chain: readonly string[],
+    packages: RunInput['packages']
+): readonly DependencyRequest[] {
+    return manifest.requiredDependencyNames.flatMap(function (name) {
+        return dependencyTargets(node, name, packages).map(function (target) {
+            return { name, chain, target };
+        });
+    });
 }
 
 function engineIssue(rootName: string, chain: readonly string[], message: string): string {
@@ -164,29 +183,37 @@ export function createNodeEngineCompatibilityRule(
 
     async function readInstalledNode(
         folder: string,
-        nodes: Readonly<Map<string, DependencyNode>>
-    ): Promise<DependencyNode> {
+        nodes: Readonly<Map<string, InstalledNode>>
+    ): Promise<InstalledNode> {
         const cached = nodes.get(folder);
         if (cached !== undefined) {
             return cached;
         }
         const content = await readManifest(packageManifestPathIn(folder));
-        const node = { identity: folder, folder, bundle: undefined, manifest: JSON.parse(content) as unknown };
+        const node: InstalledNode = {
+            kind: 'installed',
+            identity: folder,
+            folder,
+            manifest: JSON.parse(content) as unknown
+        };
         nodes.set(folder, node);
         return node;
     }
 
     async function resolveNode(
-        input: RunInput,
         request: DependencyRequest,
-        nodes: Readonly<Map<string, DependencyNode>>
+        nodes: Readonly<Map<string, InstalledNode>>
     ): Promise<DependencyNode> {
-        if (request.sibling) {
-            return generatedNode(input, request.name);
+        const { name, target } = request;
+        if (target.kind === 'published') {
+            return target.node;
         }
-        const folder = await resolveInstalledPackage(fileManager, request.name, request.fromFolder);
+        if (target.kind === 'missing-published') {
+            throw new Error(`Published package missing for "${name}"`);
+        }
+        const folder = await resolveInstalledPackage(fileManager, name, target.fromFolder);
         if (folder === undefined) {
-            throw new Error(`Required dependency "${request.name}" is not installed`);
+            throw new Error(`Required dependency "${name}" is not installed`);
         }
         return readInstalledNode(folder, nodes);
     }
@@ -199,16 +226,16 @@ export function createNodeEngineCompatibilityRule(
     ): Promise<readonly string[]> {
         const issues: string[] = [];
         const visited = new Set<string>();
-        const nodes = new Map<string, DependencyNode>();
+        const nodes = new Map<string, InstalledNode>();
         const pending = createWorklist(dependencyRequests(
-            input,
             root,
             readNodeEngineManifest(root.manifest),
-            [ rootName ]
+            [ rootName ],
+            input.packages
         ));
 
         async function visitRequiredPackage(request: DependencyRequest): Promise<void> {
-            const node = await resolveNode(input, request, nodes);
+            const node = await resolveNode(request, nodes);
             if (visited.has(node.identity)) {
                 return;
             }
@@ -217,7 +244,7 @@ export function createNodeEngineCompatibilityRule(
             const label = manifest.version === undefined ? request.name : `${request.name}@${manifest.version}`;
             const chain = [ ...request.chain, label ];
             issues.push(...compareEngine(rootName, rootRange, manifest.nodeRange, chain));
-            pending.scheduleAll(dependencyRequests(input, node, manifest, chain));
+            pending.scheduleAll(dependencyRequests(node, manifest, chain, input.packages));
         }
 
         async function visit(request: DependencyRequest): Promise<void> {
@@ -228,41 +255,37 @@ export function createNodeEngineCompatibilityRule(
             }
         }
 
-        for (let request = pending.takeNext(); request !== undefined; request = pending.takeNext()) {
+        for (const request of pending) {
             await visit(request);
         }
         return issues;
     }
 
-    async function checkPackage(input: RunInput, name: string): Promise<readonly string[]> {
-        const publishedPackage = publishedPackageFor(input, name);
+    async function checkPackage(input: RunInput, entry: PublishedCheckPackage): Promise<readonly string[]> {
+        const { bundle: { name }, publishedPackage } = entry;
         const range = publishedPackage.packageManifest.engines?.node;
         if (range === undefined) {
             return [];
         }
         try {
-            return await checkTree(input, generatedNode(input, name), name, validateNodeRange(range));
+            return await checkTree(input, generatedNode(entry), name, validateNodeRange(range));
         } catch (error) {
             return [ engineIssue(name, [ name ], String(error)) ];
         }
     }
 
     return {
-        name: ruleName,
         ...nodeEngineCompatibilitySchemas,
         async run(input) {
             if (input.settings?.nodeEngineCompatibility?.enabled !== true) {
                 return [];
             }
-            const names = input
-                .bundles
-                .map(function (bundle) {
-                    return bundle.name;
-                })
-                .toSorted(compareValues);
+            const packages = Array.from(input.packages.values()).toSorted(function (left, right) {
+                return compareValues(left.bundle.name, right.bundle.name);
+            });
             const issues: string[] = [];
-            for (const name of names) {
-                issues.push(...await checkPackage(input, name));
+            for (const entry of packages) {
+                issues.push(...await checkPackage(input, entry));
             }
             return issues.toSorted(compareValues);
         }

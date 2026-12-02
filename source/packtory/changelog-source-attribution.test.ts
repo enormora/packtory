@@ -2,7 +2,11 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../dead-code-eliminator/analyzed-bundle.ts';
-import { analyzedBundle, analyzedBundleResource } from '../test-libraries/bundle-fixtures.ts';
+import {
+    analyzedBundle,
+    analyzedBundleResource,
+    analyzedGeneratedManifest
+} from '../test-libraries/bundle-fixtures.ts';
 import { createFakeFileManager, type FakeFileManager } from '../test-libraries/fake-file-manager.ts';
 import {
     attributeChangelogSourceFiles,
@@ -229,10 +233,7 @@ function registerDirectSourceTests(): void {
     });
 
     test('excludes generated manifests', async function () {
-        const generatedManifest = {
-            ...analyzedBundleResource('/repo/source/package.json', { targetFilePath: 'package.json' }),
-            isGeneratedManifest: true as const
-        };
+        const generatedManifest = analyzedGeneratedManifest('/repo/source/package.json', '{}');
 
         const result = await attributeChangelogSourceFiles(
             { fileManager: createFakeFileManager(), repositoryFolder: '/repo' },
@@ -327,11 +328,11 @@ function registerManifestInputTests(): void {
             optionalDependencies: { optional: '1.0.0' },
             peerDependencies: { react: '^18.0.0' }
         });
-        const currentManifest = JSON.stringify({
+        const currentManifest = {
             dependencies: { right: '1.0.0', shared: '1.0.0' },
             optionalDependencies: { optional: '1.0.1' },
             peerDependencies: { react: '^19.0.0' }
-        });
+        };
 
         assert.deepStrictEqual(changedPackageManifestDependencyNames(previousManifest, currentManifest), [
             'left',
@@ -341,34 +342,41 @@ function registerManifestInputTests(): void {
         ]);
     });
 
-    test('changedPackageManifestDependencyNames ignores non-object manifests and fields', function () {
-        assert.deepStrictEqual(changedPackageManifestDependencyNames('[]', '{}'), []);
-        assert.deepStrictEqual(changedPackageManifestDependencyNames('{}', 'null'), []);
+    test('changedPackageManifestDependencyNames ignores non-object previous manifests and fields', function () {
+        assert.deepStrictEqual(changedPackageManifestDependencyNames('[]', {}), []);
         assert.deepStrictEqual(
             changedPackageManifestDependencyNames(
                 JSON.stringify({ dependencies: [ 'left' ] }),
-                JSON.stringify({ dependencies: { left: '1.0.0' } })
+                { dependencies: { left: '1.0.0' } }
             ),
             [ 'left' ]
         );
     });
 
     test('packageManifestDependencyVersions returns current versions for dependency names', function () {
-        const manifest = JSON.stringify({
+        const manifest = {
             dependencies: { shared: '1.0.0' },
-            optionalDependencies: { optional: '1.0.1' },
+            optionalDependencies: { optional: '1.0.1', shared: '2.0.0', right: 2 },
             peerDependencies: { react: '^19.0.0', right: '2.0.0' }
-        });
+        };
 
-        assert.deepStrictEqual(packageManifestDependencyVersions(manifest, [ 'left', 'optional', 'react', 'right' ]), [
-            { name: 'optional', version: '1.0.1' },
-            { name: 'react', version: '^19.0.0' },
-            { name: 'right', version: '2.0.0' }
-        ]);
-    });
-
-    test('packageManifestDependencyVersions ignores non-object manifests', function () {
-        assert.deepStrictEqual(packageManifestDependencyVersions('[]', [ 'left' ]), []);
+        assert.deepStrictEqual(
+            packageManifestDependencyVersions(manifest, [
+                'left',
+                'constructor',
+                'optional',
+                'react',
+                'right',
+                'shared'
+            ]),
+            [
+                { name: 'optional', version: '1.0.1' },
+                { name: 'react', version: '^19.0.0' },
+                { name: 'right', version: '2.0.0' },
+                { name: 'shared', version: '1.0.0' }
+            ]
+        );
+        assert.deepStrictEqual(packageManifestDependencyVersions({}, [ 'left' ]), []);
     });
 }
 
@@ -393,10 +401,7 @@ function registerSelectedSourceTests(): void {
     });
 
     test('attributeSelectedChangelogSourceFiles excludes generated manifests even when selected', async function () {
-        const generatedManifest = {
-            ...analyzedBundleResource('/repo/source/package.json', { targetFilePath: 'package.json' }),
-            isGeneratedManifest: true as const
-        };
+        const generatedManifest = analyzedGeneratedManifest('/repo/source/package.json', '{}');
         const result = await attributeSelectedChangelogSourceFiles(
             { fileManager: createFakeFileManager(), repositoryFolder: '/repo' },
             bundleWith([ generatedManifest ]),

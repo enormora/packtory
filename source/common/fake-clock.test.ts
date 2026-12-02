@@ -44,47 +44,20 @@ suite('fake-clock', function () {
         assert.deepStrictEqual(calls, [ 'now' ]);
     });
 
-    test('createFakeClock() can clear scheduled handlers', function () {
+    test('disposing a timer cancels only its scheduled handler', function () {
         const clock = createFakeClock();
         const calls: string[] = [];
-        const timeoutIdentifier = clock.setTimeout(function () {
-            calls.push('should-not-run');
+        const cancelledTimeout = clock.setTimeout(function () {
+            calls.push('cancelled');
+        }, 10);
+        clock.setTimeout(function () {
+            calls.push('active');
         }, 10);
 
-        clock.clearTimeout(timeoutIdentifier);
+        cancelledTimeout[Symbol.dispose]();
         clock.tick(10);
 
-        assert.deepStrictEqual(calls, []);
-    });
-
-    test('createFakeClock() returns sequential timeout identifiers', function () {
-        const clock = createFakeClock();
-
-        const firstTimeoutIdentifier = clock.setTimeout(function () {
-            return undefined;
-        }, 10);
-        const secondTimeoutIdentifier = clock.setTimeout(function () {
-            return undefined;
-        }, 10);
-
-        assert.strictEqual(firstTimeoutIdentifier, 0);
-        assert.strictEqual(secondTimeoutIdentifier, 1);
-    });
-
-    test('createFakeClock() keeps returning increasing timeout identifiers after clearing timers', function () {
-        const clock = createFakeClock();
-        const firstTimeoutIdentifier = clock.setTimeout(function () {
-            return undefined;
-        }, 10);
-
-        clock.clearTimeout(firstTimeoutIdentifier);
-
-        const secondTimeoutIdentifier = clock.setTimeout(function () {
-            return undefined;
-        }, 10);
-
-        assert.strictEqual(firstTimeoutIdentifier, 0);
-        assert.strictEqual(secondTimeoutIdentifier, 1);
+        assert.deepStrictEqual(calls, [ 'active' ]);
     });
 
     test('createFakeClock() rejects negative delays', function () {

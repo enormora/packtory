@@ -19,23 +19,25 @@ type ChangelogEngine = GenerateChangelogInput['pullRequestLogEngine'];
 
 const reactDependencyMarkdown = '* Update react to 19.0.0 ([#1](https://github.com/owner/repo/pull/1))';
 
-function releasePackage(overrides: Partial<ReleasePlanPackage>): ReleasePlanPackage {
+type ChangedPackage = Extract<ReleasePlanPackage, { readonly artifactState: 'changed'; }>;
+
+function releasePackage(overrides: Partial<ChangedPackage>): ChangedPackage {
     return {
         name: 'package-a',
-        previousVersion: '1.0.0',
         nextVersion: '1.0.1',
-        artifactState: 'changed',
         releaseClassification: 'dependency-only',
-        changed: true,
-        previousGitHead: undefined,
         currentGitHead: 'current-head',
-        latestRegistryMetadata: undefined,
         artifactFiles: [ 'dist/index.js' ],
-        changedArtifactFiles: [ 'package.json' ],
         sourceFiles: [ 'source/package-a.ts' ],
         changelogSourceFiles: [ 'source/package-a.ts' ],
         changelogDependencyNames: [ '@scope/package' ],
         changelogDependencyUpdates: [ { name: '@scope/package', version: '1.2.3' } ],
+        artifactState: 'changed',
+        changed: true,
+        previousVersion: '1.0.0',
+        previousGitHead: undefined,
+        latestRegistryMetadata: { version: '1.0.0', gitHead: undefined, publishedAt: undefined },
+        changedArtifactFiles: [ 'package.json' ],
         ...overrides
     };
 }

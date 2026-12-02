@@ -11,7 +11,7 @@ export type ExportGraph = {
     readonly nodes: ReadonlyMap<string, () => readonly string[]>;
     readonly owns: (source: SourceFile) => boolean;
     readonly roots: () => readonly string[];
-    readonly externalTargets: (seeds: ReadonlySet<string>) => readonly string[];
+    readonly externalTargets: (seed: string) => readonly string[];
     readonly bindingDependencies: (identifier: string) => readonly string[];
     readonly importedTargets: (declaration: TypeScriptMorphNode) => readonly string[] | undefined;
     readonly namespaceBindingTargets: (declaration: TypeScriptMorphNode) => readonly string[];
@@ -51,10 +51,8 @@ export function createExportGraph(input: ExportGraphInput): ExportGraph {
         bindingDependencies(identifier) {
             return collectBindingDependencies(identifier, graph.nodes);
         },
-        externalTargets(seeds) {
-            return Array.from(seeds).flatMap(function (seed) {
-                return external.get(seed) ?? [];
-            });
+        externalTargets(seed) {
+            return external.get(seed) ?? [];
         },
         owns(source) {
             return graph.modules.has(source) && !source.isDeclarationFile();
@@ -62,7 +60,7 @@ export function createExportGraph(input: ExportGraphInput): ExportGraph {
         roots() {
             return Array
                 .from(graph.modules.values())
-                .filter(function (module) {
+                .filter(function (module): boolean {
                     return input.publicPaths.has(module.record.file.targetFilePath);
                 })
                 .flatMap(function (module) {

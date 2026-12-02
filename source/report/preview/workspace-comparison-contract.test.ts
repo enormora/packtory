@@ -21,41 +21,41 @@ suite('workspace comparison contract', function () {
     test('reports additions and removals in both namespaces', function () {
         const snapshot = { ...empty, modules: [ known ] };
         assert.deepStrictEqual(compareWorkspace(empty, snapshot), [
-            { label: 'pkg values: value', before: 'absent', after: 'exported' },
-            { label: 'pkg types: Shape', before: 'absent', after: 'exported' }
+            { label: 'pkg values: value', before: 'absent', after: 'exported', status: 'changed' },
+            { label: 'pkg types: Shape', before: 'absent', after: 'exported', status: 'changed' }
         ]);
         assert.deepStrictEqual(compareWorkspace(snapshot, empty), [
-            { label: 'pkg values: value', before: 'exported', after: 'absent' },
-            { label: 'pkg types: Shape', before: 'exported', after: 'absent' }
+            { label: 'pkg values: value', before: 'exported', after: 'absent', status: 'changed' },
+            { label: 'pkg types: Shape', before: 'exported', after: 'absent', status: 'changed' }
         ]);
     });
 
     test('preserves retained names and distinguishes unknown exports from absence', function () {
         assert.deepStrictEqual(compareWorkspace({ ...empty, modules: [ known ] }, { ...empty, modules: [ known ] }), [
-            { label: 'pkg values: value', before: 'exported', after: 'exported' },
-            { label: 'pkg types: Shape', before: 'exported', after: 'exported' }
+            { label: 'pkg values: value', before: 'exported', after: 'exported', status: 'unchanged' },
+            { label: 'pkg types: Shape', before: 'exported', after: 'exported', status: 'unchanged' }
         ]);
         assert.deepStrictEqual(compareWorkspace({ ...empty, modules: [ unknown ] }, { ...empty, modules: [ known ] }), [
-            { label: 'pkg values: value', before: 'unknown', after: 'exported' },
-            { label: 'pkg values', before: 'unknown exports', after: 'resolved' },
-            { label: 'pkg types: Shape', before: 'unknown', after: 'exported' },
-            { label: 'pkg types', before: 'unknown exports', after: 'resolved' }
+            { label: 'pkg values: value', before: 'unknown', after: 'exported', status: 'changed' },
+            { label: 'pkg values', before: 'unknown exports', after: 'resolved', status: 'changed' },
+            { label: 'pkg types: Shape', before: 'unknown', after: 'exported', status: 'changed' },
+            { label: 'pkg types', before: 'unknown exports', after: 'resolved', status: 'changed' }
         ]);
         assert.deepStrictEqual(
             compareWorkspace({ ...empty, modules: [ unknown ] }, { ...empty, modules: [ unknown ] }),
             [
-                { label: 'pkg values', before: 'unknown exports', after: 'unknown exports' },
-                { label: 'pkg types', before: 'unknown exports', after: 'unknown exports' }
+                { label: 'pkg values', before: 'unknown exports', after: 'unknown exports', status: 'unresolved' },
+                { label: 'pkg types', before: 'unknown exports', after: 'unknown exports', status: 'unresolved' }
             ]
         );
     });
 
     test('keeps resolution diagnostics when a previously known surface becomes unknown', function () {
         assert.deepStrictEqual(compareWorkspace({ ...empty, modules: [ known ] }, { ...empty, modules: [ unknown ] }), [
-            { label: 'pkg values: value', before: 'exported', after: 'unknown' },
-            { label: 'pkg values', before: 'resolved', after: 'unknown exports' },
-            { label: 'pkg types: Shape', before: 'exported', after: 'unknown' },
-            { label: 'pkg types', before: 'resolved', after: 'unknown exports' }
+            { label: 'pkg values: value', before: 'exported', after: 'unknown', status: 'changed' },
+            { label: 'pkg values', before: 'resolved', after: 'unknown exports', status: 'changed' },
+            { label: 'pkg types: Shape', before: 'exported', after: 'unknown', status: 'changed' },
+            { label: 'pkg types', before: 'resolved', after: 'unknown exports', status: 'changed' }
         ]);
     });
 
@@ -63,8 +63,8 @@ suite('workspace comparison contract', function () {
         assert.deepStrictEqual(
             compareWorkspace(empty, { ...empty, exports: '{".":"./index.js"}', executables: '{"cmd":"./cli.js"}' }),
             [
-                { label: 'exports', before: '{}', after: '{".":"./index.js"}' },
-                { label: 'executables', before: '{}', after: '{"cmd":"./cli.js"}' }
+                { label: 'exports', before: '{}', after: '{".":"./index.js"}', status: 'changed' },
+                { label: 'executables', before: '{}', after: '{"cmd":"./cli.js"}', status: 'changed' }
             ]
         );
     });
@@ -79,7 +79,11 @@ suite('workspace comparison contract', function () {
         };
         const result = buildWorkspaceComparison(
             createPackageReportFixture({ workspaceSnapshot, packageSnapshot: empty }),
-            [ createArtifactEntryFixture({ path: 'kept.js', sourcePath: '/source/kept.js', status: 'unchanged' }) ]
+            [
+                createArtifactEntryFixture({ kind: 'manifest', path: 'package.json' }),
+                createArtifactEntryFixture({ path: 'kept.js', sourcePath: '/source/kept.js', status: 'unchanged' }),
+                createArtifactEntryFixture({ path: 'kept.cjs', sourcePath: '/source/kept.js', status: 'changed' })
+            ]
         );
         assert.deepStrictEqual(result, {
             comparisonRows: [],

@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { rejectWithNonError } from '../test-libraries/non-error-failures.ts';
 import { withPromiseDeadline } from '../test-libraries/promise-with-deadline.ts';
 import { createChildProcessGitCommandExecutor, createGitCommandRunner } from './git-command.ts';
 
@@ -59,9 +60,8 @@ suite('git-command', function () {
     });
 
     test('createGitCommandRunner rejects non-Error failures with a stable message', async function () {
-        const nonError = Object.create(null) as Error;
         const runner = createGitCommandRunner(async function () {
-            throw nonError;
+            return rejectWithNonError('git failed');
         });
         await assert.rejects(runner('git', [ 'status' ]), /^Error: Git command failed$/u);
     });

@@ -1,25 +1,33 @@
 import { mapValues } from 'remeda';
 import { rootEntryFile } from '../common/package-root.ts';
-import { resolveRootsAndSurface, type ResourceResolveOptions } from '../resource-resolver/resource-resolve-options.ts';
+import type { ResourceResolveOptions } from '../resource-resolver/resource-resolve-options.ts';
 import type { ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
-import type { ResolvedBundle } from '../resource-resolver/resolved-bundle.ts';
 import type { LinkedBundle } from '../linker/linked-bundle.ts';
 import type { MainPackageManifest } from '../configuration/package-manifest.ts';
-import type { WorkspaceInspector } from './inspectors/inspect-workspace.ts';
-import { inspectScanResults } from './inspectors/inspect-scan-results.ts';
+import {
+    resolveWorkspaceManifest,
+    type ResolvedWorkspaceBundle,
+    type WorkspaceInspector
+} from './inspectors/inspect-workspace.ts';
+import { inspectScanResults, type ScanInspectionInput } from './inspectors/inspect-scan-results.ts';
 import { inspectLinkerRewrites } from './inspectors/inspect-linker-rewrites.ts';
+
+type ResolvedBundleReportInput = ResolvedWorkspaceBundle & ScanInspectionInput;
 
 export function reportResolvedBundle(
     provider: ProgressBroadcastProvider,
-    bundle: ResolvedBundle,
+    bundle: ResolvedBundleReportInput,
     manifest: MainPackageManifest,
     inspectWorkspace: WorkspaceInspector
 ): void {
     if (provider.hasSubscribers('workspaceCaptured')) {
-        const snapshot = inspectWorkspace(bundle, {
-            dependencies: manifest.dependencies,
-            peerDependencies: manifest.peerDependencies
-        });
+        const snapshot = inspectWorkspace(
+            bundle,
+            resolveWorkspaceManifest(bundle, {
+                dependencies: manifest.dependencies,
+                peerDependencies: manifest.peerDependencies
+            })
+        );
         provider.emit('workspaceCaptured', { packageName: bundle.name, snapshot });
     }
     if (provider.hasSubscribers('scanCompleted')) {
@@ -33,14 +41,16 @@ export function reportLinkedBundle(provider: ProgressBroadcastProvider, bundle: 
     }
 }
 
-export function reportResolvedInputs(provider: ProgressBroadcastProvider, options: ResourceResolveOptions): void {
+export function reportResolvedInputs(
+    provider: ProgressBroadcastProvider,
+    options: Pick<ResourceResolveOptions, 'name' | 'roots'>
+): void {
     if (!provider.hasSubscribers('inputsResolved')) {
         return;
     }
-    const normalized = resolveRootsAndSurface(options);
     provider.emit('inputsResolved', {
         packageName: options.name,
-        roots: mapValues(normalized.roots, rootEntryFile),
+        roots: mapValues(options.roots, rootEntryFile<string, string>),
         sourceFileCount: 0,
         siblingVersions: {}
     });

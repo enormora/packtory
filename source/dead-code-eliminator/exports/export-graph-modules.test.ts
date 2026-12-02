@@ -2,25 +2,23 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
-import { classifySideEffects } from '../../test-libraries/side-effect-classifier-test-support.ts';
-import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
+import { classifyReachabilityFixture, multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
 import { bindingValueIsStable } from '../binding-stability.ts';
 import { createModuleGraphAnalysis, type ModuleGraphAnalysis } from './module-graph-analysis.ts';
 import { createExportGraphModules, type ExportGraphModules, type GraphModule } from './export-graph-modules.ts';
 
 function moduleAnalysis(): ModuleGraphAnalysis {
+    const files = multiFileBindingsFor([
+        {
+            filePath: 'index.js',
+            content:
+                'import {Value} from "./library.js";import * as object from "./library.js";export * as ns from "./library.js";'
+        },
+        { filePath: 'library.js', content: 'export const Value=42;export const Other=13;' }
+    ]);
     return createModuleGraphAnalysis({
-        files: multiFileBindingsFor([
-            {
-                filePath: 'index.js',
-                content:
-                    'import {Value} from "./library.js";import * as object from "./library.js";export * as ns from "./library.js";'
-            },
-            { filePath: 'library.js', content: 'export const Value=42;export const Other=13;' }
-        ]),
+        files: classifyReachabilityFixture(files),
         publicPaths: new Set([ 'index.js' ]),
-        classifySideEffects,
         observedBindings: undefined
     }, bindingValueIsStable);
 }
@@ -29,8 +27,7 @@ function moduleFor(graph: ExportGraphModules, name: string): GraphModule {
     const module = Array.from(graph.modules.values()).find(function (candidate) {
         return candidate.record.model.source.getBaseName() === name;
     });
-    assertDefined(module);
-    return module;
+    return module ?? assert.fail('Expected a registered graph module');
 }
 
 suite('export graph module ownership', function () {

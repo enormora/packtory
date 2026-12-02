@@ -1,4 +1,5 @@
 import type { PreviewDocument } from '../preview/preview-document.ts';
+import type { FailedPreview } from '../preview/preview-result-inspectors.ts';
 import { renderPackageSummary, renderWorkspacePackage } from './terminal-workspace-preview.ts';
 import { renderPackage } from './terminal-package-renderer.ts';
 import { createColors, renderFailureDocumentHeader, type Colors } from './terminal-preview-renderer-shared.ts';
@@ -54,8 +55,10 @@ export function renderTerminalPreview(document: PreviewDocument, options: Termin
     return `${sections.join('\n\n')}\n`;
 }
 
+export type FailurePreviewDocument = FailedPreview & PreviewDocument;
+
 export function renderFailureOnlyTerminalPreview(
-    document: PreviewDocument,
+    document: FailurePreviewDocument,
     options: TerminalPreviewRendererOptions = {}
 ): string {
     const colors = createColors(options.color);

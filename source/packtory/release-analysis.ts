@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import type { ArtifactsBuilder } from '../artifacts/artifacts-builder.ts';
 import { maximumDate } from '../common/maximum-date.ts';
 import {
     bundleRelativePath,
@@ -6,14 +7,14 @@ import {
     softwareBillOfMaterialsArtifactFilePath
 } from '../common/package-layout.ts';
 import type { FileDescription } from '../file-manager/file-description.ts';
-import type { BuildAndPublishResult } from './package-processor.ts';
+import { type BuildAndPublishResult, wasAlreadyPublished } from './package-publication.ts';
 import {
     releaseAnalysisClassification,
+    type ChangedReleaseClassification,
     type PackageReleaseAnalysis,
     type PackageReleaseAnalysisClassification,
     type ReleaseAnalysis
 } from './packtory-results.ts';
-import { publishedReleaseStatus } from './package-publication.ts';
 
 type PackageReleaseAnalysisWithPublishedDate = PackageReleaseAnalysis & { readonly latestPublishedAt: Date; };
 
@@ -168,26 +169,29 @@ function isDependencyOnlyPublishedChange(
     return packageManifestChangeIsDependencyOnly(previousIndex, newIndex);
 }
 
+export function classifyChangedRelease(
+    previousFiles: readonly FileDescription[],
+    newFiles: readonly FileDescription[]
+): ChangedReleaseClassification {
+    return isDependencyOnlyPublishedChange(previousFiles, newFiles)
+        ? releaseAnalysisClassification.dependencyOnly
+        : releaseAnalysisClassification.substantive;
+}
+
 export function classifyPackageRelease(
     buildResult: BuildAndPublishResult,
-    newFiles: readonly FileDescription[]
+    artifactsBuilder: Pick<ArtifactsBuilder, 'collectContents'>
 ): PackageReleaseAnalysis {
-    const latestPublishedVersion = buildResult.previousReleaseArtifacts.isJust
-        ? buildResult.previousReleaseArtifacts.value.version
-        : undefined;
-    const latestPublishedAt = buildResult.previousReleaseArtifacts.isJust
-        ? buildResult.previousReleaseArtifacts.value.publishedAt
-        : undefined;
-
-    if (buildResult.status === publishedReleaseStatus.alreadyPublished) {
+    if (wasAlreadyPublished(buildResult)) {
         return {
             classification: releaseAnalysisClassification.unchanged,
-            latestPublishedAt,
-            latestPublishedVersion,
+            latestPublishedAt: buildResult.previousReleaseArtifacts.value.publishedAt,
+            latestPublishedVersion: buildResult.previousReleaseArtifacts.value.version,
             name: buildResult.bundle.name
         };
     }
 
+    const newFiles = artifactsBuilder.collectContents(buildResult.bundle, 'package', buildResult.extraFiles);
     if (buildResult.previousReleaseArtifacts.isNothing) {
         return {
             classification: releaseAnalysisClassification.firstPublish,
@@ -195,18 +199,10 @@ export function classifyPackageRelease(
         };
     }
 
-    const isDependencyOnly = isDependencyOnlyPublishedChange(
-        buildResult.previousReleaseArtifacts.value.files,
-        newFiles
-    );
-    const classification: PackageReleaseAnalysisClassification = isDependencyOnly
-        ? releaseAnalysisClassification.dependencyOnly
-        : releaseAnalysisClassification.substantive;
-
     return {
-        classification,
-        latestPublishedAt,
-        latestPublishedVersion,
+        classification: classifyChangedRelease(buildResult.previousReleaseArtifacts.value.files, newFiles),
+        latestPublishedAt: buildResult.previousReleaseArtifacts.value.publishedAt,
+        latestPublishedVersion: buildResult.previousReleaseArtifacts.value.version,
         name: buildResult.bundle.name
     };
 }
@@ -217,7 +213,7 @@ function mostRecentPublishedAt(publishedDates: readonly Date[]): Date | undefine
     }, undefined);
 }
 
-export function summarizeReleaseAnalysis(packageAnalyses: readonly PackageReleaseAnalysis[]): ReleaseAnalysis {
+export function summarizeReleaseAnalysis(packageAnalyses: ReleaseAnalysis['packageAnalyses']): ReleaseAnalysis {
     let classification: PackageReleaseAnalysisClassification = releaseAnalysisClassification.unchanged;
     const publishedDates: Date[] = [];
 

@@ -1,58 +1,29 @@
 import { z } from 'zod/mini';
 import { nonEmptyStringSchema } from './base-validations.ts';
 
-const pureImportTrustFields = {
-    from: nonEmptyStringSchema,
-    imports: z.optional(z.readonly(z.array(nonEmptyStringSchema)))
-};
-const pureImportTrustSchema = z.readonly(
-    z.strictObject(pureImportTrustFields)
-);
+const trustedImportNames = z.readonly(z.array(nonEmptyStringSchema));
+const pureImportTrustFields = { from: nonEmptyStringSchema, imports: z.optional(trustedImportNames) };
+const pureImportTrustSchema = z.readonly(z.strictObject(pureImportTrustFields));
 
-const deadCodeEliminationSettingsFields = {
-    enabled: z.boolean(),
-    pureImports: z.optional(z.readonly(z.array(pureImportTrustSchema)))
-};
-export const deadCodeEliminationSettingsSchema = z.readonly(
-    z.strictObject(deadCodeEliminationSettingsFields)
-);
+export type PureImportTrust = z.infer<typeof pureImportTrustSchema>;
+
+const trustedImports = z.readonly(z.array(pureImportTrustSchema));
+const deadCodeEliminationSettingsFields = { enabled: z.boolean(), pureImports: z.optional(trustedImports) };
+export const deadCodeEliminationSettingsSchema = z.readonly(z.strictObject(deadCodeEliminationSettingsFields));
 
 export type DeadCodeEliminationSettings = z.infer<typeof deadCodeEliminationSettingsSchema>;
-
-function mergeOptionalSetting<T>(packageSetting: T | undefined, commonSetting: T | undefined): T | undefined {
-    return packageSetting ?? commonSetting;
-}
-
-function resolveEnabledSetting(
-    packageSettings: DeadCodeEliminationSettings | undefined,
-    commonSettings: DeadCodeEliminationSettings | undefined
-): boolean {
-    if (packageSettings?.enabled !== undefined) {
-        return packageSettings.enabled;
-    }
-    if (commonSettings?.enabled !== undefined) {
-        return commonSettings.enabled;
-    }
-    return true;
-}
-
-function areDeadCodeEliminationSettingsMissing(
-    packageSettings: DeadCodeEliminationSettings | undefined,
-    commonSettings: DeadCodeEliminationSettings | undefined
-): boolean {
-    return packageSettings === undefined && commonSettings === undefined;
-}
 
 export function resolveDeadCodeEliminationSettings(
     packageSettings: DeadCodeEliminationSettings | undefined,
     commonSettings: DeadCodeEliminationSettings | undefined
 ): DeadCodeEliminationSettings | undefined {
-    if (areDeadCodeEliminationSettingsMissing(packageSettings, commonSettings)) {
+    const selectedSettings = packageSettings ?? commonSettings;
+    if (selectedSettings === undefined) {
         return undefined;
     }
 
     return {
-        enabled: resolveEnabledSetting(packageSettings, commonSettings),
-        pureImports: mergeOptionalSetting(packageSettings?.pureImports, commonSettings?.pureImports)
+        enabled: selectedSettings.enabled,
+        pureImports: packageSettings?.pureImports ?? commonSettings?.pureImports
     };
 }

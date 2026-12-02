@@ -1,10 +1,5 @@
-import {
-    checksErrorType,
-    configurationErrorType,
-    packPackageFailureType,
-    partialFailureType,
-    type PackageTreeFailure
-} from '../../packtory/packtory-results.ts';
+import { configurationErrorType, partialFailureType } from '../../packtory/operation-failures.ts';
+import { checksErrorType, packPackageFailureType, type PackageTreeFailure } from '../../packtory/packtory-results.ts';
 import type { Packtory } from '../../packtory/packtory.ts';
 import { renderTerminalPackageTree } from '../../report/terminal-renderer/terminal-package-tree-renderer.ts';
 import type { ConfigurationLoader } from '../configuration-loader.ts';
@@ -20,12 +15,11 @@ type PackageTreeFlags = {
 type CheckPackageTreeFailure = Extract<PackageTreeFailure, { readonly type: typeof checksErrorType; }>;
 type ConfigurationPackageTreeFailure = Extract<PackageTreeFailure, { readonly type: typeof configurationErrorType; }>;
 type IssuePackageTreeFailure = CheckPackageTreeFailure | ConfigurationPackageTreeFailure;
-type NamedPackageTreeFailure = Extract<PackageTreeFailure, { readonly packageName: string; }>;
 
 export type PackageTreeHandlerDependencies = {
     readonly log: Logger;
-    readonly packtory: Packtory;
-    readonly spinnerRenderer: TerminalSpinnerRenderer;
+    readonly packtory: Pick<Packtory, 'inspectPackageTree'>;
+    readonly spinnerRenderer: Pick<TerminalSpinnerRenderer, 'stopAll'>;
     readonly configurationLoader: ConfigurationLoader;
     readonly flags: PackageTreeFlags;
 };
@@ -64,10 +58,6 @@ function formatPartialFailure(
         .join('\n');
 }
 
-function hasPackageName(error: PackageTreeFailure): error is NamedPackageTreeFailure {
-    return Object.hasOwn(error, 'packageName');
-}
-
 function formatPackageTreeFailure(error: PackageTreeFailure, trace: boolean): string {
     if (error.type === configurationErrorType || error.type === checksErrorType) {
         return formatIssueFailure(error);
@@ -81,11 +71,9 @@ function formatPackageTreeFailure(error: PackageTreeFailure, trace: boolean): st
         return formatPackageNotFoundFailure(error);
     }
 
-    if (hasPackageName(error)) {
-        return `Package "${error.packageName}" could not be inspected`;
-    }
-
-    return 'Package could not be inspected';
+    return error.type === packPackageFailureType.outputRootNotDirectory
+        ? 'Package could not be inspected'
+        : `Package "${error.packageName}" could not be inspected`;
 }
 
 async function inspectPackageTree(dependencies: PackageTreeHandlerDependencies): Promise<number> {

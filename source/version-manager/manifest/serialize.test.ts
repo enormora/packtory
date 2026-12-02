@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { JsonValue as JavaScriptObjectNotationValue, PackageJson as PackageManifest } from 'type-fest';
+import type { JsonValue as JavaScriptObjectNotationValue } from 'type-fest';
 import { serializePackageManifest } from './serialize.ts';
 
 function registerObjectSortingTests(): void {
@@ -110,9 +110,7 @@ function registerArrayAndSpecialCaseTests(): void {
     });
 
     test('preserves nested array order inside top-level imports entries', function () {
-        const result = serializePackageManifest(
-            JSON.parse('{ "imports": { "#foo": { "default": [["./z.js", "./a.js"]] } } }') as Readonly<PackageManifest>
-        );
+        const result = serializePackageManifest({ imports: { '#foo': { default: [ [ './z.js', './a.js' ] ] } } });
 
         assert.strictEqual(
             result,
@@ -207,9 +205,7 @@ function registerArraySortingEdgeCaseTests(): void {
     });
 
     test('preserves own [object Object] keys while sorting nested objects', function () {
-        const result = serializePackageManifest(
-            JSON.parse('{ "": [{ "[object Object]": {} }] }') as Readonly<PackageManifest>
-        );
+        const result = serializePackageManifest({ '': [ { '[object Object]': {} } ] });
 
         assert.strictEqual(result, '{\n    "": [\n        {\n            "[object Object]": {}\n        }\n    ]\n}');
     });

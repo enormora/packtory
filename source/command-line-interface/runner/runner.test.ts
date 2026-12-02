@@ -210,7 +210,9 @@ suite('runner command routing', function () {
         });
 
         test('returns exit code 1 when publish command has errors', async function () {
-            const buildAndPublishAll = fake.resolves(toOutcome(Result.err({ type: 'configuration', issues: [] })));
+            const buildAndPublishAll = fake.resolves(
+                toOutcome(Result.err({ type: 'configuration', issues: [ 'Invalid configuration' ] }))
+            );
             const runner = createRunner({ buildAndPublishAll });
 
             const exitCode = await runner.run([ 'foo', 'bar', 'publish' ]);

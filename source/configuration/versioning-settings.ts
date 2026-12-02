@@ -10,16 +10,11 @@ export const versioningSettingsSchema = z.readonly(
     z.union([ automaticVersioningSettingsSchema, manualVersioningSettingsSchema ])
 );
 
-type AutomaticVersioningSettings = z.infer<typeof automaticVersioningSettingsSchema>;
+type AutomaticVersioningSettings = z.infer<typeof automaticVersioningSettingsSchema> & {
+    readonly version?: never;
+    readonly provideVersion?: never;
+    readonly source?: never;
+};
 
 export type VersioningSettings = AutomaticVersioningSettings | ManualVersioningSettings;
-
-export function hasVersionProvider(
-    versioning: VersioningSettings
-): versioning is Extract<VersioningSettings, { readonly provideVersion: unknown; }> {
-    return Object.hasOwn(versioning, 'provideVersion');
-}
-
-export function hasVersionSource(versioning: VersioningSettings): versioning is SourceManualVersioningSettings {
-    return Object.hasOwn(versioning, 'source');
-}
+export type PublishVersioningSettings = Exclude<VersioningSettings, SourceManualVersioningSettings>;

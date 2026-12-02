@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { Result } from 'true-myth';
 import type { BuildReport, PackageReport } from '../aggregator/report-types.ts';
-import type { ReleaseDiffAllResult } from '../../packtory/packtory.ts';
+import type { ReleaseDiffAllResult } from '../../packtory/packtory-results.ts';
 import { createPackageReleaseDiff as releaseDiffPackage } from '../../test-libraries/release-diff-fixtures.ts';
 import { buildReleaseDiffDocument } from './release-diff-document.ts';
 
@@ -20,14 +20,14 @@ function buildReport(overrides: Partial<BuildReport> = {}): BuildReport {
     };
 }
 
-const successResult: ReleaseDiffAllResult = Result.ok([]);
+const successResult: ReleaseDiffAllResult = Result.ok([ releaseDiffPackage() ]);
 
 suite('release-diff-document', function () {
     test('builds a document with title, mode label, and previewable flag set for a successful result', function () {
         const document = buildReleaseDiffDocument({
             report: buildReport(),
             result: successResult,
-            packages: [ releaseDiffPackage() ]
+            packageName: undefined
         });
         assert.partialDeepStrictEqual(document, {
             title: 'Packtory release diff',
@@ -48,17 +48,17 @@ suite('release-diff-document', function () {
         const document = buildReleaseDiffDocument({
             report,
             result: successResult,
-            packages: [ releaseDiffPackage() ]
+            packageName: undefined
         });
         assert.strictEqual(document.summary.failedPackages, 1);
     });
 
-    test('forwards the package list into the document verbatim', function () {
+    test('displays the selected package from the release diff result', function () {
         const packageDiff = releaseDiffPackage({ name: 'package-x', state: 'first-publish' });
         const document = buildReleaseDiffDocument({
             report: buildReport(),
-            result: successResult,
-            packages: [ packageDiff ]
+            result: Result.ok([ releaseDiffPackage(), packageDiff ]),
+            packageName: 'package-x'
         });
         assert.strictEqual(document.packages.length, 1);
         assert.strictEqual(document.packages[0], packageDiff);

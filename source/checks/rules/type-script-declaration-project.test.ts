@@ -1,103 +1,85 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { fake, stub, type SinonSpy, type SinonStub } from 'sinon';
-import { ModuleKind, ModuleResolutionKind, ScriptKind, ScriptTarget } from 'ts-morph';
+import { fake, type SinonSpy } from 'sinon';
+import {
+    InMemoryFileSystemHost,
+    ModuleKind,
+    ModuleResolutionKind,
+    ScriptKind,
+    ScriptTarget,
+    type ProjectOptions
+} from 'ts-morph';
 import { assertDeepSubset } from '../../test-libraries/deep-subset-assertion.ts';
 import {
     createDeclarationProjectFactory,
     type DeclarationProject,
     type DeclarationProjectDependencies,
+    type PackageFile,
     type ResolutionPackageFiles
 } from './type-script-declaration-project.ts';
 
-type FakeModuleSpecifier = {
-    readonly getModuleSpecifierValue: SinonSpy;
+type DeclarationCompiler = ReturnType<DeclarationProjectDependencies['createProject']>;
+type DeclarationSourceFile = ReturnType<DeclarationCompiler['getSourceFileOrThrow']>;
+
+type FakeModuleSpecifier<T extends string | undefined> = {
+    readonly getModuleSpecifierValue: () => T;
 };
 
-function moduleSpecifier(value: string | undefined): FakeModuleSpecifier {
+function moduleSpecifier<T extends string | undefined>(value: T): FakeModuleSpecifier<T> {
     return { getModuleSpecifierValue: fake.returns(value) };
 }
 
 type FakeSourceFileOverrides = {
-    readonly filePath?: string;
-    readonly imports?: readonly FakeModuleSpecifier[];
-    readonly exports?: readonly FakeModuleSpecifier[];
-    readonly line?: number;
+    readonly imports?: readonly FakeModuleSpecifier<string>[];
+    readonly exports?: readonly FakeModuleSpecifier<string | undefined>[];
 };
 
-type FakeSourceFile = {
-    readonly getFilePath: SinonSpy;
-    readonly getImportDeclarations: SinonSpy;
-    readonly getExportDeclarations: SinonSpy;
-    readonly getLineAndColumnAtPos: SinonSpy;
-};
-
-function createFakeSourceFile(overrides: FakeSourceFileOverrides = {}): FakeSourceFile {
+function createFakeSourceFile(overrides: FakeSourceFileOverrides = {}): DeclarationSourceFile {
     const {
-        filePath = '/workspace/.packtory-type-integrity/node_modules/package/index.d.ts',
         imports = [],
-        exports = [],
-        line = 1
+        exports = []
     } = overrides;
     return {
-        getFilePath: fake.returns(filePath),
         getImportDeclarations: fake.returns(imports),
-        getExportDeclarations: fake.returns(exports),
-        getLineAndColumnAtPos: fake.returns({ line, column: 1 })
+        getExportDeclarations: fake.returns(exports)
     };
 }
 
-type FakeDiagnostic = {
-    readonly getSourceFile: SinonSpy;
-    readonly getStart: SinonSpy;
-    readonly getCode: SinonSpy;
-    readonly compilerObject: { readonly messageText: unknown; };
+type FakeProjectOverrides = Partial<DeclarationCompiler>;
+
+type ProjectFixture = {
+    readonly createProject: DeclarationProjectDependencies['createProject'];
+    readonly createProjectCalls: SinonSpy<readonly [Readonly<ProjectOptions>], undefined>;
+    readonly fileSystemHost: InMemoryFileSystemHost;
 };
 
-type FakeDiagnosticParts = {
-    readonly sourceFile: FakeSourceFile | undefined;
-    readonly start: number | undefined;
-    readonly code: number;
-    readonly messageText: unknown;
-};
-
-function createFakeDiagnostic(parts: FakeDiagnosticParts): FakeDiagnostic {
-    return {
-        getSourceFile: fake.returns(parts.sourceFile),
-        getStart: fake.returns(parts.start),
-        getCode: fake.returns(parts.code),
-        compilerObject: { messageText: parts.messageText }
-    };
-}
-
-type FakeProjectOverrides = {
-    readonly getSourceFileOrThrow?: SinonSpy;
-    readonly getPreEmitDiagnostics?: SinonSpy;
-    readonly createSourceFile?: SinonSpy;
-};
-
-function createFakeProjectConstructor(overrides: FakeProjectOverrides = {}): SinonStub {
+function createProjectFixture(overrides: FakeProjectOverrides = {}): ProjectFixture {
     const {
         getSourceFileOrThrow = fake.returns(createFakeSourceFile()),
         getPreEmitDiagnostics = fake.returns([]),
         createSourceFile = fake()
     } = overrides;
-
-    return stub().returns({ getSourceFileOrThrow, getPreEmitDiagnostics, createSourceFile });
+    const createProjectCalls = fake<readonly [Readonly<ProjectOptions>], undefined>();
+    return {
+        createProject(options) {
+            createProjectCalls(options);
+            return { createSourceFile, getPreEmitDiagnostics, getSourceFileOrThrow };
+        },
+        createProjectCalls,
+        fileSystemHost: new InMemoryFileSystemHost()
+    };
 }
 
 function declarationProjectsFor(
-    projectConstructor: SinonStub,
-    packageFiles: readonly { readonly filePath: string; readonly content: string; }[] = [],
+    project: ProjectFixture,
+    packageFiles: readonly PackageFile[] = [],
     resolutionPackages: readonly ResolutionPackageFiles[] = []
 ): readonly DeclarationProject[] {
-    const fileSystemHost = {};
-    const fakeDependencies = {
-        Project: projectConstructor,
-        fileSystemHost,
+    return createDeclarationProjectFactory({
+        createProject: project.createProject,
+        fileSystemHost: project.fileSystemHost,
         packageResolutionBaseFolder: '/workspace'
-    } as unknown as DeclarationProjectDependencies;
-    return createDeclarationProjectFactory(fakeDependencies)('package', packageFiles, resolutionPackages);
+    })('package', packageFiles, resolutionPackages);
 }
 
 function firstProject(projects: readonly DeclarationProject[]): DeclarationProject {
@@ -135,8 +117,8 @@ function assertConsumerSources(
         createdSourceFiles(createSourceFile, consumerFilePath),
         sources.flatMap(function (source) {
             return [
-                [ consumerFilePath, source ],
-                [ consumerFilePath, source ]
+                [ consumerFilePath, source, undefined ],
+                [ consumerFilePath, source, undefined ]
             ];
         })
     );
@@ -144,7 +126,7 @@ function assertConsumerSources(
 
 suite('type-script-declaration-project', function () {
     test('creates one project per checked compiler mode', function () {
-        const TypeScriptMorphProject = createFakeProjectConstructor();
+        const TypeScriptMorphProject = createProjectFixture();
 
         const projects = declarationProjectsFor(TypeScriptMorphProject);
 
@@ -154,8 +136,16 @@ suite('type-script-declaration-project', function () {
             }),
             [ 'node16-esm', 'bundler' ]
         );
-        assert.strictEqual(TypeScriptMorphProject.calledWithNew(), true);
-        assertDeepSubset(TypeScriptMorphProject, {
+        assert.strictEqual(TypeScriptMorphProject.createProjectCalls.callCount, 2);
+        assert.strictEqual(
+            TypeScriptMorphProject.createProjectCalls.firstCall.args[0].fileSystem,
+            TypeScriptMorphProject.fileSystemHost
+        );
+        assert.strictEqual(
+            TypeScriptMorphProject.createProjectCalls.secondCall.args[0].fileSystem,
+            TypeScriptMorphProject.fileSystemHost
+        );
+        assertDeepSubset(TypeScriptMorphProject.createProjectCalls, {
             firstCall: {
                 arguments: [
                     {
@@ -189,7 +179,7 @@ suite('type-script-declaration-project', function () {
 
     test('adds every package file below the installed package folder', function () {
         const createSourceFile = fake();
-        const TypeScriptMorphProject = createFakeProjectConstructor({ createSourceFile });
+        const TypeScriptMorphProject = createProjectFixture({ createSourceFile });
 
         declarationProjectsFor(TypeScriptMorphProject, [
             { filePath: 'package.json', content: '{}' },
@@ -204,7 +194,8 @@ suite('type-script-declaration-project', function () {
             ],
             [
                 '/workspace/.packtory-type-integrity/node_modules/package/nested/index.d.ts',
-                'export declare const value: number;'
+                'export declare const value: number;',
+                undefined
             ],
             [
                 '/workspace/.packtory-type-integrity/node_modules/package/package.json',
@@ -213,14 +204,15 @@ suite('type-script-declaration-project', function () {
             ],
             [
                 '/workspace/.packtory-type-integrity/node_modules/package/nested/index.d.ts',
-                'export declare const value: number;'
+                'export declare const value: number;',
+                undefined
             ]
         ]);
     });
 
     test('adds resolution package files below their installed package folders', function () {
         const createSourceFile = fake();
-        const TypeScriptMorphProject = createFakeProjectConstructor({ createSourceFile });
+        const TypeScriptMorphProject = createProjectFixture({ createSourceFile });
 
         declarationProjectsFor(
             TypeScriptMorphProject,
@@ -249,7 +241,8 @@ suite('type-script-declaration-project', function () {
             ],
             [
                 '/workspace/.packtory-type-integrity/node_modules/@scope/dependency/lib/index.d.ts',
-                'export type Dependency = string;'
+                'export type Dependency = string;',
+                undefined
             ],
             [
                 '/workspace/.packtory-type-integrity/node_modules/package/package.json',
@@ -263,14 +256,15 @@ suite('type-script-declaration-project', function () {
             ],
             [
                 '/workspace/.packtory-type-integrity/node_modules/@scope/dependency/lib/index.d.ts',
-                'export type Dependency = string;'
+                'export type Dependency = string;',
+                undefined
             ]
         ]);
     });
 
     test('preserves the first virtual package file across duplicate package and resolution paths', function () {
         const createSourceFile = fake();
-        const TypeScriptMorphProject = createFakeProjectConstructor({ createSourceFile });
+        const TypeScriptMorphProject = createProjectFixture({ createSourceFile });
 
         declarationProjectsFor(
             TypeScriptMorphProject,
@@ -301,7 +295,7 @@ suite('type-script-declaration-project', function () {
     suite('public consumer entrypoints', function () {
         test('adds a public consumer import file for root package types', function () {
             const createSourceFile = fake();
-            const TypeScriptMorphProject = createFakeProjectConstructor({ createSourceFile });
+            const TypeScriptMorphProject = createProjectFixture({ createSourceFile });
 
             const projects = declarationProjectsFor(TypeScriptMorphProject, [
                 { filePath: 'package.json', content: '{"types":"./index.d.ts"}' },
@@ -316,7 +310,7 @@ suite('type-script-declaration-project', function () {
 
         test('adds public consumer imports for explicit package exports', function () {
             const createSourceFile = fake();
-            const TypeScriptMorphProject = createFakeProjectConstructor({ createSourceFile });
+            const TypeScriptMorphProject = createProjectFixture({ createSourceFile });
 
             declarationProjectsFor(TypeScriptMorphProject, [
                 {
@@ -344,7 +338,7 @@ suite('type-script-declaration-project', function () {
 
         test('adds a public consumer import file for string package exports', function () {
             const createSourceFile = fake();
-            const TypeScriptMorphProject = createFakeProjectConstructor({ createSourceFile });
+            const TypeScriptMorphProject = createProjectFixture({ createSourceFile });
 
             declarationProjectsFor(TypeScriptMorphProject, [
                 { filePath: 'package.json', content: '{"exports":"./index.js"}' }
@@ -355,7 +349,7 @@ suite('type-script-declaration-project', function () {
 
         test('adds a public consumer import file for array package exports', function () {
             const createSourceFile = fake();
-            const TypeScriptMorphProject = createFakeProjectConstructor({ createSourceFile });
+            const TypeScriptMorphProject = createProjectFixture({ createSourceFile });
 
             declarationProjectsFor(TypeScriptMorphProject, [
                 { filePath: 'package.json', content: '{"exports":["./index.js"]}' }
@@ -366,7 +360,7 @@ suite('type-script-declaration-project', function () {
 
         test('adds a public consumer import file for conditional root exports', function () {
             const createSourceFile = fake();
-            const TypeScriptMorphProject = createFakeProjectConstructor({ createSourceFile });
+            const TypeScriptMorphProject = createProjectFixture({ createSourceFile });
 
             declarationProjectsFor(TypeScriptMorphProject, [
                 { filePath: 'package.json', content: '{"exports":{"types":"./index.d.ts","import":"./index.js"}}' }
@@ -377,7 +371,7 @@ suite('type-script-declaration-project', function () {
 
         test('adds public consumer imports for each legacy package root field', function () {
             const createSourceFile = fake();
-            const TypeScriptMorphProject = createFakeProjectConstructor({ createSourceFile });
+            const TypeScriptMorphProject = createProjectFixture({ createSourceFile });
 
             declarationProjectsFor(TypeScriptMorphProject, [
                 { filePath: 'package.json', content: '{"typings":"./index.d.ts"}' }
@@ -394,7 +388,7 @@ suite('type-script-declaration-project', function () {
 
         test('finds the manifest by file name', function () {
             const createSourceFile = fake();
-            const TypeScriptMorphProject = createFakeProjectConstructor({ createSourceFile });
+            const TypeScriptMorphProject = createProjectFixture({ createSourceFile });
 
             declarationProjectsFor(TypeScriptMorphProject, [
                 { filePath: 'index.d.ts', content: 'export declare const value: number;' },
@@ -407,7 +401,7 @@ suite('type-script-declaration-project', function () {
 
         test('does not add a public consumer import file without public entrypoints', function () {
             const createSourceFile = fake();
-            const TypeScriptMorphProject = createFakeProjectConstructor({ createSourceFile });
+            const TypeScriptMorphProject = createProjectFixture({ createSourceFile });
 
             const checkedProjects = [
                 declarationProjectsFor(TypeScriptMorphProject, []),
@@ -438,7 +432,7 @@ suite('type-script-declaration-project', function () {
 
         test('adds public consumer imports for package specifiers used by JavaScript files', function () {
             const createSourceFile = fake();
-            const TypeScriptMorphProject = createFakeProjectConstructor({ createSourceFile });
+            const TypeScriptMorphProject = createProjectFixture({ createSourceFile });
 
             const projects = declarationProjectsFor(TypeScriptMorphProject, [
                 { filePath: 'package.json', content: '{"types":"./index.d.ts"}' },
@@ -478,11 +472,11 @@ suite('type-script-declaration-project', function () {
 
     test('moduleSpecifiersOf() reads import and export specifiers of the installed declaration', function () {
         const sourceFile = createFakeSourceFile({
-            imports: [ moduleSpecifier('./leaf.js'), moduleSpecifier(undefined) ],
-            exports: [ moduleSpecifier('./other.js') ]
+            imports: [ moduleSpecifier('./leaf.js') ],
+            exports: [ moduleSpecifier('./other.js'), moduleSpecifier(undefined) ]
         });
         const getSourceFileOrThrow = fake.returns(sourceFile);
-        const TypeScriptMorphProject = createFakeProjectConstructor({ getSourceFileOrThrow });
+        const TypeScriptMorphProject = createProjectFixture({ getSourceFileOrThrow });
 
         const specifiers = firstProject(declarationProjectsFor(TypeScriptMorphProject)).moduleSpecifiersOf(
             'nested/index.d.ts'
@@ -492,72 +486,5 @@ suite('type-script-declaration-project', function () {
         assert.deepStrictEqual(getSourceFileOrThrow.args, [
             [ '/workspace/.packtory-type-integrity/node_modules/package/nested/index.d.ts' ]
         ]);
-    });
-
-    test('listDiagnostics() reports package-relative paths, lines, codes and messages', function () {
-        const getPreEmitDiagnostics = fake.returns([
-            createFakeDiagnostic({
-                sourceFile: createFakeSourceFile({
-                    filePath: '/workspace/.packtory-type-integrity/node_modules/package/nested/index.d.ts',
-                    line: 7
-                }),
-                start: 42,
-                code: 2305,
-                messageText: 'Module has no exported member'
-            })
-        ]);
-        const TypeScriptMorphProject = createFakeProjectConstructor({ getPreEmitDiagnostics });
-
-        const diagnostics = firstProject(declarationProjectsFor(TypeScriptMorphProject)).listDiagnostics();
-
-        assert.deepStrictEqual(diagnostics, [
-            {
-                declarationPath: 'nested/index.d.ts',
-                line: 7,
-                code: 2305,
-                message: 'Module has no exported member'
-            }
-        ]);
-    });
-
-    test('listDiagnostics() flattens nested diagnostic message chains', function () {
-        const getPreEmitDiagnostics = fake.returns([
-            createFakeDiagnostic({
-                sourceFile: createFakeSourceFile({}),
-                start: 0,
-                code: 2430,
-                messageText: {
-                    messageText: 'Interface incorrectly extends interface',
-                    next: [ { messageText: 'Types of property are incompatible' } ]
-                }
-            })
-        ]);
-        const TypeScriptMorphProject = createFakeProjectConstructor({ getPreEmitDiagnostics });
-
-        const diagnostics = firstProject(declarationProjectsFor(TypeScriptMorphProject)).listDiagnostics();
-
-        assert.deepStrictEqual(
-            diagnostics.map(function (diagnostic) {
-                return diagnostic.message;
-            }),
-            [ 'Interface incorrectly extends interface\n  Types of property are incompatible' ]
-        );
-    });
-
-    test('listDiagnostics() drops diagnostics without a location', function () {
-        const getPreEmitDiagnostics = fake.returns([
-            createFakeDiagnostic({ sourceFile: undefined, start: 0, code: 2305, messageText: 'no source file' }),
-            createFakeDiagnostic({
-                sourceFile: createFakeSourceFile({}),
-                start: undefined,
-                code: 2305,
-                messageText: 'no start position'
-            })
-        ]);
-        const TypeScriptMorphProject = createFakeProjectConstructor({ getPreEmitDiagnostics });
-
-        const diagnostics = firstProject(declarationProjectsFor(TypeScriptMorphProject)).listDiagnostics();
-
-        assert.deepStrictEqual(diagnostics, []);
     });
 });

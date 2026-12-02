@@ -1,10 +1,12 @@
 import { buildPathTree, pathTreeNodeType, type PathTreeNode } from '../../common/path-tree.ts';
 import type { ArtifactEntry } from '../../progress/progress-broadcaster.ts';
-import type { PreviewDiffHunk } from './preview-document-diff.ts';
+import type { DiffableArtifact, PreviewDiffHunk } from './preview-document-diff.ts';
 
-export type PreviewArtifact = ArtifactEntry & {
-    readonly diff?: readonly PreviewDiffHunk[];
+export type ChangedPreviewArtifact = DiffableArtifact & {
+    readonly diff: readonly PreviewDiffHunk[];
 };
+
+export type PreviewArtifact = ChangedPreviewArtifact | ArtifactEntry & { readonly diff?: never; };
 
 type PreviewDirectoryNode = {
     readonly path: string;

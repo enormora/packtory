@@ -1,5 +1,5 @@
 import type { ValidConfigurationWithoutRegistryResult } from '../configuration/validation.ts';
-import type { DependencyReference, ExternalDependency } from '../dependency-scanner/external-dependencies.ts';
+import type { ExternalDependency } from '../dependency-scanner/external-dependencies.ts';
 import { classifySpecifier } from '../version-manager/specifier-classifier.ts';
 import type { PackageAnalysisDependencies } from './stages/package-analysis-stage.ts';
 import type { PackageResolutionDependencies } from './stages/package-resolution-stage.ts';
@@ -14,7 +14,7 @@ import type {
 } from './packtory-results.ts';
 import type { ResolvedPackage } from './resolved-package.ts';
 
-type PackageDependencyInspectionDependencies = PackageAnalysisDependencies & PackageResolutionDependencies & {
+export type PackageDependencyInspectionDependencies = PackageAnalysisDependencies & PackageResolutionDependencies & {
     readonly repositoryFolder: string;
 };
 
@@ -28,20 +28,6 @@ type DependencyInput = {
     readonly manifest: ManifestInput | undefined;
     readonly origin: PackageDependencyOrigin;
 };
-
-function legacyReferences(dependency: ExternalDependency): readonly DependencyReference[] {
-    return dependency.referencedFrom.map(function (targetFilePath) {
-        return {
-            targetFilePath,
-            sourceSpecifier: dependency.name,
-            emittedSpecifier: dependency.name
-        };
-    });
-}
-
-function dependencyReferences(dependency: ExternalDependency): readonly DependencyReference[] {
-    return dependency.references ?? legacyReferences(dependency);
-}
 
 function renderInvalidSpecifierMessage(
     classification: Exclude<ReturnType<typeof classifySpecifier>, { readonly kind: 'registry'; }>
@@ -118,7 +104,9 @@ function toPackageDependency(
         name: input.dependency.name,
         origin: input.origin,
         manifest: manifestState(input.manifest, allowMutableSpecifiers, input.dependency.name),
-        references: dependencyReferences(input.dependency)
+        references: input
+            .dependency
+            .references
             .map(function (reference) {
                 return {
                     sourcePath: reference.targetFilePath,
@@ -150,7 +138,7 @@ function inspectResolvedPackage(target: ResolvedPackage): PackageDependencyInspe
     });
 
     return {
-        packageName: target.name,
+        packageName: target.resolveOptions.name,
         dependencies: [ ...externalInputs, ...bundleInputs ]
             .map(function (input) {
                 return toPackageDependency(

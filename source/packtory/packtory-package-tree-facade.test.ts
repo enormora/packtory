@@ -3,6 +3,7 @@ import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { fakeCheckRunner } from '../test-libraries/check-fixtures.ts';
 import {
+    analyzedBundleResource,
     bundleResource,
     linkedBundle,
     versionedBundleWithManifest,
@@ -16,12 +17,9 @@ import {
     getOkResult,
     type TestProgressBroadcaster
 } from '../test-libraries/result-helpers.ts';
-import { createPacktory, type Packtory, type PacktoryDependencies } from './packtory.ts';
+import { createPacktory, type Packtory } from './packtory.ts';
 import { createScheduler } from './scheduler.ts';
 
-type ArtifactCollectBundle = {
-    readonly name: string;
-};
 type ResolvePackageInput = {
     readonly name: string;
 };
@@ -30,8 +28,6 @@ type TreePacktoryFixture = {
     readonly packtory: Packtory;
     readonly progressBroadcaster: TestProgressBroadcaster;
 };
-type ArtifactReportMode = 'entries' | 'none' | 'package-only';
-type SubscriberVisibility = 'normal' | 'suppress-inputs';
 
 function createConfiguration(): Record<string, unknown> {
     return {
@@ -72,75 +68,24 @@ function createVersionedPackage(name: string): BundleFixtureVersionedBundleWithM
         version: '0.0.0',
         mainFile: { inputFilePath: `/${name}/index.js`, targetFilePath: 'index.js' },
         packageManifest: { name, version: '0.0.0' },
-        manifestFile: { filePath: 'package.json', content: '{}' }
+        manifestFile: { filePath: 'package.json', content: '{}' },
+        contents: [ analyzedBundleResource(`/${name}/index.js`, { content: '', targetFilePath: 'index.js' }) ]
     });
 }
 
-function createArtifactCollector(
-    progressBroadcaster: TestProgressBroadcaster,
-    mode: ArtifactReportMode
-): PacktoryDependencies['artifactsBuilder']['collectContents'] {
-    return function collectContents(bundle) {
-        if (mode !== 'entries') {
-            return [];
-        }
-        const { name } = bundle as ArtifactCollectBundle;
-        progressBroadcaster.provider.emit('artifactsCollected', {
-            packageName: name,
-            entries: [
-                {
-                    path: 'package.json',
-                    sizeBytes: 2,
-                    kind: 'manifest',
-                    status: 'generated',
-                    badges: []
-                }
-            ]
-        });
-        return [];
-    };
-}
-
-function createAddVersion(
-    progressBroadcaster: TestProgressBroadcaster,
-    mode: ArtifactReportMode
-): SinonSpy {
-    return fake(function () {
-        if (mode === 'package-only') {
-            progressBroadcaster.provider.emit('packageManifestAssembled', {
-                packageName: 'package-a',
-                fields: {}
-            });
-        }
-        return createVersionedPackage('package-a');
-    });
-}
-
-function withSubscriberVisibility(
-    progressBroadcaster: TestProgressBroadcaster,
-    visibility: SubscriberVisibility
-): TestProgressBroadcaster {
-    return {
-        observe: progressBroadcaster.observe,
-        consumer: progressBroadcaster.consumer,
-        provider: {
-            emit(eventName, payload) {
-                progressBroadcaster.provider.emit(eventName, payload);
-            },
-            hasSubscribers(eventName) {
-                if (visibility === 'suppress-inputs' && eventName === 'inputsResolved') {
-                    return false;
-                }
-                return progressBroadcaster.provider.hasSubscribers(eventName);
-            }
-        }
-    };
-}
-
-function createTreePacktory(mode: ArtifactReportMode, visibility: SubscriberVisibility): TreePacktoryFixture {
-    const progressBroadcaster = withSubscriberVisibility(createTestProgressBroadcaster(), visibility);
-    const addVersion = createAddVersion(progressBroadcaster, mode);
+function createTreePacktory(): TreePacktoryFixture {
+    const progressBroadcaster = createTestProgressBroadcaster();
+    const addVersion = fake.returns(createVersionedPackage('package-a'));
     const resolveAndLink = fake(async function (options: ResolvePackageInput) {
+        progressBroadcaster.provider.emit('linkingCompleted', {
+            packageName: options.name,
+            rewrites: [ {
+                file: `/${options.name}/index.js`,
+                fromSpecifier: './sibling.js',
+                toSpecifier: 'sibling',
+                targetBundle: 'sibling'
+            } ]
+        });
         return createLinkedPackage(options.name);
     });
     const unusedPacktoryMethod = fake.rejects(new Error('unused packtory method'));
@@ -152,19 +97,19 @@ function createTreePacktory(mode: ArtifactReportMode, visibility: SubscriberVisi
             async withAnalysisInputs(analyze) {
                 return analyze();
             },
-            inspectSymbols: createTestEliminator().inspectSymbols,
+            inspectSymbols: createTestEliminator().inspectSymbolGenerations,
             packageProcessor: {
                 resolveAndLink,
                 resolveAndLinkWithPromotedDeclarationCompanions: resolveAndLink,
                 tryBuildAndPublish: unusedPacktoryMethod,
                 buildAndPublish: unusedPacktoryMethod,
                 publishPreparedPackage: unusedPacktoryMethod,
-                build: unusedPacktoryMethod as never
+                build: unusedPacktoryMethod
             },
             scheduler: createScheduler({ progressBroadcastProvider: progressBroadcaster.provider }),
             deadCodeEliminator: createTestEliminator(),
             progressBroadcaster,
-            artifactsBuilder: { collectContents: createArtifactCollector(progressBroadcaster, mode) },
+            artifactsBuilder: { collectContents: fake.returns([]) },
             fileManager: {
                 checkDirectory: fake.resolves({ exists: true, isDirectory: true }),
                 checkReadability: fake.resolves({ isReadable: true }),
@@ -172,14 +117,14 @@ function createTreePacktory(mode: ArtifactReportMode, visibility: SubscriberVisi
             },
             repositoryFolder: '/',
             versionManager: {
-                addVersion: addVersion as never,
-                increaseVersion: fake.throws(new Error('unused increaseVersion')) as never
+                addVersion,
+                increaseVersion: fake.throws(new Error('unused increaseVersion'))
             },
             runChecks: fakeCheckRunner(),
-            packEmitter: { pack: unusedPacktoryMethod as never },
+            packEmitter: { pack: unusedPacktoryMethod },
             vendorMaterializer: {
-                createSession: fake.throws(new Error('unused vendor session')) as never,
-                materializeExternals: unusedPacktoryMethod as never
+                createSession: fake.throws(new Error('unused vendor session')),
+                materializeExternals: unusedPacktoryMethod
             },
             async readCurrentGitHead() {
                 return undefined;
@@ -190,7 +135,7 @@ function createTreePacktory(mode: ArtifactReportMode, visibility: SubscriberVisi
 
 suite('packtory package tree facade', function () {
     test('inspectPackageDependencies() returns config issues when the config is invalid', async function () {
-        const { packtory } = createTreePacktory('entries', 'normal');
+        const { packtory } = createTreePacktory();
 
         const { result } = await packtory.inspectPackageDependencies({ invalid: true }, 'package-a');
 
@@ -199,7 +144,7 @@ suite('packtory package tree facade', function () {
     });
 
     test('inspectPackageDependencies() returns dependency reasons for a configured package', async function () {
-        const { packtory } = createTreePacktory('entries', 'normal');
+        const { packtory } = createTreePacktory();
 
         const { result } = await packtory.inspectPackageDependencies(createConfiguration(), 'package-a');
 
@@ -210,7 +155,7 @@ suite('packtory package tree facade', function () {
     });
 
     test('inspectPackageTree() returns config issues when the config is invalid', async function () {
-        const { packtory } = createTreePacktory('entries', 'normal');
+        const { packtory } = createTreePacktory();
 
         const { result } = await packtory.inspectPackageTree({ invalid: true }, 'package-a');
 
@@ -218,8 +163,8 @@ suite('packtory package tree facade', function () {
         assert.strictEqual(error.type, 'configuration');
     });
 
-    test('inspectPackageTree() returns artifact report entries and removes subscribers', async function () {
-        const { addVersion, packtory, progressBroadcaster } = createTreePacktory('entries', 'normal');
+    test('inspectPackageTree() returns decorated artifact entries and removes subscribers', async function () {
+        const { addVersion, packtory, progressBroadcaster } = createTreePacktory();
 
         const { result } = await packtory.inspectPackageTree(createConfiguration(), 'package-a');
 
@@ -234,33 +179,19 @@ suite('packtory package tree facade', function () {
                         kind: 'manifest',
                         status: 'generated',
                         badges: []
+                    },
+                    {
+                        path: 'index.js',
+                        sizeBytes: 0,
+                        kind: 'source',
+                        status: 'changed',
+                        badges: [ 'import-path-rewrite' ],
+                        sourcePath: '/package-a/index.js'
                     }
                 ]
             }
         );
         assert.strictEqual(addVersion.callCount, 1);
         assert.strictEqual(progressBroadcaster.provider.hasSubscribers('artifactsCollected'), false);
-    });
-
-    test('inspectPackageTree() rejects missing package tree reports', async function () {
-        const { packtory } = createTreePacktory('none', 'suppress-inputs');
-
-        await assert.rejects(
-            async function inspectTree() {
-                await packtory.inspectPackageTree(createConfiguration(), 'package-a');
-            },
-            /Package tree report for "package-a" is missing/u
-        );
-    });
-
-    test('inspectPackageTree() rejects reports without tree outputs', async function () {
-        const { packtory } = createTreePacktory('package-only', 'normal');
-
-        await assert.rejects(
-            async function inspectTree() {
-                await packtory.inspectPackageTree(createConfiguration(), 'package-a');
-            },
-            /Package tree outputs for "package-a" are missing/u
-        );
     });
 });

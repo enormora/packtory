@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { linkedBundle } from '../../test-libraries/bundle-fixtures.ts';
+import { createProject } from '../../test-libraries/typescript-project.ts';
 import { indexBundles } from './bundle-index.ts';
 
 suite('bundle-index', function () {
@@ -13,6 +14,12 @@ suite('bundle-index', function () {
     });
 
     test('indexBundles places each file binding into its file-path lookup map', function () {
+        const project = createProject({
+            withFiles: [
+                { filePath: '/a/index.ts', content: '' },
+                { filePath: '/a/helpers.ts', content: '' }
+            ]
+        });
         const indexed = indexBundles([
             {
                 bundle: linkedBundle({ name: 'package-a' }),
@@ -21,7 +28,7 @@ suite('bundle-index', function () {
                         inputFilePath: '/a/index.ts',
                         parsedInputFilePath: '/a/index.ts',
                         targetFilePath: 'index.ts',
-                        sourceFile: undefined as never,
+                        sourceFile: project.getSourceFileOrThrow('/a/index.ts'),
                         originalLineFor(node) {
                             return node.getStartLineNumber();
                         },
@@ -32,7 +39,7 @@ suite('bundle-index', function () {
                         inputFilePath: '/a/helpers.ts',
                         parsedInputFilePath: '/a/helpers.ts',
                         targetFilePath: 'helpers.ts',
-                        sourceFile: undefined as never,
+                        sourceFile: project.getSourceFileOrThrow('/a/helpers.ts'),
                         originalLineFor(node) {
                             return node.getStartLineNumber();
                         },

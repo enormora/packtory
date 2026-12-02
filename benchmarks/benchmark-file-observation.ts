@@ -12,6 +12,7 @@ export type BenchmarkFileInputs = {
 };
 export type BenchmarkFileObservation = {
     readonly fileManager: FileManager;
+    readonly resourceFileManager: FileManager;
     readonly fileSystemHost: FileSystemHost;
     readonly reset: () => void;
     readonly metrics: () => WorkMetrics;
@@ -94,29 +95,30 @@ export function observeBenchmarkFiles(inputs: BenchmarkFileInputs): BenchmarkFil
     const manifestReads = createPathReads();
     const directoryReads = createPathReads();
     let inventoryPayloadBytes = 0;
+    const fileManager: FileManager = {
+        ...inputs.fileManager,
+        async readFile(filePath) {
+            if (path.basename(filePath) === 'package.json') {
+                manifestReads.record(filePath);
+            }
+            return inputs.fileManager.readFile(filePath);
+        },
+        async listDirectoryEntries(directoryPath) {
+            directoryReads.record(directoryPath);
+            return inputs.fileManager.listDirectoryEntries(directoryPath);
+        }
+    };
     return {
         fileSystemHost: observeCompilerReads(inputs, sourceReads),
-        fileManager: {
-            ...inputs.fileManager,
+        fileManager,
+        resourceFileManager: {
+            ...fileManager,
             async readFile(filePath) {
-                if (path.basename(filePath) === 'package.json') {
-                    manifestReads.record(filePath);
+                const contents = await fileManager.readFile(filePath);
+                if (path.basename(filePath) !== 'package.json') {
+                    inventoryPayloadBytes += inputs.inventoryFiles.get(filePath)?.byteLength ?? 0;
                 }
-                return inputs.fileManager.readFile(filePath);
-            },
-            async listDirectoryEntries(directoryPath) {
-                directoryReads.record(directoryPath);
-                return inputs.fileManager.listDirectoryEntries(directoryPath);
-            },
-            async getTransferableFileDescriptionFromPath(inputFilePath, targetFilePath) {
-                const description = await inputs.fileManager.getTransferableFileDescriptionFromPath(
-                    inputFilePath,
-                    targetFilePath
-                );
-                if (path.basename(inputFilePath) !== 'package.json' && inputs.inventoryFiles.has(inputFilePath)) {
-                    inventoryPayloadBytes += inputs.inventoryFiles.get(inputFilePath)?.byteLength ?? 0;
-                }
-                return description;
+                return contents;
             }
         },
         reset() {

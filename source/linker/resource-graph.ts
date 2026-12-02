@@ -1,109 +1,97 @@
-import type { Project } from 'ts-morph';
-import { flatMap, pipe } from 'remeda';
+import type { Except, DistributedOmit } from 'type-fest';
 import type {
-    DependencySpecifierReference,
-    ExternalDependencies
+    ExternalDependencies,
+    NamedDependencySpecifierReference
 } from '../dependency-scanner/external-dependencies.ts';
-import { type DirectedGraph, createDirectedGraph } from '../directed-graph/graph.ts';
-import type { TransferableFileDescription } from '../file-manager/file-description.ts';
-import type { BundleResource, ResolvedBundle } from '../resource-resolver/resolved-bundle.ts';
+import { createIndexedGraphTraversal, type IndexedGraphTraversal } from '../directed-graph/indexed-graph.ts';
+import type { ScannedArtifactReference } from '../dependency-scanner/artifact-module-reference.ts';
+import type { ResolvedBundle, ResolvedContent } from '../resource-resolver/resolved-bundle.ts';
 
-export type ResourceGraphNodeData = {
-    readonly fileDescription: TransferableFileDescription;
-    readonly moduleReferences: BundleResource['moduleReferences'];
-    readonly project?: Project | undefined;
-    readonly externalDependencies: readonly (DependencySpecifierReference & { readonly name: string; })[];
-    readonly isExplicitlyIncluded: boolean;
-    readonly isGeneratedManifest?: true | undefined;
+type LeafResource = Extract<
+    ResolvedContent,
+    { readonly isExplicitlyIncluded: true; } | {
+        readonly isGeneratedManifest: true;
+    }
+>;
+type LeafResourceData = DistributedOmit<LeafResource, 'directDependencies'> & {
+    readonly externalDependencies?: never;
 };
-
-export type ResourceGraph = DirectedGraph<string, ResourceGraphNodeData> & {
-    readonly inputFilePathByTargetFilePath: ReadonlyMap<string, string>;
-    readonly targetFilePathByInputFilePath: ReadonlyMap<string, string>;
+type PackageModuleReference = Extract<ScannedArtifactReference, { readonly type: 'external-package'; }>;
+type LocalModuleReference = Exclude<ScannedArtifactReference, PackageModuleReference>;
+type BoundModuleReference = {
+    readonly type?: never;
+    readonly artifactReference: LocalModuleReference;
+    readonly replacementSourcePath: string;
 };
+export type ResourceModuleReference = BoundModuleReference | PackageModuleReference;
 
-function collectResourceSpecificExternalDependencies(
-    resource: BundleResource,
+type DiscoveredResource = Exclude<ResolvedContent, LeafResource>;
+type GraphResourceContent = Except<DiscoveredResource, 'directDependencies' | 'moduleReferences'>;
+type DiscoveredGraphReferences = {
+    readonly moduleReferences: readonly ResourceModuleReference[];
+    readonly externalDependencies: readonly NamedDependencySpecifierReference[];
+};
+type DiscoveredResourceData = DiscoveredGraphReferences & GraphResourceContent;
+
+type ResourceGraphNodeData = DiscoveredResourceData | LeafResourceData;
+
+export type ResourceGraph = IndexedGraphTraversal<string, ResourceGraphNodeData>;
+
+type InputPathForTarget = (target: string) => string | undefined;
+
+function externalDependenciesByFile(
     externalDependencies: ExternalDependencies
-): readonly (DependencySpecifierReference & { readonly name: string; })[] {
-    return pipe(
-        Array.from(externalDependencies.values()),
-        flatMap(function (dependency) {
-            const references = dependency.references?.filter(function (reference) {
-                return reference.targetFilePath === resource.fileDescription.targetFilePath;
-            });
-            if (references !== undefined) {
-                return references.map(function (reference) {
-                    return {
-                        name: dependency.name,
-                        sourceSpecifier: reference.sourceSpecifier,
-                        emittedSpecifier: reference.emittedSpecifier
-                    };
-                });
-            }
-            if (dependency.referencedFrom.includes(resource.fileDescription.targetFilePath)) {
-                return [ {
-                    name: dependency.name,
-                    sourceSpecifier: dependency.name,
-                    emittedSpecifier: dependency.name
-                } ];
-            }
-            return [];
-        })
-    );
-}
-
-function targetPathIndexes(bundle: ResolvedBundle): Pick<
-    ResourceGraph,
-    'inputFilePathByTargetFilePath' | 'targetFilePathByInputFilePath'
-> {
-    const inputFilePathByTargetFilePath = new Map<string, string>();
-    const targetFilePathByInputFilePath = new Map<string, string>();
-    for (const resource of bundle.contents) {
-        inputFilePathByTargetFilePath.set(
-            resource.fileDescription.targetFilePath,
-            resource.fileDescription.inputFilePath
-        );
-        targetFilePathByInputFilePath.set(
-            resource.fileDescription.inputFilePath,
-            resource.fileDescription.targetFilePath
-        );
-    }
-    return { inputFilePathByTargetFilePath, targetFilePathByInputFilePath };
-}
-
-function addResourceNodes(graph: ResourceGraph, bundle: ResolvedBundle): void {
-    for (const resource of bundle.contents) {
-        const externalDependencies = collectResourceSpecificExternalDependencies(resource, bundle.externalDependencies);
-
-        graph.addNode(resource.fileDescription.inputFilePath, {
-            fileDescription: resource.fileDescription,
-            moduleReferences: resource.moduleReferences,
-            externalDependencies,
-            project: resource.project,
-            isExplicitlyIncluded: resource.isExplicitlyIncluded,
-            ...resource.isGeneratedManifest ? { isGeneratedManifest: true } : {}
-        });
-    }
-}
-
-function connectDirectDependencies(graph: ResourceGraph, bundle: ResolvedBundle): void {
-    for (const resource of bundle.contents) {
-        for (const directDependency of resource.directDependencies) {
-            const inputFilePath = graph.inputFilePathByTargetFilePath.get(directDependency);
-            if (inputFilePath !== undefined) {
-                graph.connect({ from: resource.fileDescription.inputFilePath, to: inputFilePath });
+): ReadonlyMap<string, readonly NamedDependencySpecifierReference[]> {
+    const dependenciesByTargetPath = new Map<string, NamedDependencySpecifierReference[]>();
+    for (const { name, references } of externalDependencies.values()) {
+        for (const { targetFilePath, sourceSpecifier, emittedSpecifier } of references) {
+            const reference = { name, sourceSpecifier, emittedSpecifier };
+            const existing = dependenciesByTargetPath.get(targetFilePath);
+            if (existing === undefined) {
+                dependenciesByTargetPath.set(targetFilePath, [ reference ]);
+            } else {
+                existing.push(reference);
             }
         }
     }
+    return dependenciesByTargetPath;
+}
+
+function bindModuleReference(
+    reference: ScannedArtifactReference,
+    inputPathForTarget: InputPathForTarget
+): ResourceModuleReference {
+    if (reference.type === 'external-package') {
+        return reference;
+    }
+    const { targetFilePath } = reference;
+    return {
+        artifactReference: reference,
+        replacementSourcePath: inputPathForTarget(targetFilePath) ?? targetFilePath
+    };
 }
 
 export function createGraphFromResolvedBundle(bundle: ResolvedBundle): ResourceGraph {
-    const indexes = targetPathIndexes(bundle);
-    const graph = Object.assign(createDirectedGraph<string, ResourceGraphNodeData>(), indexes);
-
-    addResourceNodes(graph, bundle);
-    connectDirectDependencies(graph, bundle);
-
-    return graph;
+    const dependenciesByTargetPath = externalDependenciesByFile(bundle.externalDependencies);
+    const entries = bundle.contents.values().map(function (entry) {
+        return {
+            identifier: entry.fileDescription.inputFilePath,
+            target: entry.fileDescription.targetFilePath,
+            entry,
+            dependencies: entry.directDependencies
+        };
+    });
+    return createIndexedGraphTraversal(entries, function (resource, inputPathForTarget): ResourceGraphNodeData {
+        const { directDependencies, ...file } = resource;
+        if (file.isGeneratedManifest || file.isExplicitlyIncluded) {
+            return file;
+        }
+        return {
+            ...file,
+            moduleReferences: file.moduleReferences.map(function (reference) {
+                return bindModuleReference(reference, inputPathForTarget);
+            }),
+            externalDependencies: dependenciesByTargetPath.get(file.fileDescription.targetFilePath) ?? []
+        };
+    });
 }

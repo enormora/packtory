@@ -1,11 +1,11 @@
 import semver from 'semver';
 import { Maybe } from 'true-myth';
 import type { ArtifactsBuilder } from '../artifacts/artifacts-builder.ts';
-import { compareFileDescriptions, fileDescriptionComparisonStatus } from '../file-manager/compare.ts';
+import type { PublishVersioningSettings } from '../configuration/versioning-settings.ts';
 import type { FileDescription } from '../file-manager/file-description.ts';
 import type { ArtifactPublishPackage } from '../published-package/published-package.ts';
 import { fetchPublishedArtifacts, fetchPublishedArtifactsFromMetadata } from './fetch-published-artifacts.ts';
-import { canonicalizeReleaseArtifactFiles } from './release-artifact-canonicalizer.ts';
+import { releaseArtifactsMatch } from './release-artifact-canonicalizer.ts';
 import type { RegistryClient } from './registry/registry-client.ts';
 import { assertRepositoryCoherence } from './repository-coherence.ts';
 
@@ -28,10 +28,6 @@ type ExtraFiles = readonly FileDescription[];
 type PublicationOutcome = Awaited<ReturnType<RegistryClient['publishPackage']>>;
 type PublishSettings = Fourth<RegistryClientPublishArguments>;
 type RegistrySettings = Second<Parameters<RegistryClient['fetchLatestVersion']>>;
-type ProvidedVersioningSettings = { readonly automatic: false; readonly provideVersion: unknown; };
-type FixedVersioningSettings = { readonly automatic: false; readonly version: string; };
-type AutomaticVersioningSettings = { readonly automatic: true; };
-type VersioningSettings = AutomaticVersioningSettings | FixedVersioningSettings | ProvidedVersioningSettings;
 type PreviousReleaseArtifacts = Awaited<ReturnType<typeof fetchPublishedArtifacts>>;
 
 export type BundleEmitterDependencies = {
@@ -41,25 +37,22 @@ export type BundleEmitterDependencies = {
     readonly readCurrentGitHead: () => Promise<string | undefined>;
 };
 
-type PublishOptions = {
-    readonly bundle: ArtifactPublishPackage;
-    readonly registrySettings: RegistrySettings;
-    readonly publishSettings: PublishSettings;
-    readonly stage: boolean;
-    readonly extraFiles?: ExtraFiles;
-};
-
 type AlreadyPublishedCheckOptions = {
     readonly bundle: ArtifactPublishPackage;
     readonly registrySettings: RegistrySettings;
-    readonly extraFiles?: ExtraFiles;
+    readonly extraFiles: ExtraFiles;
+};
+
+type PublishOptions = AlreadyPublishedCheckOptions & {
+    readonly publishSettings: PublishSettings;
+    readonly stage: boolean;
 };
 
 type CurrentVersionLookupOptions = {
     readonly name: string;
     readonly registrySettings: RegistrySettings;
     readonly stage: boolean;
-    readonly versioning: VersioningSettings;
+    readonly versioning: PublishVersioningSettings;
 };
 
 type CurrentHeadPublishedVersionLookupOptions = {
@@ -79,12 +72,11 @@ type PackageVersionWithGitHead = {
 };
 
 type BundlePublishedCheckResult = {
-    readonly alreadyPublishedAsLatest: boolean;
+    readonly alreadyPublishedAsLatest: false;
     readonly previousReleaseArtifacts: PreviousReleaseArtifacts;
-};
-type BundlePublishTargetCheckResult = {
-    readonly alreadyPublished: boolean;
-    readonly publishedArtifacts: PreviousReleaseArtifacts;
+} | {
+    readonly alreadyPublishedAsLatest: true;
+    readonly previousReleaseArtifacts: Extract<PreviousReleaseArtifacts, { readonly isJust: true; }>;
 };
 
 export type BundleEmitter = {
@@ -94,7 +86,7 @@ export type BundleEmitter = {
         options: CurrentHeadPublishedVersionLookupOptions
     ) => Promise<CurrentHeadPublishedVersion | undefined>;
     checkBundleAlreadyPublished: (options: AlreadyPublishedCheckOptions) => Promise<BundlePublishedCheckResult>;
-    verifyBundlePublishTarget: (options: AlreadyPublishedCheckOptions) => Promise<BundlePublishTargetCheckResult>;
+    verifyBundlePublishTarget: (options: AlreadyPublishedCheckOptions) => Promise<PreviousReleaseArtifacts>;
 };
 
 const npmRegistryAddress = 'https://registry.npmjs.org/';
@@ -125,12 +117,6 @@ function highestVersion(firstVersion: string, laterVersions: readonly string[]):
     return highest;
 }
 
-function hasVersionProvider(
-    versioning: VersioningSettings
-): versioning is Extract<VersioningSettings, { readonly provideVersion: unknown; }> {
-    return Object.hasOwn(versioning, 'provideVersion');
-}
-
 function isCurrentHeadPackageVersion(
     versionDetails: PackageVersionGitHead,
     currentGitHead: string
@@ -141,20 +127,9 @@ function isCurrentHeadPackageVersion(
 function collectPackageArtifacts(
     artifactsBuilder: ArtifactsBuilder,
     bundle: ArtifactPublishPackage,
-    extraFiles: ExtraFiles | undefined
+    extraFiles: ExtraFiles
 ): readonly FileDescription[] {
-    return canonicalizeReleaseArtifactFiles(artifactsBuilder.collectContents(bundle, 'package', extraFiles));
-}
-
-function artifactsMatch(
-    currentArtifacts: readonly FileDescription[],
-    publishedArtifacts: readonly FileDescription[]
-): boolean {
-    const comparison = compareFileDescriptions(
-        currentArtifacts,
-        canonicalizeReleaseArtifactFiles(publishedArtifacts)
-    );
-    return comparison.status === fileDescriptionComparisonStatus.equal;
+    return artifactsBuilder.collectContents(bundle, 'package', extraFiles);
 }
 
 function packageTargetDescription(bundle: ArtifactPublishPackage): string {
@@ -166,7 +141,7 @@ function assertTargetArtifactsMatch(
     currentArtifacts: readonly FileDescription[],
     publishedArtifacts: readonly FileDescription[]
 ): void {
-    if (!artifactsMatch(currentArtifacts, publishedArtifacts)) {
+    if (!releaseArtifactsMatch(currentArtifacts, publishedArtifacts)) {
         throw new Error(`${packageTargetDescription(bundle)} already exists with different artifacts`);
     }
 }
@@ -187,7 +162,7 @@ export function createBundleEmitter(dependencies: BundleEmitterDependencies): Bu
     async function determineCurrentVersionForStageMode(
         name: string,
         registrySettings: RegistrySettings,
-        versioning: VersioningSettings
+        versioning: PublishVersioningSettings
     ): Promise<Maybe<string>> {
         if (!isNpmRegistry(registrySettings.registryAddress)) {
             throw new Error('npm staged publishing is only supported with the npmjs.org registry');
@@ -198,7 +173,7 @@ export function createBundleEmitter(dependencies: BundleEmitterDependencies): Bu
             throw new Error('npm staged publishing requires the package to already exist on the npm registry');
         }
 
-        if (!versioning.automatic && !hasVersionProvider(versioning)) {
+        if (!versioning.automatic && versioning.provideVersion === undefined) {
             return Maybe.just(versioning.version);
         }
 
@@ -214,7 +189,7 @@ export function createBundleEmitter(dependencies: BundleEmitterDependencies): Bu
                 return determineCurrentVersionForStageMode(name, registrySettings, versioning);
             }
 
-            if (versioning.automatic || hasVersionProvider(versioning)) {
+            if (versioning.automatic || versioning.provideVersion !== undefined) {
                 const latestVersion = await registryClient.fetchLatestVersion(name, registrySettings);
                 return latestVersion.map(function (version) {
                     return version.version;
@@ -243,12 +218,12 @@ export function createBundleEmitter(dependencies: BundleEmitterDependencies): Bu
             const { bundle, registrySettings, extraFiles } = options;
             const previous = await fetchPublishedArtifacts(registryClient, bundle.name, registrySettings);
             if (previous.isNothing) {
-                return { alreadyPublishedAsLatest: false, previousReleaseArtifacts: Maybe.nothing() };
+                return { alreadyPublishedAsLatest: false, previousReleaseArtifacts: previous };
             }
 
             const currentArtifacts = collectPackageArtifacts(artifactsBuilder, bundle, extraFiles);
             return {
-                alreadyPublishedAsLatest: artifactsMatch(currentArtifacts, previous.value.files),
+                alreadyPublishedAsLatest: releaseArtifactsMatch(currentArtifacts, previous.value.files),
                 previousReleaseArtifacts: previous
             };
         },
@@ -261,7 +236,7 @@ export function createBundleEmitter(dependencies: BundleEmitterDependencies): Bu
                 registrySettings
             );
             if (metadata.isNothing) {
-                return { alreadyPublished: false, publishedArtifacts: Maybe.nothing() };
+                return Maybe.nothing();
             }
 
             const publishedArtifacts = await fetchPublishedArtifactsFromMetadata(
@@ -273,13 +248,11 @@ export function createBundleEmitter(dependencies: BundleEmitterDependencies): Bu
             assertTargetArtifactsMatch(bundle, currentArtifacts, publishedArtifacts.files);
             assertTargetIsTaggedLatest(bundle, metadata.value.latestVersion);
 
-            return { alreadyPublished: true, publishedArtifacts: Maybe.just(publishedArtifacts) };
+            return Maybe.just(publishedArtifacts);
         },
 
         async publish(options) {
-            if (
-                options.publishSettings.access === 'public' && options.publishSettings.provenance?.type === 'automatic'
-            ) {
+            if (options.publishSettings.provenance?.type === 'automatic') {
                 assertRepositoryCoherence(options.bundle.packageManifest, continuousIntegrationRepositoryAddress);
             }
 

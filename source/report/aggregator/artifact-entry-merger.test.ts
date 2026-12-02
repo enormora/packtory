@@ -13,8 +13,14 @@ const baseEntry: ArtifactEntry = {
 };
 
 suite('artifact-entry-merger', function () {
-    test('mergeArtifactEntry returns the entry unchanged when it has no sourcePath', function () {
-        const entry: ArtifactEntry = { ...baseEntry, sourcePath: undefined };
+    test('mergeArtifactEntry returns a generated entry unchanged', function () {
+        const entry: ArtifactEntry = {
+            path: 'package.json',
+            sizeBytes: 10,
+            kind: 'manifest',
+            status: 'generated',
+            badges: []
+        };
         assert.strictEqual(mergeArtifactEntry(entry, new Set([ 'anything' ]), new Set([ 'anything' ])), entry);
     });
 
@@ -54,7 +60,7 @@ suite('artifact-entry-merger', function () {
 
     test('mergeArtifactEntry deduplicates badges that already appeared on the entry', function () {
         const merged = mergeArtifactEntry(
-            { ...baseEntry, badges: [ 'import-path-rewrite' ] },
+            { ...baseEntry, badges: [ 'import-path-rewrite' ] as const },
             new Set([ '/workspace/source/index.js' ]),
             new Set()
         );

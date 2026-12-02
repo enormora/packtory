@@ -12,7 +12,6 @@ import {
     producerBundleWith,
     consumerBundleWith
 } from '../test-libraries/eliminator-test-support.ts';
-import { createSymbolRetentionCollector } from './symbol-inspection.ts';
 
 function sampleBundle(): LinkedBundle {
     return bundleForCodeFile({
@@ -290,20 +289,6 @@ suite('symbol inspection', function () {
     });
 
     suite('retention tracing', function () {
-        test('rejects a reference without its source retention proof', function () {
-            const collector = createSymbolRetentionCollector();
-            assert.throws(function () {
-                collector.record({
-                    type: 'edge-added',
-                    bundleName: 'example',
-                    fromBindingIdentifier: 'index.js::unknown',
-                    toBindingIdentifier: 'index.js::target',
-                    reason: 'identifier-reference'
-                });
-            }, { message: 'Missing retention proof for "index.js::unknown" in package "example"' });
-            assert.strictEqual(collector.pathsForPackage('missing').size, 0);
-        });
-
         test('preserves configured trace collection and handles empty inspections', async function () {
             const trace = createDeadCodeEliminationTraceCollector();
             const inspected = await createTracedTestEliminator(trace.collector).inspectSymbols(inputs(sampleBundle()));

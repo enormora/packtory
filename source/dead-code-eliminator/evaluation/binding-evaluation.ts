@@ -5,8 +5,8 @@ import {
     type VariableDeclaration
 } from 'ts-morph';
 import { evaluatePropertyKey } from './property-key-evaluation.ts';
-import { isRecordResult, type AbstractValue } from './abstract-value.ts';
-import { createBindingReference, maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
+import { isRecordResult, type AbstractValue, type EvaluationReference } from './abstract-value.ts';
+import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
 
 type LocalBinding = BindingElement | VariableDeclaration;
 type BindingInitializer = (element: BindingElement, value: AbstractValue, context: EvaluationContext) => boolean;
@@ -49,7 +49,7 @@ function initializeObjectBinding(
 export function initializeLocalBinding(
     declaration: LocalBinding,
     value: AbstractValue,
-    writable: boolean,
+    createReference: (value: AbstractValue) => EvaluationReference,
     context: EvaluationContext
 ): boolean {
     if (context.depth >= maximumEvaluationDepth || !context.consume()) {
@@ -57,11 +57,11 @@ export function initializeLocalBinding(
     }
     const name = declaration.getNameNode();
     if (TypeScriptMorphNode.isIdentifier(name)) {
-        context.locals.set(declaration, createBindingReference(value, writable));
+        context.locals.set(declaration, createReference(value));
         return true;
     }
     return TypeScriptMorphNode.isObjectBindingPattern(name) &&
         initializeObjectBinding(name, value, context, function (element, selected, local) {
-            return initializeLocalBinding(element, selected, writable, local);
+            return initializeLocalBinding(element, selected, createReference, local);
         });
 }

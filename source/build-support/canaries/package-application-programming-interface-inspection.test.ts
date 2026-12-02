@@ -17,7 +17,8 @@ type ImportProbeCall = {
 function packageManifest(): Readonly<Record<string, unknown>> {
     return {
         bin: {
-            sample: './cli.js'
+            sample: './cli.js',
+            ignored: false
         },
         exports: {
             '.': {
@@ -221,13 +222,14 @@ suite('package-api-inspection', function () {
         });
     });
 
-    test('checks JavaScript-only exports without inventing a declaration requirement', async function () {
+    test('checks JavaScript-only exports and a string bin without requiring declarations', async function () {
         await withInMemoryCanaryPackages(async function ({
             nodeModulesFolder,
             fileManager,
             createProject
         }) {
             await writeCanaryPackage({ fileManager, nodeModulesFolder }, 'javascript', {
+                bin: './cli.js',
                 exports: {
                     '.': {
                         import: './index.js'
@@ -235,7 +237,8 @@ suite('package-api-inspection', function () {
                 },
                 type: 'module'
             }, {
-                'index.js': 'export const configuration = [];\n'
+                'index.js': 'export const configuration = [];\n',
+                'cli.js': '#!/usr/bin/env node\n'
             });
             const result = await inspectPackageApplicationProgrammingInterfaces({
                 createProject,
@@ -246,9 +249,10 @@ suite('package-api-inspection', function () {
                     return [ 'configuration' ];
                 }
             });
-            const inspected = assertPresent(result.packages[0]);
-            assert.deepStrictEqual(inspected.typeDiagnostics, []);
-            assert.deepStrictEqual(assertPresent(inspected.publicExports[0]).runtimeExportNames, [ 'configuration' ]);
+            const { executableTargets, publicExports, typeDiagnostics } = assertPresent(result.packages[0]);
+            assert.deepStrictEqual(executableTargets, [ 'javascript -> cli.js' ]);
+            assert.deepStrictEqual(typeDiagnostics, []);
+            assert.deepStrictEqual(assertPresent(publicExports[0]).runtimeExportNames, [ 'configuration' ]);
         });
     });
 

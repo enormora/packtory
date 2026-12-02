@@ -19,16 +19,25 @@ type VersionSource = typeof pullRequestLabelsVersionSource;
 type StaticManualSettings = {
     readonly automatic: false;
     readonly version: string;
+    readonly provideVersion?: never;
+    readonly source?: never;
+    readonly minimumVersion?: never;
 };
 
 type ProviderManualSettings = {
     readonly automatic: false;
     readonly provideVersion: VersionProvider;
+    readonly version?: never;
+    readonly source?: never;
+    readonly minimumVersion?: never;
 };
 
 export type SourceManualVersioningSettings = {
     readonly automatic: false;
     readonly source: VersionSource;
+    readonly version?: never;
+    readonly provideVersion?: never;
+    readonly minimumVersion?: never;
 };
 
 const staticManualVersioningSettingsSchema = z.readonly(

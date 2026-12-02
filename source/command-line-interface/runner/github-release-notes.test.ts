@@ -177,7 +177,10 @@ suite('github-release-notes', function () {
 
             const releaseNotes = collectGitHubReleaseNotes(
                 { fileManager: { readFile }, workingDirectory: '/repo' },
-                { changelog: { outputs: [ { kind: 'github-release' } ] }, packages: [ { name: 'package-a' } ] },
+                {
+                    changelog: { outputs: [ { kind: 'github-release' } ] },
+                    packages: [ { name: 'package-a', sourcesFolder: 'packages/package-a' } ]
+                },
                 [ target ],
                 generatedChangelog(new Map())
             );

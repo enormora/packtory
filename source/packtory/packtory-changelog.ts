@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { match, P } from 'ts-pattern';
 import type {
     PullRequestLogConfiguration,
     PullRequestChangedFile,
@@ -46,20 +47,16 @@ function dependencyUpdateLabel(): string {
     return 'upgrade';
 }
 
-function dependencyUpdateTitleFor(update: ChangelogDependencyUpdate | undefined): string {
-    if (update === undefined) {
-        throw new Error('Expected a dependency update');
-    }
+function dependencyUpdateTitleFor(update: ChangelogDependencyUpdate): string {
     return `Update ${update.name} to ${update.version}`;
 }
 
 function dependencyUpdateTitle(packagePlan: ReleasePlanPackage): string {
-    if (packagePlan.changelogDependencyUpdates.length !== 1) {
-        return 'Update dependencies';
-    }
-
-    const update = packagePlan.changelogDependencyUpdates[0];
-    return dependencyUpdateTitleFor(update);
+    return match(packagePlan.changelogDependencyUpdates)
+        .with([ P.select() ], dependencyUpdateTitleFor)
+        .otherwise(function () {
+            return 'Update dependencies';
+        });
 }
 
 function syntheticDependencyPullRequestIdentifier(): 0 {
@@ -204,11 +201,7 @@ async function resolveBaseReferenceFor(
     packagePlan: ReleasePlanPackage,
     input: Pick<GenerateChangelogInput, 'explicitBaseReference' | 'packageTagFormat'>
 ): Promise<string> {
-    if (
-        input.explicitBaseReference === undefined &&
-        packagePlan.previousVersion === undefined &&
-        packagePlan.previousGitHead === undefined
-    ) {
+    if (input.explicitBaseReference === undefined && packagePlan.artifactState === 'first-publish') {
         const baseReference = await pullRequestLogEngine.resolveLatestSemverChangelogBaseReference();
         return baseReference.reference;
     }
@@ -301,7 +294,7 @@ function isDependencyOnlyTarget(target: ChangelogTarget): boolean {
     return target.packagePlan.releaseClassification === releaseAnalysisClassification.dependencyOnly;
 }
 
-function syntheticDependencyPullRequestFor(update: ChangelogDependencyUpdate | undefined): PullRequestWithLabel {
+function syntheticDependencyPullRequestFor(update: ChangelogDependencyUpdate): PullRequestWithLabel {
     return {
         identifier: syntheticDependencyPullRequestIdentifier(),
         title: dependencyUpdateTitleFor(update),

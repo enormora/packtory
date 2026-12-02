@@ -1,11 +1,7 @@
 import { match } from 'ts-pattern';
 import type { Result } from 'true-myth';
-import {
-    configurationErrorType,
-    partialFailureType,
-    packPackageFailureType,
-    type PackageInspectionFailure
-} from '../../packtory/packtory-results.ts';
+import { configurationErrorType, partialFailureType } from '../../packtory/operation-failures.ts';
+import { packPackageFailureType, type PackageInspectionFailure } from '../../packtory/packtory-results.ts';
 import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';
 import { formatTerminalErrorBullet, formatTerminalErrorTraceBullet } from './terminal-error-chain.ts';
 
@@ -17,7 +13,7 @@ export type PackageInspectionHandlerInput<TInspection, TFailure> = {
     readonly inspect: () => Promise<InspectionOutcome<TInspection, TFailure>>;
     readonly renderFailure: (error: TFailure) => string;
     readonly renderSuccess: (inspection: TInspection) => string;
-    readonly spinnerRenderer: TerminalSpinnerRenderer;
+    readonly spinnerRenderer: Pick<TerminalSpinnerRenderer, 'stopAll'>;
     readonly log: (message: string) => void;
 };
 

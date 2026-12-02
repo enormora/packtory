@@ -13,8 +13,8 @@ type PackageSideEffectsFlags = {
 
 export type PackageSideEffectsHandlerDependencies = {
     readonly log: (message: string) => void;
-    readonly packtory: Packtory;
-    readonly spinnerRenderer: TerminalSpinnerRenderer;
+    readonly packtory: Pick<Packtory, 'inspectPackageSideEffects'>;
+    readonly spinnerRenderer: Pick<TerminalSpinnerRenderer, 'stopAll'>;
     readonly configurationLoader: ConfigurationLoader;
     readonly flags: PackageSideEffectsFlags;
 };

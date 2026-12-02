@@ -1,8 +1,9 @@
 import assert from 'node:assert';
 import { fake } from 'sinon';
 import { Result } from 'true-myth';
-import type { BuildReport } from '../packtory/packtory.ts';
+import type { ReleasePlan, ReleasePlanOutcome } from '../packtory/packtory-results.ts';
 import { createBuildReportFixture } from './preview-fixtures.ts';
+import { unchangedReleasePlanOutcome } from './release-outcome-fixtures.ts';
 import {
     createRunner
 } from './runner-test-support.ts';
@@ -15,12 +16,7 @@ export type ForwardedPackFormat = {
     readonly format: string;
 };
 
-export type RunnerReleasePlanOutcome = {
-    readonly result: unknown;
-    readonly getReport: () => BuildReport;
-};
-
-export function releasePlanOutcome(packages: readonly unknown[]): RunnerReleasePlanOutcome {
+export function releasePlanOutcome(packages: ReleasePlan['packages']): ReleasePlanOutcome {
     return {
         result: Result.ok({ packages }),
         getReport() {
@@ -31,7 +27,7 @@ export function releasePlanOutcome(packages: readonly unknown[]): RunnerReleaseP
 
 export async function expectCommandPlansRelease(command: 'changelog' | 'release'): Promise<void> {
     const loadConfiguration = fake.resolves('the-config');
-    const planReleaseAgainstLatestPublished = fake.resolves(releasePlanOutcome([]));
+    const planReleaseAgainstLatestPublished = fake.resolves(unchangedReleasePlanOutcome());
     const runner = createRunner({ loadConfiguration, planReleaseAgainstLatestPublished });
 
     const exitCode = await runner.run([ 'foo', 'bar', command ]);

@@ -1,6 +1,8 @@
 import assert from 'node:assert';
-import { collectDeadCodeEliminationOutputIssues } from '../dead-code-eliminator/invariants/output-invariants.ts';
-import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
+import {
+    collectDeadCodeEliminationOutputIssues,
+    type BundleForOutputValidation
+} from '../dead-code-eliminator/invariants/output-invariants.ts';
 import { createProject } from './typescript-project.ts';
 
 function formatIssues(caseName: string, issues: readonly string[]): string {
@@ -13,7 +15,10 @@ function formatIssues(caseName: string, issues: readonly string[]): string {
     }`;
 }
 
-export function assertValidDeadCodeEliminationOutput(caseName: string, bundles: readonly AnalyzedBundle[]): void {
+export function assertValidDeadCodeEliminationOutput(
+    caseName: string,
+    bundles: readonly BundleForOutputValidation[]
+): void {
     for (const bundle of bundles) {
         for (const resource of bundle.contents) {
             for (const effect of resource.analysis.sideEffectStatements) {

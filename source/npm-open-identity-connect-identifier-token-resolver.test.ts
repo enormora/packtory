@@ -10,10 +10,6 @@ type Overrides = {
     readonly fetch?: typeof globalThis.fetch;
     readonly environmentVariables?: Readonly<Record<string, string | undefined>>;
 };
-type FetchCallRecorder = {
-    readonly push: (requestArguments: readonly unknown[]) => unknown;
-};
-
 const gitHubActionsEnvironmentVariables = {
     ACTIONS_ID_TOKEN_REQUEST_URL: 'https://pipelinesghub.actions.githubusercontent.com/id-token',
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'actions-request-token'
@@ -42,15 +38,10 @@ function resolverFactory(overrides: Readonly<Overrides> = {}): NpmOpenIdentityCo
     });
 }
 
-function createGitHubActionsFetch(fetchCalls?: FetchCallRecorder): typeof globalThis.fetch {
-    return (async function (...requestArguments: readonly unknown[]) {
-        fetchCalls?.push(requestArguments);
-        return {
-            ok: true,
-            status: 200,
-            json: fake.resolves({ value: 'github-id-token' })
-        };
-    }) as unknown as typeof globalThis.fetch;
+function recordGitHubActionsFetch(): SinonSpy<Parameters<typeof globalThis.fetch>, Promise<Response>> {
+    return fake.resolves<Parameters<typeof globalThis.fetch>, Promise<Response>>(
+        Response.json({ value: 'github-id-token' })
+    );
 }
 
 function createGitHubActionsResolver(
@@ -90,9 +81,9 @@ suite('npm-oidc-id-token-resolver', function () {
         });
 
         test('resolver fetches a GitHub Actions id token when requested', async function () {
-            const fetchCalls: (readonly unknown[])[] = [];
+            const fetchIdentifierToken = recordGitHubActionsFetch();
             const resolveIdentifierToken = createGitHubActionsResolver({
-                fetch: createGitHubActionsFetch(fetchCalls)
+                fetch: fetchIdentifierToken
             });
 
             const identifierToken = await resolveIdentifierToken({
@@ -101,7 +92,7 @@ suite('npm-oidc-id-token-resolver', function () {
             });
 
             assert.strictEqual(identifierToken, 'github-id-token');
-            assert.deepStrictEqual(fetchCalls, [
+            assert.deepStrictEqual(fetchIdentifierToken.args, [
                 [
                     new URL(
                         'https://pipelinesghub.actions.githubusercontent.com/id-token?audience=npm%3Aregistry.npmjs.org'
@@ -114,9 +105,9 @@ suite('npm-oidc-id-token-resolver', function () {
         });
 
         test('resolver auto-detects GitHub Actions when npm oidc provider is omitted', async function () {
-            const fetchCalls: (readonly unknown[])[] = [];
+            const fetchIdentifierToken = recordGitHubActionsFetch();
             const resolveIdentifierToken = createGitHubActionsResolver({
-                fetch: createGitHubActionsFetch(fetchCalls),
+                fetch: fetchIdentifierToken,
                 environmentVariables: {
                     GITHUB_ACTIONS: 'true'
                 }
@@ -125,11 +116,13 @@ suite('npm-oidc-id-token-resolver', function () {
             const identifierToken = await resolveIdentifierToken({ type: 'npm-open-identity-connect' });
 
             assert.strictEqual(identifierToken, 'github-id-token');
-            assert.strictEqual(fetchCalls.length, 1);
+            assert.strictEqual(fetchIdentifierToken.callCount, 1);
         });
 
         test('resolver uses the env provider even when GitHub Actions markers are present', async function () {
-            const fetchSpy = fake() as unknown as typeof globalThis.fetch;
+            const fetchSpy = fake.rejects<Parameters<typeof globalThis.fetch>, Promise<Response>>(
+                new Error('Unexpected token request')
+            );
             const resolveIdentifierToken = resolverFactory({
                 fetch: fetchSpy,
                 environmentVariables: {
@@ -144,11 +137,13 @@ suite('npm-oidc-id-token-resolver', function () {
             });
 
             assert.strictEqual(identifierToken, 'upstream-id-token');
-            assert.strictEqual((fetchSpy as unknown as SinonSpy).callCount, 0);
+            assert.strictEqual(fetchSpy.callCount, 0);
         });
 
         test('resolver falls back to environment id tokens when auto-detection does not match GitHub Actions', async function () {
-            const fetchSpy = fake() as unknown as typeof globalThis.fetch;
+            const fetchSpy = fake.rejects<Parameters<typeof globalThis.fetch>, Promise<Response>>(
+                new Error('Unexpected token request')
+            );
             const resolveIdentifierToken = resolverFactory({
                 fetch: fetchSpy,
                 environmentVariables: {
@@ -163,7 +158,7 @@ suite('npm-oidc-id-token-resolver', function () {
             });
 
             assert.strictEqual(identifierToken, 'upstream-id-token');
-            assert.strictEqual((fetchSpy as unknown as SinonSpy).callCount, 0);
+            assert.strictEqual(fetchSpy.callCount, 0);
         });
     });
 
@@ -209,17 +204,12 @@ suite('npm-oidc-id-token-resolver', function () {
             const [ testName, response ] of [
                 [ 'an unusable', {} ],
                 [ 'a non-object', 'invalid-response' ],
-                [ 'an array', Object.assign([], { value: 'github-id-token' }) ],
                 [ 'an empty', { value: '' } ]
             ] as const
         ) {
             test(`resolver rejects ${testName} GitHub Actions id token response`, async function () {
                 const resolveIdentifierToken = createGitHubActionsResolver({
-                    fetch: fake.resolves({
-                        ok: true,
-                        status: 200,
-                        json: fake.resolves(response)
-                    }) as unknown as typeof globalThis.fetch
+                    fetch: fake.resolves(Response.json(response))
                 });
 
                 await expectFailure(async function () {
@@ -231,11 +221,7 @@ suite('npm-oidc-id-token-resolver', function () {
 
     test('resolver rejects a failing GitHub Actions id token request', async function () {
         const resolveIdentifierToken = createGitHubActionsResolver({
-            fetch: fake.resolves({
-                ok: false,
-                status: 500,
-                json: fake.resolves({})
-            }) as unknown as typeof globalThis.fetch
+            fetch: fake.resolves(Response.json({}, { status: 500 }))
         });
 
         await expectFailure(async function () {

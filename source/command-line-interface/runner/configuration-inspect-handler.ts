@@ -14,7 +14,7 @@ type Logger = (message: string) => void;
 
 export type ConfigurationInspectHandlerDependencies = {
     readonly log: Logger;
-    readonly spinnerRenderer: TerminalSpinnerRenderer;
+    readonly spinnerRenderer: Pick<TerminalSpinnerRenderer, 'stopAll'>;
     readonly configurationLoader: ConfigurationLoader;
 };
 

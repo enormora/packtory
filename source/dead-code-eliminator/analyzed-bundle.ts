@@ -1,6 +1,8 @@
 import type { Except } from 'type-fest';
-import type { DeadCodeEliminationSettings } from '../configuration/dead-code-elimination-settings.ts';
+import type { PureImportTrust } from '../configuration/dead-code-elimination-settings.ts';
+import type { NonEmptyDependencyGenerations } from '../directed-graph/graph.ts';
 import type { LinkedBundle, LinkedBundleResource } from '../linker/linked-bundle.ts';
+import type { CrossBundleSeedReason, LocalSeedReason } from './trace.ts';
 
 type SideEffectStatement = {
     readonly line: number;
@@ -24,13 +26,25 @@ export type AnalyzedBundle = Except<LinkedBundle, 'contents'> & {
 
 export type EliminationInput = {
     readonly bundle: LinkedBundle;
-    readonly transformationsEnabled: boolean;
-    readonly substitutionPublicModuleInputFilePaths: ReadonlySet<string>;
-    readonly deadCodeElimination?: DeadCodeEliminationSettings | undefined;
+    readonly entryPointFilePaths: ReadonlySet<string>;
+    readonly deadCodeElimination: {
+        readonly enabled: boolean;
+        readonly pureImports: readonly PureImportTrust[];
+    };
+};
+
+export type EliminateBundle = (input: EliminationInput) => Promise<AnalyzedBundle>;
+
+export type BundleAnalysis<TInput extends EliminationInput> = {
+    readonly input: TInput;
+    readonly bundle: AnalyzedBundle;
 };
 
 export type DeadCodeEliminator = {
-    eliminate: (inputs: readonly EliminationInput[]) => Promise<readonly AnalyzedBundle[]>;
+    readonly eliminateGenerations: <TInput extends EliminationInput>(
+        generations: NonEmptyDependencyGenerations<TInput>
+    ) => Promise<NonEmptyDependencyGenerations<BundleAnalysis<TInput>>>;
+    readonly eliminateEmptySchedule: () => readonly [];
 };
 
 export function createEmptyFileAnalysis(): FileAnalysis {
@@ -41,20 +55,45 @@ export function createEmptyFileAnalysis(): FileAnalysis {
     };
 }
 
-type SymbolRetentionStep = {
+type LocalSymbolSeed = {
     readonly binding: string;
-    readonly reason: string;
-    readonly consumerPackage: string | undefined;
+    readonly reason: LocalSeedReason;
+    readonly consumerPackage: undefined;
 };
 
-export type InspectedSymbol = {
+type CrossBundleSymbolSeed = {
+    readonly binding: string;
+    readonly reason: CrossBundleSeedReason;
+    readonly consumerPackage: string;
+};
+
+type SymbolReferenceStep = {
+    readonly binding: string;
+    readonly reason: 'identifier-reference';
+    readonly consumerPackage: undefined;
+};
+
+export type SymbolSeedStep = CrossBundleSymbolSeed | LocalSymbolSeed;
+export type SymbolRetentionChain = readonly [SymbolSeedStep, ...(readonly SymbolReferenceStep[])];
+
+type RetainedSymbol = {
+    readonly decision: 'kept';
+    readonly reason: 'dead-code-elimination-disabled' | 'reachable';
+};
+
+type RemovedSymbol = {
+    readonly decision: 'removed';
+    readonly reason: 'unreachable';
+};
+
+export type SymbolDecision = RemovedSymbol | RetainedSymbol;
+
+export type InspectedSymbol = SymbolDecision & {
     readonly packagePath: string;
     readonly name: string;
     readonly line: number;
     readonly kind: string;
-    readonly decision: 'kept' | 'removed';
-    readonly reason: 'dead-code-elimination-disabled' | 'reachable' | 'unreachable';
-    readonly chain: readonly SymbolRetentionStep[];
+    readonly chain: SymbolRetentionChain | readonly [];
 };
 
 export type BundleSymbolInspection = {
@@ -62,6 +101,10 @@ export type BundleSymbolInspection = {
     readonly symbols: readonly InspectedSymbol[];
 };
 
-export type SymbolEliminationInspector = (
-    inputs: readonly EliminationInput[]
-) => Promise<readonly BundleSymbolInspection[]>;
+export type SymbolEliminationInspector = <TInput extends EliminationInput>(
+    inputs: readonly TInput[]
+) => Promise<readonly (BundleAnalysis<TInput> & BundleSymbolInspection)[]>;
+
+export type SymbolGenerationInspector = <TInput extends EliminationInput>(
+    generations: NonEmptyDependencyGenerations<TInput>
+) => Promise<NonEmptyDependencyGenerations<BundleAnalysis<TInput> & BundleSymbolInspection>>;

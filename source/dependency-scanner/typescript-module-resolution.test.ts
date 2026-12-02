@@ -4,6 +4,7 @@ import type { SourceFile } from 'ts-morph';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import {
     packageTypeForResolvedFilePath,
+    resolveRuntimeModuleFilePath,
     resolveTypescriptModuleFilePath
 } from './typescript-module-resolution.ts';
 
@@ -29,22 +30,21 @@ function resolvedPath(
     from: string,
     files: readonly TestFile[],
     filePath: string,
-    resolutionMode: 'runtime' | 'type'
+    resolve: typeof resolveTypescriptModuleFilePath
 ): string | undefined {
-    return resolveTypescriptModuleFilePath({
+    return resolve({
         moduleSpecifier: from,
         containingSourceFile: containingSourceFile(files, filePath),
-        containingFilePath: filePath,
-        resolutionMode
+        containingFilePath: filePath
     });
 }
 
 function resolvedTypePath(from: string, files: readonly TestFile[]): string | undefined {
-    return resolvedPath(from, files, '/project/source/index.ts', 'type');
+    return resolvedPath(from, files, '/project/source/index.ts', resolveTypescriptModuleFilePath);
 }
 
 function resolvedRuntimePath(from: string, files: readonly TestFile[]): string | undefined {
-    return resolvedPath(from, files, '/project/source/index.ts', 'runtime');
+    return resolvedPath(from, files, '/project/source/index.ts', resolveRuntimeModuleFilePath);
 }
 
 function packageTypeFor(filePath: string, files: readonly TestFile[]): string | undefined {
@@ -366,7 +366,7 @@ function registerRuntimeRelativeResolutionTests(): void {
                     }
                 ],
                 '/project/node_modules/schema-lib/mini/index.js',
-                'runtime'
+                resolveRuntimeModuleFilePath
             ),
             '/project/node_modules/schema-lib/v4/mini/external.js'
         );
@@ -405,20 +405,6 @@ function registerRuntimeFallbackTests(): void {
                 },
                 { filePath: '/project/node_modules/schema-lib/module.mjs', content: 'export const value = 1;' }
             ]),
-            undefined
-        );
-    });
-
-    test('resolveTypescriptModuleFilePath rejects invalid resolution modes', function () {
-        assert.strictEqual(
-            resolvedPath(
-                './feature.js',
-                [
-                    { filePath: '/project/source/feature.js', content: 'export const value = 1;' }
-                ],
-                '/project/source/index.ts',
-                'invalid' as 'runtime'
-            ),
             undefined
         );
     });
@@ -479,11 +465,10 @@ suite('typescript module resolution', function () {
         ], '/.packtory-artifacts/index.js');
 
         assert.strictEqual(
-            resolveTypescriptModuleFilePath({
+            resolveRuntimeModuleFilePath({
                 moduleSpecifier: '#builder',
                 containingSourceFile: sourceFile,
-                containingFilePath: '/project/source/index.js',
-                resolutionMode: 'runtime'
+                containingFilePath: '/project/source/index.js'
             }),
             '/project/builder.js'
         );

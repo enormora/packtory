@@ -12,7 +12,7 @@ function canDiscardValue(content: string): boolean {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
     establishEvaluationEnvironment(
         [ source ],
-        { enabled: true, pureImports: [ { from: 'lib' } ] },
+        [ { from: 'lib' } ],
         resolveRuntimeModule
     );
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
@@ -39,7 +39,7 @@ function summarizedValue(
         ]
     });
     const source = project.getSourceFileOrThrow('/project/source/index.ts');
-    establishEvaluationEnvironment(project.getSourceFiles(), settings, resolveRuntimeModule);
+    establishEvaluationEnvironment(project.getSourceFiles(), settings?.pureImports ?? [], resolveRuntimeModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).knownValue(expression);
 }

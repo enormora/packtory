@@ -2,7 +2,6 @@ import { isPlainObject, isString } from 'remeda';
 import { tryOr } from 'true-myth/result';
 import type { FileSystemHost } from 'ts-morph';
 import { isInstalledDependencyManifestPath } from '../common/package-layout.ts';
-import { bindRequiredMethod, synchronousMethodNames } from './host-method-binding.ts';
 
 const packageManifestIndentationSpaces = 2;
 
@@ -34,8 +33,6 @@ function rewriteManifestContent(content: string): string {
 }
 
 export function createNodeModulesManifestSynthesizingHost(fileSystemHost: FileSystemHost): FileSystemHost {
-    const readFileSync = bindRequiredMethod(fileSystemHost, synchronousMethodNames.readFile, 'a string', isString);
-
     const synthesizingHost: FileSystemHost = {
         ...fileSystemHost,
         async readFile(filePath: string, encoding?: string): Promise<string> {
@@ -45,9 +42,9 @@ export function createNodeModulesManifestSynthesizingHost(fileSystemHost: FileSy
             }
             return rewriteManifestContent(content);
         },
-        [synchronousMethodNames.readFile](filePath: string): string {
+        readFileSync(filePath: string): string {
             // eslint-disable-next-line node/no-sync -- the ts-morph host interface requires this synchronous method
-            const content = readFileSync(filePath);
+            const content = fileSystemHost.readFileSync(filePath);
             if (!isInstalledDependencyManifestPath(filePath)) {
                 return content;
             }

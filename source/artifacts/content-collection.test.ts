@@ -1,12 +1,12 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { ArtifactSourcePackage } from '../published-package/published-package.ts';
+import { analyzedGeneratedManifest } from '../test-libraries/bundle-fixtures.ts';
 import { collectArtifactContents, describeArtifactsForReport } from './content-collection.ts';
 
 type Content = ArtifactSourcePackage['contents'][number];
 
 type ContentEntryOptions = {
-    readonly isGeneratedManifest?: boolean;
     readonly isSubstituted?: boolean;
     readonly isExecutable?: boolean;
 };
@@ -16,7 +16,7 @@ function contentEntry(
     content: string,
     options: ContentEntryOptions = {}
 ): Content {
-    const entry = {
+    return {
         isSubstituted: options.isSubstituted ?? false,
         isExplicitlyIncluded: false,
         directDependencies: new Set<string>(),
@@ -27,10 +27,6 @@ function contentEntry(
             targetFilePath
         }
     };
-
-    return options.isGeneratedManifest === true
-        ? { ...entry, isGeneratedManifest: true }
-        : entry;
 }
 
 function bundle(overrides: Partial<ArtifactSourcePackage> = {}): ArtifactSourcePackage {
@@ -45,7 +41,7 @@ function bundle(overrides: Partial<ArtifactSourcePackage> = {}): ArtifactSourceP
 
 function generatedManifestPlaceholderBundle(): ArtifactSourcePackage {
     return bundle({
-        contents: [ contentEntry('package.json', '{"name":"source"}', { isGeneratedManifest: true }) ]
+        contents: [ analyzedGeneratedManifest('/source/package.json', '{"name":"source"}') ]
     });
 }
 
@@ -142,47 +138,11 @@ suite('content-collection', function () {
             );
         });
 
-        test('collectArtifactContents forces a string bin target to executable', function () {
-            const artifactContents = collectArtifactContents(
-                bundle({
-                    contents: [ contentEntry('cli.js', '#!/usr/bin/env node') ],
-                    executableField: './cli.js'
-                }),
-                undefined,
-                []
-            );
-            assert.deepStrictEqual(
-                artifactContents,
-                [
-                    { filePath: 'package.json', content: '{}', isExecutable: false },
-                    { filePath: 'cli.js', content: '#!/usr/bin/env node', isExecutable: true }
-                ]
-            );
-        });
-
-        test('collectArtifactContents ignores non-string bin entries and applies valid ones', function () {
-            const artifactContents = collectArtifactContents(
-                bundle({
-                    contents: [ contentEntry('cli.js', '#!/usr/bin/env node') ],
-                    executableField: { 'package-a': './cli.js', broken: 123 as never }
-                }),
-                undefined,
-                []
-            );
-            assert.deepStrictEqual(
-                artifactContents,
-                [
-                    { filePath: 'package.json', content: '{}', isExecutable: false },
-                    { filePath: 'cli.js', content: '#!/usr/bin/env node', isExecutable: true }
-                ]
-            );
-        });
-
         test('collectArtifactContents only strips a leading dot-slash from explicit bin targets', function () {
             const artifactContents = collectArtifactContents(
                 bundle({
                     contents: [ contentEntry('nested/./cli.js', '#!/usr/bin/env node') ],
-                    executableField: 'nested/./cli.js'
+                    executableField: { 'package-a': './nested/./cli.js' }
                 }),
                 undefined,
                 []

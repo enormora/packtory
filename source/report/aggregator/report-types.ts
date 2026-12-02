@@ -7,10 +7,10 @@ import type {
     EliminatedSourceFile,
     ExcludedFile,
     FieldProvenance,
-    FileDecision,
     ImportRewrite,
     IncludedFile,
     RedactedConfiguration,
+    RetainedFileDecision,
     StageName,
     VersionTrigger
 } from '../../progress/progress-broadcaster.ts';
@@ -41,7 +41,7 @@ export type PackageReport = {
             readonly excluded: readonly ExcludedFile[];
         };
         readonly deadCodeElimination?: {
-            readonly files: readonly FileDecision[];
+            readonly files: readonly RetainedFileDecision[];
             readonly symbols: readonly DroppedSymbol[];
             readonly seeds: readonly CrossBundleSeed[];
         };

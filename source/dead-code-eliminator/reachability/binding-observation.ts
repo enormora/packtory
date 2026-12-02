@@ -1,8 +1,10 @@
 import type { Node as TypeScriptMorphNode } from 'ts-morph';
 import { bindingIdentifier, type FileBindings } from './binding-identifier.ts';
 
+type BindingOwner = Pick<FileBindings, 'bindings' | 'targetFilePath'>;
+
 export function observeReachableBindings(
-    files: readonly FileBindings[],
+    files: readonly BindingOwner[],
     reachable: ReadonlySet<string> | undefined
 ): (reference: TypeScriptMorphNode) => boolean {
     const owners = new Map<TypeScriptMorphNode, Set<string>>();

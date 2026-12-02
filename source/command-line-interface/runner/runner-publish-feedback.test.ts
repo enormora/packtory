@@ -3,7 +3,11 @@ import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Result } from 'true-myth';
 import { assertDeepSubset } from '../../test-libraries/deep-subset-assertion.ts';
-import { createProgressBroadcaster, type ProgressBroadcaster } from '../../progress/progress-broadcaster.ts';
+import {
+    createProgressBroadcaster,
+    type Events,
+    type ProgressBroadcaster
+} from '../../progress/progress-broadcaster.ts';
 import { toOutcome } from '../../test-libraries/result-helpers.ts';
 import {
     createRunner,
@@ -23,7 +27,7 @@ async function expectRunnerToReportFailure(overrides: Overrides, expectedMessage
 
 async function runWithIssues(
     type: 'checks' | 'configuration',
-    issues: readonly string[]
+    issues: readonly [string, ...(readonly string[])]
 ): Promise<{ readonly log: SinonSpy; }> {
     const buildAndPublishAll = fake.resolves(toOutcome(Result.err({ type, issues })));
     const log = fake();
@@ -43,10 +47,10 @@ async function runPublishCapturingLog(
     return log;
 }
 
-async function runWithProgressEvent(
+async function runWithProgressEvent<TEventName extends keyof Events>(
     spinnerRenderer: NonNullable<Overrides['spinnerRenderer']>,
-    eventName: Parameters<ProgressBroadcaster['provider']['emit']>[0],
-    eventPayload: Parameters<ProgressBroadcaster['provider']['emit']>[1]
+    eventName: TEventName,
+    eventPayload: Events[TEventName]
 ): Promise<ProgressBroadcaster> {
     const buildAndPublishAll = fake.resolves(toOutcome(Result.ok([])));
     const progressBroadcaster = createProgressBroadcaster();
@@ -147,8 +151,8 @@ suite('runner publish feedback', function () {
         });
 
         test('prints success summary and dry-run note when publish command had no errors', async function () {
-            const publishPackages = fake.resolves(toOutcome(Result.ok([ 'foo', 'bar' ])));
-            const log = await runPublishCapturingLog(publishPackages);
+            const outcome = toOutcome(Result.ok([ 'foo', 'bar' ]));
+            const log = await runPublishCapturingLog(fake.resolves(outcome));
 
             assertDeepSubset(log, {
                 callCount: 2,
@@ -162,8 +166,8 @@ suite('runner publish feedback', function () {
         });
 
         test('prints success summary without dry-run note when publish command had no errors and dry-run mode is disabled', async function () {
-            const publishPackages = fake.resolves(toOutcome(Result.ok([ 'foo', 'bar' ])));
-            const log = await runPublishCapturingLog(publishPackages, [
+            const outcome = toOutcome(Result.ok([ 'foo', 'bar' ]));
+            const log = await runPublishCapturingLog(fake.resolves(outcome), [
                 '--no-dry-run'
             ]);
 

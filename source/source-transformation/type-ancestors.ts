@@ -16,12 +16,9 @@ function* ancestorChain(node: TypeScriptMorphNode, parentFor: ReadParent): Itera
 function readTypeAncestry(node: TypeScriptMorphNode, parentFor: ReadParent, results: TypeAncestry): AncestryResult {
     const pending = [ node ];
     for (const parent of ancestorChain(node, parentFor)) {
-        if (TypeScriptMorphNode.isTypeNode(parent)) {
-            return { pending, result: true };
-        }
-        const found = results.get(parent.compilerNode);
-        if (found !== undefined) {
-            return { pending, result: found };
+        const ancestry = TypeScriptMorphNode.isTypeNode(parent) || results.get(parent.compilerNode);
+        if (ancestry !== undefined) {
+            return { pending, result: ancestry };
         }
         pending.push(parent);
     }

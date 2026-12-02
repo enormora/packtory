@@ -2,29 +2,29 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { Maybe } from 'true-myth';
 import type { VersionProviderInput } from '../../configuration/manual-versioning-settings.ts';
-import type { BuildAndPublishOptions } from '../map-configuration.ts';
 import {
     determineBuildVersion,
-    inferVersionTrigger,
+    inferVersionTriggerWithoutBump,
     shouldIncreaseVersion,
+    type VersionSelection,
     type VersionProviderContext
 } from './version-trigger.ts';
 
 type ManualVersionProvider = (input: VersionProviderInput) => Promise<string> | string;
 
-function automaticOptions(minimumVersion?: string): BuildAndPublishOptions {
-    return { versioning: { automatic: true, minimumVersion } } as unknown as BuildAndPublishOptions;
+function automaticOptions(minimumVersion?: string): VersionSelection {
+    return { name: 'package-a', versioning: { automatic: true, minimumVersion } };
 }
 
-function pinnedOptions(): BuildAndPublishOptions {
-    return { versioning: { automatic: false, version: '2.0.0' } } as unknown as BuildAndPublishOptions;
+function pinnedOptions(): VersionSelection {
+    return { name: 'package-a', versioning: { automatic: false, version: '2.0.0' } };
 }
 
-function providerOptions(provideVersion: ManualVersionProvider): BuildAndPublishOptions {
+function providerOptions(provideVersion: ManualVersionProvider): VersionSelection {
     return {
         name: 'package-a',
         versioning: { automatic: false, provideVersion }
-    } as unknown as BuildAndPublishOptions;
+    };
 }
 
 function providerContext(): VersionProviderContext {
@@ -122,31 +122,23 @@ function registerVersionTriggerTests(): void {
         assert.strictEqual(shouldIncreaseVersion(Maybe.nothing<string>(), automaticOptions()), true);
     });
 
-    test('inferVersionTrigger returns auto-patch-bump when the version was bumped', function () {
-        assert.strictEqual(inferVersionTrigger(Maybe.just('1.0.0'), automaticOptions(), true), 'auto-patch-bump');
+    test('inferVersionTriggerWithoutBump returns pinned when automatic versioning is disabled and no bump occurred', function () {
+        assert.strictEqual(inferVersionTriggerWithoutBump(Maybe.just('1.0.0'), pinnedOptions()), 'pinned');
     });
 
-    test('inferVersionTrigger treats didBump as authoritative even for pinned options', function () {
+    test('inferVersionTriggerWithoutBump returns auto-patch-bump when the current version exists but no bump occurred', function () {
+        assert.strictEqual(inferVersionTriggerWithoutBump(Maybe.just('1.0.0'), automaticOptions()), 'auto-patch-bump');
+    });
+
+    test('inferVersionTriggerWithoutBump returns minimum when automatic, no current version, and a minimum is configured', function () {
         assert.strictEqual(
-            inferVersionTrigger(Maybe.nothing<string>(), pinnedOptions(), true),
-            'auto-patch-bump'
+            inferVersionTriggerWithoutBump(Maybe.nothing<string>(), automaticOptions('0.1.0')),
+            'minimum'
         );
     });
 
-    test('inferVersionTrigger returns pinned when automatic versioning is disabled and no bump occurred', function () {
-        assert.strictEqual(inferVersionTrigger(Maybe.just('1.0.0'), pinnedOptions(), false), 'pinned');
-    });
-
-    test('inferVersionTrigger returns auto-patch-bump when the current version exists but no bump occurred', function () {
-        assert.strictEqual(inferVersionTrigger(Maybe.just('1.0.0'), automaticOptions(), false), 'auto-patch-bump');
-    });
-
-    test('inferVersionTrigger returns minimum when automatic, no current version, and a minimum is configured', function () {
-        assert.strictEqual(inferVersionTrigger(Maybe.nothing<string>(), automaticOptions('0.1.0'), false), 'minimum');
-    });
-
-    test('inferVersionTrigger returns initial when automatic and no current version and no minimum is configured', function () {
-        assert.strictEqual(inferVersionTrigger(Maybe.nothing<string>(), automaticOptions(), false), 'initial');
+    test('inferVersionTriggerWithoutBump returns initial when automatic and no current version and no minimum is configured', function () {
+        assert.strictEqual(inferVersionTriggerWithoutBump(Maybe.nothing<string>(), automaticOptions()), 'initial');
     });
 }
 

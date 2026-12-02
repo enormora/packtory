@@ -1,188 +1,182 @@
-import type { Except } from 'type-fest';
-import type { SourceMapTransform } from '../source-transformation/text-edits.ts';
+import type { DistributedOmit, Except } from 'type-fest';
+import type { SourceMapTransformSequence } from '../source-transformation/text-edits.ts';
 import {
-    mergeExternalDependencyReference,
-    type DependencySpecifierReference,
-    type ExternalDependency
+    createExternalDependencyCollector,
+    type ExternalDependencies,
+    type NamedDependencySpecifierReference
 } from '../dependency-scanner/external-dependencies.ts';
-import { createDirectedGraph } from '../directed-graph/graph.ts';
-import type { LinkedBundle, LinkedBundleResource } from './linked-bundle.ts';
-import type { ResourceGraphNodeData } from './resource-graph.ts';
+import {
+    createBoundNode,
+    createNodeIndex,
+    type BoundNode,
+    type ConnectableNode,
+    visitReachableNodes,
+    visitRoots
+} from '../directed-graph/indexed-graph.ts';
+import type { ResolvedContent } from '../resource-resolver/resolved-bundle.ts';
+import type { LinkedBundle, LinkedDiscoveredResource } from './linked-bundle.ts';
 
-type SubstitutedResourceGraphNodeData = ResourceGraphNodeData & {
-    readonly bundleDependencies: readonly (DependencySpecifierReference & { readonly name: string; })[];
+type LeafContent = { readonly isExplicitlyIncluded: true; } | { readonly isGeneratedManifest: true; };
+
+type SubstitutedLeafResource = Extract<ResolvedContent, LeafContent> & {
+    readonly isSubstituted: false;
+};
+type SubstitutedResource = LinkedDiscoveredResource | SubstitutedLeafResource;
+
+type SubstitutedLeafData = DistributedOmit<SubstitutedLeafResource, 'directDependencies' | 'isSubstituted'>;
+type SubstitutedDiscoveredData = Except<LinkedDiscoveredResource, 'directDependencies'> & {
+    readonly externalDependencies: readonly NamedDependencySpecifierReference[];
+    readonly bundleDependencies: readonly NamedDependencySpecifierReference[];
     readonly substitutedInputFilePathsByPackageName: ReadonlyMap<string, ReadonlySet<string>>;
-    readonly sourceMapTransformsByTargetPath: ReadonlyMap<string, readonly SourceMapTransform[]>;
-    readonly isSubstituted: boolean;
+    readonly sourceMapTransformsByTargetPath: ReadonlyMap<string, SourceMapTransformSequence>;
+};
+type SubstitutedResourceGraphNodeData = SubstitutedDiscoveredData | SubstitutedLeafData;
+type ResourceNode = ConnectableNode<string, SubstitutedResourceGraphNodeData>;
+type ReachableResource = BoundNode<string, SubstitutedResourceGraphNodeData>;
+
+type FlattenedSubstitution = Except<LinkedBundle, 'contents' | 'name' | 'rootLayout'> & {
+    readonly contents: readonly SubstitutedResource[];
 };
 
 export type SubstitutedResourceGraph = {
-    add: (filePath: string, data: SubstitutedResourceGraphNodeData) => void;
-    connect: (fromFilePath: string, toFilePath: string) => void;
-    isKnown: (filePath: string) => boolean;
-    flatten: (rootFilePaths: readonly string[]) => Except<LinkedBundle, 'name' | 'roots' | 'surface'>;
+    add: (filePath: string, data: SubstitutedDiscoveredData) => (targetPath: string) => void;
+    addLeaf: (filePath: string, data: SubstitutedLeafData) => void;
+    flatten: (
+        rootFilePaths: readonly string[],
+        additionalRootPaths: (retained: RetainedSubstitution) => readonly string[]
+    ) => FlattenedSubstitution;
+};
+
+type RetainedSubstitution = {
+    readonly inputFilePaths: ReadonlySet<string>;
+    readonly substitutedInputFilePathsByPackageName: ReadonlyMap<string, ReadonlySet<string>>;
 };
 
 type FlattenCollectors = {
-    readonly collect: (
-        filePath: string,
-        data: SubstitutedResourceGraphNodeData,
-        directDependencies: ReadonlySet<string>,
-        targetFilePathFor: (inputFilePath: string) => string
-    ) => void;
-    readonly contents: readonly LinkedBundleResource[];
-    readonly linkedBundleDependencies: ReadonlyMap<string, ExternalDependency>;
+    readonly collect: (node: ReachableResource) => void;
+    readonly contents: readonly SubstitutedResource[];
+    readonly linkedBundleDependencies: () => ExternalDependencies;
     readonly substitutedInputFilePathsByPackageName: ReadonlyMap<string, ReadonlySet<string>>;
-    readonly sourceMapTransformsByTargetPath: ReadonlyMap<string, readonly SourceMapTransform[]>;
-    readonly externalDependencies: ReadonlyMap<string, ExternalDependency>;
-};
-
-type MutableExternalDependencyRecord = {
-    readonly get: (key: string) => ExternalDependency | undefined;
-    readonly set: (key: string, value: ExternalDependency) => unknown;
+    readonly sourceMapTransformsByTargetPath: ReadonlyMap<string, SourceMapTransformSequence>;
+    readonly externalDependencies: () => ExternalDependencies;
 };
 
 type MutableSourceMapTransformRecord = {
-    readonly get: (key: string) => readonly SourceMapTransform[] | undefined;
-    readonly set: (key: string, value: readonly SourceMapTransform[]) => unknown;
+    readonly get: (key: string) => SourceMapTransformSequence | undefined;
+    readonly set: (key: string, value: SourceMapTransformSequence) => unknown;
 };
 
-function collectLinkedBundleDependencies(
-    linkedBundleDependencies: MutableExternalDependencyRecord,
-    bundleDependencies: readonly (DependencySpecifierReference & { readonly name: string; })[],
-    filePath: string
-): void {
-    for (const bundleDependencyReference of bundleDependencies) {
-        const bundleDependency = linkedBundleDependencies.get(bundleDependencyReference.name);
-        linkedBundleDependencies.set(
-            bundleDependencyReference.name,
-            mergeExternalDependencyReference(bundleDependencyReference, filePath, bundleDependency)
-        );
-    }
-}
-
 function collectSubstitutedInputFilePaths(
-    target: ReadonlyMap<string, ReadonlySet<string>>,
+    target: Readonly<Pick<Map<string, Set<string>>, 'get' | 'set'>>,
     source: ReadonlyMap<string, ReadonlySet<string>>
-): readonly (readonly [string, ReadonlySet<string>])[] {
-    const result = new Map(target);
-    for (const [ packageName, inputFilePaths ] of source) {
-        const existing = result.get(packageName) ?? [];
-        result.set(packageName, new Set([ ...existing, ...inputFilePaths ]));
-    }
-    return Array.from(result);
-}
-
-function collectExternalDependencies(
-    externalDependencies: MutableExternalDependencyRecord,
-    dependencies: readonly (DependencySpecifierReference & { readonly name: string; })[],
-    filePath: string
 ): void {
-    for (const dependencyReference of dependencies) {
-        const externalDependency = externalDependencies.get(dependencyReference.name);
-        externalDependencies.set(
-            dependencyReference.name,
-            mergeExternalDependencyReference(dependencyReference, filePath, externalDependency)
-        );
+    for (const [ packageName, inputFilePaths ] of source) {
+        const existing = target.get(packageName);
+        if (existing === undefined) {
+            target.set(packageName, new Set(inputFilePaths));
+        } else {
+            for (const inputFilePath of inputFilePaths) {
+                existing.add(inputFilePath);
+            }
+        }
     }
-}
-
-function directDependencyTargetPaths(
-    directDependencies: ReadonlySet<string>,
-    targetFilePathFor: (inputFilePath: string) => string
-): ReadonlySet<string> {
-    return new Set(
-        Array.from(directDependencies, targetFilePathFor)
-    );
 }
 
 function collectSourceMapTransforms(
     sourceMapTransformsByTargetPath: MutableSourceMapTransformRecord,
-    source: ReadonlyMap<string, readonly SourceMapTransform[]>
+    source: ReadonlyMap<string, SourceMapTransformSequence>
 ): void {
     for (const [ targetPath, transforms ] of source) {
-        const existing = sourceMapTransformsByTargetPath.get(targetPath) ?? [];
-        sourceMapTransformsByTargetPath.set(targetPath, [ ...existing, ...transforms ]);
+        const existing = sourceMapTransformsByTargetPath.get(targetPath);
+        sourceMapTransformsByTargetPath.set(
+            targetPath,
+            existing === undefined ? transforms : [ ...existing, ...transforms ]
+        );
     }
 }
 
 function createFlattenCollectors(): FlattenCollectors {
-    const contents: LinkedBundleResource[] = [];
-    const linkedBundleDependencies = new Map<string, ExternalDependency>();
+    const contents: SubstitutedResource[] = [];
+    const linkedBundleDependencies = createExternalDependencyCollector();
     const substitutedInputFilePathsByPackageName = new Map<string, Set<string>>();
-    const sourceMapTransformsByTargetPath = new Map<string, readonly SourceMapTransform[]>();
-    const externalDependencies = new Map<string, ExternalDependency>();
-    const visited = new Set<string>();
-
-    function collect(
-        filePath: string,
-        data: SubstitutedResourceGraphNodeData,
-        directDependencies: ReadonlySet<string>,
-        targetFilePathFor: (inputFilePath: string) => string
+    const sourceMapTransformsByTargetPath = new Map<string, SourceMapTransformSequence>();
+    const externalDependencies = createExternalDependencyCollector();
+    function collectDiscovered(
+        data: SubstitutedDiscoveredData,
+        dependencies: ReadonlySet<ReachableResource>
     ): void {
-        if (visited.has(filePath)) {
-            return;
-        }
-
-        visited.add(filePath);
+        const {
+            bundleDependencies,
+            externalDependencies: fileExternalDependencies,
+            substitutedInputFilePathsByPackageName: fileSubstitutions,
+            sourceMapTransformsByTargetPath: fileTransforms,
+            ...file
+        } = data;
         contents.push({
-            fileDescription: data.fileDescription,
-            directDependencies: directDependencyTargetPaths(directDependencies, targetFilePathFor),
-            moduleReferences: data.moduleReferences,
-            isSubstituted: data.isSubstituted,
-            isExplicitlyIncluded: data.isExplicitlyIncluded,
-            ...data.isGeneratedManifest ? { isGeneratedManifest: true } : {}
+            ...file,
+            directDependencies: new Set(
+                dependencies.values().map(function (node) {
+                    return node.view.data.fileDescription.targetFilePath;
+                })
+            )
         });
 
-        collectLinkedBundleDependencies(
-            linkedBundleDependencies,
-            data.bundleDependencies,
-            data.fileDescription.targetFilePath
-        );
-        for (
-            const [ packageName, inputFilePaths ] of collectSubstitutedInputFilePaths(
-                substitutedInputFilePathsByPackageName,
-                data.substitutedInputFilePathsByPackageName
-            )
-        ) {
-            substitutedInputFilePathsByPackageName.set(packageName, new Set(inputFilePaths));
+        linkedBundleDependencies.addReferences(bundleDependencies, file.fileDescription.targetFilePath);
+        collectSubstitutedInputFilePaths(substitutedInputFilePathsByPackageName, fileSubstitutions);
+        collectSourceMapTransforms(sourceMapTransformsByTargetPath, fileTransforms);
+        externalDependencies.addReferences(fileExternalDependencies, file.fileDescription.targetFilePath);
+    }
+
+    function collect(node: ReachableResource): void {
+        const { data } = node.view;
+        if (data.isGeneratedManifest || data.isExplicitlyIncluded) {
+            contents.push({ ...data, isSubstituted: false, directDependencies: new Set<never>() });
+        } else {
+            collectDiscovered(data, node.adjacentNodes);
         }
-        collectSourceMapTransforms(sourceMapTransformsByTargetPath, data.sourceMapTransformsByTargetPath);
-        collectExternalDependencies(
-            externalDependencies,
-            data.externalDependencies,
-            data.fileDescription.targetFilePath
-        );
     }
 
     return {
         collect,
         contents,
-        linkedBundleDependencies,
+        linkedBundleDependencies: linkedBundleDependencies.collect,
         substitutedInputFilePathsByPackageName,
         sourceMapTransformsByTargetPath,
-        externalDependencies
+        externalDependencies: externalDependencies.collect
     };
 }
 
+function explicitlyIncludedNodes(nodes: Iterable<ResourceNode>): readonly ReachableResource[] {
+    const included: ReachableResource[] = [];
+    visitRoots(nodes, function (node) {
+        if (node.view.data.isExplicitlyIncluded) {
+            included.push(node);
+        }
+    });
+    return included;
+}
+
 export function createSubstitutedResourceGraph(): SubstitutedResourceGraph {
-    const graph = createDirectedGraph<string, SubstitutedResourceGraphNodeData>();
-    function targetFilePathFor(inputFilePath: string): string {
-        return graph.getNodeData(inputFilePath).fileDescription.targetFilePath;
+    const nodes = createNodeIndex<string, ResourceNode>();
+    function register(filePath: string, data: SubstitutedResourceGraphNodeData): ResourceNode {
+        const node = createBoundNode(filePath, data);
+        nodes.register(filePath, node);
+        return node;
     }
 
     return {
         add(filePath, data) {
-            graph.addNode(filePath, data);
+            const node = register(filePath, data);
+            return function (targetPath) {
+                node.connect(nodes.require(targetPath));
+            };
         },
 
-        isKnown: graph.hasNode,
-
-        connect(fromFilePath, toFilePath) {
-            graph.connect({ from: fromFilePath, to: toFilePath });
+        addLeaf(filePath, data) {
+            register(filePath, data);
         },
 
-        flatten(rootFilePaths) {
+        flatten(rootFilePaths, additionalRootPaths) {
             const {
                 collect,
                 contents,
@@ -192,24 +186,34 @@ export function createSubstitutedResourceGraph(): SubstitutedResourceGraph {
                 externalDependencies
             } = createFlattenCollectors();
 
-            for (const rootFilePath of rootFilePaths) {
-                graph.visitBreadthFirstSearch(rootFilePath, function (node) {
-                    collect(node.identifier, node.data, node.adjacentNodeIdentifiers, targetFilePathFor);
-                });
-            }
-
-            graph.traverse(function (node) {
-                if (node.data.isExplicitlyIncluded) {
-                    collect(node.identifier, node.data, node.adjacentNodeIdentifiers, targetFilePathFor);
+            const explicit = explicitlyIncludedNodes(nodes.values());
+            const inputFilePaths = new Set(
+                explicit.values().map(function (node) {
+                    return node.view.identifier;
+                })
+            );
+            const queued = new Set<ReachableResource>();
+            function collectFrom(node: ReachableResource): void {
+                if (!queued.has(node)) {
+                    visitReachableNodes(node, function (current) {
+                        inputFilePaths.add(current.view.identifier);
+                        collect(current);
+                    }, queued);
                 }
-            });
+            }
+            function collectFromPath(root: string): void {
+                collectFrom(nodes.require(root));
+            }
+            rootFilePaths.forEach(collectFromPath);
+            additionalRootPaths({ inputFilePaths, substitutedInputFilePathsByPackageName }).forEach(collectFromPath);
+            explicit.forEach(collectFrom);
 
             return {
                 contents,
-                linkedBundleDependencies,
+                linkedBundleDependencies: linkedBundleDependencies(),
                 substitutedInputFilePathsByPackageName,
                 sourceMapTransformsByTargetPath,
-                externalDependencies
+                externalDependencies: externalDependencies()
             };
         }
     };

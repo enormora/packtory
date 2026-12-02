@@ -29,9 +29,10 @@ suite('vendor discovery sessions', function () {
         const session = materializer.createSession();
         const first = expectOk(await session.materializeExternals(options));
         assert.deepStrictEqual(expectOk(await session.materializeExternals(options)), first);
-        assert.strictEqual(fileManager.getReadFileCallCount(), 1);
+        assert.deepStrictEqual(fileManager.getAllReadFileCalls(), [ {
+            filePath: '/repo/node_modules/package/package.json'
+        } ]);
         assert.strictEqual(fileManager.getListDirectoryCallCount(), 1);
-        assert.strictEqual(fileManager.getTransferableFileDescriptionCallCount(), 0);
     });
 
     test('shares metadata across overlapping dependency closures', async function () {

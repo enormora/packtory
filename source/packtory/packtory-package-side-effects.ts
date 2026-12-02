@@ -13,7 +13,7 @@ import type {
 } from './packtory-results.ts';
 import type { ResolvedPackage } from './resolved-package.ts';
 
-type PackageSideEffectsInspectionDependencies = PackageAnalysisDependencies & PackageResolutionDependencies & {
+export type PackageSideEffectsInspectionDependencies = PackageAnalysisDependencies & PackageResolutionDependencies & {
     readonly repositoryFolder: string;
 };
 
@@ -79,7 +79,7 @@ function inspectResolvedPackage(
     target: ResolvedPackage
 ): PackageSideEffectsInspection {
     return {
-        packageName: target.name,
+        packageName: target.resolveOptions.name,
         packageManifestDecision: sideEffectsDecision(target),
         impureFiles: impureFiles(target, dependencies.repositoryFolder)
     };

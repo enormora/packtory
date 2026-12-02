@@ -1,8 +1,6 @@
 import type { FileSystemHost } from 'ts-morph';
-import { isBoolean } from 'remeda';
 import type { MainPackageManifest } from '../configuration/package-manifest.ts';
 import { isDeclarationFile, isTypesRootFolder } from './file-host-predicates.ts';
-import { bindRequiredMethod, synchronousMethodNames } from './host-method-binding.ts';
 import { createNodeModulesManifestSynthesizingHost } from './node-modules-manifest-synthesizer.ts';
 import { createVirtualPackageManifestHost } from './virtual-package-manifest-host.ts';
 
@@ -21,19 +19,6 @@ export type FileSystemAdapters = {
 };
 
 function createDeclarationFilteringHost(fileSystemHost: FileSystemHost): FileSystemHost {
-    const fileExistsSync = bindRequiredMethod(
-        fileSystemHost,
-        synchronousMethodNames.fileExists,
-        'a boolean',
-        isBoolean
-    );
-    const directoryExistsSync = bindRequiredMethod(
-        fileSystemHost,
-        synchronousMethodNames.directoryExists,
-        'a boolean',
-        isBoolean
-    );
-
     const filteringHost: FileSystemHost = {
         ...fileSystemHost,
         async fileExists(filePath: string): Promise<boolean> {
@@ -43,13 +28,13 @@ function createDeclarationFilteringHost(fileSystemHost: FileSystemHost): FileSys
 
             return fileSystemHost.fileExists(filePath);
         },
-        [synchronousMethodNames.fileExists](filePath: string): boolean {
+        fileExistsSync(filePath: string): boolean {
             if (isDeclarationFile(filePath)) {
                 return false;
             }
 
             // eslint-disable-next-line node/no-sync -- the ts-morph host interface requires this synchronous method
-            return fileExistsSync(filePath);
+            return fileSystemHost.fileExistsSync(filePath);
         },
         async directoryExists(directoryPath: string): Promise<boolean> {
             if (isTypesRootFolder(directoryPath)) {
@@ -58,13 +43,13 @@ function createDeclarationFilteringHost(fileSystemHost: FileSystemHost): FileSys
 
             return fileSystemHost.directoryExists(directoryPath);
         },
-        [synchronousMethodNames.directoryExists](directoryPath: string): boolean {
+        directoryExistsSync(directoryPath: string): boolean {
             if (isTypesRootFolder(directoryPath)) {
                 return false;
             }
 
             // eslint-disable-next-line node/no-sync -- the ts-morph host interface requires this synchronous method
-            return directoryExistsSync(directoryPath);
+            return fileSystemHost.directoryExistsSync(directoryPath);
         }
     };
     Object.setPrototypeOf(filteringHost, fileSystemHost);

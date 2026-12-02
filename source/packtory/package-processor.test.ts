@@ -2,7 +2,9 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import { Maybe } from 'true-myth';
+import { publishedReleaseArtifactsFixture } from '../test-libraries/published-release-artifact-fixtures.ts';
 import { noPublication } from '../bundle-emitter/publication-outcome.ts';
+import type { EliminationInput } from '../dead-code-eliminator/analyzed-bundle.ts';
 import {
     createAnalyzedBundle,
     createBuildAndPublishOptions,
@@ -14,16 +16,7 @@ import {
     getCallArguments
 } from '../test-libraries/package-processor-test-support.ts';
 import type { PackageProcessor } from './package-processor.ts';
-import type { DetermineVersionAndPublishOptions } from './package-publication.ts';
-
-type TransformationInput = {
-    readonly transformationsEnabled: boolean;
-    readonly substitutionPublicModuleInputFilePaths: ReadonlySet<string>;
-};
-
-type DeadCodeEliminationInput<TDeadCodeElimination> = TransformationInput & {
-    readonly deadCodeElimination?: TDeadCodeElimination;
-};
+import type { DetermineVersionAndPublishOptions } from './package-publication-options.ts';
 
 function createDetermineVersionAndPublishOptions(): DetermineVersionAndPublishOptions {
     return {
@@ -102,20 +95,14 @@ suite('package-processor', function () {
     });
 
     test('build() forwards deadCodeElimination settings to the eliminator', async function () {
-        const eliminate = fake(
-            async function (
-                inputs: readonly DeadCodeEliminationInput<unknown>[]
-            ) {
-                return inputs.map(function (entry) {
-                    return {
-                        ...createLinkedBundle(),
-                        contents: [],
-                        sideEffectsField: undefined,
-                        transformationsEnabledFlag: entry.transformationsEnabled
-                    };
-                });
-            }
-        );
+        const eliminate = fake(async function (input: EliminationInput) {
+            return {
+                ...createLinkedBundle(),
+                contents: [],
+                sideEffectsField: undefined,
+                transformationsEnabledFlag: input.deadCodeElimination.enabled
+            };
+        });
         const { processor } = createProcessor({ eliminate });
         const deadCodeElimination = { enabled: false, pureImports: [ { from: 'builder-library' } ] } as const;
 
@@ -125,61 +112,33 @@ suite('package-processor', function () {
             deadCodeElimination
         });
 
-        const eliminationInputs = eliminate.firstCall.args[0] as readonly DeadCodeEliminationInput<
-            typeof deadCodeElimination
-        >[];
-        const firstInput = eliminationInputs[0];
-        if (firstInput === undefined) {
-            assert.fail('expected elimination input');
-        }
-        assert.partialDeepStrictEqual(firstInput, {
-            transformationsEnabled: false,
-            substitutionPublicModuleInputFilePaths: new Set<string>(),
+        assert.partialDeepStrictEqual(eliminate.firstCall.args[0], {
+            entryPointFilePaths: new Set([ 'entry.js' ]),
             deadCodeElimination
         });
     });
 
-    test('build() defaults transformationsEnabled to true when deadCodeElimination is not configured', async function () {
-        const eliminate = fake(async function (inputs: readonly TransformationInput[]) {
-            return inputs.map(function () {
-                return { ...createLinkedBundle(), contents: [], sideEffectsField: undefined };
-            });
-        });
+    test('build() enables transformations by default when deadCodeElimination is not configured', async function () {
+        const eliminate = fake.resolves(createAnalyzedBundle());
         const { processor } = createProcessor({ eliminate });
 
         await processor.build({ ...createBuildAndPublishOptions(), version: '1.0.0' });
 
-        const eliminationInputs = eliminate.firstCall.args[0];
-        const firstInput = eliminationInputs[0];
-        if (firstInput === undefined) {
-            assert.fail('expected elimination input');
-        }
-        assert.partialDeepStrictEqual(firstInput, {
-            transformationsEnabled: true,
-            substitutionPublicModuleInputFilePaths: new Set<string>()
+        assert.partialDeepStrictEqual(eliminate.firstCall.args[0], {
+            entryPointFilePaths: new Set([ 'entry.js' ]),
+            deadCodeElimination: { enabled: true, pureImports: [] }
         });
-    });
-
-    test('build() throws when the dead-code eliminator returns no bundle', async function () {
-        const eliminate = fake.resolves([]);
-        const { processor } = createProcessor({ eliminate });
-
-        try {
-            await processor.build({
-                ...createBuildAndPublishOptions(),
-                version: '3.4.5'
-            });
-            assert.fail('Expected processor.build() should fail but it did not');
-        } catch (error: unknown) {
-            assert.strictEqual((error as Error).message, 'Dead code eliminator returned no bundle for "package-a"');
-        }
     });
 
     test('tryBuildAndPublish() returns already-published when the emitted bundle already matches the latest version', async function () {
         const versionedBundle = createVersionedBundle('package-a', '0.0.0');
         const checkBundleAlreadyPublished = fake.resolves({
             alreadyPublishedAsLatest: true,
-            previousReleaseArtifacts: Maybe.nothing()
+            previousReleaseArtifacts: publishedReleaseArtifactsFixture({
+                version: '0.0.0',
+                gitHead: undefined,
+                files: []
+            })
         });
         const { processor, increaseVersion, emit } = createProcessor({
             addVersion: fake.returns(versionedBundle),
@@ -197,13 +156,18 @@ suite('package-processor', function () {
             status: 'already-published',
             publication: noPublication,
             extraFiles: [],
-            previousReleaseArtifacts: Maybe.nothing()
+            previousReleaseArtifacts: publishedReleaseArtifactsFixture({
+                version: '0.0.0',
+                gitHead: undefined,
+                files: []
+            })
         });
         assert.strictEqual(increaseVersion.callCount, 0);
         assert.deepStrictEqual(checkBundleAlreadyPublished.firstCall.args, [
             {
                 bundle: versionedBundle,
-                registrySettings: { authentication: { type: 'bearer-token', token: 'token' } }
+                registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },
+                extraFiles: []
             }
         ]);
         assert.deepStrictEqual(getCallArguments(emit), [ [ 'building', {

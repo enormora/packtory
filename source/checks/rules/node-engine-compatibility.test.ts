@@ -185,14 +185,5 @@ suite('node-engine-compatibility', function () {
             }
             assert.deepStrictEqual(reads, []);
         });
-
-        test('reports a missing generated manifest as an internal invariant failure', async function () {
-            const rule = createNodeEngineCompatibilityRule({
-                fileManager: engineFileManager({}, {}, Array.of<string>())
-            });
-            await assert.rejects(async function () {
-                await rule.run({ ...engineCheckInput(rootFields), publishedPackages: undefined });
-            }, /Published package missing/u);
-        });
     });
 });

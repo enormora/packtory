@@ -45,7 +45,7 @@ suite('registry-client oidc failures', function () {
 
     test('publishPackage() rejects a failing OIDC exchange request', async function () {
         const registryClient = registryClientFactory({
-            fetch: createOpenIdentityConnectExchangeFetch({ ok: false, status: 502, response: {} }),
+            fetch: createOpenIdentityConnectExchangeFetch({ status: 502, response: {} }),
             resolveIdentifierToken: fake.resolves('upstream-id-token')
         });
 

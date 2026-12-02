@@ -28,8 +28,8 @@ function bundle(contents: readonly LinkedBundleResource[]): LinkedBundle {
 
 function explicitResource(inputFilePath: string, content: string, targetFilePath: string): LinkedBundleResource {
     return {
-        ...resource(inputFilePath, content, targetFilePath),
-        isExplicitlyIncluded: true
+        ...bundleResource(inputFilePath, { content, targetFilePath, isExplicitlyIncluded: true }),
+        isSubstituted: false
     };
 }
 
@@ -198,18 +198,6 @@ suite('eliminator resource pruning', function () {
         const [ analyzed ] = await eliminator.eliminate(inputs(input));
 
         assert.deepStrictEqual(collectTargetPaths(analyzed), [ 'index.js', 'side.js' ]);
-    });
-
-    test('eliminate keeps an explicitly included pure runtime file', async function () {
-        const eliminator = createTestEliminator();
-        const input = bundle([
-            resource('/source/index.js', 'export const api = 1;\n', 'index.js'),
-            explicitResource('/source/dead.js', '', 'dead.js')
-        ]);
-
-        const [ analyzed ] = await eliminator.eliminate(inputs(input));
-
-        assert.deepStrictEqual(collectTargetPaths(analyzed), [ 'index.js', 'dead.js' ]);
     });
 
     test('eliminate keeps an explicitly included map paired with a pruned file', async function () {

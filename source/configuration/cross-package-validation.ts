@@ -1,7 +1,6 @@
-import type { DirectedGraph } from '../directed-graph/graph.ts';
 import type { PackageConfiguration } from './configuration.ts';
 
-export function validateDuplicatePackages(packages: readonly PackageConfiguration[]): readonly string[] {
+export function validateDuplicatePackages(packages: readonly Pick<PackageConfiguration, 'name'>[]): readonly string[] {
     const knownPackageNames = new Set<string>();
     const issues: string[] = [];
 
@@ -13,11 +12,4 @@ export function validateDuplicatePackages(packages: readonly PackageConfiguratio
     });
 
     return issues;
-}
-
-export function validateCyclicDependencies(packageGraph: DirectedGraph<string, undefined>): readonly string[] {
-    const cycles = packageGraph.detectCycles();
-    return cycles.map(function (cycle) {
-        return `Unexpected cyclic dependency path: [${cycle.join('→')}]`;
-    });
 }

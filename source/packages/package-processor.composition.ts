@@ -285,8 +285,8 @@ function buildCompositionParts(options: PackageProcessorCompositionOptions): Com
     const progressBroadcaster = createProgressBroadcaster();
     const artifactsBuilder = createArtifactsBuilder({
         fileManager,
-        tarballBuilder: createTarballBuilder({ fileManager }),
-        zipBuilder: createZipBuilder({ fileManager }),
+        tarballBuilder: createTarballBuilder(),
+        zipBuilder: createZipBuilder(),
         progressBroadcaster: progressBroadcaster.provider
     });
     return {
@@ -326,7 +326,7 @@ export function buildPackageProcessorComposition(
         linker: createBundleLinker(),
         resourceResolver: parts.resourceResolver,
         softwareBillOfMaterialsFileBuilder: parts.softwareBillOfMaterialsFileBuilder,
-        deadCodeEliminator: parts.deadCodeEliminator,
+        eliminateBundle: parts.deadCodeEliminator.eliminateBundle,
         fileManager: parts.fileManager,
         publishedArtifactSmokeGate: createPublishedArtifactSmokeGate({
             createProject() {

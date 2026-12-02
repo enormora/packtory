@@ -1,7 +1,9 @@
 import assert from 'node:assert';
 import { suite as describe, test as it } from 'mocha';
+import { constant } from 'remeda';
 import type { FileAnalysis } from '../dead-code-eliminator/analyzed-bundle.ts';
 import {
+    bindFixtureRoots,
     bundleResource as bundleResourceFixture,
     versionedBundleWithManifest as versionedBundleFixture
 } from '../test-libraries/bundle-fixtures.ts';
@@ -59,7 +61,7 @@ function peerBundleWithEntryExport(entryContent: string): VersionedBundleWithMan
             inputFilePath: '/package-entry.js',
             targetFilePath: 'package-entry.js'
         },
-        manifestFile: { content: '', isExecutable: false, filePath: '/package.json' }
+        manifestFile: { content: '' }
     });
 }
 
@@ -83,7 +85,7 @@ function buildInputGraph(entryContent: string): ResourceGraph {
         javaScript: { content: '', isExecutable: false, inputFilePath: '/entry.js', targetFilePath: 'entry.js' },
         declarationFile: undefined
     } as const;
-    return createResolvedGraph({
+    const resolvedBundle = bindFixtureRoots({
         contents: [
             {
                 ...bundleResourceFixture('/entry.js', {
@@ -99,6 +101,7 @@ function buildInputGraph(entryContent: string): ResourceGraph {
         externalDependencies: new Map(),
         name: 'test-bundle'
     });
+    return createResolvedGraph(resolvedBundle);
 }
 
 function assertSymbolRejected(entryContent: string): void {
@@ -116,7 +119,7 @@ function assertSubstituted(
 ): void {
     const inputGraph = buildInputGraph(entryContent);
     const substitutedGraph = substituteDependencies(inputGraph, [], [ peerBundle ]);
-    const result = substitutedGraph.flatten([ '/entry.js' ]);
+    const result = substitutedGraph.flatten([ '/entry.js' ], constant([]));
 
     assert.strictEqual(result.contents[0]?.fileDescription.content, expectedContent);
 }
@@ -132,7 +135,7 @@ describe('substitute-bundles symbol requirements', function () {
                     { filePath: '/internal.js', content: 'export const Private = 1;' }
                 ]
             });
-            const graph = createResolvedGraph({
+            const resolvedBundle = bindFixtureRoots({
                 name: 'consumer',
                 surface: { mode: 'implicit', defaultModuleRoot: 'main' },
                 roots: {
@@ -172,8 +175,9 @@ describe('substitute-bundles symbol requirements', function () {
                     }
                 ]
             });
+            const graph = createResolvedGraph(resolvedBundle);
             const result = substituteDependencies(graph, [], [ peerBundleWithEntryExport(peerContent) ])
-                .flatten([ '/entry.js' ]);
+                .flatten([ '/entry.js' ], constant([]));
 
             assert.deepStrictEqual(
                 result.contents.map(function (content) {

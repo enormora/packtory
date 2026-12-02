@@ -1,10 +1,17 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { constant } from 'remeda';
 import { createProject } from '../test-libraries/typescript-project.ts';
-import type { ArtifactModuleReference, ResolvedBundle } from '../resource-resolver/resolved-bundle.ts';
+import type {
+    ArtifactModuleReference,
+    ScannedArtifactReference
+} from '../dependency-scanner/artifact-module-reference.ts';
+import type { ResolvedBundle } from '../resource-resolver/resolved-bundle.ts';
 import {
+    bindFixtureRoots,
     analyzedBundleResource,
     bundleResource,
+    generatedManifestResource,
     versionedBundleWithManifest
 } from '../test-libraries/bundle-fixtures.ts';
 import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
@@ -20,7 +27,7 @@ function bundleSource(packageName: string, inputFilePath: string): VersionedBund
         ],
         exportsField: { '.': { import: `./${targetFilePath}` } },
         mainFile,
-        manifestFile: { content: '', isExecutable: false, filePath: '/package.json' },
+        manifestFile: { content: '' },
         name: packageName,
         packageManifest: { name: packageName, version: '21' },
         roots: { main: { javaScript: mainFile } },
@@ -29,18 +36,14 @@ function bundleSource(packageName: string, inputFilePath: string): VersionedBund
     });
 }
 
-function unexpectedGraphCall(): never {
-    throw new Error('unexpected graph call');
-}
-
 function graphWithEntry(
     content: string,
     directDependencies: ReadonlySet<string>,
-    moduleReferences: readonly ArtifactModuleReference[],
+    moduleReferences: readonly ScannedArtifactReference[],
     extraContents: ResolvedBundle['contents']
 ): ResourceGraph {
     const project = createProject({ withFiles: [ { filePath: '/entry.js', content } ] });
-    return createGraphFromResolvedBundle({
+    return createGraphFromResolvedBundle(bindFixtureRoots({
         contents: [
             {
                 ...bundleResource('/entry.js', { content, directDependencies, moduleReferences }),
@@ -56,10 +59,10 @@ function graphWithEntry(
         surface: { mode: 'implicit', defaultModuleRoot: 'main' },
         externalDependencies: new Map(),
         name: 'test-bundle'
-    });
+    }));
 }
 
-function localAssetReference(targetFilePath: string): ArtifactModuleReference {
+function localAssetReference(targetFilePath: string): ScannedArtifactReference {
     return {
         type: 'local-asset',
         sourceSpecifier: './data.json',
@@ -85,14 +88,14 @@ suite('substitute-bundles module references', function () {
         ]
     ) {
         test(`preserves references without a local source target in ${content}`, function () {
-            const references: readonly ArtifactModuleReference[] = [ {
+            const references: readonly ScannedArtifactReference[] = [ {
                 type: 'external-package',
                 sourceSpecifier: 'node:fs',
                 emittedSpecifier: 'node:fs',
                 packageName: 'node:fs'
             } ];
             const result = substituteDependencies(graphWithEntry(content, new Set(), references, []), [], [])
-                .flatten([ '/entry.js' ]);
+                .flatten([ '/entry.js' ], constant([]));
 
             assert.deepStrictEqual(
                 result.contents.map(function (entry) {
@@ -107,7 +110,7 @@ suite('substitute-bundles module references', function () {
         const content = 'const value=1;export {value};';
         const result = substituteDependencies(graphWithEntry(content, new Set(), [], []), [], []).flatten([
             '/entry.js'
-        ]);
+        ], constant([]));
 
         assert.deepStrictEqual(
             result.contents.map(function (entry) {
@@ -121,33 +124,17 @@ suite('substitute-bundles module references', function () {
         const inputGraph = graphWithEntry(
             'import data from "./data.json";',
             new Set([ 'data.json' ]),
-            [
-                localAssetReference('data.json'),
-                {
-                    type: 'external-package',
-                    sourceSpecifier: 'dep',
-                    emittedSpecifier: 'dep',
-                    packageName: 'dep',
-                    targetFilePath: 'data.json'
-                } as unknown as ArtifactModuleReference
-            ],
+            [ localAssetReference('data.json') ],
             [
                 bundleResource('/data.json', { content: '{"ok":true}', targetFilePath: 'data.json' })
             ]
         );
 
         const substitutedGraph = substituteDependencies(inputGraph, [ bundleSource('data-package', '/data.json') ], []);
-        const result = substitutedGraph.flatten([ '/entry.js' ]);
+        const result = substitutedGraph.flatten([ '/entry.js' ], constant([]));
 
         assert.deepStrictEqual(result.contents[0]?.moduleReferences, [
-            linkedCodeReference('./data.json', 'data-package', 'data-package', 'data.json'),
-            {
-                type: 'external-package',
-                sourceSpecifier: 'dep',
-                emittedSpecifier: 'dep',
-                packageName: 'dep',
-                targetFilePath: 'data.json'
-            }
+            linkedCodeReference('./data.json', 'data-package', 'data-package', 'data.json')
         ]);
     });
 
@@ -162,7 +149,7 @@ suite('substitute-bundles module references', function () {
         );
 
         const substitutedGraph = substituteDependencies(inputGraph, [ bundleSource('data-package', '/data.json') ], []);
-        const result = substitutedGraph.flatten([ '/entry.js' ]);
+        const result = substitutedGraph.flatten([ '/entry.js' ], constant([]));
 
         assert.deepStrictEqual(result.contents[0]?.moduleReferences, [
             localAssetReference('missing.json')
@@ -182,13 +169,7 @@ suite('substitute-bundles module references', function () {
                 }
             ],
             [
-                {
-                    ...bundleResource('/package.json', {
-                        content: '{"name":"fixture"}',
-                        targetFilePath: 'package.json'
-                    }),
-                    isGeneratedManifest: true
-                }
+                generatedManifestResource('/package.json', '{"name":"fixture"}')
             ]
         );
 
@@ -197,50 +178,10 @@ suite('substitute-bundles module references', function () {
             [ bundleSource('manifest-package', '/package.json') ],
             []
         );
-        const result = substitutedGraph.flatten([ '/entry.js' ]);
+        const result = substitutedGraph.flatten([ '/entry.js' ], constant([]));
 
         assert.deepStrictEqual(result.contents[0]?.moduleReferences, [
             linkedCodeReference('./package.json', 'manifest-package', 'manifest-package', 'package.json')
         ]);
-    });
-
-    test('substitutes each traversed node once', function () {
-        const resource = bundleResource('/entry.js', { content: 'export const api = 1;', targetFilePath: 'entry.js' });
-        const inputGraph: ResourceGraph = {
-            inputFilePathByTargetFilePath: new Map([ [ 'entry.js', '/entry.js' ] ]),
-            targetFilePathByInputFilePath: new Map([ [ '/entry.js', 'entry.js' ] ]),
-            addNode: unexpectedGraphCall,
-            connect: unexpectedGraphCall,
-            disconnect: unexpectedGraphCall,
-            hasNode: unexpectedGraphCall,
-            hasConnection: unexpectedGraphCall,
-            visitBreadthFirstSearch: unexpectedGraphCall,
-            detectCycles: unexpectedGraphCall,
-            isCyclic: unexpectedGraphCall,
-            getTopologicalGenerations: unexpectedGraphCall,
-            reverse: unexpectedGraphCall,
-            getAdjacentIdentifiers: unexpectedGraphCall,
-            getNodeData: unexpectedGraphCall,
-            traverse(visitor) {
-                const node = {
-                    identifier: '/entry.js',
-                    data: {
-                        fileDescription: resource.fileDescription,
-                        moduleReferences: resource.moduleReferences,
-                        externalDependencies: [],
-                        isExplicitlyIncluded: false
-                    },
-                    adjacentNodeIdentifiers: new Set<string>(),
-                    incomingEdges: 0
-                };
-                visitor(node);
-                visitor(node);
-            }
-        };
-
-        const substitutedGraph = substituteDependencies(inputGraph, [], []);
-        const result = substitutedGraph.flatten([ '/entry.js' ]);
-
-        assert.strictEqual(result.contents.length, 1);
     });
 });

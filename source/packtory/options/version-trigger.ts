@@ -1,7 +1,6 @@
 import type { Maybe } from 'true-myth';
 import type { BuildAndPublishOptions } from '../map-configuration.ts';
 import type { VersionTrigger } from '../../progress/progress-broadcaster.ts';
-import { hasVersionProvider } from '../../configuration/versioning-settings.ts';
 import { validateManualVersion, type VersionProviderInput } from '../../configuration/manual-versioning-settings.ts';
 
 export type VersionProviderContext = Pick<
@@ -9,12 +8,15 @@ export type VersionProviderContext = Pick<
     'ignoredAttributionPaths' | 'registrySettings' | 'stage' | 'targetSourceFiles'
 >;
 
+export type VersionSelection = Pick<BuildAndPublishOptions, 'name' | 'versioning'>;
+type Versioning = Pick<BuildAndPublishOptions, 'versioning'>;
+
 export async function determineBuildVersion(
     currentVersion: Maybe<string>,
-    options: BuildAndPublishOptions,
+    options: VersionSelection,
     context: VersionProviderContext
 ): Promise<string> {
-    if (hasVersionProvider(options.versioning)) {
+    if (options.versioning.provideVersion !== undefined) {
         return validateManualVersion(
             await options.versioning.provideVersion({
                 ...context,
@@ -32,21 +34,17 @@ export async function determineBuildVersion(
     return options.versioning.minimumVersion ?? '0.0.0';
 }
 
-export function shouldIncreaseVersion(currentVersion: Maybe<string>, options: BuildAndPublishOptions): boolean {
+export function shouldIncreaseVersion(currentVersion: Maybe<string>, options: Versioning): boolean {
     if (!options.versioning.automatic) {
         return false;
     }
     return currentVersion.isJust || options.versioning.minimumVersion === undefined;
 }
 
-export function inferVersionTrigger(
+export function inferVersionTriggerWithoutBump(
     currentVersion: Maybe<string>,
-    options: BuildAndPublishOptions,
-    didBump: boolean
+    options: Versioning
 ): VersionTrigger {
-    if (didBump) {
-        return 'auto-patch-bump';
-    }
     if (!options.versioning.automatic) {
         return 'pinned';
     }

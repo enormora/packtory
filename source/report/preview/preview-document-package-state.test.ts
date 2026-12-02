@@ -95,6 +95,14 @@ suite('preview-document package state', function () {
     });
 
     suite('package summaries', function () {
+        test('opens a package when only its artifact status marks a change', async function () {
+            const document = await buildSingleArtifactDocument();
+            assert.partialDeepStrictEqual(document, {
+                summary: { changedPackages: 1 },
+                packages: [ { hasChanges: true, openByDefault: true } ]
+            });
+        });
+
         test('buildPreviewDocument keeps unchanged packages closed unless they failed', async function () {
             const unchangedDocument = await buildUnchangedPackageDocument({ eliminatedSourceFiles: [] });
             const failedDocument = await buildUnchangedPackageDocument({

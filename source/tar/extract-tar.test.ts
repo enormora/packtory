@@ -1,10 +1,9 @@
 import assert from 'node:assert';
-import { Readable } from 'node:stream';
 import { suite, test } from 'mocha';
 import sinon from 'sinon';
 import { throwNonError } from '../test-libraries/non-error-failures.ts';
 import { withPromiseDeadline } from '../test-libraries/promise-with-deadline.ts';
-import { extractTarEntries } from './extract-tar.ts';
+import { extractTarEntries, type TarEntry } from './extract-tar.ts';
 import { createTarballBuilder } from './tarball-builder.ts';
 
 function rejectUnregisteredSourceError(error: unknown): never {
@@ -60,9 +59,8 @@ type FakeTarChunk = {
     readonly length: number;
     readonly toString: () => string;
 };
-type FakeTarEntry = {
-    readonly header: { readonly name: string; };
-    readonly [Symbol.asyncIterator]: () => AsyncGenerator<FakeTarChunk>;
+type FakeTarEntry = AsyncIterable<unknown> & {
+    readonly header: TarEntry['header'];
 };
 type ExtractFakeTarLimits = {
     readonly maximumEntryCount: number;
@@ -86,9 +84,31 @@ async function* fakeTarChunks(chunks: FakeTarEntryInput['chunks']): AsyncGenerat
     }
 }
 
+function tarEntryHeader(name: string, size: number): TarEntry['header'] {
+    return {
+        name,
+        size,
+        mode: 420,
+        mtime: new Date(0),
+        type: 'file',
+        linkname: '',
+        uid: 0,
+        gid: 0,
+        uname: '',
+        gname: '',
+        devmajor: 0,
+        devminor: 0
+    };
+}
+
 function createFakeTarEntry(input: FakeTarEntryInput): FakeTarEntry {
     return {
-        header: { name: input.name },
+        header: tarEntryHeader(
+            input.name,
+            input.chunks.reduce(function (total, chunk) {
+                return total + chunk.length;
+            }, 0)
+        ),
         [Symbol.asyncIterator]() {
             return fakeTarChunks(input.chunks);
         }
@@ -101,21 +121,37 @@ async function* fakeTarEntries(entries: readonly FakeTarEntryInput[]): AsyncGene
     }
 }
 
-function createFakeTarSource(tarEntries: AsyncIterable<unknown>): Readable {
-    const intermediateStream = {
-        pipe() {
-            return tarEntries;
-        }
-    };
-    const source = {
+type FakeTarExtractorStream = {
+    readonly pipe: () => AsyncIterable<FakeTarEntry>;
+};
+
+type FakeTarSource = {
+    readonly once: () => undefined;
+    readonly pipe: () => FakeTarExtractorStream;
+};
+
+function createFakeTarSource(tarEntries: AsyncIterable<FakeTarEntry>): FakeTarSource {
+    return {
         once() {
-            return source;
+            return undefined;
         },
         pipe() {
-            return intermediateStream;
+            return {
+                pipe() {
+                    return tarEntries;
+                }
+            };
         }
     };
-    return source as unknown as Readable;
+}
+
+async function* malformedTarEntries(chunk: unknown): AsyncGenerator<FakeTarEntry> {
+    yield {
+        header: tarEntryHeader('invalid.txt', 0),
+        [Symbol.asyncIterator]() {
+            return singleTarChunk(chunk);
+        }
+    };
 }
 
 async function extractFakeTarEntries(
@@ -135,32 +171,19 @@ async function extractFakeTarEntries(
 
 async function runWithThrowingStream(thrown: () => never, expectedError: RegExp): Promise<void> {
     const throwingStream = {
-        [Symbol.asyncIterator](): AsyncIterator<unknown> {
+        [Symbol.asyncIterator](): AsyncIterator<never> {
             return {
-                async next(): Promise<IteratorResult<unknown>> {
+                async next(): Promise<IteratorResult<never>> {
                     thrown();
                 }
             };
-        }
-    };
-    const intermediateStream = {
-        pipe() {
-            return throwingStream;
-        }
-    };
-    const source = {
-        once() {
-            return source;
-        },
-        pipe() {
-            return intermediateStream;
         }
     };
     await expectFailure(async function () {
         await withPromiseDeadline(
             extractTarEntries(Buffer.from('unused'), {
                 createSource() {
-                    return source as unknown as Readable;
+                    return createFakeTarSource(throwingStream);
                 }
             }),
             'throwing tar extraction'
@@ -171,16 +194,10 @@ async function runWithThrowingStream(thrown: () => never, expectedError: RegExp)
 suite('extract-tar', function () {
     test('rejects tar chunks without a numeric length or callable toString method', async function () {
         for (const chunk of [ undefined, null, 0, 'unexpected', {}, { length: '3' }, { length: 3, toString: null } ]) {
-            const entries = Readable.from([ {
-                header: { name: 'invalid.txt' },
-                [Symbol.asyncIterator]() {
-                    return singleTarChunk(chunk);
-                }
-            } ]);
             await expectFailure(async function () {
                 const extraction = extractTarEntries(Buffer.from('unused'), {
                     createSource() {
-                        return createFakeTarSource(entries);
+                        return createFakeTarSource(malformedTarEntries(chunk));
                     }
                 });
                 await withPromiseDeadline(extraction, 'invalid tar chunk validation');
@@ -257,7 +274,7 @@ suite('extract-tar', function () {
             );
 
             assert.deepStrictEqual(entries, [
-                { header: { name: 'aaaa' }, content: 'x' }
+                { header: tarEntryHeader('aaaa', 1), content: 'x' }
             ]);
         });
 
@@ -286,8 +303,8 @@ suite('extract-tar', function () {
             ], { maximumEntryCount: 3, maximumEntryPathLength: 100, maximumExtractedBytes: 5 });
 
             assert.deepStrictEqual(entries, [
-                { header: { name: 'first.txt' }, content: 'abc' },
-                { header: { name: 'second.txt' }, content: 'de' }
+                { header: tarEntryHeader('first.txt', 3), content: 'abc' },
+                { header: tarEntryHeader('second.txt', 2), content: 'de' }
             ]);
         });
 
@@ -325,9 +342,9 @@ suite('extract-tar', function () {
                 pipe() {
                     return extractStream;
                 },
-                [Symbol.asyncIterator](): AsyncIterator<unknown> {
+                [Symbol.asyncIterator](): AsyncIterator<never> {
                     return {
-                        async next(): Promise<IteratorResult<unknown>> {
+                        async next(): Promise<IteratorResult<never>> {
                             return { done: true, value: undefined };
                         }
                     };
@@ -350,7 +367,7 @@ suite('extract-tar', function () {
             const entries = await withPromiseDeadline(
                 extractTarEntries(Buffer.from('unused'), {
                     createSource() {
-                        return source as unknown as Readable;
+                        return source;
                     }
                 }),
                 'source stream error registration'
@@ -366,10 +383,10 @@ suite('extract-tar', function () {
                 once() {
                     return extractStream;
                 },
-                [Symbol.asyncIterator](): AsyncIterator<unknown> {
+                [Symbol.asyncIterator](): AsyncIterator<never> {
                     return {
-                        async next(): Promise<IteratorResult<unknown>> {
-                            return await new Promise<IteratorResult<unknown>>(keepPending);
+                        async next(): Promise<IteratorResult<never>> {
+                            return await new Promise<IteratorResult<never>>(keepPending);
                         }
                     };
                 }
@@ -399,7 +416,7 @@ suite('extract-tar', function () {
                 await withPromiseDeadline(
                     extractTarEntries(Buffer.from('unused'), {
                         createSource() {
-                            return source as unknown as Readable;
+                            return source;
                         }
                     }),
                     'source stream error event'

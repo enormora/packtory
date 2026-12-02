@@ -1,4 +1,4 @@
-import { sumBy } from 'remeda';
+import { partition, sumBy } from 'remeda';
 import type { EliminatedSourceFile, Events, ProgressBroadcastProvider } from '../../progress/progress-broadcaster.ts';
 import { createEmptyPackageReport, type PackageReport } from './report-types.ts';
 
@@ -12,7 +12,7 @@ export type AggregatorState = {
     readonly packages: PackageReportRegistry;
 };
 
-type ReportHandlers = { [TName in keyof Events]: ((payload: Events[TName]) => void) | undefined; };
+type ReportHandlers = { [TName in keyof Events]: (payload: Events[TName]) => void; };
 
 function getOrCreate(state: AggregatorState, packageName: string): PackageReport {
     let entry = state.packages.get(packageName);
@@ -113,22 +113,14 @@ function createDecisionReportHandlers(
         },
         eliminationCompleted(payload) {
             for (const bundle of payload.perBundle) {
-                const keptOrChanged = bundle.files.filter(function (file) {
-                    return file.decision !== 'eliminated';
+                const [ eliminated, keptOrChanged ] = partition(bundle.files, function (file) {
+                    return file.decision === 'eliminated';
                 });
-                const eliminatedSourceFiles = bundle
-                    .files
-                    .filter(function (file) {
-                        return file.decision === 'eliminated';
-                    })
-                    .map(function (file): EliminatedSourceFile {
-                        return {
-                            path: file.path,
-                            reason: file.reason,
-                            sourceBytes: file.sourceBytes,
-                            ...file.outputBytes === undefined ? {} : { outputBytes: file.outputBytes }
-                        };
-                    });
+                const eliminatedSourceFiles = eliminated.map(
+                    function ({ path, reason, sourceBytes }): EliminatedSourceFile {
+                        return { path, reason, sourceBytes };
+                    }
+                );
                 updatePackage(state, bundle.packageName, function (entry) {
                     return {
                         ...entry,
@@ -179,15 +171,7 @@ function createOutcomeReportHandlers(
 }
 
 export function createReportEventHandlers(state: AggregatorState): ProgressBroadcastProvider {
-    const handlers: ReportHandlers = {
-        scheduled: undefined,
-        skipped: undefined,
-        resolving: undefined,
-        linking: undefined,
-        building: undefined,
-        rebuilding: undefined,
-        publishing: undefined,
-        error: undefined,
+    const handlers: Partial<ReportHandlers> = {
         ...createInputReportHandlers(state),
         ...createDecisionReportHandlers(state),
         ...createOutcomeReportHandlers(state),
@@ -207,7 +191,7 @@ export function createReportEventHandlers(state: AggregatorState): ProgressBroad
             handlers[eventName]?.(payload);
         },
         hasSubscribers(eventName) {
-            return handlers[eventName] !== undefined;
+            return Object.hasOwn(handlers, eventName);
         }
     };
 }

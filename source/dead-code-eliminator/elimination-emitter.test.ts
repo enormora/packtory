@@ -34,27 +34,15 @@ function resource(inputFilePath: string, content: string): AnalyzedBundleResourc
     };
 }
 
-function bundle(name: string, resources: readonly AnalyzedBundleResource[]): AnalyzedBundle {
-    return {
-        name,
-        contents: resources,
-        linkedBundleDependencies: { dependencies: {}, peerDependencies: {} },
-        externalDependencies: { dependencies: {}, peerDependencies: {} },
-        sideEffectsField: undefined
-    } as unknown as AnalyzedBundle;
+function bundle(name: string, contents: readonly AnalyzedBundleResource[]): Pick<AnalyzedBundle, 'contents' | 'name'> {
+    return { name, contents };
 }
 
 function originalBundle(name: string, resources: readonly AnalyzedBundleResource[]): LinkedBundle {
     return linkedBundle({
         name,
-        contents: resources.map(function (bundleResource) {
-            return {
-                fileDescription: bundleResource.fileDescription,
-                directDependencies: bundleResource.directDependencies,
-                moduleReferences: [],
-                isExplicitlyIncluded: bundleResource.isExplicitlyIncluded,
-                isSubstituted: bundleResource.isSubstituted
-            };
+        contents: resources.map(function ({ analysis, ...file }) {
+            return file;
         })
     });
 }
@@ -69,8 +57,10 @@ suite('elimination-emitter', function () {
 
         maybeEmitElimination(
             wrapped.provider,
-            [ originalBundle('package-a', [ resource('/source/a.ts', 'abc') ]) ],
-            [ bundle('package-a', [ resource('/source/a.ts', 'abc') ]) ]
+            [ [
+                originalBundle('package-a', [ resource('/source/a.ts', 'abc') ]),
+                bundle('package-a', [ resource('/source/a.ts', 'abc') ])
+            ] ]
         );
 
         assert.strictEqual(wrapped.emitSpy.callCount, 0);
@@ -94,12 +84,14 @@ suite('elimination-emitter', function () {
         maybeEmitElimination(
             broadcaster.provider,
             [
-                originalBundle('package-a', [ resource('/source/a.ts', 'abcde'), resource('/source/b.ts', 'xy') ]),
-                originalBundle('package-b', [ resource('/source/c.ts', 'hi') ])
-            ],
-            [
-                bundle('package-a', [ resource('/source/a.ts', 'abcde'), resource('/source/b.ts', 'xy') ]),
-                bundle('package-b', [ resource('/source/c.ts', 'hi') ])
+                [
+                    originalBundle('package-a', [ resource('/source/a.ts', 'abcde'), resource('/source/b.ts', 'xy') ]),
+                    bundle('package-a', [ resource('/source/a.ts', 'abcde'), resource('/source/b.ts', 'xy') ])
+                ],
+                [
+                    originalBundle('package-b', [ resource('/source/c.ts', 'hi') ]),
+                    bundle('package-b', [ resource('/source/c.ts', 'hi') ])
+                ]
             ]
         );
 
@@ -135,8 +127,10 @@ suite('elimination-emitter', function () {
 
         maybeEmitElimination(
             broadcaster.provider,
-            [ originalBundle('package-a', [ resource('/source/a.ts', 'x') ]) ],
-            [ bundle('package-a', [ resource('/source/a.ts', 'x') ]) ]
+            [ [
+                originalBundle('package-a', [ resource('/source/a.ts', 'x') ]),
+                bundle('package-a', [ resource('/source/a.ts', 'x') ])
+            ] ]
         );
 
         assert.deepStrictEqual(received, [ { decision: 'kept', reason: 'reachable' } ]);
@@ -156,8 +150,10 @@ suite('elimination-emitter', function () {
 
         maybeEmitElimination(
             broadcaster.provider,
-            [ originalBundle('package-a', [ resource('/source/a.ts', 'x') ]) ],
-            [ bundle('package-a', [ resource('/source/a.ts', 'x') ]) ]
+            [ [
+                originalBundle('package-a', [ resource('/source/a.ts', 'x') ]),
+                bundle('package-a', [ resource('/source/a.ts', 'x') ])
+            ] ]
         );
 
         assert.deepStrictEqual(received, [ { droppedSymbols: [], seeds: [] } ]);
@@ -170,7 +166,7 @@ suite('elimination-emitter', function () {
             received.push({ perBundle: Array.from(payload.perBundle) });
         });
 
-        maybeEmitElimination(broadcaster.provider, [], []);
+        maybeEmitElimination(broadcaster.provider, []);
 
         assert.deepStrictEqual(received, [ { perBundle: [] } ]);
     });
@@ -192,8 +188,10 @@ suite('elimination-emitter', function () {
 
         maybeEmitElimination(
             broadcaster.provider,
-            [ originalBundle('package-a', [ resource('/source/a.ts', 'const unused = 1;\n') ]) ],
-            [ bundle('package-a', [ resource('/source/a.ts', 'const kept = 1;\n') ]) ]
+            [ [
+                originalBundle('package-a', [ resource('/source/a.ts', 'const unused = 1;\n') ]),
+                bundle('package-a', [ resource('/source/a.ts', 'const kept = 1;\n') ])
+            ] ]
         );
 
         assert.deepStrictEqual(received, [
@@ -214,23 +212,14 @@ suite('elimination-emitter', function () {
 
         maybeEmitElimination(
             broadcaster.provider,
-            [ originalBundle('package-a', [ resource('/source/a.ts', 'const unused = 1;\n') ]) ],
-            [ bundle('package-a', []) ]
+            [ [
+                originalBundle('package-a', [ resource('/source/a.ts', 'const unused = 1;\n') ]),
+                bundle('package-a', [])
+            ] ]
         );
 
         assert.deepStrictEqual(received, [
             { decision: 'eliminated', path: '/source/a.ts', reason: 'not-emitted-after-analysis' }
         ]);
-    });
-
-    test('maybeEmitElimination() throws when an analyzed bundle has no matching original bundle', function () {
-        const broadcaster = createProgressBroadcaster();
-        broadcaster.consumer.on('eliminationCompleted', function () {
-            return undefined;
-        });
-
-        assert.throws(function () {
-            maybeEmitElimination(broadcaster.provider, [], [ bundle('package-a', [ resource('/source/a.ts', 'x') ]) ]);
-        }, /Original bundle missing/u);
     });
 });

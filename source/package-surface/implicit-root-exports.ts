@@ -1,19 +1,19 @@
 import { rootEntryFile } from '../common/package-root.ts';
-import { buildExportEntry, type BundleLike, type ExportEntry, type ImplicitSurface } from './package-shape.ts';
-import { getRoot } from './root-registry.ts';
+import { buildExportEntry, type BundleLike, type ExportEntry } from './package-shape.ts';
+import type { BoundImplicitSurface } from './manifest-surface.ts';
 
-type ImplicitRootBundle = Pick<BundleLike, 'name' | 'roots'>;
+type ImplicitRootBundle = Pick<BundleLike, 'roots'>;
 
 export function buildImplicitRootExports(
     bundle: ImplicitRootBundle,
-    surface: ImplicitSurface
+    surface: BoundImplicitSurface
 ): Record<string, ExportEntry> {
     const rootExports: Record<string, ExportEntry> = {
-        '.': buildExportEntry(getRoot(bundle, surface.defaultModuleRoot))
+        '.': buildExportEntry(surface.defaultRoot)
     };
 
     for (const [ rootIdentifier, root ] of Object.entries(bundle.roots)) {
-        if (rootIdentifier !== surface.defaultModuleRoot) {
+        if (rootIdentifier !== surface.defaultRootIdentifier) {
             rootExports[`./${rootEntryFile(root).targetFilePath}`] = buildExportEntry(root);
         }
     }

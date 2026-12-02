@@ -56,15 +56,15 @@ function propertyTargetOf(property: ObjectLiteralElementLike): TypeScriptMorphNo
 }
 
 function patternPartsOf(node: TypeScriptMorphNodeType): readonly (TypeScriptMorphNodeType | undefined)[] | undefined {
-    return match<number>(node.getKind())
-        .with(SyntaxKind.ArrayLiteralExpression, function () {
-            return node.asKindOrThrow(SyntaxKind.ArrayLiteralExpression).getElements();
+    return match(node)
+        .when(TypeScriptMorphNode.isArrayLiteralExpression, function (array) {
+            return array.getElements();
         })
-        .with(SyntaxKind.ObjectLiteralExpression, function () {
-            return node.asKindOrThrow(SyntaxKind.ObjectLiteralExpression).getProperties().map(propertyTargetOf);
+        .when(TypeScriptMorphNode.isObjectLiteralExpression, function (object) {
+            return object.getProperties().map(propertyTargetOf);
         })
-        .with(SyntaxKind.SpreadElement, function () {
-            return [ node.asKindOrThrow(SyntaxKind.SpreadElement).getExpression() ];
+        .when(TypeScriptMorphNode.isSpreadElement, function (spread) {
+            return [ spread.getExpression() ];
         })
         .otherwise(constant(undefined));
 }

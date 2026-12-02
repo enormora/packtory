@@ -18,9 +18,9 @@ function workspacePackage(): PreviewPackage {
         sourceTree: tree,
         tree,
         comparisonRows: [
-            { label: 'dep', before: '^1', after: '^2' },
-            { label: 'same', before: '^1', after: '^1' },
-            { label: 'unresolved', before: 'unknown exports', after: 'unknown exports' }
+            { label: 'dep', before: '^1', after: '^2', status: 'changed' },
+            { label: 'same', before: '^1', after: '^1', status: 'unchanged' },
+            { label: 'unresolved', before: 'unknown exports', after: 'unknown exports', status: 'unresolved' }
         ]
     });
 }
@@ -79,5 +79,23 @@ suite('terminal workspace preview', function () {
             { color: false }
         );
         assert.ok(missing.includes('Comparison unavailable'));
+    });
+
+    test('renders workspace sources when API comparison is unavailable', function () {
+        const sourceTree = buildArtifactTree([ createArtifactEntryFixture({ path: 'workspace-only.js' }) ]);
+        const output = renderTerminalPreview(
+            createPreviewDocumentFixture({
+                selectedPackage: 'package-a',
+                allFiles: false,
+                packages: [ createPreviewPackageFixture({ sourceTree }) ]
+            }),
+            { color: false }
+        );
+
+        assert.match(
+            output,
+            /Workspace sources[\s\S]+workspace-only\.js[\s\S]+API and dependencies\nComparison unavailable/u
+        );
+        assert.strictEqual(output.split('Comparison unavailable').length - 1, 1);
     });
 });

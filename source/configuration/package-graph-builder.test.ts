@@ -1,42 +1,54 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { validationPackageConfigurationFactory } from '../test-libraries/configuration-fixtures.ts';
-import type { PackageConfiguration, PackageConfigurationsByName } from './configuration.ts';
-import { buildPackageGraph } from './package-graph-builder.ts';
+import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
+import type { PackageBeforeScheduling } from './configuration.ts';
+import { bindPackageDependencies } from './dependency-existence-validation.ts';
+import { schedulePackageGenerations } from './package-graph-builder.ts';
 
-function packageWith(name: string, bundleDependencies: readonly string[] = []): PackageConfiguration {
-    return validationPackageConfigurationFactory.build({ name, bundleDependencies });
-}
-
-function configurations(...packages: readonly PackageConfiguration[]): PackageConfigurationsByName {
-    return Object.fromEntries(packages.map(function (packageConfiguration) {
-        return [ packageConfiguration.name, packageConfiguration ];
-    }));
+function packageWith(name: string, bundleDependencies: readonly string[]): PackageBeforeScheduling {
+    return {
+        name,
+        bundleDependencies,
+        roots: { main: { javaScript: 'index.js' } },
+        sourcesFolder: 'source',
+        mainPackageManifest: { type: 'module' },
+        publishSettings: { access: 'public' },
+        surface: { mode: 'implicit', defaultModuleRoot: 'main' }
+    };
 }
 
 suite('package-graph-builder', function () {
-    test('buildPackageGraph returns a graph with no nodes when no packages are provided', function () {
-        const graph = buildPackageGraph({});
+    test('schedules independent packages together and dependency consumers later', function () {
+        const result = bindPackageDependencies([
+            packageWith('consumer', [ 'dependency' ]),
+            packageWith('dependency', []),
+            packageWith('independent', [])
+        ])
+            .andThen(schedulePackageGenerations);
 
-        assert.strictEqual(graph.hasNode('any'), false);
+        assert.ok(result.isOk);
+        assert.partialDeepStrictEqual(result.value.packageGenerations, [
+            [
+                { name: 'dependency', bundleDependencyClosureNames: [] },
+                { name: 'independent', bundleDependencyClosureNames: [] }
+            ],
+            [ { name: 'consumer', bundleDependencyClosureNames: [ 'dependency' ] } ]
+        ]);
+        const [ prerequisites, consumers ] = result.value.dependencyTopology.generations;
+        assertDefined(consumers);
+        assert.strictEqual(consumers[0].packagePlan.bundleDependencies[0], prerequisites[0].packagePlan.source);
     });
 
-    test('buildPackageGraph adds a node for every package even when there are no dependencies', function () {
-        const graph = buildPackageGraph(configurations(packageWith('a'), packageWith('b')));
+    test('rejects a dependency declared in both groups', function () {
+        const consumer = {
+            ...packageWith('consumer', [ 'dependency' ]),
+            bundlePeerDependencies: [ 'dependency' ]
+        };
+        const roster = bindPackageDependencies([ consumer, packageWith('dependency', []) ]);
+        assert.ok(roster.isOk);
 
-        assert.strictEqual(graph.hasNode('a'), true);
-        assert.strictEqual(graph.hasNode('b'), true);
-    });
-
-    test('buildPackageGraph connects bundle dependencies between package nodes', function () {
-        const graph = buildPackageGraph(configurations(packageWith('a', [ 'b' ]), packageWith('b')));
-
-        assert.strictEqual(graph.hasConnection({ from: 'a', to: 'b' }), true);
-    });
-
-    test('buildPackageGraph does not connect a bundle dependency that has no incoming edge', function () {
-        const graph = buildPackageGraph(configurations(packageWith('a'), packageWith('b')));
-
-        assert.strictEqual(graph.hasConnection({ from: 'a', to: 'b' }), false);
+        assert.throws(function () {
+            schedulePackageGenerations(roster.value);
+        }, { message: 'Edge from "consumer" to "dependency" already exists' });
     });
 });

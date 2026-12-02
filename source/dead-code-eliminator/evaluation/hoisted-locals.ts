@@ -1,6 +1,6 @@
 import { Node as TypeScriptMorphNode, VariableDeclarationKind, type VariableDeclaration } from 'ts-morph';
 import type { LocalFunction } from './call-target.ts';
-import { createBindingReference, declarationOf, type EvaluationContext } from './evaluation-context.ts';
+import { declarationOf, type EvaluationContext, writableBinding } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
 
 function hoistedDeclarations(target: LocalFunction): readonly VariableDeclaration[] {
@@ -29,7 +29,7 @@ export function initializeHoistedLocals(target: LocalFunction, context: Evaluati
         ) {
             return false;
         }
-        context.locals.set(declaration, createBindingReference(evaluated(undefined), true));
+        context.locals.set(declaration, writableBinding(evaluated(undefined)));
         return true;
     });
 }

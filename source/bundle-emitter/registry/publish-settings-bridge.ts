@@ -3,19 +3,29 @@ import { matchAutomaticModeError } from '../publish-error/auto-mode-error-matchi
 import { ensureError } from '../../common/error-normalization.ts';
 import { matchFileModeError } from '../publish-error/file-mode-error-matching.ts';
 
-type PublishProvenanceOptions = { readonly provenance: true; } | { readonly provenanceFile: string; };
-
-type PublishOptionsForLibnpmpublish = Partial<PublishProvenanceOptions> & {
+type NoProvenance = {
     readonly access: PublishSettings['access'];
+    readonly provenance?: never;
+    readonly provenanceFile?: never;
 };
+
+type AutomaticProvenance = {
+    readonly access: 'public';
+    readonly provenance: true;
+    readonly provenanceFile?: never;
+};
+
+type FileProvenance = {
+    readonly access: 'public';
+    readonly provenance?: never;
+    readonly provenanceFile: string;
+};
+
+type PublishOptionsForLibnpmpublish = AutomaticProvenance | FileProvenance | NoProvenance;
 
 export function buildPublishOptionsForPublishSettings(
     publishSettings: Readonly<PublishSettings>
 ): PublishOptionsForLibnpmpublish {
-    if (publishSettings.access === 'restricted') {
-        return { access: 'restricted' };
-    }
-
     if (publishSettings.provenance?.type === 'automatic') {
         return { access: 'public', provenance: true };
     }
@@ -24,11 +34,11 @@ export function buildPublishOptionsForPublishSettings(
         return { access: 'public', provenanceFile: publishSettings.provenance.path };
     }
 
-    return { access: 'public' };
+    return { access: publishSettings.access };
 }
 
 function getProvenanceFilePath(publishSettings: Readonly<PublishSettings>): string | undefined {
-    return publishSettings.access === 'public' && publishSettings.provenance?.type === 'file'
+    return publishSettings.provenance?.type === 'file'
         ? publishSettings.provenance.path
         : undefined;
 }

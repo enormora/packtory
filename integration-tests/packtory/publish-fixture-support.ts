@@ -1,7 +1,6 @@
 import path from 'node:path';
 import assert from 'node:assert';
-import npmFetch from 'npm-registry-fetch';
-import { publish } from 'libnpmpublish';
+import { createReadOnlyRegistryClient } from '../bundle-emitter/registry-server-test-support.ts';
 import { loadPackageManifest } from '../load-package-manifest.ts';
 import type { RegistryDetails } from '../registry.ts';
 import { createTarballBuilder, type TarballBuilder } from '../../source/tar/tarball-builder.ts';
@@ -10,33 +9,13 @@ import {
     type PacktoryConfiguration,
     type PublishAllResult
 } from '../../source/packages/packtory/packtory.entry-point.ts';
-import { createRegistryClient } from '../../source/bundle-emitter/registry/registry-client.ts';
 import { extractPackageTarball } from '../../source/bundle-emitter/extract-package-tarball.ts';
 
-const timers = process.getBuiltinModule('node:timers');
 const nodeUtilities = process.getBuiltinModule('node:util');
 const fileSystem = process.getBuiltinModule('node:fs').promises;
 const nodeCrypto = process.getBuiltinModule('node:crypto');
 
-const registryClient = createRegistryClient({
-    npmFetch: {
-        async javaScriptObjectNotation(address, options) {
-            return npmFetch.json(address, options);
-        }
-    },
-    publish,
-    fetch,
-    clock: {
-        getCurrentTimeInMilliseconds() {
-            return Date.now();
-        },
-        setTimeout: timers.setTimeout,
-        clearTimeout: timers.clearTimeout
-    },
-    async resolveIdentifierToken() {
-        throw new Error('OIDC id tokens are not used in this integration test');
-    }
-});
+const registryClient = createReadOnlyRegistryClient();
 
 export type PublishedFile = Awaited<ReturnType<typeof extractPackageTarball>>[number];
 

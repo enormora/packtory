@@ -10,7 +10,7 @@ export type ResolvedTarget = {
     readonly moduleSpecifier: string;
     readonly bundleName: string;
     readonly targetFilePath: string;
-    readonly indexedBundle: IndexedBundle;
+    readonly fileBindings: FileBindings;
 };
 
 export function indexBundles(

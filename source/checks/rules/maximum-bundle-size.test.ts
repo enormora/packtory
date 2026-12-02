@@ -16,7 +16,6 @@ async function runWithGlobalAndOverride(globalBytes: number, override: number): 
     return await maximumBundleSizeRule.run({
         bundles: [ bundleWithBytes('a') ],
         settings: { maximumBundleSize: { enabled: true, bytes: globalBytes } },
-        sourceFolders: new Map(),
         perPackageSettings: new Map([ [ 'a', { maximumBundleSize: { bytes: override } } ] ])
     });
 }
@@ -97,7 +96,6 @@ suite('max-bundle-size', function () {
         const result = await maximumBundleSizeRule.run({
             bundles: [ bundleWithBytes('a'), bundleWithBytes('b') ],
             settings: { maximumBundleSize: { enabled: true } },
-            sourceFolders: new Map(),
             perPackageSettings: new Map([ [ 'a', { maximumBundleSize: { bytes: 50 } } ] ])
         });
 
@@ -108,7 +106,6 @@ suite('max-bundle-size', function () {
         const result = await maximumBundleSizeRule.run({
             bundles: [ bundleWithBytes('a') ],
             settings: { maximumBundleSize: { enabled: true, bytes: 50 } },
-            sourceFolders: new Map(),
             perPackageSettings: new Map([ [ 'a', {} ] ])
         });
 

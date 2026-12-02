@@ -2,24 +2,28 @@ import assert from 'node:assert';
 import { stripVTControlCharacters } from 'node:util';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
+import { Result } from 'true-myth';
 import { assertDeepSubset } from '../../test-libraries/deep-subset-assertion.ts';
 import type { Packtory } from '../../packtory/packtory.ts';
 import { createConfigurationLoaderStub } from '../../test-libraries/handler-stub-fixtures.ts';
 import { createPackageReleaseDiff, textModifiedFileFactory } from '../../test-libraries/release-diff-fixtures.ts';
-import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';
 import { runReleaseDiffHandler, type ReleaseDiffHandlerDependencies } from './release-diff-handler.ts';
 
 type ReleaseDiffOutcome = Awaited<ReturnType<Packtory['diffAgainstLatestPublished']>>;
 
-function spinnerRendererCapturing(stopAll: SinonSpy): TerminalSpinnerRenderer {
-    return { stopAll } as unknown as TerminalSpinnerRenderer;
+function spinnerRendererCapturing(stopAll: SinonSpy): ReleaseDiffHandlerDependencies['spinnerRenderer'] {
+    return {
+        stopAll() {
+            stopAll();
+        }
+    };
 }
 
-function packtoryStub(outcome: ReleaseDiffOutcome): Packtory {
-    return { diffAgainstLatestPublished: fake.resolves(outcome) } as unknown as Packtory;
+function packtoryStub(outcome: ReleaseDiffOutcome): ReleaseDiffHandlerDependencies['packtory'] {
+    return { diffAgainstLatestPublished: fake.resolves(outcome) };
 }
 
-function emptyOutcome(overrides: Partial<ReleaseDiffOutcome> = {}): ReleaseDiffOutcome {
+function releaseDiffOutcome(overrides: Partial<ReleaseDiffOutcome> = {}): ReleaseDiffOutcome {
     return {
         getReport() {
             return {
@@ -29,9 +33,9 @@ function emptyOutcome(overrides: Partial<ReleaseDiffOutcome> = {}): ReleaseDiffO
                 aggregate: { crossBundleLinks: [] }
             };
         },
-        result: { isOk: true, isErr: false, value: [] },
+        result: Result.ok([ createPackageReleaseDiff() ]),
         ...overrides
-    } as unknown as ReleaseDiffOutcome;
+    };
 }
 
 type Spies = {
@@ -65,7 +69,7 @@ suite('release-diff-handler', function () {
     test('returns 0 on success and pages the inline terminal output', async function () {
         const spies = makeSpies();
 
-        const code = await runReleaseDiffHandler(dependenciesWith(emptyOutcome(), spies));
+        const code = await runReleaseDiffHandler(dependenciesWith(releaseDiffOutcome(), spies));
 
         assert.strictEqual(code, 0);
         assert.strictEqual(spies.pageOutput.callCount, 1);
@@ -73,15 +77,15 @@ suite('release-diff-handler', function () {
 
     test('calls spinnerRenderer.stopAll both immediately after the build (so the spinner stops before paging) and again in the finally block', async function () {
         const spies = makeSpies();
-        await runReleaseDiffHandler(dependenciesWith(emptyOutcome(), spies));
+        await runReleaseDiffHandler(dependenciesWith(releaseDiffOutcome(), spies));
         assert.strictEqual(spies.stopAll.callCount, 2);
     });
 
     test('calls spinnerRenderer.stopAll in the finally block when the build path throws unexpectedly', async function () {
         const spies = makeSpies();
-        const throwingPacktory: Packtory = {
+        const throwingPacktory: ReleaseDiffHandlerDependencies['packtory'] = {
             diffAgainstLatestPublished: fake.rejects(new Error('boom'))
-        } as unknown as Packtory;
+        };
 
         try {
             await runReleaseDiffHandler({
@@ -104,12 +108,8 @@ suite('release-diff-handler', function () {
 
     test('returns 1 and routes through the failure-only renderer when the result is a non-previewable failure', async function () {
         const spies = makeSpies();
-        const outcome = emptyOutcome({
-            result: {
-                isOk: false,
-                isErr: true,
-                error: { type: 'configuration', issues: [ 'invalid config' ] }
-            } as unknown as ReleaseDiffOutcome['result']
+        const outcome = releaseDiffOutcome({
+            result: Result.err({ type: 'configuration', issues: [ 'invalid config' ] })
         });
 
         const code = await runReleaseDiffHandler(dependenciesWith(outcome, spies));
@@ -130,25 +130,19 @@ suite('release-diff-handler', function () {
 
     test('returns 1, pages the inline output, and forwards the partial succeeded packages into the rendered document', async function () {
         const spies = makeSpies();
-        const outcome = emptyOutcome({
-            result: {
-                isOk: false,
-                isErr: true,
-                error: {
-                    skipped: [],
-                    type: 'partial',
-                    succeeded: [
-                        {
-                            name: 'package-a',
-                            state: 'first-publish',
-                            versionTransition: '(unpublished) -> 1.0.0',
-                            previousVersionLabel: '(unpublished)',
-                            files: { added: [], removed: [], modified: [], unchanged: [] }
-                        }
-                    ],
-                    failures: [ new Error('failed package') ]
-                }
-            } as unknown as ReleaseDiffOutcome['result']
+        const outcome = releaseDiffOutcome({
+            result: Result.err({
+                skipped: [],
+                type: 'partial',
+                succeeded: [ {
+                    name: 'package-a',
+                    state: 'first-publish',
+                    versionTransition: '(unpublished) -> 1.0.0',
+                    previousVersionLabel: '(unpublished)',
+                    files: { added: [], removed: [], modified: [], unchanged: [] }
+                } ],
+                failures: [ new Error('failed package') ]
+            })
         });
 
         const code = await runReleaseDiffHandler(dependenciesWith(outcome, spies));
@@ -169,21 +163,18 @@ suite('release-diff-handler', function () {
 
     test('passes files-only mode into the terminal renderer', async function () {
         const spies = makeSpies();
-        const outcome = emptyOutcome({
-            result: {
-                isOk: true,
-                isErr: false,
-                value: [
-                    createPackageReleaseDiff({
-                        files: {
-                            added: [],
-                            removed: [],
-                            modified: [ textModifiedFileFactory.build() ],
-                            unchanged: []
-                        }
-                    })
-                ]
-            } as unknown as ReleaseDiffOutcome['result']
+        const modifiedFile = textModifiedFileFactory.build();
+        const outcome = releaseDiffOutcome({
+            result: Result.ok([
+                createPackageReleaseDiff({
+                    files: {
+                        added: [],
+                        removed: [],
+                        modified: [ modifiedFile ],
+                        unchanged: []
+                    }
+                })
+            ])
         });
 
         const code = await runReleaseDiffHandler(

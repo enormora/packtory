@@ -1,27 +1,32 @@
-import { isDefined, pickBy } from 'remeda';
-import { noPublication, publishedToRegistry } from '../bundle-emitter/publication-outcome.ts';
-import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
+import { noPublication, publishedToRegistry, publishedReleaseStatus } from '../bundle-emitter/publication-outcome.ts';
+import type { VersionTrigger } from '../progress/progress-broadcaster.ts';
 import type { BuildAndPublishOptions } from './map-configuration.ts';
 import { createVersionProviderContext } from './options/version-provider-context.ts';
-import { determineBuildVersion, inferVersionTrigger, shouldIncreaseVersion } from './options/version-trigger.ts';
 import {
-    type PublishDependencies,
+    determineBuildVersion,
+    inferVersionTriggerWithoutBump,
+    shouldIncreaseVersion
+} from './options/version-trigger.ts';
+import {
+    siblingsFromOptions,
     type AnalyzedBundle,
-    type BuildAndPublishResult,
+    type PublishDependencies,
     type CurrentHeadPublishedVersion,
     type CurrentVersion,
     type DetermineVersionAndPublishOptions,
+    type VersionedBundleWithManifest
+} from './package-publication-options.ts';
+import {
     type ExtraFiles,
-    type PreviousReleaseArtifacts,
-    type SiblingPackage,
-    type VersionedBundleWithManifest,
-    publishedReleaseStatus,
+    type FinalizedBuildResult,
+    type AlreadyPublishedBuildResult,
+    type PreparedBuildResult,
+    type PublishableBuildResult,
     wasAlreadyPublished
 } from './package-publication.ts';
-import { verifyPublishTarget } from './publish-target-preflight.ts';
+import { findPublishedTarget } from './publish-target-preflight.ts';
 
 type PublishedCheckResult = Awaited<ReturnType<PublishDependencies['bundleEmitter']['checkBundleAlreadyPublished']>>;
-type MainPackageTypeField = { readonly type?: string | undefined; };
 type VersionedBundleBuildContext = {
     readonly versionedBundle: VersionedBundleWithManifest;
     readonly currentVersion: CurrentVersion;
@@ -31,13 +36,9 @@ type VersionDeterminedInput = {
     readonly options: BuildAndPublishOptions;
     readonly currentVersion: CurrentVersion;
     readonly chosenVersion: string;
-    readonly didBump: boolean;
+    readonly trigger: VersionTrigger;
 };
-type CurrentHeadPublishAttempt = BuildAndPublishResult | false | undefined;
-type FinalizeWithoutBumpExtras = {
-    readonly extraFiles: ExtraFiles;
-    readonly previousReleaseArtifacts: PreviousReleaseArtifacts;
-};
+type CurrentHeadPublishAttempt = AlreadyPublishedBuildResult | false | undefined;
 type BuildVersionedBundleForVersionInput = {
     readonly dependencies: PublishDependencies;
     readonly analyzedBundle: AnalyzedBundle;
@@ -45,37 +46,22 @@ type BuildVersionedBundleForVersionInput = {
     readonly version: string;
     readonly substitutionPublicModuleSourcePaths: ReadonlySet<string> | undefined;
 };
-type PublishRecoveryInput = {
-    readonly dependencies: PublishDependencies;
-    readonly options: DetermineVersionAndPublishOptions;
-    readonly result: BuildAndPublishResult;
+type PreparedPublicationOptions = {
+    readonly stage: boolean;
+    readonly buildOptions: Pick<BuildAndPublishOptions, 'name' | 'publishSettings' | 'registrySettings'>;
 };
-type ConfirmedPublishInput = PublishRecoveryInput & {
+type PublicationInput<TOptions = PreparedPublicationOptions> = {
+    readonly dependencies: PublishDependencies;
+    readonly options: TOptions;
+    readonly result: PreparedBuildResult;
+};
+type PendingPublishInput = PublicationInput & { readonly result: PublishableBuildResult; };
+type ConfirmedPublishInput = PendingPublishInput & {
     readonly candidate: Exclude<CurrentHeadPublishedVersion, undefined>;
     readonly published: PublishedCheckResult;
 };
 const unconfirmedPublishRecovery = Symbol('unconfirmedPublishRecovery');
-type PublishRecoveryAttempt = BuildAndPublishResult | typeof unconfirmedPublishRecovery;
-function assertEcmaScriptModuleMainPackageManifest(mainPackageManifest: MainPackageTypeField): void {
-    if (mainPackageManifest.type !== 'module') {
-        throw new Error('mainPackageManifest.type must be "module"');
-    }
-}
-
-function siblingsFromOptions(buildOptions: BuildAndPublishOptions): readonly SiblingPackage[] {
-    return [ ...buildOptions.bundleDependencies, ...buildOptions.bundlePeerDependencies ];
-}
-
-function publishDependencyBundlesFromOptions(
-    buildOptions: BuildAndPublishOptions
-): readonly PublishedPackageWithManifest[] {
-    return buildOptions.bundleDependencyClosure;
-}
-
-function usesVersionProvider(versioning: BuildAndPublishOptions['versioning']): boolean {
-    return Object.hasOwn(versioning, 'provideVersion');
-}
-
+type PublishRecoveryAttempt = FinalizedBuildResult | typeof unconfirmedPublishRecovery;
 function buildVersionedBundleForVersion(input: BuildVersionedBundleForVersionInput): VersionedBundleWithManifest {
     const { dependencies, analyzedBundle, options, version, substitutionPublicModuleSourcePaths } = input;
     dependencies.progressBroadcaster.emit('building', { packageName: options.name, version });
@@ -95,7 +81,7 @@ function emitVersionDetermined(dependencies: PublishDependencies, input: Version
         packageName: input.options.name,
         previousVersion: input.currentVersion.isJust ? input.currentVersion.value : undefined,
         chosenVersion: input.chosenVersion,
-        trigger: inferVersionTrigger(input.currentVersion, input.options, input.didBump)
+        trigger: input.trigger
     });
 }
 
@@ -112,37 +98,24 @@ async function generateExtraFiles(
     return result ?? [];
 }
 
-function checkAlreadyPublishedOptions(
-    versionedBundle: VersionedBundleWithManifest,
-    buildOptions: BuildAndPublishOptions,
-    extraFiles: ExtraFiles
-): Parameters<PublishDependencies['bundleEmitter']['checkBundleAlreadyPublished']>[0] {
-    return pickBy(
-        {
-            bundle: versionedBundle,
-            registrySettings: buildOptions.registrySettings,
-            extraFiles: extraFiles.length === 0 ? undefined : extraFiles
-        },
-        isDefined
-    );
-}
-
 async function checkBundleAlreadyPublished(
     dependencies: PublishDependencies,
     versionedBundle: VersionedBundleWithManifest,
-    buildOptions: BuildAndPublishOptions,
+    buildOptions: Pick<BuildAndPublishOptions, 'registrySettings'>,
     extraFiles: ExtraFiles
 ): Promise<PublishedCheckResult> {
-    return dependencies.bundleEmitter.checkBundleAlreadyPublished(
-        checkAlreadyPublishedOptions(versionedBundle, buildOptions, extraFiles)
-    );
+    return dependencies.bundleEmitter.checkBundleAlreadyPublished({
+        bundle: versionedBundle,
+        registrySettings: buildOptions.registrySettings,
+        extraFiles
+    });
 }
 
 function isVerifiedFinalizedPublish(
     candidate: Exclude<CurrentHeadPublishedVersion, undefined>,
     result: PublishedCheckResult
-): boolean {
-    if (!result.alreadyPublishedAsLatest || result.previousReleaseArtifacts.isNothing) {
+): result is Extract<PublishedCheckResult, { readonly alreadyPublishedAsLatest: true; }> {
+    if (!result.alreadyPublishedAsLatest) {
         return false;
     }
     return (
@@ -153,7 +126,7 @@ function isVerifiedFinalizedPublish(
 
 function hasRecoveredPublishedVersion(
     candidate: CurrentHeadPublishedVersion,
-    result: BuildAndPublishResult
+    result: PublishableBuildResult
 ): candidate is Exclude<CurrentHeadPublishedVersion, undefined> {
     if (candidate === undefined) {
         return false;
@@ -161,24 +134,8 @@ function hasRecoveredPublishedVersion(
     return candidate.version === result.bundle.version;
 }
 
-function publishRequest(
-    options: DetermineVersionAndPublishOptions,
-    result: BuildAndPublishResult
-): Parameters<PublishDependencies['bundleEmitter']['publish']>[0] {
-    return pickBy(
-        {
-            bundle: result.bundle,
-            registrySettings: options.buildOptions.registrySettings,
-            publishSettings: options.buildOptions.publishSettings,
-            stage: options.stage,
-            extraFiles: result.extraFiles.length === 0 ? undefined : result.extraFiles
-        },
-        isDefined
-    );
-}
-
 async function findRecoveryCandidate(
-    input: PublishRecoveryInput
+    input: PublicationInput
 ): Promise<CurrentHeadPublishedVersion> {
     const { dependencies, options } = input;
     const lookup = {
@@ -188,7 +145,7 @@ async function findRecoveryCandidate(
     return dependencies.bundleEmitter.findCurrentHeadPublishedVersion(lookup);
 }
 
-function confirmPublishedPackage(input: ConfirmedPublishInput): BuildAndPublishResult | undefined {
+function confirmPublishedPackage(input: ConfirmedPublishInput): FinalizedBuildResult | undefined {
     const { candidate, published, result } = input;
     if (!isVerifiedFinalizedPublish(candidate, published)) {
         return undefined;
@@ -201,8 +158,8 @@ function confirmPublishedPackage(input: ConfirmedPublishInput): BuildAndPublishR
 }
 
 async function confirmPublishedPackageAfterFailure(
-    input: PublishRecoveryInput
-): Promise<BuildAndPublishResult | undefined> {
+    input: PendingPublishInput
+): Promise<FinalizedBuildResult | undefined> {
     const candidate = await findRecoveryCandidate(input);
     if (!hasRecoveredPublishedVersion(candidate, input.result)) {
         return undefined;
@@ -219,54 +176,64 @@ async function confirmPublishedPackageAfterFailure(
 }
 
 async function recoverPublishedPackageAfterFailure(
-    input: PublishRecoveryInput
-): Promise<BuildAndPublishResult | undefined> {
+    input: PendingPublishInput
+): Promise<FinalizedBuildResult | undefined> {
     if (input.options.stage) {
         return undefined;
     }
     return confirmPublishedPackageAfterFailure(input);
 }
 
-function publishRecoveryAttempt(result: BuildAndPublishResult | undefined): PublishRecoveryAttempt {
+function publishRecoveryAttempt(result: FinalizedBuildResult | undefined): PublishRecoveryAttempt {
     return result ?? unconfirmedPublishRecovery;
 }
 
-async function attemptPublishRecovery(input: PublishRecoveryInput): Promise<PublishRecoveryAttempt> {
+async function attemptPublishRecovery(input: PendingPublishInput): Promise<PublishRecoveryAttempt> {
     return publishRecoveryAttempt(await recoverPublishedPackageAfterFailure(input));
 }
 
-async function verifyPublishedArtifactSmokeGate(input: PublishRecoveryInput): Promise<void> {
-    if (wasAlreadyPublished(input.result)) {
-        return;
+async function verifyPreparedPublish(
+    input: PublicationInput<DetermineVersionAndPublishOptions>
+): Promise<PreparedBuildResult> {
+    const { dependencies, options, result } = input;
+    if (wasAlreadyPublished(result)) {
+        return result;
     }
-    await input.dependencies.publishedArtifactSmokeGate.verify({
-        analyzedBundle: input.options.analyzedBundle,
-        bundle: input.result.bundle,
-        extraFiles: input.result.extraFiles,
-        dependencyBundles: publishDependencyBundlesFromOptions(input.options.buildOptions)
+    if (!options.stage) {
+        const publishedTarget = await findPublishedTarget(dependencies, options.buildOptions.registrySettings, result);
+        if (publishedTarget !== undefined) {
+            return publishedTarget;
+        }
+    }
+    await dependencies.publishedArtifactSmokeGate.verify({
+        analyzedBundle: options.analyzedBundle,
+        bundle: result.bundle,
+        extraFiles: result.extraFiles,
+        dependencyBundles: options.buildOptions.bundleDependencyClosure
     });
-}
-
-async function verifyPreparedPublish(input: PublishRecoveryInput): Promise<BuildAndPublishResult> {
-    const targetVerified = await verifyPublishTarget(input.dependencies, input.options, input.result);
-    await verifyPublishedArtifactSmokeGate({ ...input, result: targetVerified });
-    return targetVerified;
+    return result;
 }
 
 async function publishPreparedResult(
     dependencies: PublishDependencies,
-    options: DetermineVersionAndPublishOptions,
-    result: BuildAndPublishResult
-): Promise<BuildAndPublishResult> {
-    const publication = await dependencies.bundleEmitter.publish(publishRequest(options, result));
+    options: PreparedPublicationOptions,
+    result: PublishableBuildResult
+): Promise<FinalizedBuildResult> {
+    const publication = await dependencies.bundleEmitter.publish({
+        bundle: result.bundle,
+        registrySettings: options.buildOptions.registrySettings,
+        publishSettings: options.buildOptions.publishSettings,
+        stage: options.stage,
+        extraFiles: result.extraFiles
+    });
     return { ...result, publication };
 }
 
 async function publishPreparedResultOrRecover(
     dependencies: PublishDependencies,
-    options: DetermineVersionAndPublishOptions,
-    result: BuildAndPublishResult
-): Promise<BuildAndPublishResult> {
+    options: PreparedPublicationOptions,
+    result: PublishableBuildResult
+): Promise<FinalizedBuildResult> {
     try {
         return await publishPreparedResult(dependencies, options, result);
     } catch (publishError: unknown) {
@@ -321,12 +288,12 @@ async function tryFinalizePublishedCurrentHead(
 }
 
 export type PublishOperations = {
-    readonly buildAndPublish: (options: DetermineVersionAndPublishOptions) => Promise<BuildAndPublishResult>;
+    readonly buildAndPublish: (options: DetermineVersionAndPublishOptions) => Promise<FinalizedBuildResult>;
     readonly publishPreparedPackage: (
-        options: DetermineVersionAndPublishOptions,
-        result: BuildAndPublishResult
-    ) => Promise<BuildAndPublishResult>;
-    readonly tryBuildAndPublish: (options: DetermineVersionAndPublishOptions) => Promise<BuildAndPublishResult>;
+        options: PreparedPublicationOptions,
+        result: PreparedBuildResult
+    ) => Promise<FinalizedBuildResult>;
+    readonly tryBuildAndPublish: (options: DetermineVersionAndPublishOptions) => Promise<PreparedBuildResult>;
 };
 
 export function createPublishOperations(dependencies: PublishDependencies): PublishOperations {
@@ -353,22 +320,15 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
     function finalizeWithoutBump(
         buildContext: VersionedBundleBuildContext,
         options: BuildAndPublishOptions,
-        status: BuildAndPublishResult['status'],
-        extras: FinalizeWithoutBumpExtras
-    ): BuildAndPublishResult {
+        result: PreparedBuildResult
+    ): PreparedBuildResult {
         emitVersionDetermined(dependencies, {
             options,
             currentVersion: buildContext.currentVersion,
             chosenVersion: buildContext.versionedBundle.version,
-            didBump: false
+            trigger: inferVersionTriggerWithoutBump(buildContext.currentVersion, options)
         });
-        return {
-            bundle: buildContext.versionedBundle,
-            status,
-            publication: noPublication,
-            extraFiles: extras.extraFiles,
-            previousReleaseArtifacts: extras.previousReleaseArtifacts
-        };
+        return result;
     }
 
     async function bumpVersion(
@@ -384,7 +344,7 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
             options,
             currentVersion: buildContext.currentVersion,
             chosenVersion: newVersionedBundle.version,
-            didBump: true
+            trigger: 'auto-patch-bump'
         });
         return newVersionedBundle;
     }
@@ -394,20 +354,23 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
         options: BuildAndPublishOptions,
         alreadyPublished: PublishedCheckResult,
         extraFiles: ExtraFiles
-    ): BuildAndPublishResult | undefined {
-        const extras = { extraFiles, previousReleaseArtifacts: alreadyPublished.previousReleaseArtifacts };
+    ): PreparedBuildResult | undefined {
+        const builtPackage = { bundle: buildContext.versionedBundle, extraFiles, publication: noPublication };
         if (alreadyPublished.alreadyPublishedAsLatest) {
-            return finalizeWithoutBump(buildContext, options, publishedReleaseStatus.alreadyPublished, extras);
+            return finalizeWithoutBump(buildContext, options, {
+                ...builtPackage,
+                status: publishedReleaseStatus.alreadyPublished,
+                previousReleaseArtifacts: alreadyPublished.previousReleaseArtifacts
+            });
         }
         if (!shouldIncreaseVersion(buildContext.currentVersion, options)) {
-            return finalizeWithoutBump(
-                buildContext,
-                options,
-                buildContext.currentVersion.isJust
+            return finalizeWithoutBump(buildContext, options, {
+                ...builtPackage,
+                status: buildContext.currentVersion.isJust
                     ? publishedReleaseStatus.newVersion
                     : publishedReleaseStatus.initialVersion,
-                extras
-            );
+                previousReleaseArtifacts: alreadyPublished.previousReleaseArtifacts
+            });
         }
         return undefined;
     }
@@ -415,8 +378,8 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
     async function tryFinalizeCurrentProviderVersion(
         options: DetermineVersionAndPublishOptions,
         currentVersion: CurrentVersion
-    ): Promise<BuildAndPublishResult | undefined> {
-        if (!usesVersionProvider(options.buildOptions.versioning) || currentVersion.isNothing) {
+    ): Promise<AlreadyPublishedBuildResult | undefined> {
+        if (options.buildOptions.versioning.provideVersion === undefined || currentVersion.isNothing) {
             return undefined;
         }
         const versionedBundle = buildVersionedBundleForVersion({
@@ -447,7 +410,7 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
     async function buildPendingPublish(
         options: DetermineVersionAndPublishOptions,
         currentVersion: CurrentVersion
-    ): Promise<BuildAndPublishResult> {
+    ): Promise<PreparedBuildResult> {
         const buildContext = await buildVersionedBundle(options, currentVersion);
         const preBumpExtraFiles = await generateExtraFiles(
             dependencies,
@@ -483,11 +446,10 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
         };
     }
 
-    async function tryBuildAndPublish(options: DetermineVersionAndPublishOptions): Promise<BuildAndPublishResult> {
-        assertEcmaScriptModuleMainPackageManifest(options.buildOptions.mainPackageManifest);
+    async function tryBuildAndPublish(options: DetermineVersionAndPublishOptions): Promise<PreparedBuildResult> {
         const currentHeadPublishAttempt = await tryFinalizePublishedCurrentHead(dependencies, options);
         if (currentHeadPublishAttempt !== undefined && currentHeadPublishAttempt !== false) {
-            return verifyPreparedPublish({ dependencies, options, result: currentHeadPublishAttempt });
+            return currentHeadPublishAttempt;
         }
         const currentVersion = await dependencies.bundleEmitter.determineCurrentVersion({
             name: options.analyzedBundle.name,
@@ -495,22 +457,20 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
             stage: options.stage,
             versioning: options.buildOptions.versioning
         });
-        if (currentHeadPublishAttempt === false) {
-            return verifyPreparedPublish({
-                dependencies,
-                options,
-                result: await buildPendingPublish(options, currentVersion)
-            });
+        const publishedProviderVersion = currentHeadPublishAttempt === false
+            ? undefined
+            : await tryFinalizeCurrentProviderVersion(options, currentVersion);
+        if (publishedProviderVersion !== undefined) {
+            return publishedProviderVersion;
         }
-        const result = await tryFinalizeCurrentProviderVersion(options, currentVersion) ??
-            await buildPendingPublish(options, currentVersion);
+        const result = await buildPendingPublish(options, currentVersion);
         return verifyPreparedPublish({ dependencies, options, result });
     }
 
     async function publishPreparedPackage(
-        options: DetermineVersionAndPublishOptions,
-        result: BuildAndPublishResult
-    ): Promise<BuildAndPublishResult> {
+        options: PreparedPublicationOptions,
+        result: PreparedBuildResult
+    ): Promise<FinalizedBuildResult> {
         if (wasAlreadyPublished(result)) {
             return result;
         }
@@ -522,7 +482,7 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
         return publishPreparedResultOrRecover(dependencies, options, result);
     }
 
-    async function buildAndPublish(options: DetermineVersionAndPublishOptions): Promise<BuildAndPublishResult> {
+    async function buildAndPublish(options: DetermineVersionAndPublishOptions): Promise<FinalizedBuildResult> {
         return publishPreparedPackage(options, await tryBuildAndPublish(options));
     }
 

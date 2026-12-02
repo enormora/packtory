@@ -1,9 +1,7 @@
 import path from 'node:path';
 import type { FileSystemHost } from 'ts-morph';
-import { isBoolean, isString } from 'remeda';
 import { packageManifestAbsolutePathIn } from '../common/package-layout.ts';
 import type { MainPackageManifest } from '../configuration/package-manifest.ts';
-import { bindRequiredMethod, synchronousMethodNames } from './host-method-binding.ts';
 
 const packageManifestIndentationSpaces = 2;
 
@@ -18,14 +16,6 @@ export function createVirtualPackageManifestHost(
 ): FileSystemHost {
     const packageManifestPath = packageManifestAbsolutePathIn(folder);
     const serializedPackageManifest = serializeMainPackageManifest(mainPackageManifest);
-    const fileExistsSync = bindRequiredMethod(
-        fileSystemHost,
-        synchronousMethodNames.fileExists,
-        'a boolean',
-        isBoolean
-    );
-    const readFileSync = bindRequiredMethod(fileSystemHost, synchronousMethodNames.readFile, 'a string', isString);
-
     const virtualFileSystemHost: FileSystemHost = {
         ...fileSystemHost,
         async fileExists(filePath: string): Promise<boolean> {
@@ -35,13 +25,13 @@ export function createVirtualPackageManifestHost(
 
             return fileSystemHost.fileExists(filePath);
         },
-        [synchronousMethodNames.fileExists](filePath: string): boolean {
+        fileExistsSync(filePath: string): boolean {
             if (path.resolve(filePath) === packageManifestPath) {
                 return true;
             }
 
             // eslint-disable-next-line node/no-sync -- the ts-morph host interface requires this synchronous method
-            return fileExistsSync(filePath);
+            return fileSystemHost.fileExistsSync(filePath);
         },
         async readFile(filePath: string, encoding?: string): Promise<string> {
             if (path.resolve(filePath) === packageManifestPath) {
@@ -50,13 +40,13 @@ export function createVirtualPackageManifestHost(
 
             return fileSystemHost.readFile(filePath, encoding);
         },
-        [synchronousMethodNames.readFile](filePath: string): string {
+        readFileSync(filePath: string): string {
             if (path.resolve(filePath) === packageManifestPath) {
                 return serializedPackageManifest;
             }
 
             // eslint-disable-next-line node/no-sync -- the ts-morph host interface requires this synchronous method
-            return readFileSync(filePath);
+            return fileSystemHost.readFileSync(filePath);
         }
     };
     Object.setPrototypeOf(virtualFileSystemHost, fileSystemHost);

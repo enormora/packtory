@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { SourceFile } from 'ts-morph';
-import type { ArtifactModuleReference } from '../../resource-resolver/resolved-bundle.ts';
+import type { ArtifactModuleReference } from '../../dependency-scanner/artifact-module-reference.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { createPreparedModuleGraph, type PreparedModuleGraph } from './prepared-module-graph.ts';
 
@@ -70,15 +70,39 @@ suite('prepared module graph', function () {
         assert.strictEqual(graph.resolveModule(entry, './nearby.js'), undefined);
     });
 
-    for (const type of [ 'local-asset', 'generated-manifest', 'linked-code' ] as const) {
-        test(`keeps ${type} references outside the local code graph`, function () {
-            const { graph, entry } = graphWithReferences([ {
-                type,
-                sourceSpecifier: './nearby.js',
-                emittedSpecifier: './nearby.js',
-                targetFilePath: 'output/value.js',
-                packageName: 'dependency'
-            } ]);
+    const nonLocalReferences: readonly ArtifactModuleReference[] = [
+        {
+            type: 'local-asset',
+            sourceSpecifier: './data.json',
+            emittedSpecifier: './nearby.js',
+            targetFilePath: 'data.json'
+        },
+        {
+            type: 'generated-manifest',
+            sourceSpecifier: './package.json',
+            emittedSpecifier: './nearby.js',
+            targetFilePath: 'package.json'
+        },
+        {
+            type: 'linked-code',
+            sourceSpecifier: 'dependency',
+            emittedSpecifier: './nearby.js',
+            targetFilePath: 'output/value.js',
+            packageName: 'dependency'
+        }
+    ];
+
+    for (const reference of nonLocalReferences) {
+        test(`keeps a first ${reference.type} reference outside the local code graph`, function () {
+            const { graph, entry } = graphWithReferences([
+                reference,
+                {
+                    type: 'local-code',
+                    sourceSpecifier: './nearby.js',
+                    emittedSpecifier: './nearby.js',
+                    targetFilePath: 'output/value.js'
+                }
+            ]);
             assert.strictEqual(graph.resolveModule(entry, './nearby.js'), undefined);
         });
     }

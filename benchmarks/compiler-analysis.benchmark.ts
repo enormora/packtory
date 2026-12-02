@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { RealFileSystemHost } from '@ts-morph/common';
+import { hasAtLeast, prop } from 'remeda';
 import type { FileManager } from '../source/file-manager/file-manager.ts';
-import type { DependencyScanner } from '../source/dependency-scanner/scanner.ts';
 import { createAnalysisWorkload, type AnalysisWorkload, type AnalysisWorkloadDefinition } from './analysis-workload.ts';
 import { observeBenchmarkFiles } from './benchmark-file-observation.ts';
-import { createBenchmarkScanner } from './benchmark-scanner.ts';
+import { createBenchmarkScanner, type BenchmarkScanner } from './benchmark-scanner.ts';
 import { measurePreparedAsynchronousTask } from './tinybench-measurement.ts';
 import type { PerformanceMeasurement, PerformanceWorkload, WorkMetrics } from './performance-benchmark-types.ts';
 
@@ -38,28 +38,40 @@ function workloadDefinition(scenario: CompilerAnalysisCase, workload: Performanc
     };
 }
 
+type EntryGroup = readonly [entries: readonly string[], resolveDeclarationFiles: boolean];
+type ReachableFiles = Readonly<Pick<Set<string>, 'add'>>;
+
+async function collectScannedFiles(
+    scanner: BenchmarkScanner['scanner'],
+    folder: string,
+    group: EntryGroup,
+    found: ReachableFiles
+): Promise<void> {
+    const [ entries, resolveDeclarationFiles ] = group;
+    if (!hasAtLeast(entries, 1)) {
+        return;
+    }
+    const graph = await scanner.scanEntries(entries, folder, {
+        mainPackageManifest: { type: 'module' },
+        resolveDeclarationFiles,
+        includeSourceMapFiles: false
+    }, prop('filePath'));
+    for (const entry of entries) {
+        const { localFiles } = graph.flatten(entry);
+        for (const file of localFiles) {
+            found.add(file.filePath);
+        }
+    }
+}
+
 async function scanWorkload(
-    scanner: DependencyScanner,
+    scanner: BenchmarkScanner['scanner'],
     folder: string,
     workload: AnalysisWorkload
 ): Promise<void> {
     const found = new Set<string>();
-    const entryGroups = [ [ workload.runtimeEntries, false ], [ workload.declarationEntries, true ] ] as const;
-    const scanGroups = entryGroups.filter(function ([ entries ]) {
-        return entries.length > 0;
-    });
-    for (const [ entries, resolveDeclarationFiles ] of scanGroups) {
-        const graph = await scanner.scanEntries(entries, folder, {
-            mainPackageManifest: { type: 'module' },
-            resolveDeclarationFiles,
-            includeSourceMapFiles: false
-        });
-        for (const entry of entries) {
-            for (const file of graph.flatten(entry).localFiles) {
-                found.add(file.filePath);
-            }
-        }
-    }
+    await collectScannedFiles(scanner, folder, [ workload.runtimeEntries, false ], found);
+    await collectScannedFiles(scanner, folder, [ workload.declarationEntries, true ], found);
     assert.deepEqual(found, workload.reachableFiles, 'Scanner must return the complete reachable graph');
 }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { SyntaxKind, type Node as TypeScriptMorphNode, type SourceFile } from 'ts-morph';
 import { suite, test } from 'mocha';
+import { indexArtifactReferences } from '../../dependency-scanner/artifact-module-reference.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { collectIdentifierTargets } from './identifier-target-collector.ts';
 import type { DeclarationNodeIndex } from './binding-identifier.ts';
@@ -16,8 +17,7 @@ function emptyIndex(): DeclarationNodeIndex {
         identifiersByNode: new Map(),
         identifiersByFileAndName: new Map(),
         identifiersByTargetFileAndName: new Map(),
-        moduleReferencesByTargetFilePath: new Map(),
-        targetFilePathByInputFilePath: new Map()
+        boundFileByParsedPath: new Map()
     };
 }
 
@@ -34,8 +34,7 @@ function indexedDeclaration(
         identifiersByNode: new Map<TypeScriptMorphNode, readonly string[]>([ [ declaration, [ '/index.ts::x' ] ] ]),
         identifiersByFileAndName: new Map(),
         identifiersByTargetFileAndName: new Map(),
-        moduleReferencesByTargetFilePath: new Map(),
-        targetFilePathByInputFilePath: new Map()
+        boundFileByParsedPath: new Map()
     };
 }
 
@@ -59,10 +58,10 @@ function registerRelativeImportTests(): void {
                 identifiersByTargetFileAndName: new Map([
                     [ 'shared.js', new Map([ [ 'configuration', [ '/source/shared.js::configuration' ] ] ]) ]
                 ]),
-                moduleReferencesByTargetFilePath: new Map([
-                    [
-                        'index.js',
-                        [
+                boundFileByParsedPath: new Map([
+                    [ '/source/index.js', {
+                        targetFilePath: 'index.js',
+                        referencesBySpecifier: indexArtifactReferences([
                             {
                                 type: 'local-code',
                                 sourceSpecifier: './wrong.js',
@@ -74,11 +73,16 @@ function registerRelativeImportTests(): void {
                                 sourceSpecifier: './shared.js',
                                 emittedSpecifier: './shared.js',
                                 targetFilePath: 'shared.js'
+                            },
+                            {
+                                type: 'local-code',
+                                sourceSpecifier: './second.js',
+                                emittedSpecifier: './shared.js',
+                                targetFilePath: 'other.js'
                             }
-                        ]
-                    ]
-                ]),
-                targetFilePathByInputFilePath: new Map([ [ '/source/index.js', 'index.js' ] ])
+                        ])
+                    } ]
+                ])
             }
         );
 
@@ -95,20 +99,19 @@ function registerRelativeImportTests(): void {
                 identifiersByTargetFileAndName: new Map([
                     [ 'config.json', new Map([ [ 'configuration', [ 'config.json::configuration' ] ] ]) ]
                 ]),
-                moduleReferencesByTargetFilePath: new Map([
-                    [
-                        'index.js',
-                        [
+                boundFileByParsedPath: new Map([
+                    [ '/source/index.js', {
+                        targetFilePath: 'index.js',
+                        referencesBySpecifier: indexArtifactReferences([
                             {
                                 type: 'local-asset',
                                 sourceSpecifier: './configuration.json',
                                 emittedSpecifier: './configuration.json',
                                 targetFilePath: 'config.json'
                             }
-                        ]
-                    ]
-                ]),
-                targetFilePathByInputFilePath: new Map([ [ '/source/index.js', 'index.js' ] ])
+                        ])
+                    } ]
+                ])
             }
         );
 
@@ -123,20 +126,19 @@ function registerRelativeImportTests(): void {
                 identifiersByNode: new Map(),
                 identifiersByFileAndName: new Map(),
                 identifiersByTargetFileAndName: new Map(),
-                moduleReferencesByTargetFilePath: new Map([
-                    [
-                        'index.js',
-                        [
+                boundFileByParsedPath: new Map([
+                    [ '/source/index.js', {
+                        targetFilePath: 'index.js',
+                        referencesBySpecifier: indexArtifactReferences([
                             {
                                 type: 'local-code',
                                 sourceSpecifier: './shared.js',
                                 emittedSpecifier: './shared.js',
                                 targetFilePath: 'shared.js'
                             }
-                        ]
-                    ]
-                ]),
-                targetFilePathByInputFilePath: new Map([ [ '/source/index.js', 'index.js' ] ])
+                        ])
+                    } ]
+                ])
             }
         );
 
@@ -151,26 +153,9 @@ function registerRelativeImportTests(): void {
                 identifiersByNode: new Map(),
                 identifiersByFileAndName: new Map(),
                 identifiersByTargetFileAndName: new Map([
-                    [
-                        undefined as unknown as string,
-                        new Map([ [ 'configuration', [ 'missing-target::configuration' ] ] ])
-                    ],
                     [ 'shared.js', new Map([ [ 'configuration', [ 'shared.js::configuration' ] ] ]) ]
                 ]),
-                moduleReferencesByTargetFilePath: new Map([
-                    [
-                        undefined as unknown as string,
-                        [
-                            {
-                                type: 'local-code',
-                                sourceSpecifier: './shared.js',
-                                emittedSpecifier: './shared.js',
-                                targetFilePath: 'shared.js'
-                            }
-                        ]
-                    ]
-                ]),
-                targetFilePathByInputFilePath: new Map()
+                boundFileByParsedPath: new Map()
             }
         );
 
@@ -179,6 +164,41 @@ function registerRelativeImportTests(): void {
 }
 
 suite('identifier-target-collector', function () {
+    test('collects dynamic import exports from the referenced file in a multi-file project', function () {
+        const importerPath = '/source/index.js';
+        const targetPath = '/source/value.js';
+        const project = createProject({
+            withFiles: [
+                { filePath: importerPath, content: 'export const api = import("./value.js");' },
+                { filePath: targetPath, content: 'export const value = 1;' }
+            ]
+        });
+        const importer = project.getSourceFileOrThrow(importerPath);
+        const target = project.getSourceFileOrThrow(targetPath);
+        const declaration = target.getVariableDeclarationOrThrow('value');
+        const targets = collectIdentifierTargets(importer, {
+            ...emptyIndex(),
+            identifiersByNode: new Map([ [ declaration, [ 'value.js::value' ] ] ]),
+            boundFileByParsedPath: new Map([
+                [ importerPath, {
+                    targetFilePath: 'index.js',
+                    referencesBySpecifier: indexArtifactReferences([ {
+                        type: 'local-code',
+                        sourceSpecifier: './value.js',
+                        emittedSpecifier: './value.js',
+                        targetFilePath: 'value.js'
+                    } ])
+                } ],
+                [ targetPath, {
+                    targetFilePath: 'value.js',
+                    referencesBySpecifier: indexArtifactReferences([])
+                } ]
+            ])
+        }, undefined);
+
+        assert.deepStrictEqual(targets, new Set([ 'value.js::value' ]));
+    });
+
     test('collectIdentifierTargets returns an empty set when the root has no identifiers', function () {
         assert.deepStrictEqual(
             collectIdentifierTargets(rootSourceFile(''), emptyIndex(), undefined),
@@ -224,8 +244,7 @@ suite('identifier-target-collector', function () {
                 [ sourceFile.getFilePath(), new Map([ [ 'x', [ '/external.ts::x' ] ] ]) ]
             ]),
             identifiersByTargetFileAndName: new Map(),
-            moduleReferencesByTargetFilePath: new Map(),
-            targetFilePathByInputFilePath: new Map()
+            boundFileByParsedPath: new Map()
         }, undefined);
 
         assert.deepStrictEqual(targets, new Set([ '/external.ts::x' ]));
@@ -260,22 +279,22 @@ suite('identifier-target-collector', function () {
                     new Map([ [ 'isExecutableFileMode', bindingIdentifiers ] ])
                 ]
             ]),
-            moduleReferencesByTargetFilePath: new Map([
-                [
-                    'file-manager/file-manager.js',
-                    [
+            boundFileByParsedPath: new Map([
+                [ '/source/file-manager/file-manager.ts', {
+                    targetFilePath: 'file-manager/file-manager.js',
+                    referencesBySpecifier: indexArtifactReferences([
                         {
                             type: 'local-code',
                             sourceSpecifier: './permissions',
                             emittedSpecifier: './permissions.js',
                             targetFilePath: 'file-manager/permissions.js'
                         }
-                    ]
-                ]
-            ]),
-            targetFilePathByInputFilePath: new Map([
-                [ '/source/file-manager/file-manager.ts', 'file-manager/file-manager.js' ],
-                [ '/source/file-manager/permissions.ts', 'file-manager/permissions.js' ]
+                    ])
+                } ],
+                [ '/source/file-manager/permissions.ts', {
+                    targetFilePath: 'file-manager/permissions.js',
+                    referencesBySpecifier: indexArtifactReferences([])
+                } ]
             ])
         };
         const targets = collectIdentifierTargets(importSpecifier, declarationIndex, undefined);
@@ -305,8 +324,7 @@ suite('identifier-target-collector', function () {
                 new Map([ [ 'configuration', [ '/source/shared::configuration' ] ] ])
             ] ]),
             identifiersByTargetFileAndName: new Map(),
-            moduleReferencesByTargetFilePath: new Map(),
-            targetFilePathByInputFilePath: new Map()
+            boundFileByParsedPath: new Map()
         }, undefined);
 
         assert.deepStrictEqual(targets, new Set());
@@ -320,50 +338,21 @@ suite('identifier-target-collector', function () {
             identifiersByTargetFileAndName: new Map([
                 [ 'shared.js', new Map([ [ 'configuration', [ 'shared.js::configuration' ] ] ]) ]
             ]),
-            moduleReferencesByTargetFilePath: new Map([
-                [
-                    'index.js',
-                    [
+            boundFileByParsedPath: new Map([
+                [ '/source/index.js', {
+                    targetFilePath: 'index.js',
+                    referencesBySpecifier: indexArtifactReferences([
                         {
                             type: 'local-code',
                             sourceSpecifier: 'shared',
                             emittedSpecifier: 'shared',
                             targetFilePath: 'shared.js'
                         }
-                    ]
-                ]
-            ]),
-            targetFilePathByInputFilePath: new Map([ [ '/source/index.js', 'index.js' ] ])
+                    ])
+                } ]
+            ])
         });
 
         assert.deepStrictEqual(targets, new Set());
-    });
-
-    test('collectIdentifierTargets does not map missing relative runtime exports', function () {
-        const project = createProject({
-            withFiles: [
-                {
-                    filePath: '/source/index.js',
-                    content: 'import { configuration } from "./missing.js";\nconst api = configuration;'
-                }
-            ]
-        });
-        const sourceFile = project.getSourceFileOrThrow('/source/index.js');
-        const importSpecifier = sourceFile.getFirstDescendantByKindOrThrow(SyntaxKind.ImportSpecifier);
-        assert.throws(
-            function () {
-                collectIdentifierTargets(importSpecifier, {
-                    runtimeCompanionIdentifiers: new Set(),
-                    identifiersByNode: new Map(),
-                    identifiersByFileAndName: new Map(),
-                    identifiersByTargetFileAndName: new Map(),
-                    moduleReferencesByTargetFilePath: new Map(),
-                    targetFilePathByInputFilePath: new Map([ [ '/source/index.js', 'index.js' ] ])
-                }, undefined);
-            },
-            {
-                message: 'Missing resolved module reference for "./missing.js" in "index.js"'
-            }
-        );
     });
 });

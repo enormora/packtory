@@ -17,8 +17,8 @@ function bodyHasComputation(body: Block): boolean {
         return !TypeScriptMorphNode.isExpressionStatement(statement) ||
             !TypeScriptMorphNode.isStringLiteral(statement.getExpression());
     });
-    const [ first ] = statements;
-    return statements.length > 1 || first !== undefined && !TypeScriptMorphNode.isReturnStatement(first);
+    const firstComputationIndex = TypeScriptMorphNode.isReturnStatement(statements[0]) ? 1 : 0;
+    return Boolean(statements.at(firstComputationIndex));
 }
 
 function constantBodyEdits(body: Block, value: EvaluatedValue): readonly SourceTextEdit[] {

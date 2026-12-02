@@ -8,10 +8,11 @@ import {
     declarationCompanionCandidates,
     isDeclarationCompanionFilePath
 } from '../../common/declaration-companion-paths.ts';
-import { inspectWorkspaceImports, type WorkspaceImport } from './workspace-imports.ts';
+import { inspectWorkspaceImports, type WorkspaceBundle, type WorkspaceImport } from './workspace-imports.ts';
 import { inspectModuleSymbols } from './workspace-symbols.ts';
 
-type SnapshotBundle = Pick<ResolvedBundle, 'contents' | 'name' | 'roots' | 'surface'>;
+type SnapshotBundle = Pick<ResolvedBundle, 'name' | 'rootLayout'> & WorkspaceBundle;
+export type ResolvedWorkspaceBundle = Pick<ResolvedBundle, 'exportPackageManifest'> & SnapshotBundle;
 type Dependencies = Readonly<Record<string, string>>;
 export type WorkspaceSnapshot = {
     readonly imports: readonly WorkspaceImport[];
@@ -28,13 +29,26 @@ export type WorkspaceSnapshot = {
     readonly executables: string;
 };
 
-type Manifest = {
+export type WorkspaceDependencies = {
     readonly dependencies: Dependencies | undefined;
     readonly peerDependencies: Dependencies | undefined;
 };
 
-export type WorkspaceInspector = (bundle: SnapshotBundle, manifest: Manifest) => WorkspaceSnapshot;
+type WorkspaceManifest = Pick<WorkspaceSnapshot, 'executables' | 'exports'> & WorkspaceDependencies;
+
+export type WorkspaceInspector = (bundle: SnapshotBundle, manifest: WorkspaceManifest) => WorkspaceSnapshot;
 type CreateProject = () => Project;
+
+export function resolveWorkspaceManifest(
+    bundle: ResolvedWorkspaceBundle,
+    dependencies: WorkspaceDependencies
+): WorkspaceManifest {
+    return {
+        ...dependencies,
+        exports: JSON.stringify(buildExportsField(bundle, new Set())),
+        executables: JSON.stringify(buildExecutableField(bundle) ?? {})
+    };
+}
 
 function projectForBundle(bundle: SnapshotBundle, declarations: boolean, createProject: CreateProject): Project {
     const project = createProject();
@@ -47,29 +61,35 @@ function projectForBundle(bundle: SnapshotBundle, declarations: boolean, createP
     return project;
 }
 
-function inspectModules(bundle: SnapshotBundle, createProject: CreateProject): WorkspaceSnapshot['modules'] {
+function inspectModules(
+    bundle: SnapshotBundle,
+    createProject: CreateProject
+): WorkspaceSnapshot['modules'] {
     const runtime = projectForBundle(bundle, false, createProject);
     const declarations = projectForBundle(bundle, true, createProject);
-    return Array.from(indexPublicModules(bundle).inputFilePathBySpecifier, function ([ specifier, inputPath ]) {
-        const resource = bundle.contents.find(function (entry) {
-            return entry.fileDescription.inputFilePath === inputPath;
-        });
-        if (resource === undefined) {
-            return { specifier, values: [], types: [], complete: false };
+    return Array.from(
+        indexPublicModules(bundle).inputFilePathBySpecifier,
+        function ([ specifier, inputPath ]) {
+            const resource = bundle.contents.find(function (entry) {
+                return entry.fileDescription.inputFilePath === inputPath;
+            });
+            if (resource === undefined) {
+                return { specifier, values: [], types: [], complete: false };
+            }
+            const target = resource.fileDescription.targetFilePath;
+            const declarationPath = declarationCompanionCandidates(target).find(function (candidate) {
+                return declarations.getSourceFile(candidate) !== undefined;
+            });
+            const values = inspectModuleSymbols(runtime.getSourceFile(target));
+            const types = inspectModuleSymbols(declarations.getSourceFile(declarationPath ?? target));
+            return {
+                specifier,
+                values: values.values,
+                types: types.types,
+                complete: values.complete && (declarationPath === undefined || types.complete)
+            };
         }
-        const target = resource.fileDescription.targetFilePath;
-        const declarationPath = declarationCompanionCandidates(target).find(function (candidate) {
-            return declarations.getSourceFile(candidate) !== undefined;
-        });
-        const values = inspectModuleSymbols(runtime.getSourceFile(target));
-        const types = inspectModuleSymbols(declarations.getSourceFile(declarationPath ?? target));
-        return {
-            specifier,
-            values: values.values,
-            types: types.types,
-            complete: values.complete && (declarationPath === undefined || types.complete)
-        };
-    });
+    );
 }
 
 export function createWorkspaceInspector(createProject: CreateProject): WorkspaceInspector {
@@ -92,8 +112,8 @@ export function createWorkspaceInspector(createProject: CreateProject): Workspac
             imports: inspectWorkspaceImports(bundle),
             dependencies: manifest.dependencies ?? {},
             peerDependencies: manifest.peerDependencies ?? {},
-            exports: JSON.stringify(buildExportsField(bundle, new Set())),
-            executables: JSON.stringify(buildExecutableField(bundle) ?? {})
+            exports: manifest.exports,
+            executables: manifest.executables
         };
     };
 }

@@ -1,46 +1,85 @@
 import { Result } from 'true-myth';
-import type { CheckRunner } from '../checks/check-runner.ts';
 import type { AnalysisInputScope } from '../dependency-scanner/compiler-input-validator.ts';
 import type { ValidConfigurationWithoutRegistryResult } from '../configuration/validation.ts';
-import type { VersionManager } from '../version-manager/manager.ts';
-import { analyzeResolvedPackages, type PackageAnalysisDependencies } from './stages/package-analysis-stage.ts';
+import {
+    analyzePartialResolution,
+    analyzeResolvedSchedule,
+    completedPackageAnalysis,
+    type PackageAnalysisDependencies,
+    type ResolvedPackageSchedule
+} from './stages/package-analysis-stage.ts';
 import { resolvePackages, type PackageResolutionDependencies } from './stages/package-resolution-stage.ts';
 import { resolvePartialFailure, type PartialErrorResult } from './packtory-results.ts';
-import { buildChecksResult, type CheckError, type ResolvedPackage } from './resolved-package.ts';
+import { buildChecksResult, type CheckEvaluationDependencies } from './resolved-package-checks.ts';
+import {
+    publicResolvedPackages,
+    type CheckError,
+    type PublicResolvedPackage,
+    type ResolvedPackageForBuild
+} from './resolved-package.ts';
 
 export type InternalResolveAndLinkFailure = CheckError | PartialErrorResult;
 
 type ResolveDependencies = PackageAnalysisDependencies & PackageResolutionDependencies;
-export type CheckDependencies = ResolveDependencies & {
-    readonly withAnalysisInputs: AnalysisInputScope;
-    readonly versionManager: Pick<VersionManager, 'addVersion'>;
-    readonly runChecks: CheckRunner;
-};
+type AnalysisInputDependencies = { readonly withAnalysisInputs: AnalysisInputScope; };
+export type CheckDependencies = AnalysisInputDependencies & CheckEvaluationDependencies & ResolveDependencies;
 
 export function createResolveAndLinkAllValidated(
     dependencies: CheckDependencies
 ): (
     configuration: ValidConfigurationWithoutRegistryResult
-) => Promise<Result<readonly ResolvedPackage[], InternalResolveAndLinkFailure>> {
+) => Promise<Result<ResolvedPackageSchedule, InternalResolveAndLinkFailure>> {
     async function resolveAndLinkAllValidated(
         configuration: ValidConfigurationWithoutRegistryResult
-    ): Promise<Result<readonly ResolvedPackage[], InternalResolveAndLinkFailure>> {
+    ): Promise<Result<ResolvedPackageSchedule, InternalResolveAndLinkFailure>> {
         const runResult = await resolvePackages(dependencies, configuration);
         if (runResult.isErr) {
-            const succeeded = await analyzeResolvedPackages(dependencies, configuration, runResult.error.succeeded);
+            const succeeded = await analyzePartialResolution(dependencies, runResult.error.succeededGenerations);
             return Result.err(resolvePartialFailure({
-                succeeded,
+                succeeded: succeeded.flat(),
                 skipped: runResult.error.skipped,
                 failures: runResult.error.failures
             }));
         }
 
-        const resolvedPackages = await analyzeResolvedPackages(dependencies, configuration, runResult.value);
-        return await buildChecksResult(dependencies, configuration, resolvedPackages);
+        const resolvedSchedule = await analyzeResolvedSchedule(dependencies, runResult.value);
+        const checked = await buildChecksResult(
+            dependencies,
+            configuration,
+            completedPackageAnalysis(resolvedSchedule).generations.flat()
+        );
+        return checked.map(function () {
+            return resolvedSchedule;
+        });
     }
     return async function (configuration) {
         return dependencies.withAnalysisInputs(async function () {
             return resolveAndLinkAllValidated(configuration);
         });
     };
+}
+
+export function createFlatPackageResolver(
+    resolve: ReturnType<typeof createResolveAndLinkAllValidated>
+): (
+    configuration: ValidConfigurationWithoutRegistryResult
+) => Promise<Result<readonly ResolvedPackageForBuild[], InternalResolveAndLinkFailure>> {
+    return async function (configuration) {
+        const resolved = await resolve(configuration);
+        return resolved.map(function (schedule) {
+            const { generations } = completedPackageAnalysis(schedule);
+            return generations.flat();
+        });
+    };
+}
+
+export async function resolvePublicPackages(
+    resolve: ReturnType<typeof createResolveAndLinkAllValidated>,
+    configuration: ValidConfigurationWithoutRegistryResult
+): Promise<Result<readonly PublicResolvedPackage[], InternalResolveAndLinkFailure>> {
+    const resolved = await resolve(configuration);
+    return resolved.map(function (schedule) {
+        const { generations } = completedPackageAnalysis(schedule);
+        return publicResolvedPackages(generations.flat());
+    });
 }

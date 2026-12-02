@@ -1,26 +1,28 @@
 import assert from 'node:assert';
-import type { PackageConfiguration, PacktoryConfiguration } from '../configuration/configuration.ts';
+import type {
+    PackageConfiguration,
+    PacktoryConfiguration
+} from '../configuration/configuration.ts';
 import {
-    configurationToBuildAndPublishOptions,
+    createBuildOptionsForPackage,
     type BuildAndPublishOptions,
     type VersionSourceResolver
 } from '../packtory/map-configuration.ts';
 import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
 import {
     fooPackageConfigurationFactory,
+    validConfigurationFixture,
     type FooPackageConfigurationShape
 } from './configuration-fixtures.ts';
+import { assertDefined } from './deep-subset-assertion.ts';
 
 export type RunMapConfigurationOptions = {
     readonly commonPackageSettings?: PacktoryConfiguration['commonPackageSettings'];
     readonly bundleDependencies?: readonly VersionedBundleWithManifest[];
-    readonly packageName?: string;
     readonly extraConfiguration?: Partial<PacktoryConfiguration>;
     readonly extraPackages?: readonly PackageConfiguration[];
     readonly resolveVersionSource?: VersionSourceResolver;
 };
-
-const placeholderPackage = fooPackageConfigurationFactory.build({ name: '', sourcesFolder: '' });
 
 export function fooPackageWithAdditionalFiles(
     additionalFiles: readonly { readonly inputFilePath: string; readonly targetFilePath: string; }[]
@@ -30,40 +32,40 @@ export function fooPackageWithAdditionalFiles(
     return { ...fooPackageConfigurationFactory.build(), additionalFiles };
 }
 
-function packageWithPublishSettingsFallback(
-    packageConfiguration: PackageConfiguration,
-    commonPackageSettings: PacktoryConfiguration['commonPackageSettings']
-): PackageConfiguration {
-    if (packageConfiguration.publishSettings !== undefined || commonPackageSettings?.publishSettings !== undefined) {
-        return packageConfiguration;
-    }
-    return {
-        publishSettings: { access: 'public' },
-        ...packageConfiguration
-    };
-}
-
 export function runMapConfiguration(
     packageConfiguration: PackageConfiguration,
     options: RunMapConfigurationOptions = {}
 ): BuildAndPublishOptions {
-    const packageName = options.packageName ?? 'foo';
-    const additionalPackages = options.extraPackages ?? [ placeholderPackage ];
-    const packageWithFallback = packageWithPublishSettingsFallback(packageConfiguration, options.commonPackageSettings);
-    const baseConfiguration = {
-        registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },
+    const configuration = validConfigurationFixture({
         ...options.extraConfiguration,
         ...options.commonPackageSettings === undefined ? {} : { commonPackageSettings: options.commonPackageSettings },
-        packages: [ packageWithFallback, ...additionalPackages ]
-    } as unknown as PacktoryConfiguration;
-    const packageConfigurations = Object.fromEntries(
-        [ packageWithFallback, ...additionalPackages ].map(function (configuredPackage) {
-            return [ configuredPackage.name, configuredPackage ];
-        })
-    );
-    return configurationToBuildAndPublishOptions(packageName, packageConfigurations, baseConfiguration, {
-        existingBundles: options.bundleDependencies ?? [],
-        resolveVersionSource: options.resolveVersionSource
+        packages: [ packageConfiguration, ...options.extraPackages ?? [] ]
+    });
+    const scheduledPackage = configuration.packageGenerations.flat().find(function (entry) {
+        return entry.name === packageConfiguration.name;
+    });
+    assertDefined(scheduledPackage, 'Expected the configured package in the build schedule');
+    const buildOptionsFor = createBuildOptionsForPackage(configuration, '/', options.resolveVersionSource);
+    const bundles = new Map((options.bundleDependencies ?? []).map(function (bundle) {
+        return [ bundle.name, bundle ] as const;
+    }));
+    function completed(dependencyNames: readonly string[]): readonly VersionedBundleWithManifest[] {
+        return dependencyNames.map(function (name) {
+            const bundle = bundles.get(name);
+            assertDefined(bundle, `Expected completed bundle "${name}" in fixture`);
+            return bundle;
+        });
+    }
+    return buildOptionsFor(scheduledPackage, {
+        get bundleDependencies() {
+            return completed(scheduledPackage.bundleDependencies);
+        },
+        get bundlePeerDependencies() {
+            return completed(scheduledPackage.bundlePeerDependencies);
+        },
+        get bundleDependencyClosure() {
+            return completed(scheduledPackage.bundleDependencyClosureNames);
+        }
     });
 }
 
@@ -74,7 +76,7 @@ export function runMapConfigurationExpectingError(
 ): void {
     try {
         runMapConfiguration(packageConfiguration, options);
-        assert.fail('Expected configurationToBuildAndPublishOptions() should fail but it did not');
+        assert.fail('Expected build option mapping to fail');
     } catch (error: unknown) {
         assert.strictEqual((error as Error).message, expectedMessage);
     }

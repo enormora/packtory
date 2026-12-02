@@ -74,7 +74,7 @@ function reachableModules(definition: AnalysisWorkloadDefinition): ReadonlySet<n
     });
     const reached = new Set(initial);
     const pending = createWorklist(initial);
-    for (let index = pending.takeNext(); index !== undefined; index = pending.takeNext()) {
+    for (const index of pending) {
         const unvisited = dependenciesOf(index, definition).filter(function isUnvisited(dependency) {
             return !reached.has(dependency);
         });

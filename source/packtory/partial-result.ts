@@ -1,33 +1,24 @@
+import { map } from 'remeda';
 import type { Result } from 'true-myth';
-import { partialFailureType, type PartialErrorResult } from './packtory-results.ts';
-import type { PartialError } from './scheduler.ts';
+import { partialFailureType, type ConfigurationError, type PartialError } from './operation-failures.ts';
+import type { PartialErrorResult } from './packtory-results.ts';
+import type { CheckError } from './resolved-package.ts';
 
 type PartialFailure<T> = PartialError<T> & { readonly type: typeof partialFailureType; };
-type PartialSuccessLike<T> = { readonly succeeded: readonly T[]; readonly failures: readonly Error[]; };
+type OutcomeFailure<T> = CheckError | ConfigurationError | PartialFailure<T>;
 
-function isPartialSuccessLike<T>(value: unknown): value is PartialSuccessLike<T> {
-    return (
-        typeof value === 'object' &&
-        value !== null &&
-        Object.hasOwn(value, 'succeeded') &&
-        Object.hasOwn(value, 'failures')
-    );
-}
+export type BatchOutcomeResult<T> = Result<readonly T[], OutcomeFailure<T>>;
 
-export function succeededResultsFrom<T, TFailure>(result: Result<readonly T[], TFailure>): readonly T[] {
+export function succeededResultsFrom<T>(result: BatchOutcomeResult<T>): readonly T[] {
     if (result.isOk) {
         return result.value;
     }
 
-    return isPartialSuccessLike<T>(result.error) ? result.error.succeeded : [];
+    return result.error.type === partialFailureType ? result.error.succeeded : [];
 }
 
-export function isSuccessOrPartialSuccess<T, TFailure>(result: Result<readonly T[], TFailure>): boolean {
-    return result.isOk || succeededResultsFrom(result).length > 0;
-}
-
-export function partialFailureMessages<T>(error: PartialError<T>): readonly string[] {
-    return error.failures.map(function (failure) {
+export function partialFailureMessages<T>(error: PartialError<T>): readonly [string, ...(readonly string[])] {
+    return map(error.failures, function (failure) {
         return failure.message;
     });
 }

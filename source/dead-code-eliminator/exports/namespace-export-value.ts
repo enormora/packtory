@@ -51,7 +51,7 @@ function namespaceInitializer(declaration: TypeScriptMorphNode): Expression | un
     if (TypeScriptMorphNode.isExportAssignment(declaration)) {
         return declaration.getExpression();
     }
-    return TypeScriptMorphNode.isVariableDeclaration(declaration) && constantStatement(declaration) !== undefined
+    return TypeScriptMorphNode.isVariableDeclaration(declaration) && Boolean(constantStatement(declaration))
         ? declaration.getInitializer()
         : undefined;
 }

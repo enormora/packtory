@@ -1,14 +1,25 @@
+import type { ProxyAgent } from 'proxy-agent';
 import type { Clock } from '../../common/clock.ts';
 import { createRegistryAgent, type RegistryProxyResolver } from './registry-agent.ts';
-import { npmRegistryAddress, type NpmFetchOptions } from './registry-authentication-configuration.ts';
+import {
+    npmRegistryAddress,
+    type NpmFetchOptions,
+    type RegistryAddressOptions
+} from './registry-authentication-configuration.ts';
 
-type RegistryRequestOptions = Readonly<Record<string, unknown>>;
+type RegistryTransportOptions = {
+    readonly agent: ProxyAgent;
+    readonly signal: AbortSignal;
+};
+
+type RegistryRequestOptions = Readonly<Record<string, unknown>> & RegistryAddressOptions;
+type TransportedRegistryRequest = RegistryRequestOptions & RegistryTransportOptions;
 type TransportDependencies = {
     readonly resolveProxy: RegistryProxyResolver;
     readonly clock: Clock;
 };
 type RegistryJavaScriptObjectNotationDependencies = TransportDependencies & {
-    readonly npmFetch: (address: string, options: NpmFetchOptions) => Promise<RegistryResponse>;
+    readonly npmFetch: (address: string, options: TransportedRegistryRequest) => Promise<RegistryResponse>;
 };
 type RegistryResponse = {
     readonly body: unknown;
@@ -44,18 +55,18 @@ async function readRegistryJavaScriptObjectNotation(response: RegistryResponse):
     return JSON.parse(Buffer.concat(chunks, receivedBytes).toString('utf8')) as unknown;
 }
 
-export async function withRegistryTransport<T>(
+export async function withRegistryTransport<TResult>(
     dependencies: TransportDependencies,
     options: RegistryRequestOptions,
-    request: (options: RegistryRequestOptions) => Promise<T>
-): Promise<T> {
-    const registry = typeof options.registry === 'string' ? options.registry : npmRegistryAddress;
+    request: (options: TransportedRegistryRequest) => Promise<TResult>
+): Promise<TResult> {
+    const registry = options.registry ?? npmRegistryAddress;
     const agent = createRegistryAgent(registry, dependencies.resolveProxy);
     const controller = new AbortController();
     const timeout = dependencies.clock.setTimeout(function () {
         controller.abort(new Error(`Registry request exceeded ${requestTimeoutMilliseconds} ms`));
     }, requestTimeoutMilliseconds);
-    async function requestWithAbortOnFailure(): Promise<T> {
+    async function requestWithAbortOnFailure(): Promise<TResult> {
         try {
             return await request({ ...options, agent, signal: controller.signal });
         } catch (error) {
@@ -66,7 +77,7 @@ export async function withRegistryTransport<T>(
     try {
         return await requestWithAbortOnFailure();
     } finally {
-        dependencies.clock.clearTimeout(timeout);
+        timeout[Symbol.dispose]();
         agent.destroy();
     }
 }

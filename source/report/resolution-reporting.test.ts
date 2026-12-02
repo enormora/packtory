@@ -12,15 +12,10 @@ suite('resolution reporting', function () {
         });
         reportResolvedInputs(broadcaster.provider, {
             name: 'data',
-            sourcesFolder: '/source',
-            includeSourceMapFiles: false,
-            additionalFiles: [],
-            mainPackageManifest: { type: 'module' },
             roots: {
                 data: { json: '/source/config.json' },
                 types: { declarationFile: '/source/index.d.ts' }
-            },
-            surface: { mode: 'implicit', defaultModuleRoot: 'types' }
+            }
         });
         assert.deepStrictEqual(received, [ {
             packageName: 'data',

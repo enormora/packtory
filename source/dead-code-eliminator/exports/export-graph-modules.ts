@@ -67,7 +67,7 @@ function createGraphModule(
             if (!nodes.has(key)) {
                 nodes.set(key, function () {
                     return moduleEvaluationDependencies(
-                        { model: record.model, bindings: record.file.bindings, effects: analysis.effects(source) },
+                        { model: record.model, bindings: record.file.bindings, effects: record.file.effectStatements },
                         { ...targets, index: analysis.index, resolveModule: analysis.resolveModule }
                     );
                 });

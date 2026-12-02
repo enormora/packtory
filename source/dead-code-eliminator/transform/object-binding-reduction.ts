@@ -18,7 +18,7 @@ import {
     objectReadShape,
     propertyIsDefined,
     type ObjectReadShape,
-    type ObjectPropertyRead
+    type PureObjectPropertyRead
 } from '../evaluation/object-read-shape.ts';
 import { returnCreationIsPure, staticPropertyName } from '../liveness/builder-return.ts';
 import { sourceReplacement, type SourcePart } from './source-replacement.ts';
@@ -27,7 +27,7 @@ type ObjectBinding = { readonly pattern: ObjectBindingPattern; readonly initiali
 
 function defaultCanDisappear(
     element: BindingElement,
-    field: ObjectPropertyRead,
+    field: PureObjectPropertyRead,
     evaluate: PrimitiveEvaluator
 ): boolean {
     const fallback = element.getInitializer();

@@ -10,6 +10,7 @@ import {
 } from './primitive-value.ts';
 
 export type AllocatedRecord = {
+    readonly opaque?: never;
     readonly propertyReference: (key: string) => EvaluationReference | undefined;
 };
 
@@ -19,30 +20,46 @@ type SymbolResult = { readonly value: symbol; };
 
 type OpaqueKind = 'array' | 'callable' | 'object' | 'oversized-bigint' | 'primitive' | 'value';
 
-type OpaqueResult = {
-    readonly value: { readonly opaque: OpaqueKind; readonly origin: ImportedExpressionOrigin | undefined; };
+type UnattributedOpaqueValue = {
+    readonly opaque: OpaqueKind;
+    readonly origin: undefined;
 };
+
+type ImportedOpaqueValue = {
+    readonly opaque: 'callable' | 'object';
+    readonly origin: ImportedExpressionOrigin;
+};
+
+type OpaqueValue = { readonly propertyReference?: never; } & (ImportedOpaqueValue | UnattributedOpaqueValue);
+type OpaqueResult = { readonly value: OpaqueValue; };
 
 export type AbstractValue = EvaluatedValue | OpaqueResult | RecordResult | SymbolResult;
 
-export type EvaluationReference = {
+export type WritableEvaluationReference = {
     readonly value: AbstractValue;
-    readonly assign: (value: AbstractValue) => AbstractValue | undefined;
+    readonly assign: (value: AbstractValue) => AbstractValue;
 };
+
+export type ReadonlyEvaluationReference = {
+    readonly value: AbstractValue;
+    readonly assign?: never;
+};
+
+export type EvaluationReference = ReadonlyEvaluationReference | WritableEvaluationReference;
 
 export function isPrimitiveResult(result: AbstractValue): result is EvaluatedValue {
     return result.value === null || typeof result.value !== 'object' && typeof result.value !== 'symbol';
 }
 
 function isOpaqueResult(result: AbstractValue): result is OpaqueResult {
-    return result.value !== null && typeof result.value === 'object' && Object.hasOwn(result.value, 'opaque');
+    return result.value !== null && typeof result.value === 'object' && result.value.opaque !== undefined;
 }
 
 export function opaqueResult(kind: OpaqueKind): OpaqueResult {
     return { value: { opaque: kind, origin: undefined } };
 }
 
-export function importedResult(kind: 'callable' | 'object', origin: ImportedExpressionOrigin): OpaqueResult {
+export function importedResult(kind: ImportedOpaqueValue['opaque'], origin: ImportedExpressionOrigin): OpaqueResult {
     return { value: { opaque: kind, origin } };
 }
 
@@ -73,14 +90,25 @@ export function truthinessOf(result: AbstractValue): boolean | undefined {
     if (hasUnknownPrimitiveShape(result)) {
         return undefined;
     }
-    return isOpaqueResult(result) || isTruthy(result.value);
+    return isTruthy(result.value);
 }
 
-export function nullishOf(result: AbstractValue): boolean | undefined {
+function nullishOf(result: AbstractValue): boolean | undefined {
     if (hasUnknownPrimitiveShape(result)) {
         return undefined;
     }
     return result.value === null || result.value === undefined;
+}
+
+export function knownConditionOf(result: AbstractValue): 'falsyNonNullish' | 'nullish' | 'truthy' | undefined {
+    if (hasUnknownPrimitiveShape(result)) {
+        return undefined;
+    }
+    const { value } = result;
+    if (isTruthy(value)) {
+        return 'truthy';
+    }
+    return value === null || value === undefined ? 'nullish' : 'falsyNonNullish';
 }
 
 export type ShortCircuitSelection = 'either' | 'left' | 'right';
@@ -120,20 +148,22 @@ export function eitherResult(left: AbstractValue, right: AbstractValue): Abstrac
 
 export function isRecordResult(result: AbstractValue): result is RecordResult {
     return result.value !== null && typeof result.value === 'object' &&
-        Object.hasOwn(result.value, 'propertyReference');
+        result.value.propertyReference !== undefined;
 }
 
-export function typeOfResult(result: AbstractValue): string | undefined {
-    if (!isOpaqueResult(result)) {
-        return typeof result.value;
-    }
-    if (hasUnknownPrimitiveShape(result)) {
-        return undefined;
-    }
-    if (result.value.opaque === 'callable') {
-        return 'function';
-    }
-    return result.value.opaque === 'oversized-bigint' ? 'bigint' : 'object';
+type JavaScriptType = 'bigint' | 'boolean' | 'function' | 'number' | 'object' | 'string' | 'symbol' | 'undefined';
+
+const opaqueTypeNames: Readonly<Record<OpaqueKind, JavaScriptType | undefined>> = {
+    array: 'object',
+    callable: 'function',
+    object: 'object',
+    'oversized-bigint': 'bigint',
+    primitive: undefined,
+    value: undefined
+};
+
+export function typeOfResult(result: AbstractValue): JavaScriptType | undefined {
+    return isOpaqueResult(result) ? opaqueTypeNames[result.value.opaque] : typeof result.value;
 }
 
 export function strictlyEqualResults(left: AbstractValue, right: AbstractValue): boolean | undefined {

@@ -102,11 +102,7 @@ async function recoverMissingReleaseNotes(
     configuration: ChangelogConfiguration,
     target: ReleaseNotesTarget
 ): Promise<string> {
-    const releaseNotes = await readConfiguredReleaseNotes(dependencies, configuration, target);
-    if (!hasReleaseNotes(releaseNotes)) {
-        missingGitHubReleaseNotes(target);
-    }
-    return releaseNotes;
+    return await readConfiguredReleaseNotes(dependencies, configuration, target) ?? missingGitHubReleaseNotes(target);
 }
 
 export async function collectGitHubReleaseNotes(

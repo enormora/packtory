@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { fake } from 'sinon';
 import { Result } from 'true-myth';
-import type { Packtory, ReleasePlanPackage } from '../packtory/packtory.ts';
+import type { Packtory, ReleasePlanPackage } from '../packtory/packtory-results.ts';
 import {
     runReleasePullRequestHandler,
     type ReleasePullRequestHandlerDependencies
@@ -17,7 +17,9 @@ import {
 } from './runner-test-support.ts';
 import { pullRequestChangedFileFactory } from './pull-request-log-fixtures.ts';
 
-function createReleasePackage(): ReleasePlanPackage {
+type ChangedReleasePackage = Extract<ReleasePlanPackage, { readonly artifactState: 'changed'; }>;
+
+function createReleasePackage(): ChangedReleasePackage {
     return {
         name: 'package',
         previousVersion: '1.0.0',
@@ -27,13 +29,23 @@ function createReleasePackage(): ReleasePlanPackage {
         changed: true,
         previousGitHead: undefined,
         currentGitHead: 'current-head',
-        latestRegistryMetadata: undefined,
+        latestRegistryMetadata: { version: '1.0.0', publishedAt: undefined, gitHead: undefined },
         artifactFiles: [ 'dist/index.js' ],
         changedArtifactFiles: [ 'dist/index.js' ],
         sourceFiles: [ 'source/index.ts' ],
         changelogSourceFiles: [ 'source/index.ts' ],
         changelogDependencyNames: [],
         changelogDependencyUpdates: []
+    };
+}
+
+function unchangedReleasePackage(): ReleasePlanPackage {
+    return {
+        ...createReleasePackage(),
+        artifactState: 'unchanged',
+        changed: false,
+        releaseClassification: 'unchanged',
+        changedArtifactFiles: []
     };
 }
 
@@ -151,6 +163,7 @@ export function createDependencies(
             jobs: [ { conclusion: 'success', name: 'Node.js', address: 'https://run/job' } ]
         })
     });
+    const unchangedPackage = unchangedReleasePackage();
     const dependencies: ReleasePullRequestHandlerDependencies = {
         createPullRequestLogEngine: fake.returns(createReleaseChangelogEngine()),
         createReleasePullRequestGitHubClient: fake.returns(releasePullRequestClient),
@@ -164,7 +177,7 @@ export function createDependencies(
         },
         packtory: createPacktoryWithPlan(
             fake.resolves({
-                result: Result.ok({ packages: [] }),
+                result: Result.ok({ packages: [ unchangedPackage ] }),
                 getReport() {
                     return createBuildReportFixture();
                 }
@@ -190,7 +203,9 @@ export function createReleaseContentDependencies(
     overrides: Readonly<Partial<ReleasePullRequestHandlerDependencies>> = {}
 ): CreatedReleasePullRequestDependencies {
     const buildAllPackages = fake.resolves({
-        result: Result.ok({ packages: [ createReleasePackage() ] }),
+        result: Result.ok({
+            packages: [ createReleasePackage(), { ...unchangedReleasePackage(), name: 'unchanged' } ]
+        }),
         getReport() {
             return createBuildReportFixture();
         }

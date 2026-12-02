@@ -15,8 +15,17 @@ import {
 
 type EnvironmentVariableName = 'GH_TOKEN' | 'GITHUB_TOKEN';
 
+type VersioningEngineOperations = [
+    'collectMergedPullRequests',
+    'filterPullRequestsByTargetFiles',
+    'readPullRequestChangedFiles',
+    'resolveChangelogBaseReference',
+    'resolvePullRequestLabels'
+][number];
+type VersioningEngine = Pick<PullRequestLogEngine, VersioningEngineOperations>;
+
 export type PullRequestLabelVersionSourceDependencies = {
-    readonly createPullRequestLogEngine: (options: Readonly<PullRequestLogEngineOptions>) => PullRequestLogEngine;
+    readonly createPullRequestLogEngine: (options: Readonly<PullRequestLogEngineOptions>) => VersioningEngine;
     readonly readEnvironmentVariable: (name: EnvironmentVariableName) => string | undefined;
     readonly readPackageInformation: () => Promise<Readonly<Record<string, unknown>>>;
     readonly workingDirectory: string;
@@ -37,7 +46,7 @@ function readGitHubToken(
 function createEngine(
     dependencies: PullRequestLabelVersionSourceDependencies,
     configuration: PullRequestLogConfiguration
-): PullRequestLogEngine {
+): VersioningEngine {
     return dependencies.createPullRequestLogEngine({
         githubToken: readGitHubToken(dependencies),
         workingDirectory: dependencies.workingDirectory,
@@ -83,20 +92,18 @@ export function createPullRequestLabelVersionSourceResolver(
 ): VersionSourceResolver {
     async function collectLabeledPullRequests(
         input: Parameters<VersionProvider>[0],
-        packtoryConfiguration: PacktoryConfiguration
+        changelogSettings: PacktoryConfiguration['changelog'],
+        pullRequestLogConfiguration: PullRequestLogConfiguration
     ): Promise<readonly PullRequestWithLabel[]> {
         const packageInformation = await dependencies.readPackageInformation();
         const githubRepository = formatGitHubRepositoryName(packageInformation);
-        const pullRequestLogConfiguration = createPullRequestLogConfiguration(
-            packtoryConfiguration.changelog
-        );
         const pullRequestLogEngine = createEngine(dependencies, pullRequestLogConfiguration);
         const baseReference = await pullRequestLogEngine.resolveChangelogBaseReference({
             packageName: input.packageName,
             previousVersion: input.currentVersion,
             previousGitHead: undefined,
-            packageTagFormat: packtoryConfiguration.changelog?.packageTagFormat,
-            explicitBaseReference: packtoryConfiguration.changelog?.explicitBaseReference
+            packageTagFormat: changelogSettings?.packageTagFormat,
+            explicitBaseReference: changelogSettings?.explicitBaseReference
         });
         const pullRequests = await pullRequestLogEngine.collectMergedPullRequests({
             githubRepository,
@@ -118,7 +125,7 @@ export function createPullRequestLabelVersionSourceResolver(
             configuration: pullRequestLogConfiguration,
             pullRequests: targetPullRequests,
             targetName: input.packageName,
-            targetScopedLabelPattern: packtoryConfiguration.changelog?.targetScopedLabelPattern
+            targetScopedLabelPattern: changelogSettings?.targetScopedLabelPattern
         });
     }
 
@@ -127,12 +134,11 @@ export function createPullRequestLabelVersionSourceResolver(
             if (input.currentVersion === undefined) {
                 return '0.0.1';
             }
-            const pullRequestLogConfiguration = createPullRequestLogConfiguration(
-                sourceInput.packtoryConfiguration.changelog
-            );
+            const changelogSettings = sourceInput.packtoryConfiguration.changelog;
+            const pullRequestLogConfiguration = createPullRequestLogConfiguration(changelogSettings);
             return selectNextVersion(
                 input.currentVersion,
-                await collectLabeledPullRequests(input, sourceInput.packtoryConfiguration),
+                await collectLabeledPullRequests(input, changelogSettings, pullRequestLogConfiguration),
                 pullRequestLogConfiguration.versionBumps
             );
         };

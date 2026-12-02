@@ -1,24 +1,18 @@
 import type { Project } from 'ts-morph';
 import { createSourcePreparation, type SourcePreparation } from '../source-transformation/source-preparation.ts';
 import { isCodeFile, isDeclarationCodeFile } from '../common/code-files.ts';
-import type { LinkedBundleResource } from '../linker/linked-bundle.ts';
-import type { DeadCodeEliminationSettings } from '../configuration/dead-code-elimination-settings.ts';
+import type { LinkedBundleResource, LinkedDiscoveredResource } from '../linker/linked-bundle.ts';
+import type { PureImportTrust } from '../configuration/dead-code-elimination-settings.ts';
 import { establishEvaluationEnvironment } from './evaluation/evaluation-environment-establishment.ts';
 import { createRuntimeModuleResolver } from './runtime-module-resolution.ts';
-import {
-    captureBindingLocations,
-    extractTopLevelBindings,
-    type BindingDescriptor,
-    type BindingLocation
-} from './reachability/binding-extractor.ts';
+import { extractTopLevelBindings, type BindingDescriptor } from './reachability/binding-extractor.ts';
 
 type CodeResourceSource = SourcePreparation & {
-    readonly resource: LinkedBundleResource;
+    readonly resource: LinkedDiscoveredResource;
 };
 
 export type LoadedCodeResource = CodeResourceSource & {
     readonly bindings: readonly BindingDescriptor[];
-    readonly symbolLocations: readonly BindingLocation[];
 };
 
 type LoadedNonCodeResource = {
@@ -49,7 +43,10 @@ function loadResource(
     projectForResource: (resource: LinkedBundleResource) => Project,
     resource: LinkedBundleResource
 ): CodeResourceSource | LoadedNonCodeResource {
-    if (!isCodeFile(resource.fileDescription.targetFilePath)) {
+    if (
+        resource.isExplicitlyIncluded || resource.isGeneratedManifest ||
+        !isCodeFile(resource.fileDescription.targetFilePath)
+    ) {
         return { resource, sourceFile: undefined };
     }
     const project = projectForResource(resource);
@@ -63,7 +60,7 @@ function loadResource(
 
 function establishBundleEnvironment(
     loaded: readonly (CodeResourceSource | LoadedNonCodeResource)[],
-    deadCodeElimination: DeadCodeEliminationSettings | undefined
+    pureImports: readonly PureImportTrust[]
 ): void {
     const origins = loaded.flatMap(function (entry) {
         return entry.sourceFile === undefined ? [] : {
@@ -76,7 +73,7 @@ function establishBundleEnvironment(
         origins.map(function (origin) {
             return origin.sourceFile;
         }),
-        deadCodeElimination,
+        pureImports,
         createRuntimeModuleResolver(origins)
     );
 }
@@ -84,18 +81,17 @@ function establishBundleEnvironment(
 export function loadResources(
     createProject: () => Project,
     resources: readonly LinkedBundleResource[],
-    deadCodeElimination: DeadCodeEliminationSettings | undefined
+    pureImports: readonly PureImportTrust[]
 ): readonly LoadedResource[] {
     const projectForResource = projectsForResources(createProject);
     const loaded = resources.map(function (resource) {
         return loadResource(projectForResource, resource);
     });
-    establishBundleEnvironment(loaded, deadCodeElimination);
+    establishBundleEnvironment(loaded, pureImports);
     return loaded.map(function (entry) {
         if (entry.sourceFile === undefined) {
             return entry;
         }
-        const bindings = extractTopLevelBindings(entry.sourceFile);
-        return { ...entry, bindings, symbolLocations: captureBindingLocations(bindings) };
+        return { ...entry, bindings: extractTopLevelBindings(entry.sourceFile) };
     });
 }

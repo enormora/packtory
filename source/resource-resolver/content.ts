@@ -3,9 +3,8 @@ import type { Project } from 'ts-morph';
 import { isCodeFile } from '../common/code-files.ts';
 import { packageManifestFilePath } from '../common/package-layout.ts';
 import type { AdditionalFileDescription } from '../configuration/additional-files.ts';
-import type { LocalFile } from '../dependency-scanner/dependency-graph.ts';
-import { moduleReferenceKind, type ModuleReference } from '../dependency-scanner/source-file-references.ts';
-import type { ArtifactModuleReference } from './resolved-bundle.ts';
+import type { DependencyReferencePath, LocalFile } from '../dependency-scanner/dependency-graph.ts';
+import type { ScannedArtifactReference } from '../dependency-scanner/artifact-module-reference.ts';
 
 function prependSourcesFolderIfNecessary(sourcesFolder: string, filePath: string): string {
     if (!path.isAbsolute(filePath)) {
@@ -40,15 +39,37 @@ function rejectAdditionalFileTarget(targetFilePath: string): void {
     rejectCodeFile(targetFilePath);
 }
 
-type ResolvedBundleFile = {
+type BundleFilePaths = {
     readonly inputFilePath: string;
     readonly targetFilePath: string;
-    readonly directDependencies: ReadonlySet<string>;
-    readonly moduleReferences: readonly ArtifactModuleReference[];
-    readonly project?: Project | undefined;
-    readonly isExplicitlyIncluded: boolean;
-    readonly isGeneratedManifest?: true | undefined;
 };
+
+type BundleFileWithoutReferences = BundleFilePaths & {
+    readonly directDependencies: ReadonlySet<never>;
+    readonly moduleReferences: readonly [];
+    readonly project?: never;
+};
+
+type GeneratedManifestBundleFile = BundleFileWithoutReferences & {
+    readonly targetFilePath: typeof packageManifestFilePath;
+    readonly isExplicitlyIncluded: false;
+    readonly isGeneratedManifest: true;
+};
+
+type AdditionalBundleFile = BundleFileWithoutReferences & {
+    readonly isExplicitlyIncluded: true;
+    readonly isGeneratedManifest?: never;
+};
+
+type DiscoveredBundleFile = BundleFilePaths & {
+    readonly directDependencies: ReadonlySet<string>;
+    readonly moduleReferences: readonly ScannedArtifactReference[];
+    readonly project?: Project | undefined;
+    readonly isExplicitlyIncluded: false;
+    readonly isGeneratedManifest?: never;
+};
+
+export type ResolvedBundleFile = AdditionalBundleFile | DiscoveredBundleFile | GeneratedManifestBundleFile;
 
 function toSourceRelativeTargetPath(sourcesFolder: string, filePath: string): string {
     const targetFilePath = path.relative(sourcesFolder, filePath);
@@ -64,86 +85,18 @@ function toSourceRelativeTargetPath(sourcesFolder: string, filePath: string): st
     return targetFilePath;
 }
 
-function targetPathForLocalFile(sourcesFolder: string, localFile: LocalFile): string {
-    return localFile.isGeneratedManifest
-        ? packageManifestFilePath
-        : toSourceRelativeTargetPath(sourcesFolder, localFile.filePath);
-}
+export type BundleFileLocations = {
+    readonly sourcesFolder: string;
+    readonly targetFor: DependencyReferencePath;
+};
 
-function targetPathByInputPathFor(
-    sourcesFolder: string,
-    localDependencies: readonly LocalFile[]
-): ReadonlyMap<string, string> {
-    return new Map(
-        localDependencies.map(function (localFile) {
-            return [ localFile.filePath, targetPathForLocalFile(sourcesFolder, localFile) ];
-        })
-    );
-}
-
-function requireTargetPath(
-    targetPathByInputPath: ReadonlyMap<string, string>,
-    inputFilePath: string
-): string {
-    const targetFilePath = targetPathByInputPath.get(inputFilePath);
-    if (targetFilePath === undefined) {
-        throw new Error(`Resolved local reference "${inputFilePath}" is missing from bundle contents`);
-    }
-    return targetFilePath;
-}
-
-function localArtifactReference(
-    type: 'generated-manifest' | 'local-asset' | 'local-code',
-    reference: Extract<ModuleReference, { readonly kind: 'generated-manifest' | 'local-asset' | 'local-code'; }>,
-    targetPathByInputPath: ReadonlyMap<string, string>
-): ArtifactModuleReference {
+export function createBundleFileLocations(sourcesFolder: string): BundleFileLocations {
     return {
-        type,
-        sourceSpecifier: reference.sourceSpecifier,
-        emittedSpecifier: reference.emittedSpecifier,
-        targetFilePath: requireTargetPath(targetPathByInputPath, reference.filePath)
+        sourcesFolder,
+        targetFor(file) {
+            return toSourceRelativeTargetPath(sourcesFolder, file.filePath);
+        }
     };
-}
-
-function artifactModuleReference(
-    reference: ModuleReference,
-    targetPathByInputPath: ReadonlyMap<string, string>
-): ArtifactModuleReference {
-    if (reference.kind === moduleReferenceKind.externalPackage) {
-        return {
-            type: 'external-package',
-            sourceSpecifier: reference.sourceSpecifier,
-            emittedSpecifier: reference.emittedSpecifier,
-            packageName: reference.packageName
-        };
-    }
-    if (reference.kind === moduleReferenceKind.generatedManifest) {
-        return localArtifactReference('generated-manifest', reference, targetPathByInputPath);
-    }
-    if (reference.kind === moduleReferenceKind.localAsset) {
-        return localArtifactReference('local-asset', reference, targetPathByInputPath);
-    }
-    return localArtifactReference('local-code', reference, targetPathByInputPath);
-}
-
-function artifactModuleReferences(
-    references: readonly ModuleReference[],
-    targetPathByInputPath: ReadonlyMap<string, string>
-): readonly ArtifactModuleReference[] {
-    return references.map(function (reference) {
-        return artifactModuleReference(reference, targetPathByInputPath);
-    });
-}
-
-function directDependencyTargets(
-    localFile: LocalFile,
-    targetPathByInputPath: ReadonlyMap<string, string>
-): ReadonlySet<string> {
-    return new Set(
-        Array.from(localFile.directDependencies, function (inputFilePath) {
-            return requireTargetPath(targetPathByInputPath, inputFilePath);
-        })
-    );
 }
 
 export function combineAllBundleFiles(
@@ -151,22 +104,28 @@ export function combineAllBundleFiles(
     localDependencies: readonly LocalFile[],
     additionalFiles: readonly (AdditionalFileDescription | string)[]
 ): readonly ResolvedBundleFile[] {
-    const targetPathByInputPath = targetPathByInputPathFor(sourcesFolder, localDependencies);
-    const resolvedLocalFiles = localDependencies.map(function (localFile) {
-        const targetFilePath = targetPathForLocalFile(sourcesFolder, localFile);
-        const resolvedBundleFile: ResolvedBundleFile = {
+    const resolvedLocalFiles = localDependencies.map(function (localFile): ResolvedBundleFile {
+        if (localFile.isGeneratedManifest) {
+            return {
+                inputFilePath: localFile.filePath,
+                targetFilePath: localFile.targetFilePath,
+                directDependencies: localFile.directDependencies,
+                moduleReferences: localFile.moduleReferences,
+                isExplicitlyIncluded: false,
+                isGeneratedManifest: true
+            };
+        }
+        return {
             inputFilePath: localFile.filePath,
-            targetFilePath,
-            directDependencies: directDependencyTargets(localFile, targetPathByInputPath),
-            moduleReferences: artifactModuleReferences(localFile.moduleReferences, targetPathByInputPath),
+            targetFilePath: localFile.targetFilePath,
+            directDependencies: localFile.directDependencies,
+            moduleReferences: localFile.moduleReferences,
             ...localFile.project === undefined ? {} : { project: localFile.project },
-            isExplicitlyIncluded: false,
-            ...localFile.isGeneratedManifest ? { isGeneratedManifest: true } : {}
+            isExplicitlyIncluded: false
         };
-        return resolvedBundleFile;
     });
 
-    const additionalContents = additionalFiles.map(function (additionalFile): ResolvedBundleFile {
+    const additionalContents = additionalFiles.map(function (additionalFile): AdditionalBundleFile {
         if (typeof additionalFile === 'string') {
             rejectAdditionalFileTarget(additionalFile);
             const inputFilePath = path.join(sourcesFolder, additionalFile);
@@ -174,7 +133,7 @@ export function combineAllBundleFiles(
             return {
                 inputFilePath,
                 targetFilePath,
-                directDependencies: new Set(),
+                directDependencies: new Set<never>(),
                 moduleReferences: [],
                 isExplicitlyIncluded: true
             };
@@ -188,7 +147,7 @@ export function combineAllBundleFiles(
         return {
             inputFilePath: prependSourcesFolderIfNecessary(sourcesFolder, additionalFile.inputFilePath),
             targetFilePath: additionalFile.targetFilePath,
-            directDependencies: new Set(),
+            directDependencies: new Set<never>(),
             moduleReferences: [],
             isExplicitlyIncluded: true
         };

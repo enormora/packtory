@@ -11,7 +11,7 @@ type ExpectedResult = AbstractValue | 'record' | undefined;
 
 function knownValueOf(content: string): AbstractValue | 'record' | undefined {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
-    establishEvaluationEnvironment([ source ], undefined, resolveRuntimeModule);
+    establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     const value = createSourceEvaluation(source).knownValue(expression);
     return value !== undefined && isRecordResult(value) ? 'record' : value;

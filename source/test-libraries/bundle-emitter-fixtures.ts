@@ -22,6 +22,8 @@ export const latestReleaseMetadata = {
     gitHead: undefined
 } as const;
 
+type RegistryClient = BundleEmitterDependencies['registryClient'];
+
 type CurrentVersionRequest = Parameters<BundleEmitter['determineCurrentVersion']>[0];
 
 export type BundlePublishedCheckResult = Awaited<ReturnType<BundleEmitter['checkBundleAlreadyPublished']>>;
@@ -55,10 +57,9 @@ export function namedBundle(): VersionedBundleWithManifest {
 }
 
 export type Overrides = {
-    readonly fetchLatestVersion?: SinonSpy;
-    readonly fetchVersionReleaseMetadata?: SinonSpy;
-    readonly fetchStagedVersions?: SinonSpy;
-    readonly fetchLatestReleaseMetadata?: SinonSpy;
+    readonly fetchLatestVersion?: RegistryClient['fetchLatestVersion'];
+    readonly fetchStagedVersions?: RegistryClient['fetchStagedVersions'];
+    readonly fetchLatestReleaseMetadata?: RegistryClient['fetchLatestReleaseMetadata'];
     readonly collectContents?: SinonSpy;
     readonly fetchTarball?: SinonSpy;
     readonly currentGitHead?: string | undefined;
@@ -80,22 +81,18 @@ export function emitterFactory(overrides: Overrides = {}): BundleEmitter {
         },
         registryClient: {
             publishPackage: fake(),
-            fetchLatestReleaseMetadata: createSpy(
-                overrides.fetchLatestReleaseMetadata,
-                fake
-            ) as unknown as BundleEmitterDependencies['registryClient']['fetchLatestReleaseMetadata'],
-            fetchLatestVersion: createSpy(
-                overrides.fetchLatestVersion,
-                fake
-            ) as unknown as BundleEmitterDependencies['registryClient']['fetchLatestVersion'],
-            fetchVersionReleaseMetadata: createSpy(
-                overrides.fetchVersionReleaseMetadata,
-                fake
-            ) as unknown as BundleEmitterDependencies['registryClient']['fetchVersionReleaseMetadata'],
-            fetchStagedVersions: createSpy(
-                overrides.fetchStagedVersions,
-                fake
-            ) as unknown as BundleEmitterDependencies['registryClient']['fetchStagedVersions'],
+            fetchLatestReleaseMetadata: overrides.fetchLatestReleaseMetadata ?? async function () {
+                return Maybe.nothing();
+            },
+            fetchLatestVersion: overrides.fetchLatestVersion ?? async function () {
+                return Maybe.nothing();
+            },
+            async fetchVersionReleaseMetadata() {
+                return Maybe.nothing();
+            },
+            fetchStagedVersions: overrides.fetchStagedVersions ?? async function () {
+                return [];
+            },
             fetchTarball: createSpy(overrides.fetchTarball, function () {
                 return fake.resolves(emptyTarball);
             })
@@ -180,7 +177,11 @@ export async function runSoftwareBillOfMaterialsComparison(
         isExecutable: false
     } ]);
     const emitter = emitterFactory({ fetchLatestReleaseMetadata, fetchTarball, collectContents });
-    const result = await emitter.checkBundleAlreadyPublished({ registrySettings, bundle: namedBundle() });
+    const result = await emitter.checkBundleAlreadyPublished({
+        registrySettings,
+        bundle: namedBundle(),
+        extraFiles: []
+    });
     return result.alreadyPublishedAsLatest;
 }
 
@@ -204,12 +205,11 @@ export function assertDifferentContentsResult(
     collectContents: SinonSpy,
     fetchTarball: SinonSpy
 ): void {
-    assert.strictEqual(result.alreadyPublishedAsLatest, false);
-    if (result.previousReleaseArtifacts.isNothing) {
-        assert.fail('expected previousReleaseArtifacts to be present');
-    }
-    assertPreviousReleaseArtifacts(result.previousReleaseArtifacts.value, 1);
-    assert.deepStrictEqual(collectContents.firstCall.args, [ bundle, 'package', undefined ]);
+    const { alreadyPublishedAsLatest, previousReleaseArtifacts } = result;
+    assert.strictEqual(alreadyPublishedAsLatest, false);
+    assert.strictEqual(previousReleaseArtifacts.isJust, true);
+    assertPreviousReleaseArtifacts(previousReleaseArtifacts.value, 1);
+    assert.deepStrictEqual(collectContents.firstCall.args, [ bundle, 'package', [] ]);
     assert.deepStrictEqual(fetchTarball.firstCall.args, [
         latestReleaseMetadata.tarballAddress,
         latestReleaseMetadata.tarballIntegrity,
@@ -222,11 +222,9 @@ export function assertMatchingContentsResult(
     collectContents: SinonSpy,
     fetchTarball: SinonSpy
 ): void {
-    assert.strictEqual(result.alreadyPublishedAsLatest, true);
-    if (result.previousReleaseArtifacts.isNothing) {
-        assert.fail('expected previousReleaseArtifacts to be present');
-    }
-    assertPreviousReleaseArtifacts(result.previousReleaseArtifacts.value);
+    const { alreadyPublishedAsLatest, previousReleaseArtifacts } = result;
+    assert.strictEqual(alreadyPublishedAsLatest, true);
+    assertPreviousReleaseArtifacts(previousReleaseArtifacts.value);
     assert.deepStrictEqual(collectContents.firstCall.args[1], 'package');
     assert.deepStrictEqual(fetchTarball.firstCall.args, [
         latestReleaseMetadata.tarballAddress,

@@ -3,9 +3,9 @@ import type { AnalyzedBundle, AnalyzedBundleResource } from '../analyzed-bundle.
 import { pruneKinds, type DeadCodeEliminationTrace, type PruneKind } from '../trace.ts';
 import { isDeclarationCodeTargetPath, isRuntimeCodeTargetPath } from './runtime-code.ts';
 
-function rootTargetFilePaths(bundle: Pick<AnalyzedBundle, 'roots'>): ReadonlySet<string> {
+function rootTargetFilePaths(bundle: Pick<AnalyzedBundle, 'rootLayout'>): ReadonlySet<string> {
     const paths = new Set<string>();
-    for (const root of Object.values(bundle.roots)) {
+    for (const root of Object.values(bundle.rootLayout.roots)) {
         for (const file of rootFiles(root)) {
             paths.add(file.targetFilePath);
         }
@@ -21,7 +21,6 @@ function shouldSeedResource(resource: AnalyzedBundleResource, rootPaths: Readonl
     const { targetFilePath } = resource.fileDescription;
     return (
         rootPaths.has(targetFilePath) ||
-        resource.isExplicitlyIncluded ||
         !isRuntimeCodeTargetPath(targetFilePath) && !isDeclarationCodeTargetPath(targetFilePath) ||
         resourceHasSurvivingRuntime(resource)
     );
@@ -49,7 +48,7 @@ function retentionSeeds(
 }
 
 function retainedTargetPaths(
-    bundle: Pick<AnalyzedBundle, 'roots'>,
+    bundle: Pick<AnalyzedBundle, 'rootLayout'>,
     contents: readonly AnalyzedBundleResource[]
 ): ReadonlySet<string> {
     const rootPaths = rootTargetFilePaths(bundle);
@@ -91,7 +90,7 @@ function prunedMapTargetPaths(
 }
 
 export function pruneContents(
-    bundle: Pick<AnalyzedBundle, 'name' | 'roots'>,
+    bundle: Pick<AnalyzedBundle, 'name' | 'rootLayout'>,
     contents: readonly AnalyzedBundleResource[],
     transformationsEnabled: boolean,
     trace: DeadCodeEliminationTrace

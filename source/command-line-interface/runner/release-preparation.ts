@@ -3,7 +3,7 @@ import type {
     PullRequestLogEngine,
     PullRequestLogEngineOptions
 } from '../../changelog/pull-request-log.ts';
-import type { Packtory, ReleasePlanPackage } from '../../packtory/packtory.ts';
+import type { Packtory, ReleasePlanPackage } from '../../packtory/packtory-results.ts';
 import { generateChangelogOutputs, type GeneratedChangelog } from '../../packtory/packtory-changelog.ts';
 import {
     collectChangelogSourceFileRoots,
@@ -36,7 +36,7 @@ export type ReleasePreparationDependencies = {
         readonly readFile: (filePath: string) => Promise<string>;
     };
     readonly log: Logger;
-    readonly packtory: Packtory;
+    readonly packtory: Pick<Packtory, 'planReleaseAgainstLatestPublished'>;
     readonly readEnvironmentVariable: (name: EnvironmentVariableName) => string | undefined;
     readonly readPackageInformation: () => Promise<Readonly<Record<string, unknown>>>;
     readonly spinnerRenderer: { readonly stopAll: () => void; };

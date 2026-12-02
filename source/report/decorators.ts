@@ -1,8 +1,6 @@
 import type { PackageProcessor } from '../packtory/package-processor.ts';
 import type { ProgressBroadcastProvider, StageName } from '../progress/progress-broadcaster.ts';
 
-type Named = { readonly name: string; };
-
 function emitTiming(
     progressBroadcaster: ProgressBroadcastProvider,
     packageName: string,
@@ -19,10 +17,11 @@ function emitTiming(
     });
 }
 
-export function withFailureCapture<TOptions extends Named, TResult>(
+export function withFailureCapture<TOptions, TResult>(
     progressBroadcaster: ProgressBroadcastProvider,
     stage: StageName,
-    execute: (options: TOptions) => Promise<TResult>
+    execute: (options: TOptions) => Promise<TResult>,
+    packageNameOf: (options: NoInfer<TOptions>) => string
 ): (options: TOptions) => Promise<TResult> {
     return async function (options: TOptions): Promise<TResult> {
         try {
@@ -30,7 +29,7 @@ export function withFailureCapture<TOptions extends Named, TResult>(
         } catch (error: unknown) {
             if (progressBroadcaster.hasSubscribers('packageFailed')) {
                 progressBroadcaster.emit('packageFailed', {
-                    packageName: options.name,
+                    packageName: packageNameOf(options),
                     stage,
                     message: error instanceof Error ? error.message : String(error)
                 });
@@ -53,12 +52,12 @@ export function withStageTimings(
                 emitTiming(progressBroadcaster, options.name, 'resolveAndLink', start);
             }
         },
-        async resolveAndLinkWithPromotedDeclarationCompanions(options, substitutedInputFilePaths) {
+        async resolveAndLinkWithPromotedDeclarationCompanions(options, promotions) {
             const start = performance.now();
             try {
                 return await processor.resolveAndLinkWithPromotedDeclarationCompanions(
                     options,
-                    substitutedInputFilePaths
+                    promotions
                 );
             } finally {
                 emitTiming(progressBroadcaster, options.name, 'resolveAndLink', start);

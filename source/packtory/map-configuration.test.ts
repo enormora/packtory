@@ -10,53 +10,8 @@ import {
     runMapConfiguration,
     runMapConfigurationExpectingError
 } from '../test-libraries/configuration-mapping-fixtures.ts';
-import {
-    configurationToBuildAndPublishOptions
-} from './map-configuration.ts';
 
 function registerValidationTests(): void {
-    test('throws when the given packageName doesn’t exist in the configs', function () {
-        try {
-            configurationToBuildAndPublishOptions(
-                'foo',
-                {},
-                {
-                    registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },
-                    packages: [
-                        {
-                            name: '',
-                            sourcesFolder: '',
-                            roots: { main: { javaScript: '' } },
-                            mainPackageManifest: { type: 'module' }
-                        }
-                    ]
-                },
-                { existingBundles: [] }
-            );
-            assert.fail('Expected configurationToBuildAndPublishOptions() should fail but it did not');
-        } catch (error: unknown) {
-            assert.strictEqual((error as Error).message, 'Config for package "foo" is missing');
-        }
-    });
-
-    test('throws when the sourcesFolder is missing after config merging', function () {
-        runMapConfigurationExpectingError(
-            {
-                name: 'foo',
-                roots: { main: { javaScript: '' } },
-                mainPackageManifest: { type: 'module' }
-            } as unknown as PackageConfiguration,
-            'Config for package "foo" is missing the sources folder'
-        );
-    });
-
-    test('throws when the main package.json settings are missing after config merging', function () {
-        runMapConfigurationExpectingError(
-            { name: 'foo', sourcesFolder: '/source', roots: { main: { javaScript: '' } } },
-            'Config for package "foo" is missing the main package.json settings'
-        );
-    });
-
     test('doesn’t change js roots when they are already absolute paths', function () {
         const packageConfiguration = fooPackageConfigurationFactory.build({
             roots: { main: { javaScript: '/the-entry-file' } }
@@ -68,10 +23,10 @@ function registerValidationTests(): void {
     });
 
     test('merges deadCodeElimination settings into the prepared shared options', function () {
-        const packageConfiguration = {
+        const packageConfiguration: PackageConfiguration = {
             ...fooPackageConfigurationFactory.build(),
             deadCodeElimination: { enabled: false, pureImports: [ { from: 'formatting-library' } ] }
-        } as unknown as PackageConfiguration;
+        };
 
         const result = runMapConfiguration(packageConfiguration, {
             commonPackageSettings: {
@@ -135,20 +90,6 @@ function registerRootAndSurfaceTests(): void {
         });
     });
 
-    test('throws when multiple implicit roots are configured without defaultModuleRoot', function () {
-        runMapConfigurationExpectingError(
-            fooPackageConfigurationFactory.build({
-                roots: {
-                    main: { javaScript: 'first.js' },
-                    secondary: { javaScript: 'second.js' }
-                },
-                defaultModuleRoot: undefined
-            }),
-            'Config for package "foo" is missing defaultModuleRoot',
-            { extraPackages: [] }
-        );
-    });
-
     test('uses the configured defaultModuleRoot when multiple implicit roots exist', function () {
         const result = runMapConfiguration(
             fooPackageConfigurationFactory.build({
@@ -176,7 +117,7 @@ function registerRootAndSurfaceTests(): void {
                     main: { javaScript: 'index.js' }
                 },
                 mainPackageManifest: { type: 'module' }
-            } as unknown as PackageConfiguration,
+            },
             { extraPackages: [] }
         );
 
@@ -200,7 +141,7 @@ function registerRootAndSurfaceTests(): void {
                     modules: [ { root: 'main', export: '.' } ],
                     executables: [ { root: 'commandLineInterface', name: 'foo' } ]
                 }
-            } as unknown as PackageConfiguration,
+            },
             { extraPackages: [] }
         );
 
@@ -258,13 +199,6 @@ function registerRootAndSurfaceTests(): void {
 }
 
 function registerDependencyAndFileOptionTests(): void {
-    test('throws an error when a bundle dependency does not exist', function () {
-        runMapConfigurationExpectingError(
-            { ...fooPackageConfigurationFactory.build(), bundleDependencies: [ 'bar' ] },
-            'Dependent bundle "bar" not found'
-        );
-    });
-
     test('maps the bundle dependency names correctly to the VersionedBundleWithManifest objects when it exists', function () {
         const bundleDependency = versionedBundleWithManifest({
             name: 'bar',

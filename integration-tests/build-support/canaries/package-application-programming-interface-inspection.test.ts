@@ -22,7 +22,8 @@ import { createNativeCanaryRuntime, executeNativeCanaryProcess, nativeNodePath }
 function packageManifest(): Readonly<Record<string, unknown>> {
     return {
         bin: {
-            sample: './cli.js'
+            sample: './cli.js',
+            ignored: false
         },
         exports: {
             '.': {

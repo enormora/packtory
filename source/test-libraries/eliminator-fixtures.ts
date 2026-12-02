@@ -37,7 +37,7 @@ export function createTracedTestEliminator(
             return createProject();
         },
         progressBroadcaster: noopProvider,
-        trace: { collector }
+        trace: { collector, retention: undefined }
     });
 }
 

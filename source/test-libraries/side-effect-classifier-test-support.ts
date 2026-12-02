@@ -14,7 +14,7 @@ export function classify(
     settings?: DeadCodeEliminationSettings
 ): readonly { readonly line: number; readonly kind: string; }[] {
     const project = createProject({ withFiles: [ { filePath: 'index.ts', content } ] });
-    establishEvaluationEnvironment(project.getSourceFiles(), settings, resolveRuntimeModule);
+    establishEvaluationEnvironment(project.getSourceFiles(), settings?.pureImports ?? [], resolveRuntimeModule);
     const result = classifySideEffects(project.getSourceFileOrThrow('index.ts'));
     return result.map(function (effect) {
         return { line: effect.statement.getStartLineNumber(), kind: effect.kind };

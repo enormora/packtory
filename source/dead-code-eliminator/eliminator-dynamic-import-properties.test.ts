@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { LinkedBundleResource } from '../linker/linked-bundle.ts';
+import type { LinkedDiscoveredResource } from '../linker/linked-bundle.ts';
 import { bundleResource } from '../test-libraries/bundle-fixtures.ts';
 import {
     type DeadCodeEliminationCase,
@@ -434,7 +434,7 @@ const cases: readonly NamespaceCase[] = [
         retainsUnused: false
     }
 ];
-function withDependencies(resource: LinkedBundleResource): LinkedBundleResource {
+function withDependencies(resource: LinkedDiscoveredResource): LinkedDiscoveredResource {
     return {
         ...resource,
         directDependencies: new Set(resource.moduleReferences.flatMap(function (reference) {

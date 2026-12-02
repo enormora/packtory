@@ -1,17 +1,22 @@
+import assert from 'node:assert';
 import { createFactory } from '@enormora/objectory';
+import { hasAtLeast, map } from 'remeda';
 import type {
+    BuildSourceSettings,
     PackageConfiguration,
     PackageConfigurationsByName,
     PacktoryConfiguration,
     PacktoryConfigurationWithoutRegistry
 } from '../configuration/configuration.ts';
-import { buildPackageGraph } from '../configuration/package-graph-builder.ts';
+import { schedulePackageGenerations } from '../configuration/package-graph-builder.ts';
+import { preparePackagesForGraph } from '../configuration/pre-graph-validation.ts';
 import type { PublishSettings } from '../configuration/publish-settings.ts';
 import type {
-    ConfigurationWithGraph,
+    ValidatedConfiguration,
     ValidConfigurationResult,
     ValidConfigurationWithoutRegistryResult
 } from '../configuration/validation.ts';
+import { assertDefined } from './deep-subset-assertion.ts';
 
 type RootShape = { readonly javaScript: string; readonly declarationFile?: string | undefined; };
 
@@ -103,7 +108,7 @@ export function packageConfigurationFixture(overrides: Partial<PackageConfigurat
     };
 }
 
-export function packageConfigurationsByNameFixture(
+function packageConfigurationsByNameFixture(
     packages: readonly PackageConfiguration[]
 ): PackageConfigurationsByName {
     const packageConfigurations: Record<string, PackageConfiguration> = {};
@@ -113,14 +118,51 @@ export function packageConfigurationsByNameFixture(
     return packageConfigurations;
 }
 
+function packageSourcesForFixture(
+    packageConfiguration: PackageConfiguration,
+    common: PacktoryConfiguration['commonPackageSettings']
+): BuildSourceSettings {
+    const shared = common ?? {};
+    return {
+        sourcesFolder: packageConfiguration.sourcesFolder ?? shared.sourcesFolder ?? '/source',
+        mainPackageManifest: packageConfiguration.mainPackageManifest ?? shared.mainPackageManifest ??
+            { type: 'module' }
+    };
+}
+
 function configurationWithGraph<TConfiguration extends PacktoryConfigurationWithoutRegistry>(
     packtoryConfiguration: TConfiguration
-): ConfigurationWithGraph<TConfiguration> {
-    const packageConfigurations = packageConfigurationsByNameFixture(packtoryConfiguration.packages);
+): ValidatedConfiguration<TConfiguration> {
+    const { packages } = packtoryConfiguration;
+    assert.ok(hasAtLeast(packages, 1), 'Expected a configured package');
+    const packageConfigurations = packageConfigurationsByNameFixture(packages);
+    const packagesWithSources = map(packages, function (packageConfiguration) {
+        return {
+            packageConfiguration,
+            ...packageSourcesForFixture(packageConfiguration, packtoryConfiguration.commonPackageSettings)
+        };
+    });
+    const { prepared } = preparePackagesForGraph(
+        {
+            ...packtoryConfiguration,
+            commonPackageSettings: {
+                ...packtoryConfiguration.commonPackageSettings,
+                publishSettings: packtoryConfiguration.commonPackageSettings?.publishSettings ?? publicPublishSettings
+            }
+        },
+        packagesWithSources
+    );
+    const scheduledPackages = prepared.isOk ? prepared.value.packagesForScheduling : undefined;
+    assertDefined(scheduledPackages, 'Expected valid packages in configuration fixture');
+    const topology = schedulePackageGenerations(scheduledPackages);
+    assert.ok(topology.isOk, 'Expected acyclic package fixture');
     return {
-        packtoryConfiguration,
+        packtoryConfiguration: { ...packtoryConfiguration, packages },
         packageConfigurations,
-        packageGraph: buildPackageGraph(packageConfigurations)
+        ...topology.value,
+        packageSourceFolders: map(packagesWithSources, function ({ sourcesFolder }) {
+            return sourcesFolder;
+        })
     };
 }
 
@@ -128,7 +170,7 @@ export function validConfigurationWithoutRegistryFixture(
     overrides: Partial<PacktoryConfigurationWithoutRegistry> = {}
 ): ValidConfigurationWithoutRegistryResult {
     return configurationWithGraph({
-        packages: [],
+        packages: [ packageConfigurationFixture() ],
         ...overrides
     });
 }
@@ -136,7 +178,7 @@ export function validConfigurationWithoutRegistryFixture(
 export function validConfigurationFixture(overrides: Partial<PacktoryConfiguration> = {}): ValidConfigurationResult {
     return configurationWithGraph({
         registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },
-        packages: [],
+        packages: [ packageConfigurationFixture() ],
         ...overrides
     });
 }

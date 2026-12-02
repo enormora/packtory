@@ -52,13 +52,13 @@ suite('artifact-tree-renderer', function () {
                 sizeBytes: 0,
                 kind: 'source',
                 sourcePath: '/source/index.js',
-                status: 'generated',
+                status: 'changed',
                 badges: [ 'import-path-rewrite' ]
             }
         };
         const hypertextMarkupLanguage = renderArtifactNode(file);
 
-        assert.ok(hypertextMarkupLanguage.includes('<span class="badge status-generated">generated</span>'));
+        assert.ok(hypertextMarkupLanguage.includes('<span class="badge status-changed">changed</span>'));
         assert.ok(hypertextMarkupLanguage.includes('<span class="badge secondary">'));
     });
 

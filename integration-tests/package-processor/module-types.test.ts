@@ -16,7 +16,7 @@ suite('module-types', function () {
                 version: '42.0.0',
                 sourcesFolder: path.join(fixture, 'source'),
                 roots: { main: { javaScript: path.join(fixture, 'source/entry.js') } },
-                mainPackageManifest: await loadPackageManifest(fixture),
+                mainPackageManifest: { type: 'commonjs' },
                 includeSourceMapFiles: false,
                 additionalFiles: [],
                 bundleDependencies: [],

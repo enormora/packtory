@@ -1,6 +1,6 @@
 import { constant } from 'remeda';
 import type { Expression, Project, SourceFile } from 'ts-morph';
-import type { DeadCodeEliminationSettings } from '../../configuration/dead-code-elimination-settings.ts';
+import type { PureImportTrust } from '../../configuration/dead-code-elimination-settings.ts';
 import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import type { GlobalPath } from './global-path.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
@@ -11,7 +11,7 @@ export type IntrinsicIntegrity = {
 
 export type EvaluationEnvironment = {
     readonly intrinsics: IntrinsicIntegrity;
-    readonly settings: DeadCodeEliminationSettings | undefined;
+    readonly pureImports: readonly PureImportTrust[];
     readonly resolveRuntimeModule: RuntimeModuleResolver;
     readonly readImportedConstant: (expression: Expression) => EvaluatedValue | undefined;
 };
@@ -23,7 +23,7 @@ function unregisteredEnvironment(): EvaluationEnvironment {
                 return false;
             }
         },
-        settings: undefined,
+        pureImports: [],
         resolveRuntimeModule,
         readImportedConstant: constant(undefined)
     };

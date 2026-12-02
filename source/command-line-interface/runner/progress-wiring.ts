@@ -1,26 +1,27 @@
-import type { PublicationOutcome } from '../../bundle-emitter/publication-outcome.ts';
-import type { ProgressBroadcastConsumer } from '../../progress/progress-broadcaster.ts';
+import type { PackagePublicationProgress, ProgressBroadcastConsumer } from '../../progress/progress-broadcaster.ts';
 import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';
 
-function describeDoneStatus(status: string, version: string, publication: PublicationOutcome): string {
+type PublishedVersionStatus = Exclude<PackagePublicationProgress['status'], 'already-published'>;
+const versionMessages: Record<PublishedVersionStatus, { readonly label: string; readonly published: string; }> = {
+    'initial-version': { label: 'First version', published: 'has been published' },
+    'new-version': { label: 'New version', published: 'published' }
+};
+
+function describeDoneStatus(progress: PackagePublicationProgress): string {
+    const { version, status, publication } = progress;
     if (status === 'already-published') {
         return `Nothing has changed, published version ${version} is already up-to-date`;
     }
-    if (publication.type === 'staged') {
-        if (status === 'initial-version') {
-            return `First version ${version} staged (${publication.stageIdentifier})`;
-        }
-        return `New version ${version} staged (${publication.stageIdentifier})`;
-    }
-    if (status === 'initial-version') {
-        return `First version ${version} has been published`;
-    }
-    return `New version ${version} published`;
+    const { label, published } = versionMessages[status];
+    const outcome = publication.type === 'staged' ? `staged (${publication.stageIdentifier})` : published;
+    return `${label} ${version} ${outcome}`;
 }
+
+export type PublicationSpinner = Pick<TerminalSpinnerRenderer, 'add' | 'stop' | 'updateMessage'>;
 
 export function registerProgressListeners(
     progressBroadcaster: ProgressBroadcastConsumer,
-    spinnerRenderer: TerminalSpinnerRenderer
+    spinnerRenderer: PublicationSpinner
 ): void {
     progressBroadcaster.on('scheduled', function (payload) {
         spinnerRenderer.add(payload.packageName, payload.packageName, 'Scheduled …');
@@ -38,7 +39,7 @@ export function registerProgressListeners(
         spinnerRenderer.stop(
             payload.packageName,
             'success',
-            describeDoneStatus(payload.status, payload.version, payload.publication)
+            describeDoneStatus(payload)
         );
     });
 

@@ -1,15 +1,17 @@
 import assert from 'node:assert';
 import path from 'node:path';
 import { suite, test } from 'mocha';
-import { resolveAndLinkAll } from '../../source/packages/packtory/packtory.entry-point.ts';
+import { resolveAndLinkAll, type ResolvedPackage } from '../../source/packages/packtory/packtory.entry-point.ts';
 import { assertValidDeadCodeEliminationOutput } from '../../source/test-libraries/dead-code-elimination-invariant-assertions.ts';
 import { runNodeProbe } from '../../source/test-libraries/run-node-probe.ts';
 import { assertDefined } from '../../source/test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../../source/test-libraries/typescript-project.ts';
-import type { AnalyzedBundle } from '../../source/dead-code-eliminator/analyzed-bundle.ts';
 import { observeEmittedPackageExports } from './emitted-package-probe.ts';
 
-async function resolveFixtureBundle(fixturePath: string, entryPath: string): Promise<AnalyzedBundle> {
+async function resolveFixtureBundle(
+    fixturePath: string,
+    entryPath: string
+): Promise<ResolvedPackage['analyzedBundle']> {
     const outcome = await resolveAndLinkAll({
         commonPackageSettings: {
             sourcesFolder: path.join(fixturePath, 'source'),

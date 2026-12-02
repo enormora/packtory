@@ -1,12 +1,11 @@
 import type { PackageConfiguration, PacktoryConfigurationWithoutRegistry } from '../../configuration/configuration.ts';
-import type { AdditionalPackageManifestAttributes, MainPackageManifest } from '../../configuration/package-manifest.ts';
+import type { AdditionalPackageManifestAttributes } from '../../configuration/package-manifest.ts';
 import {
     resolveDeadCodeEliminationSettings,
     type DeadCodeEliminationSettings
 } from '../../configuration/dead-code-elimination-settings.ts';
 import type { ResourceResolveOptions } from '../../resource-resolver/resource-resolve-options.ts';
 import { normalizeAdditionalFile } from '../normalize-paths.ts';
-import { getRequiredValue } from './required-value-helpers.ts';
 
 export type PublishSettings = NonNullable<PackageConfiguration['publishSettings']>;
 
@@ -14,36 +13,6 @@ type AdditionalFileDescription = Extract<
     ResourceResolveOptions['additionalFiles'][number],
     { readonly inputFilePath: string; readonly targetFilePath: string; }
 >;
-
-export function resolveSourcesFolder(
-    packageConfiguration: PackageConfiguration,
-    packtoryConfiguration: PacktoryConfigurationWithoutRegistry
-): string {
-    return getRequiredValue(
-        packageConfiguration.sourcesFolder ?? packtoryConfiguration.commonPackageSettings?.sourcesFolder,
-        `Config for package "${packageConfiguration.name}" is missing the sources folder`
-    );
-}
-
-export function resolveMainPackageManifest(
-    packageConfiguration: PackageConfiguration,
-    packtoryConfiguration: PacktoryConfigurationWithoutRegistry
-): MainPackageManifest {
-    return getRequiredValue(
-        packageConfiguration.mainPackageManifest ?? packtoryConfiguration.commonPackageSettings?.mainPackageManifest,
-        `Config for package "${packageConfiguration.name}" is missing the main package.json settings`
-    );
-}
-
-export function resolvePublishSettings(
-    packageConfiguration: PackageConfiguration,
-    packtoryConfiguration: PacktoryConfigurationWithoutRegistry
-): PublishSettings {
-    return getRequiredValue(
-        packageConfiguration.publishSettings ?? packtoryConfiguration.commonPackageSettings?.publishSettings,
-        `Config for package "${packageConfiguration.name}" is missing publish settings`
-    );
-}
 
 export function resolveAllowMutableSpecifiers(
     packageConfiguration: PackageConfiguration,

@@ -8,12 +8,9 @@ import type {
     PullRequest,
     PullRequestWithLabel
 } from '../../changelog/pull-request-log.ts';
-import type { Packtory, ReleasePlanPackage, ReleasePlanResult } from '../../packtory/packtory.ts';
-import {
-    createReleasePlanOutcome,
-    releasePackage as createReleasePlanPackage
-} from '../../test-libraries/changelog-handler-fixtures.ts';
+import type { Packtory, ReleasePlanPackage, ReleasePlanResult } from '../../packtory/packtory-results.ts';
 import { createFakeFileManager, type FakeFileManager } from '../../test-libraries/fake-file-manager.ts';
+import { createBuildReportFixture } from '../../test-libraries/preview-fixtures.ts';
 import { pullRequestChangedFileFactory } from '../../test-libraries/pull-request-log-fixtures.ts';
 import {
     loadPlannedRelease,
@@ -68,12 +65,27 @@ const validConfiguration = {
     ]
 } as const;
 
-function createReleasePackage(overrides: Partial<ReleasePlanPackage> = {}): ReleasePlanPackage {
-    return createReleasePlanPackage({
+type ChangedPackage = Extract<ReleasePlanPackage, { readonly artifactState: 'changed'; }>;
+
+function createReleasePackage(overrides: Partial<ChangedPackage> = {}): ChangedPackage {
+    return {
+        name: 'package-a',
+        nextVersion: '1.0.1',
+        releaseClassification: 'substantive',
+        currentGitHead: 'new-head',
+        artifactFiles: [ 'index.js' ],
         sourceFiles: [ 'source/package-a/index.ts' ],
+        changelogDependencyNames: [],
+        changelogDependencyUpdates: [],
         changelogSourceFiles: [ 'source/package-a/index.ts' ],
+        artifactState: 'changed',
+        changed: true,
+        previousVersion: '1.0.0',
+        previousGitHead: 'old-head',
+        latestRegistryMetadata: { version: '1.0.0', gitHead: 'old-head', publishedAt: undefined },
+        changedArtifactFiles: [ 'index.js' ],
         ...overrides
-    });
+    };
 }
 
 function createEngine(input: EngineSpecification): PullRequestLogEngine {
@@ -118,7 +130,12 @@ function createPacktory(result: ReleasePlanResult): Packtory {
         inspectPackageTree: unusedPacktoryMethod,
         packAllPackages: unusedPacktoryMethod,
         packPackage: unusedPacktoryMethod,
-        planReleaseAgainstLatestPublished: fake.resolves(createReleasePlanOutcome(result)),
+        planReleaseAgainstLatestPublished: fake.resolves({
+            result,
+            getReport() {
+                return createBuildReportFixture();
+            }
+        }),
         resolveAndLinkAll: unusedPacktoryMethod
     };
 }
@@ -279,7 +296,13 @@ suite('release-preparation', function () {
 
         const result = await prepareReleaseChangelogs(
             dependencies,
-            plannedRelease([ createReleasePackage({ changed: false }) ]),
+            plannedRelease([ {
+                ...createReleasePackage(),
+                artifactState: 'unchanged',
+                changed: false,
+                releaseClassification: 'unchanged',
+                changedArtifactFiles: []
+            } ]),
             false
         );
 

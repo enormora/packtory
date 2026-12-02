@@ -1,11 +1,10 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
-import { Result } from 'true-myth';
 import { createProgressBroadcaster } from '../../progress/progress-broadcaster.ts';
 import {
-    createIteratingScheduler as iteratingScheduler,
-    type IteratingSchedulerCapture
+    captureSchedulerCalls,
+    createIteratingScheduler as iteratingScheduler
 } from '../../test-libraries/iterating-scheduler.ts';
 import {
     stubPackageProcessor,
@@ -13,60 +12,52 @@ import {
 } from '../../test-libraries/orchestrator-stub-fixtures.ts';
 import {
     buildAndPublishResultFixture,
+    configurationWithPackageChangelog,
     publishableConfigurationFixture,
     publishableConfigurationFixtures,
-    resolvedPublishPackageFixture,
+    resolvedPublishScheduleFixture,
     versionedPublishBundleFixture
 } from '../../test-libraries/publish-stage-fixtures.ts';
-import type { BuildAndPublishResult, PackageProcessor } from '../package-processor.ts';
-import { determineVersionAndPublishAll, type PublishStageDependencies } from './publish-stage.ts';
+import type { PreparedBuildResult } from '../package-publication.ts';
+import { createScheduler } from '../scheduler.ts';
+import { determineVersionAndPublishAll } from './publish-stage.ts';
 
+type PackageProcessor = typeof stubPackageProcessor;
 type ProcessorScenario = {
-    readonly bundle: BuildAndPublishResult['bundle'];
-    readonly prepared: BuildAndPublishResult;
+    readonly bundle: PreparedBuildResult['bundle'];
+    readonly prepared: PreparedBuildResult;
     readonly processor: PackageProcessor;
     readonly publishPreparedPackage: ReturnType<typeof fake.resolves>;
 };
-type PublishStageScheduler = PublishStageDependencies['scheduler'];
-type MissingPreparedSchedulerConfiguration = Parameters<
-    PublishStageScheduler['runForEachScheduledPackage']
->[0]['configuration'];
-type MissingPreparedSchedulerContext = {
-    readonly packageName: string;
-    readonly existing: readonly unknown[];
-    readonly configuration: MissingPreparedSchedulerConfiguration;
-};
-type MissingPreparedSchedulerInput = {
-    readonly configuration: MissingPreparedSchedulerConfiguration;
-    readonly createOptions: (context: MissingPreparedSchedulerContext) => unknown;
-    readonly execute: (options: unknown) => Promise<unknown>;
-};
 
-function createSuccessfulPreflightProcessor(): ProcessorScenario {
+function createSuccessfulPreflightProcessor(): ProcessorScenario & {
+    readonly tryBuildAndPublish: ReturnType<typeof fake.resolves>;
+} {
     const bundle = versionedPublishBundleFixture('package-a', '2.0.0');
     const prepared = buildAndPublishResultFixture(bundle);
-    const publishPreparedPackage = fake.resolves(prepared);
+    const tryBuildAndPublish = fake.resolves(prepared);
+    const publishPreparedPackage = fake.resolves({ ...prepared, publication: { type: 'published' } });
     return {
         bundle,
         prepared,
         processor: {
             ...stubPackageProcessor,
-            async tryBuildAndPublish() {
-                return prepared;
-            },
+            tryBuildAndPublish,
             publishPreparedPackage
         },
-        publishPreparedPackage
+        publishPreparedPackage,
+        tryBuildAndPublish
     };
 }
 
 function createFailingPreflightProcessor(): ProcessorScenario {
     const bundle = versionedPublishBundleFixture('package-a', '2.0.0');
     let preflightAttempt = 0;
-    const publishPreparedPackage = fake.resolves(buildAndPublishResultFixture(bundle));
+    const prepared = buildAndPublishResultFixture(bundle);
+    const publishPreparedPackage = fake.resolves({ ...prepared, publication: { type: 'published' } });
     return {
         bundle,
-        prepared: buildAndPublishResultFixture(bundle),
+        prepared,
         processor: {
             ...stubPackageProcessor,
             async tryBuildAndPublish() {
@@ -82,36 +73,44 @@ function createFailingPreflightProcessor(): ProcessorScenario {
     };
 }
 
-function toError(error: unknown): Error {
-    if (error instanceof Error) {
-        return error;
-    }
-    return new Error('Unknown error');
-}
-
-function createMissingPreparedScheduler(): PublishStageScheduler {
-    let callCount = 0;
-    const scheduler = {
-        async runForEachScheduledPackage(input: MissingPreparedSchedulerInput) {
-            callCount += 1;
-            const packageName = callCount === 1 ? 'package-a' : 'package-b';
-            const options = input.createOptions({ packageName, existing: [], configuration: input.configuration });
-            try {
-                const result = await input.execute(options);
-                return Result.ok([ result ]);
-            } catch (error: unknown) {
-                return Result.err({ skipped: [], succeeded: [], failures: [ toError(error) ] });
-            }
-        }
-    };
-    return scheduler as unknown as PublishStageScheduler;
-}
-
 suite('publish-stage preflight', function () {
+    test('publishes every prepared package from the same dependency generation', async function () {
+        const broadcaster = createProgressBroadcaster();
+        const configuration = publishableConfigurationFixtures([ 'package-a', 'package-b' ]);
+        const published: string[] = [];
+        const processor: PackageProcessor = {
+            ...stubPackageProcessor,
+            async tryBuildAndPublish(options) {
+                return buildAndPublishResultFixture(versionedPublishBundleFixture(options.buildOptions.name, '2.0.0'));
+            },
+            async publishPreparedPackage(options, prepared) {
+                assert.strictEqual(options.buildOptions.name, prepared.bundle.name);
+                published.push(prepared.bundle.name);
+                return prepared.status === 'already-published'
+                    ? prepared
+                    : { ...prepared, publication: { type: 'published' } };
+            }
+        };
+        const result = await determineVersionAndPublishAll(
+            {
+                packageProcessor: processor,
+                scheduler: createScheduler({ progressBroadcastProvider: broadcaster.provider }),
+                progressBroadcaster: broadcaster,
+                repositoryFolder: '/'
+            },
+            await resolvedPublishScheduleFixture(configuration),
+            { dryRun: false, stage: false }
+        );
+
+        assert.ok(result.isOk);
+        assert.deepStrictEqual(published, [ 'package-a', 'package-b' ]);
+    });
+
     test('determineVersionAndPublishAll publishes prepared results after successful preflight', async function () {
-        const { bundle, prepared, processor, publishPreparedPackage } = createSuccessfulPreflightProcessor();
-        const capture: IteratingSchedulerCapture = { events: [] as unknown[], selected: [] as unknown[] };
-        const configuration = publishableConfigurationFixture('package-a');
+        const { bundle, prepared, processor, publishPreparedPackage, tryBuildAndPublish } =
+            createSuccessfulPreflightProcessor();
+        const capture = captureSchedulerCalls();
+        const configuration = configurationWithPackageChangelog();
 
         const result = await determineVersionAndPublishAll(
             {
@@ -120,18 +119,21 @@ suite('publish-stage preflight', function () {
                 progressBroadcaster: stubProgressBroadcaster,
                 repositoryFolder: '/'
             },
-            configuration,
-            [ resolvedPublishPackageFixture('package-a') ],
+            await resolvedPublishScheduleFixture(configuration),
             { dryRun: false, stage: false }
         );
 
         assert.strictEqual(result.isOk, true);
         assert.strictEqual(publishPreparedPackage.callCount, 1);
         assert.strictEqual(publishPreparedPackage.firstCall.args[1], prepared);
+        assert.strictEqual(publishPreparedPackage.firstCall.args[0], tryBuildAndPublish.firstCall.args[0]);
+        assert.partialDeepStrictEqual(tryBuildAndPublish.firstCall.args[0], {
+            buildOptions: { ignoredAttributionPaths: [ 'source/CHANGELOG.md' ] }
+        });
         assert.partialDeepStrictEqual(capture, {
-            selected: [ bundle, bundle ],
+            selected: [ bundle ],
             events: [
-                { version: '2.0.0', status: 'new-version', publication: { type: 'none' } }
+                { version: '2.0.0', status: 'new-version', publication: { type: 'published' } }
             ],
             emitScheduledEvents: false
         });
@@ -148,8 +150,7 @@ suite('publish-stage preflight', function () {
                 progressBroadcaster: stubProgressBroadcaster,
                 repositoryFolder: '/'
             },
-            configurationWithTwoPackages,
-            [ resolvedPublishPackageFixture('package-a'), resolvedPublishPackageFixture('package-b') ],
+            await resolvedPublishScheduleFixture(configurationWithTwoPackages),
             { dryRun: false, stage: false }
         );
 
@@ -158,7 +159,7 @@ suite('publish-stage preflight', function () {
         }
         assert.strictEqual(publishPreparedPackage.callCount, 0);
         assert.deepStrictEqual(result.error.succeeded, []);
-        assert.strictEqual(result.error.failures[0]?.message, 'target version collision');
+        assert.strictEqual(result.error.failures[0].message, 'target version collision');
     });
 
     test('determineVersionAndPublishAll emits prepared publish failures to subscribers', async function () {
@@ -173,6 +174,7 @@ suite('publish-stage preflight', function () {
             publishPreparedPackage: fake.rejects(new Error('prepared publish failed'))
         };
 
+        const configuration = publishableConfigurationFixture('package-a');
         await determineVersionAndPublishAll(
             {
                 packageProcessor: failingProcessor,
@@ -180,8 +182,7 @@ suite('publish-stage preflight', function () {
                 progressBroadcaster: broadcaster,
                 repositoryFolder: '/'
             },
-            publishableConfigurationFixture('package-a'),
-            [ resolvedPublishPackageFixture('package-a') ],
+            await resolvedPublishScheduleFixture(configuration),
             { dryRun: false, stage: false }
         );
 
@@ -189,30 +190,5 @@ suite('publish-stage preflight', function () {
         assert.deepStrictEqual(failures, [
             { packageName: 'package-a', stage: 'publish', message: 'prepared publish failed' }
         ]);
-    });
-
-    test('determineVersionAndPublishAll fails when a scheduled package has no prepared result', async function () {
-        const { processor } = createSuccessfulPreflightProcessor();
-        const configurationWithTwoPackages = publishableConfigurationFixtures([ 'package-a', 'package-b' ]);
-
-        const result = await determineVersionAndPublishAll(
-            {
-                packageProcessor: processor,
-                scheduler: createMissingPreparedScheduler(),
-                progressBroadcaster: stubProgressBroadcaster,
-                repositoryFolder: '/'
-            },
-            configurationWithTwoPackages,
-            [ resolvedPublishPackageFixture('package-a'), resolvedPublishPackageFixture('package-b') ],
-            { dryRun: false, stage: false }
-        );
-
-        if (!result.isErr) {
-            assert.fail('expected missing prepared failure');
-        }
-        assert.strictEqual(
-            result.error.failures[0]?.message,
-            'Prepared publish for package "package-b" is missing'
-        );
     });
 });

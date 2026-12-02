@@ -1,6 +1,6 @@
 import type { ReleaseAnalysis } from '../packages/packtory/packtory.entry-point.ts';
 import { releaseAnalysisClassification } from '../packtory/packtory-results.ts';
-import type { GitHubReleaseGateDecision } from './release-gate.ts';
+import { releaseGateDecision, type GitHubReleaseGateDecision } from './release-gate.ts';
 
 type OpenGitHubReleaseGateDecision = GitHubReleaseGateDecision & { readonly shouldPublish: true; };
 
@@ -10,13 +10,6 @@ type PacktoryReleasePolicyInput = {
     readonly now: Date;
     readonly releaseAnalysis: ReleaseAnalysis;
 };
-
-type DependencyAgePolicyDecisionReason = keyof {
-    readonly dependency_only_minimum_age_elapsed: true;
-    readonly dependency_only_minimum_age_not_elapsed: true;
-    readonly dependency_only_published_at_unknown: true;
-};
-type PolicyDecisionReason = DependencyAgePolicyDecisionReason | 'release_unchanged';
 
 const millisecondsPerDay = 86_400_000;
 
@@ -54,26 +47,12 @@ function formatMinimumAgeElapsedLog(dependencyOnlyMinimumAgeDays: number): strin
     return `${intro} ${dependencyOnlyMinimumAgeDays} day(s) has elapsed.`;
 }
 
-function createPolicyDecision(
-    shouldPublish: boolean,
-    reason: PolicyDecisionReason,
-    logs: readonly string[],
-    policyLog: string
-): GitHubReleaseGateDecision {
-    return {
-        shouldPublish,
-        reason,
-        logs: [ ...logs, policyLog ]
-    };
-}
-
 export function applyPacktoryReleasePolicy(input: PacktoryReleasePolicyInput): GitHubReleaseGateDecision {
     const logs = [ ...input.baseDecision.logs, ...buildReleaseAnalysisLogs(input.releaseAnalysis) ];
 
     if (input.releaseAnalysis.classification === releaseAnalysisClassification.unchanged) {
-        return createPolicyDecision(
-            false,
-            'release_unchanged',
+        return releaseGateDecision(
+            { shouldPublish: false, reason: 'release_unchanged' },
             logs,
             'Skipping publish: the next Packtory release would be unchanged versus npm latest.'
         );
@@ -87,9 +66,8 @@ export function applyPacktoryReleasePolicy(input: PacktoryReleasePolicyInput): G
     }
 
     if (input.releaseAnalysis.mostRecentPublishedAt === undefined) {
-        return createPolicyDecision(
-            true,
-            'dependency_only_published_at_unknown',
+        return releaseGateDecision(
+            { shouldPublish: true, reason: 'dependency_only_published_at_unknown' },
             logs,
             'Publishing is allowed because this dependency-only release has no publishedAt baseline to delay from.'
         );
@@ -102,17 +80,15 @@ export function applyPacktoryReleasePolicy(input: PacktoryReleasePolicyInput): G
             input.dependencyOnlyMinimumAgeDays
         )
     ) {
-        return createPolicyDecision(
-            false,
-            'dependency_only_minimum_age_not_elapsed',
+        return releaseGateDecision(
+            { shouldPublish: false, reason: 'dependency_only_minimum_age_not_elapsed' },
             logs,
             formatMinimumAgePendingLog(input.dependencyOnlyMinimumAgeDays)
         );
     }
 
-    return createPolicyDecision(
-        true,
-        'dependency_only_minimum_age_elapsed',
+    return releaseGateDecision(
+        { shouldPublish: true, reason: 'dependency_only_minimum_age_elapsed' },
         logs,
         formatMinimumAgeElapsedLog(input.dependencyOnlyMinimumAgeDays)
     );

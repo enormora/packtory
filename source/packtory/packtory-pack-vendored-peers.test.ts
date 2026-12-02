@@ -6,6 +6,7 @@ import {
     baseOptions,
     createDependencies,
     makeResolvedPackage,
+    packBundle,
     validatedConfiguration
 } from '../test-libraries/packtory-pack-test-support.ts';
 import { createRunPackValidated } from './packtory-pack.ts';
@@ -21,13 +22,7 @@ suite('packtory-pack vendored peer dependencies', function () {
         );
         const { dependencies, fakes } = createDependencies({
             materializerSpy,
-            versionedBundle: {
-                name: 'package-a',
-                version: '0.0.0',
-                manifestFile: { content: '{}', isExecutable: false, filePath: 'package.json' },
-                contents: [],
-                peerDependencies: {}
-            },
+            versionedBundle: packBundle({ name: 'package-a', version: '0.0.0' }),
             resolveResult: Result.ok([
                 makeResolvedPackage({
                     externalDependencyNames: [ 'react-dom' ],

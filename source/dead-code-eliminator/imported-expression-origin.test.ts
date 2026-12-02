@@ -142,27 +142,21 @@ suite('imported-expression-origin', function () {
 
         test('originIsTrustedPureImport matches a module-wide trusted import', function () {
             assert.strictEqual(
-                originIsTrustedPureImport(origin, { enabled: true, pureImports: [ { from: 'lib' } ] }),
+                originIsTrustedPureImport(origin, [ { from: 'lib' } ]),
                 true
             );
         });
 
         test('originIsTrustedPureImport matches the imported path head', function () {
             assert.strictEqual(
-                originIsTrustedPureImport(origin, {
-                    enabled: true,
-                    pureImports: [ { from: 'lib', imports: [ 'foo' ] } ]
-                }),
+                originIsTrustedPureImport(origin, [ { from: 'lib', imports: [ 'foo' ] } ]),
                 true
             );
         });
 
         test('originIsTrustedPureImport rejects a different path head', function () {
             assert.strictEqual(
-                originIsTrustedPureImport(origin, {
-                    enabled: true,
-                    pureImports: [ { from: 'lib', imports: [ 'bar' ] } ]
-                }),
+                originIsTrustedPureImport(origin, [ { from: 'lib', imports: [ 'bar' ] } ]),
                 false
             );
         });
@@ -171,7 +165,7 @@ suite('imported-expression-origin', function () {
             assert.strictEqual(
                 originIsTrustedPureImport(
                     { from: 'lib', path: [] },
-                    { enabled: true, pureImports: [ { from: 'lib', imports: [ 'lib' ] } ] }
+                    [ { from: 'lib', imports: [ 'lib' ] } ]
                 ),
                 false
             );
@@ -189,7 +183,7 @@ suite('imported-expression-origin', function () {
                 assert.strictEqual(
                     originIsTrustedPureImport(
                         { from: 'lib', path },
-                        { enabled: true, pureImports: [ { from: 'lib', imports } ] }
+                        [ { from: 'lib', imports } ]
                     ),
                     expected
                 );
@@ -198,7 +192,7 @@ suite('imported-expression-origin', function () {
 
         test('originIsTrustedPureImport rejects a missing origin', function () {
             assert.strictEqual(
-                originIsTrustedPureImport(undefined, { enabled: true, pureImports: [ { from: 'lib' } ] }),
+                originIsTrustedPureImport(undefined, [ { from: 'lib' } ]),
                 false
             );
         });

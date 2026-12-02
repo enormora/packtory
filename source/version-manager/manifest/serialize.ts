@@ -1,4 +1,4 @@
-import type { PackageJson as PackageManifest } from 'type-fest';
+import type { JsonObject } from 'type-fest';
 import { serializeStableJavaScriptObjectNotation } from '../../common/stable-structured-data.ts';
 
 function shouldPreserveArrayOrder(path: readonly string[]): boolean {
@@ -6,6 +6,6 @@ function shouldPreserveArrayOrder(path: readonly string[]): boolean {
     return topLevelKey === 'imports' || topLevelKey === 'exports';
 }
 
-export function serializePackageManifest(data: Readonly<PackageManifest>): string {
+export function serializePackageManifest(data: Readonly<JsonObject>): string {
     return serializeStableJavaScriptObjectNotation(data, { shouldPreserveArrayOrder });
 }

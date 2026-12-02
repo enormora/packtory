@@ -7,7 +7,7 @@ suite('release-output-files', function () {
         assert.deepStrictEqual(
             collectReleaseOutputFiles({
                 workingDirectory: '/repo',
-                configuration: { packages: [ { name: 'package-a' } ] }
+                configuration: { packages: [ { name: 'package-a', sourcesFolder: 'packages' } ] }
             }),
             []
         );
@@ -25,8 +25,10 @@ suite('release-output-files', function () {
                             { kind: 'github-release' }
                         ]
                     },
-                    commonPackageSettings: { sourcesFolder: 'packages' },
-                    packages: [ { name: 'package-a' }, { name: 'package-b', sourcesFolder: 'other/package-b' } ]
+                    packages: [
+                        { name: 'package-a', sourcesFolder: 'packages' },
+                        { name: 'package-b', sourcesFolder: 'other/package-b' }
+                    ]
                 }
             }),
             [ 'CHANGELOG.md', 'packages/documentation/CHANGELOG.md', 'other/package-b/documentation/CHANGELOG.md' ]
@@ -49,7 +51,10 @@ suite('release-output-files', function () {
                             }
                         ]
                     },
-                    packages: [ { name: 'package-a' }, { name: 'package-b' } ]
+                    packages: [
+                        { name: 'package-a', sourcesFolder: 'packages' },
+                        { name: 'package-b', sourcesFolder: 'other/package-b' }
+                    ]
                 }
             }),
             [ 'source/package-a/CHANGELOG.md', 'source/package-b/CHANGELOG.md' ]

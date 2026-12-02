@@ -60,19 +60,4 @@ suite('versioned-bundle-imports', function () {
             );
         }
     });
-
-    test('buildImportsField throws when the matching imports entry is explicitly undefined', function () {
-        try {
-            buildImportsField(
-                { contents: [ codeResource('a.js', "import '#foo';") ] },
-                { type: 'module', imports: { '#foo': undefined } as unknown as Record<string, never> }
-            );
-            assert.fail('Expected buildImportsField() to throw but it did not');
-        } catch (error: unknown) {
-            assert.strictEqual(
-                (error as Error).message,
-                'Found surviving package.json imports specifier "#foo" but matching mainPackageManifest.imports entry "#foo" is undefined'
-            );
-        }
-    });
 });

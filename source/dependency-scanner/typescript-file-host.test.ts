@@ -1,10 +1,10 @@
 import assert from 'node:assert';
 import { suite, test, type AsyncFunc as AsynchronousTestFunction } from 'mocha';
 import { type SinonSpy, fake } from 'sinon';
+import { createInMemoryFileSystemHost } from '../test-libraries/delegating-file-system-host.ts';
 import {
     createFileSystemAdapters,
-    type FileSystemAdapters,
-    type FileSystemAdaptersDependencies
+    type FileSystemAdapters
 } from './typescript-file-host.ts';
 
 type Overrides = {
@@ -17,20 +17,16 @@ type Overrides = {
 };
 
 function fileSystemAdaptersFactory(overrides: Overrides): FileSystemAdapters {
-    const fileSystemHost = {
-        fileExists: fake(),
-        fileExistsSync: fake(),
-        directoryExists: fake(),
-        directoryExistsSync: fake(),
-        readFile: fake(),
-        readFileSync: fake(),
+    const fileSystemHost = createInMemoryFileSystemHost({
+        fileExists: fake.resolves(false),
+        fileExistsSync: fake.returns(false),
+        directoryExists: fake.resolves(false),
+        directoryExistsSync: fake.returns(false),
+        readFile: fake.resolves(''),
+        readFileSync: fake.returns(''),
         ...overrides
-    };
-    const fakeDependencies = {
-        fileSystemHost
-    } as unknown as FileSystemAdaptersDependencies;
-
-    return createFileSystemAdapters(fakeDependencies);
+    });
+    return createFileSystemAdapters({ fileSystemHost });
 }
 
 type WrappedFileHostMethodCallTestCase = {
@@ -259,54 +255,6 @@ suite('typescript-file-host', function () {
         });
     });
 
-    suite('sync validation', function () {
-        test('throws when fileExistsSync is not a function', function () {
-            try {
-                createFileSystemAdapters({
-                    fileSystemHost: {
-                        fileExists: fake(),
-                        fileExistsSync: true,
-                        directoryExists: fake(),
-                        directoryExistsSync: fake(),
-                        readFile: fake(),
-                        readFileSync: fake()
-                    } as unknown as FileSystemAdaptersDependencies['fileSystemHost']
-                });
-                assert.fail('Expected createFileSystemAdapters() to throw but it did not');
-            } catch (error: unknown) {
-                assert.strictEqual((error as Error).message, 'Expected fileExistsSync to be a function');
-            }
-        });
-
-        test('throws when directoryExistsSync does not return a boolean', function () {
-            const fileSystemAdapters = fileSystemAdaptersFactory({
-                directoryExistsSync: fake.returns('invalid')
-            });
-
-            try {
-                // eslint-disable-next-line node/no-sync -- this test intentionally exercises the synchronous ts-morph host contract
-                fileSystemAdapters.fileSystemHostFilteringDeclarationFiles.directoryExistsSync('foo/node_modules/bar');
-                assert.fail('Expected directoryExistsSync() to throw but it did not');
-            } catch (error: unknown) {
-                assert.strictEqual((error as Error).message, 'Expected directoryExistsSync to return a boolean');
-            }
-        });
-
-        test('throws when fileExistsSync does not return a boolean', function () {
-            const fileSystemAdapters = fileSystemAdaptersFactory({
-                fileExistsSync: fake.returns('invalid')
-            });
-
-            try {
-                // eslint-disable-next-line node/no-sync -- this test intentionally exercises the synchronous ts-morph host contract
-                fileSystemAdapters.fileSystemHostFilteringDeclarationFiles.fileExistsSync('foo/bar.txt');
-                assert.fail('Expected fileExistsSync() to throw but it did not');
-            } catch (error: unknown) {
-                assert.strictEqual((error as Error).message, 'Expected fileExistsSync to return a boolean');
-            }
-        });
-    });
-
     suite('unfiltered host', function () {
         test(
             'fileSystemHostWithoutFilter.directoryExists returns the same value from the wrapped fileSystemHost even when a type-roots path is given',
@@ -421,25 +369,6 @@ suite('typescript-file-host', function () {
             assert.deepStrictEqual(fileExistsSync.args, [ [ '/repo/source/foo.js' ] ]);
         });
 
-        test('withVirtualPackageManifest() throws when the wrapped fileExistsSync does not return a boolean', function () {
-            const fileSystemAdapters = fileSystemAdaptersFactory({
-                fileExistsSync: fake.returns('invalid')
-            });
-            const virtualHost = fileSystemAdapters.withVirtualPackageManifest(
-                fileSystemAdapters.fileSystemHostWithoutFilter,
-                '/repo/source',
-                { type: 'module' }
-            );
-
-            try {
-                // eslint-disable-next-line node/no-sync -- ts-morph hosts require sync methods
-                virtualHost.fileExistsSync('/repo/source/foo.js');
-                assert.fail('Expected fileExistsSync() to throw but it did not');
-            } catch (error: unknown) {
-                assert.strictEqual((error as Error).message, 'Expected fileExistsSync to return a boolean');
-            }
-        });
-
         test('withVirtualPackageManifest() returns the serialized mainPackageManifest for reads of the virtual manifest', async function () {
             const readFile = fake.resolves('from-disk');
             const readFileSync = fake.returns('from-disk-sync');
@@ -480,25 +409,6 @@ suite('typescript-file-host', function () {
             assert.strictEqual(virtualHost.readFileSync('/repo/source/foo.js'), 'from-disk-sync');
             assert.deepStrictEqual(readFile.args, [ [ '/repo/source/foo.js', undefined ] ]);
             assert.deepStrictEqual(readFileSync.args, [ [ '/repo/source/foo.js' ] ]);
-        });
-
-        test('withVirtualPackageManifest() throws when the wrapped readFileSync does not return a string', function () {
-            const fileSystemAdapters = fileSystemAdaptersFactory({
-                readFileSync: fake.returns(true)
-            });
-            const virtualHost = fileSystemAdapters.withVirtualPackageManifest(
-                fileSystemAdapters.fileSystemHostWithoutFilter,
-                '/repo/source',
-                { type: 'module' }
-            );
-
-            try {
-                // eslint-disable-next-line node/no-sync -- ts-morph hosts require sync methods
-                virtualHost.readFileSync('/repo/source/foo.js');
-                assert.fail('Expected readFileSync() to throw but it did not');
-            } catch (error: unknown) {
-                assert.strictEqual((error as Error).message, 'Expected readFileSync to return a string');
-            }
         });
     });
 });

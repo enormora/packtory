@@ -1,8 +1,9 @@
 /* eslint-disable import/max-dependencies -- the packtory facade legitimately stitches together validation, resolve+link, publish, release-diff, release-analysis, pack, and report attachment */
 import { Result } from 'true-myth';
-import type { SymbolEliminationInspector, DeadCodeEliminator } from '../dead-code-eliminator/analyzed-bundle.ts';
+import type { SymbolGenerationInspector, DeadCodeEliminator } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { ArtifactsBuilder } from '../artifacts/artifacts-builder.ts';
 import type { CheckRunner } from '../checks/check-runner.ts';
+import type { ConfigurationIssues } from '../configuration/configuration-issues.ts';
 import type { AnalysisInputScope } from '../dependency-scanner/compiler-input-validator.ts';
 import {
     validateConfiguration,
@@ -23,13 +24,22 @@ import { createInspectPackageSideEffectsValidated } from './packtory-package-sid
 import { createInspectPackageTreeValidated } from './packtory-package-tree.ts';
 import { createPlanReleaseAgainstLatestPublishedValidated } from './packtory-release-plan.ts';
 import { createRunPackAllValidated, createRunPackValidated } from './packtory-pack.ts';
-import { attachAggregator, emitEffectiveConfigurationPerPackage, maybeAttachAggregator } from './report-attachment.ts';
-import { createResolveAndLinkAllValidated } from './packtory-resolve.ts';
+import {
+    attachAggregator,
+    emitEffectiveConfigurationPerPackage,
+    maybeAttachAggregator,
+    type RequiredReportAttachment
+} from './report-attachment.ts';
+import {
+    createFlatPackageResolver,
+    createResolveAndLinkAllValidated,
+    resolvePublicPackages
+} from './packtory-resolve.ts';
 import { createRunBuildAndPublishValidated } from './packtory-publish.ts';
+import { configurationError } from './operation-failures.ts';
 import {
     createReleaseAnalysisOutcome,
     createPackAllOutcome,
-    configurationError,
     createPackOutcome,
     createPackageDependencyInspectionOutcome,
     createPackageFileInspectionOutcome,
@@ -39,91 +49,28 @@ import {
     createPublishAllOutcome,
     createReleaseDiffAllOutcome,
     createResolveAndLinkAllOutcome,
-    type BuildAndPublishAllOptions as BuildAndPublishAllOptionsBase,
-    type BuildReport as BuildReportBase,
-    type PackageReleaseAnalysis as PackageReleaseAnalysisBase,
-    type PackageReleaseAnalysisClassification as PackageReleaseAnalysisClassificationBase,
-    type PackageDependencyInspection as PackageDependencyInspectionBase,
-    type PackageDependencyInspectionOutcome as PackageDependencyInspectionOutcomeBase,
-    type PackageDependencyInspectionResult as PackageDependencyInspectionResultBase,
-    type PackageFileInspection as PackageFileInspectionBase,
-    type PackageSymbolInspection as PackageSymbolInspectionBase,
-    type PackageSymbolInspectionOutcome as PackageSymbolInspectionOutcomeBase,
-    type PackageSymbolInspectionResult as PackageSymbolInspectionResultBase,
-    type PackageFileInspectionOutcome as PackageFileInspectionOutcomeBase,
-    type PackageFileInspectionResult as PackageFileInspectionResultBase,
-    type PackageSideEffectsInspection as PackageSideEffectsInspectionBase,
-    type PackageSideEffectsInspectionOutcome as PackageSideEffectsInspectionOutcomeBase,
-    type PackageSideEffectsInspectionResult as PackageSideEffectsInspectionResultBase,
-    type PackageTree,
+    type BuildAndPublishAllOptions,
+    type PackageDependencyInspectionOutcome,
+    type PackageSideEffectsInspectionOutcome,
     type PackageTreeOutcome,
-    type PackAllOutcome as PackAllOutcomeBase,
-    type PackAllPublicOptions as PackAllPublicOptionsBase,
-    type PackAllResult as PackAllResultBase,
-    type PackOutcome as PackOutcomeBase,
-    type PackPublicOptions as PackPublicOptionsBase,
-    type PackResult as PackResultBase,
+    type PackAllOutcome,
+    type PackAllPublicOptions,
+    type PackOutcome,
+    type PackPublicOptions,
     type Packtory as PacktoryBase,
     type ProgressBroadcaster,
-    type PublishAllOutcome as PublishAllOutcomeBase,
-    type PublishAllResult as PublishAllResultBase,
-    type ReleaseAnalysis as ReleaseAnalysisBase,
-    type ReleaseAnalysisOutcome as ReleaseAnalysisOutcomeBase,
-    type ReleaseAnalysisResult as ReleaseAnalysisResultBase,
-    type ReleaseDiffAllOutcome as ReleaseDiffAllOutcomeBase,
-    type ReleaseDiffAllResult as ReleaseDiffAllResultBase,
-    type ReleasePlan as ReleasePlanBase,
-    type ReleasePlanOutcome as ReleasePlanOutcomeBase,
-    type ReleasePlanPackage as ReleasePlanPackageBase,
-    type ReleasePlanRegistryMetadata as ReleasePlanRegistryMetadataBase,
-    type ReleasePlanResult as ReleasePlanResultBase,
-    type ResolveAndLinkFailure as ResolveAndLinkFailureBase,
-    type ResolveAndLinkAllOptions as ResolveAndLinkAllOptionsBase,
-    type ResolveAndLinkAllOutcome as ResolveAndLinkAllOutcomeBase,
-    type ResolveAndLinkAllResult as ResolveAndLinkAllResultBase
+    type PublishAllOutcome,
+    type PublishAllResult,
+    type ReleaseAnalysisOutcome,
+    type ReleaseDiffAllOutcome,
+    type ReleasePlanOutcome,
+    type ResolveAndLinkAllOptions,
+    type ResolveAndLinkAllOutcome
 } from './packtory-results.ts';
 import type { PackageProcessor } from './package-processor.ts';
 import type { Scheduler as PacktoryScheduler } from './scheduler.ts';
 import type { VersionSourceResolver } from './map-configuration.ts';
 
-export type BuildAndPublishAllOptions = BuildAndPublishAllOptionsBase;
-export type ResolveAndLinkAllOptions = ResolveAndLinkAllOptionsBase;
-export type BuildReport = BuildReportBase;
-export type PublishAllOutcome = PublishAllOutcomeBase;
-export type ResolveAndLinkAllOutcome = ResolveAndLinkAllOutcomeBase;
-export type ReleaseDiffAllOutcome = ReleaseDiffAllOutcomeBase;
-export type ReleaseAnalysisOutcome = ReleaseAnalysisOutcomeBase;
-export type ReleasePlanOutcome = ReleasePlanOutcomeBase;
-export type PackAllOutcome = PackAllOutcomeBase;
-export type PackAllResult = PackAllResultBase;
-export type PackAllPublicOptions = PackAllPublicOptionsBase;
-export type PackOutcome = PackOutcomeBase;
-export type PackResult = PackResultBase;
-export type PackPublicOptions = PackPublicOptionsBase;
-export type PublishAllResult = PublishAllResultBase;
-export type ResolveAndLinkAllResult = ResolveAndLinkAllResultBase;
-export type ReleaseDiffAllResult = ReleaseDiffAllResultBase;
-export type ReleaseAnalysisResult = ReleaseAnalysisResultBase;
-export type ReleasePlanResult = ReleasePlanResultBase;
-export type ReleaseAnalysis = ReleaseAnalysisBase;
-export type ReleasePlan = ReleasePlanBase;
-export type ReleasePlanPackage = ReleasePlanPackageBase;
-export type ReleasePlanRegistryMetadata = ReleasePlanRegistryMetadataBase;
-export type PackageReleaseAnalysis = PackageReleaseAnalysisBase;
-export type PackageReleaseAnalysisClassification = PackageReleaseAnalysisClassificationBase;
-export type PackageDependencyInspection = PackageDependencyInspectionBase;
-export type PackageDependencyInspectionOutcome = PackageDependencyInspectionOutcomeBase;
-export type PackageDependencyInspectionResult = PackageDependencyInspectionResultBase;
-export type PackageFileInspection = PackageFileInspectionBase;
-export type PackageSymbolInspection = PackageSymbolInspectionBase;
-export type PackageSymbolInspectionOutcome = PackageSymbolInspectionOutcomeBase;
-export type PackageSymbolInspectionResult = PackageSymbolInspectionResultBase;
-export type PackageFileInspectionOutcome = PackageFileInspectionOutcomeBase;
-export type PackageFileInspectionResult = PackageFileInspectionResultBase;
-export type PackageSideEffectsInspection = PackageSideEffectsInspectionBase;
-export type PackageSideEffectsInspectionOutcome = PackageSideEffectsInspectionOutcomeBase;
-export type PackageSideEffectsInspectionResult = PackageSideEffectsInspectionResultBase;
-export type ResolveAndLinkFailure = ResolveAndLinkFailureBase;
 export type Packtory = PacktoryBase;
 
 export type PacktoryDependencies = {
@@ -131,7 +78,7 @@ export type PacktoryDependencies = {
     readonly packageProcessor: PackageProcessor;
     readonly scheduler: PacktoryScheduler;
     readonly deadCodeEliminator: DeadCodeEliminator;
-    readonly inspectSymbols: SymbolEliminationInspector;
+    readonly inspectSymbols: SymbolGenerationInspector;
     readonly progressBroadcaster: ProgressBroadcaster;
     readonly artifactsBuilder: Pick<ArtifactsBuilder, 'collectContents'>;
     readonly fileManager: Pick<FileManager, 'checkDirectory' | 'checkReadability' | 'readFile'>;
@@ -191,15 +138,15 @@ type InspectPackageTreeInput = {
     readonly configuration: unknown;
     readonly inspectPackageTreeValidated: ReturnType<typeof createInspectPackageTreeValidated>;
     readonly packageName: string;
-    readonly reporting: Reporting<BuildReport>;
-    readonly resolveAndLinkAllValidated: ReturnType<typeof createResolveAndLinkAllValidated>;
+    readonly reporting: RequiredReportAttachment;
+    readonly resolveAndLinkAllValidated: ReturnType<typeof createFlatPackageResolver>;
 };
 
 type PackAllPackagesInput = {
     readonly configuration: unknown;
     readonly options: PackAllPublicOptions;
     readonly runPackAllValidated: ReturnType<typeof createRunPackAllValidated>;
-    readonly resolveAndLinkAllValidated: ReturnType<typeof createResolveAndLinkAllValidated>;
+    readonly resolveAndLinkAllValidated: ReturnType<typeof createFlatPackageResolver>;
 };
 
 type InspectPackageDependenciesInput = {
@@ -213,17 +160,6 @@ type InspectPackageSideEffectsInput = {
     readonly inspectPackageSideEffectsValidated: ReturnType<typeof createInspectPackageSideEffectsValidated>;
     readonly packageName: string;
 };
-
-function selectPackageTreeEntries(report: BuildReport, packageName: string): PackageTree['entries'] {
-    const packageReport = report.packages[packageName];
-    if (packageReport === undefined) {
-        throw new Error(`Package tree report for "${packageName}" is missing`);
-    }
-    if (packageReport.outputs === undefined) {
-        throw new Error(`Package tree outputs for "${packageName}" are missing`);
-    }
-    return packageReport.outputs.tarball.entries;
-}
 
 const missingPublishAuthenticationIssue =
     'registrySettings.authentication must be configured to publish; run with dryRun=true to skip the registry write.';
@@ -241,9 +177,9 @@ function ensureAuthenticationConfiguredForRealPublish(
 type ReportedOperationArguments<TValidated, TResult, TReport, TOutcome> = {
     readonly configuration: unknown;
     readonly attachReporting: () => Reporting<TReport>;
-    readonly validate: (configuration: unknown) => Result<TValidated, readonly string[]>;
+    readonly validate: (configuration: unknown) => Result<TValidated, ConfigurationIssues>;
     readonly runValidated: (validated: TValidated) => Promise<TResult>;
-    readonly createValidationErrorResult: (issues: readonly string[]) => TResult;
+    readonly createValidationErrorResult: (issues: ConfigurationIssues) => TResult;
     readonly createOutcome: (result: TResult, getReport: () => TReport) => TOutcome;
 };
 
@@ -277,14 +213,11 @@ async function inspectPackageTreeWithReport(input: InspectPackageTreeInput): Pro
     const result = await input.inspectPackageTreeValidated(
         validation.value,
         input.packageName,
-        input.resolveAndLinkAllValidated,
-        function selectTreeEntries(selectedPackageName) {
-            const report = input.reporting.getReport();
-            const entries = selectPackageTreeEntries(report, selectedPackageName);
-            return Result.ok({ packageName: selectedPackageName, entries });
-        }
+        input.resolveAndLinkAllValidated
     );
-    return createPackageTreeOutcome(result);
+    return createPackageTreeOutcome(result.map(function (tree) {
+        return { ...tree, entries: input.reporting.decoratePackageArtifacts(tree.packageName, tree.entries) };
+    }));
 }
 
 async function packAllPackagesWithValidation(input: PackAllPackagesInput): Promise<PackAllOutcome> {
@@ -338,6 +271,7 @@ export function createPacktory(dependencies: PacktoryDependencies): Packtory {
         inspectPackageSideEffectsValidated,
         inspectPackageTreeValidated
     } = createValidatedRunners(dependencies);
+    const resolveFlatPackages = createFlatPackageResolver(resolveAndLinkAllValidated);
 
     async function resolveAndLinkAllPublic(
         configuration: unknown,
@@ -349,20 +283,14 @@ export function createPacktory(dependencies: PacktoryDependencies): Packtory {
                 return maybeAttachAggregator(dependencies.progressBroadcaster, options?.collectReport);
             },
             validate: validateConfigurationWithoutRegistry,
-            runValidated: resolveAndLinkAllValidated,
+            async runValidated(validated) {
+                return resolvePublicPackages(resolveAndLinkAllValidated, validated);
+            },
             createValidationErrorResult(issues) {
                 return Result.err(configurationError(issues));
             },
             createOutcome: createResolveAndLinkAllOutcome
         });
-    }
-
-    async function runBuildAndPublish(
-        validated: ValidConfigurationResult,
-        options: BuildAndPublishAllOptions
-    ): Promise<PublishAllResult> {
-        emitEffectiveConfigurationPerPackage(dependencies.progressBroadcaster, validated.packtoryConfiguration);
-        return runBuildAndPublishValidated(validated, options, resolveAndLinkAllValidated);
     }
 
     async function buildAndPublishAllPublic(
@@ -380,7 +308,11 @@ export function createPacktory(dependencies: PacktoryDependencies): Packtory {
                 if (guarded.isErr) {
                     return guarded.error;
                 }
-                return runBuildAndPublish(guarded.value, options);
+                emitEffectiveConfigurationPerPackage(
+                    dependencies.progressBroadcaster,
+                    guarded.value.packtoryConfiguration
+                );
+                return runBuildAndPublishValidated(guarded.value, options, resolveAndLinkAllValidated);
             },
             createValidationErrorResult(issues) {
                 return Result.err(configurationError(issues));
@@ -395,7 +327,7 @@ export function createPacktory(dependencies: PacktoryDependencies): Packtory {
             return createPackOutcome(Result.err(configurationError(validation.error)));
         }
 
-        const result = await runPackValidated(validation.value, options, resolveAndLinkAllValidated);
+        const result = await runPackValidated(validation.value, options, resolveFlatPackages);
         return createPackOutcome(result);
     }
 
@@ -407,7 +339,7 @@ export function createPacktory(dependencies: PacktoryDependencies): Packtory {
                 inspectPackageTreeValidated,
                 packageName,
                 reporting,
-                resolveAndLinkAllValidated
+                resolveAndLinkAllValidated: resolveFlatPackages
             });
         });
     }
@@ -506,7 +438,7 @@ export function createPacktory(dependencies: PacktoryDependencies): Packtory {
                 configuration,
                 options,
                 runPackAllValidated,
-                resolveAndLinkAllValidated
+                resolveAndLinkAllValidated: resolveFlatPackages
             });
         },
         inspectPackageTree: inspectPackageTreePublic

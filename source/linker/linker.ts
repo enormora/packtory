@@ -1,5 +1,5 @@
 import { rootFiles } from '../common/package-root.ts';
-import type { ResolvedBundle } from '../resource-resolver/resolved-bundle.ts';
+import type { ResolvedBundle, RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
 import { declarationCompanionCandidates } from '../common/declaration-companion-paths.ts';
 import { substituteDependencies } from './substitute-bundles.ts';
 import type { BundleSubstitutionSource, LinkedBundle } from './linked-bundle.ts';
@@ -15,7 +15,7 @@ export type BundleLinker = {
     linkBundle: (options: LinkBundleOptions) => Promise<LinkedBundle>;
 };
 
-function flattenRoots(roots: ResolvedBundle['roots']): string[] {
+function flattenRoots(roots: Readonly<Record<string, RootFileDescription>>): string[] {
     return Object.values(roots).flatMap(function (root) {
         return rootFiles(root).map(function (file) {
             return file.inputFilePath;
@@ -48,30 +48,20 @@ export function createBundleLinker(): BundleLinker {
             const resourceGraph = createGraphFromResolvedBundle(bundle);
             const substitutedGraph = substituteDependencies(resourceGraph, bundleDependencies, bundlePeerDependencies);
 
-            const rootFilePaths = flattenRoots(bundle.roots);
-            const retained = substitutedGraph.flatten(rootFilePaths);
-            const retainedInputFilePaths = new Set(
-                retained.contents.map(function (content) {
-                    return content.fileDescription.inputFilePath;
-                })
-            );
-            const substitutedInputFilePaths = new Set(
-                Array.from(retained.substitutedInputFilePathsByPackageName.values()).flatMap(function (inputFilePaths) {
-                    return Array.from(inputFilePaths);
-                })
-            );
-            const companionRoots = declarationCompanionRoots(
-                bundle.contents,
-                retainedInputFilePaths,
-                substitutedInputFilePaths
-            );
-
+            const rootFilePaths = flattenRoots(bundle.rootLayout.roots);
+            const linked = substitutedGraph.flatten(rootFilePaths, function (retained) {
+                const substitutedInputFilePaths = new Set(
+                    retained.substitutedInputFilePathsByPackageName.values().flatMap(function (inputFilePaths) {
+                        return inputFilePaths;
+                    })
+                );
+                return declarationCompanionRoots(bundle.contents, retained.inputFilePaths, substitutedInputFilePaths);
+            });
             return {
-                ...substitutedGraph.flatten([ ...rootFilePaths, ...companionRoots ]),
+                ...linked,
                 name: bundle.name,
                 exportPackageManifest: bundle.exportPackageManifest,
-                roots: bundle.roots,
-                surface: bundle.surface
+                rootLayout: bundle.rootLayout
             };
         }
     };

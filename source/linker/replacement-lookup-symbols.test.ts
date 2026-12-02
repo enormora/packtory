@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite as describe, test as it } from 'mocha';
+import type { RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
 import { explicitPackageSurface } from '../package-surface/surface.ts';
 import {
     analyzedBundleResource as bundleResourceFixture,
@@ -11,7 +12,7 @@ import { type ImportPathReplacementRequest, createPathReplacementLookup } from '
 function rootFile(
     inputFilePath: string,
     targetFilePath: string
-): NonNullable<BundleSubstitutionSource['roots'][string]['javaScript']> {
+): NonNullable<RootFileDescription['javaScript']> {
     return {
         content: '',
         isExecutable: false,
@@ -20,7 +21,7 @@ function rootFile(
     };
 }
 
-function entryRoot(): BundleSubstitutionSource['roots'][string] {
+function entryRoot(): RootFileDescription {
     return {
         javaScript: rootFile('/b/entry.js', 'entry.js'),
         declarationFile: rootFile('/b/entry.d.ts', 'entry.d.ts')

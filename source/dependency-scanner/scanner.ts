@@ -1,10 +1,16 @@
 import { Maybe } from 'true-myth/maybe';
 import type { MainPackageManifest } from '../configuration/package-manifest.ts';
 import { isCodeFile } from '../common/code-files.ts';
-import { createDependencyGraph, type DependencyGraph, type DependencyGraphNodeData } from './dependency-graph.ts';
-import type { DependencySpecifierReference } from './external-dependencies.ts';
+import type { LocalModuleReference } from './artifact-module-reference.ts';
+import {
+    createDependencyGraph,
+    type DependencyEndpoint,
+    type DependencyGraph,
+    type DependencyReferencePath,
+    type ScannedDependencyNodeData
+} from './dependency-graph.ts';
 import type { SourceMapFileLocator } from './source-map-file-locator.ts';
-import { moduleReferenceKind, type ModuleReference } from './source-file-references.ts';
+import { moduleReferenceKind } from './source-file-references.ts';
 import type { TypescriptProject, TypescriptProjectAnalyzer } from './typescript-project-analyzer.ts';
 
 type ScanOptions = {
@@ -28,29 +34,28 @@ export type DependencyScannerDependencies = {
     };
 };
 
+type ScanEntries<TEntry extends string = string> = readonly [TEntry, ...(readonly TEntry[])];
+type ScannedEntries<TEntry extends string> = Readonly<Pick<DependencyGraph<TEntry>, 'flatten'>>;
+
 export type DependencyScanner = {
-    scan: (entryPointFile: string, folder: string, options: ScanOptionsInput) => Promise<DependencyGraph>;
-    scanEntries: (
-        entryPointFiles: readonly string[],
+    scan: <TEntry extends string>(
+        entryPointFile: TEntry,
         folder: string,
-        options: ScanOptionsInput
-    ) => Promise<DependencyGraph>;
+        options: ScanOptionsInput,
+        referencePathFor: DependencyReferencePath
+    ) => Promise<ScannedEntries<TEntry>>;
+    scanEntries: <TEntry extends string>(
+        entryPointFiles: ScanEntries<TEntry>,
+        folder: string,
+        options: ScanOptionsInput,
+        referencePathFor: DependencyReferencePath
+    ) => Promise<ScannedEntries<TEntry>>;
 };
 
-type ScannableLocalReferenceKinds = {
-    readonly generatedManifest: typeof moduleReferenceKind.generatedManifest;
-    readonly localAsset: typeof moduleReferenceKind.localAsset;
-    readonly localCode: typeof moduleReferenceKind.localCode;
-};
-
-type ScannableLocalReferenceKind = ScannableLocalReferenceKinds[keyof ScannableLocalReferenceKinds];
-
-type ScannableLocalReference = Extract<ModuleReference, { readonly kind: ScannableLocalReferenceKind; }>;
-
-type ReferenceLists = {
-    readonly localReferences: readonly ScannableLocalReference[];
-    readonly externalDependencies: readonly (DependencySpecifierReference & { readonly name: string; })[];
-};
+type ScannableAssetReference = Exclude<
+    LocalModuleReference,
+    { readonly kind: typeof moduleReferenceKind.localCode; }
+>;
 
 type ScanContext = {
     readonly folder: string;
@@ -59,58 +64,13 @@ type ScanContext = {
     readonly project: TypescriptProject;
 };
 
-type DependencyNodeDataInput = {
-    readonly externalDependencies: readonly (DependencySpecifierReference & { readonly name: string; })[];
-    readonly moduleReferences: readonly ModuleReference[];
-    readonly options: Required<ScanOptions>;
-    readonly project: TypescriptProject | undefined;
-    readonly inputFilePath: string;
-    readonly sourcesFolder: string;
-};
-
-function collectReferenceLists(references: readonly ModuleReference[]): ReferenceLists {
-    const localReferences: ScannableLocalReference[] = [];
-    const externalDependencies: (DependencySpecifierReference & { readonly name: string; })[] = [];
-
-    for (const reference of references) {
-        if (reference.kind === moduleReferenceKind.externalPackage) {
-            externalDependencies.push({
-                name: reference.packageName,
-                sourceSpecifier: reference.sourceSpecifier,
-                emittedSpecifier: reference.emittedSpecifier
-            });
-        } else {
-            localReferences.push(reference);
-        }
+function addAssetDependency(graph: DependencyGraph, reference: ScannableAssetReference): DependencyEndpoint {
+    if (reference.kind === moduleReferenceKind.generatedManifest) {
+        return graph.addGeneratedManifest(reference.filePath);
     }
-
-    return {
-        localReferences,
-        externalDependencies
-    };
-}
-
-function getReferencedModules(
-    project: TypescriptProject,
-    reference: ScannableLocalReference
-): readonly ModuleReference[] {
-    return reference.kind === moduleReferenceKind.localCode ? project.getReferencedModules(reference.filePath) : [];
-}
-
-function getNodeProject(
-    project: TypescriptProject,
-    reference: ScannableLocalReference
-): TypescriptProject | undefined {
-    return reference.kind === moduleReferenceKind.localCode ? project : undefined;
-}
-
-function toDependencyNode(
-    reference: ScannableLocalReference,
-    nodeData: DependencyGraphNodeData
-): DependencyGraphNodeData {
-    return reference.kind === moduleReferenceKind.generatedManifest
-        ? { ...nodeData, isGeneratedManifest: true }
-        : nodeData;
+    return graph.addDependency(reference.filePath, {
+        sourceMapFilePath: Maybe.nothing<string>()
+    });
 }
 
 export function createDependencyScanner(
@@ -118,51 +78,46 @@ export function createDependencyScanner(
 ): DependencyScanner {
     const { sourceMapFileLocator, typescriptProjectAnalyzer } = dependencyScannerDependencies;
 
-    async function getDependencyNodeData(input: DependencyNodeDataInput): Promise<DependencyGraphNodeData> {
-        const sourceMapFilePath = input.options.includeSourceMapFiles && isCodeFile(input.inputFilePath)
-            ? await sourceMapFileLocator.locate(input.inputFilePath, input.sourcesFolder)
+    async function getDependencyNodeData(
+        context: ScanContext,
+        inputFilePath: string
+    ): Promise<ScannedDependencyNodeData> {
+        const sourceMapFilePath = context.options.includeSourceMapFiles && isCodeFile(inputFilePath)
+            ? await sourceMapFileLocator.locate(inputFilePath, context.folder)
             : Maybe.nothing<string>();
-
-        return {
-            sourceMapFilePath,
-            externalDependencies: input.externalDependencies,
-            moduleReferences: input.moduleReferences,
-            project: input.project
-        };
+        return { sourceMapFilePath, project: context.project };
     }
 
     async function scanDependenciesOfReference(
         context: ScanContext,
-        reference: ScannableLocalReference
-    ): Promise<void> {
-        const inputFilePath = reference.filePath;
-        const referencedModules = getReferencedModules(context.project, reference);
-        const { localReferences, externalDependencies } = collectReferenceLists(referencedModules);
-        const nodeData = await getDependencyNodeData({
-            externalDependencies,
-            moduleReferences: referencedModules,
-            options: context.options,
-            project: getNodeProject(context.project, reference),
-            inputFilePath,
-            sourcesFolder: context.folder
-        });
-        context.graph.addDependency(inputFilePath, toDependencyNode(reference, nodeData));
-        for (const localReference of localReferences) {
-            if (!context.graph.isKnown(localReference.filePath)) {
-                await scanDependenciesOfReference(context, localReference);
-            }
-            if (!context.graph.hasConnection(inputFilePath, localReference.filePath)) {
-                context.graph.connect(inputFilePath, localReference.filePath);
+        reference: LocalModuleReference
+    ): Promise<DependencyEndpoint> {
+        if (reference.kind !== moduleReferenceKind.localCode) {
+            return addAssetDependency(context.graph, reference);
+        }
+        const references = context.project.getReferencedModules(reference.filePath);
+        const dependency = context.graph.addDependency(
+            reference.filePath,
+            await getDependencyNodeData(context, reference.filePath)
+        );
+        for (const moduleReference of references) {
+            if (moduleReference.kind === moduleReferenceKind.externalPackage) {
+                dependency.addExternalModuleReference(moduleReference);
+            } else {
+                const target = context.graph.dependencyAt(moduleReference.filePath) ??
+                    await scanDependenciesOfReference(context, moduleReference);
+                dependency.addLocalModuleReference(moduleReference, target);
             }
         }
+        return dependency;
     }
 
     async function scanEntryReferences(
-        entryPointFiles: readonly string[],
+        entryPointFiles: ScanEntries,
         context: ScanContext
     ): Promise<void> {
         for (const entryPointFile of entryPointFiles) {
-            if (!context.graph.isKnown(entryPointFile)) {
+            if (context.graph.dependencyAt(entryPointFile) === undefined) {
                 await scanDependenciesOfReference(
                     context,
                     {
@@ -176,11 +131,12 @@ export function createDependencyScanner(
         }
     }
 
-    async function scanEntries(
-        entryPointFiles: readonly string[],
+    async function scanEntries<TEntry extends string>(
+        entryPointFiles: ScanEntries<TEntry>,
         folder: string,
-        options: ScanOptionsInput
-    ): Promise<DependencyGraph> {
+        options: ScanOptionsInput,
+        referencePathFor: DependencyReferencePath
+    ): Promise<ScannedEntries<TEntry>> {
         const { resolveDeclarationFiles = false, includeSourceMapFiles = false, mainPackageManifest } = options;
         const scanOptions = {
             includeSourceMapFiles,
@@ -188,7 +144,7 @@ export function createDependencyScanner(
             mainPackageManifest
         };
 
-        const graph = createDependencyGraph();
+        const graph = createDependencyGraph(referencePathFor);
         const project = await typescriptProjectAnalyzer.analyzeProject(folder, {
             resolveDeclarationFiles: scanOptions.resolveDeclarationFiles,
             mainPackageManifest: scanOptions.mainPackageManifest
@@ -206,8 +162,8 @@ export function createDependencyScanner(
     }
 
     return {
-        async scan(entryPointFile, folder, options) {
-            return scanEntries([ entryPointFile ], folder, options);
+        async scan(entryPointFile, folder, options, referencePathFor) {
+            return scanEntries([ entryPointFile ], folder, options, referencePathFor);
         },
 
         scanEntries

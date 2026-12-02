@@ -1,4 +1,6 @@
 import path from 'node:path';
+import type { PublishedCheckPackage } from '../checks/rule.ts';
+import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { InstalledPackageFileManager } from '../common/package-layout.ts';
 import type { NodeEngineCompatibilityRule } from '../checks/rules/node-engine-compatibility.ts';
 import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
@@ -10,7 +12,7 @@ type ManifestReadCollector = {
 
 export type EngineCheckInput = Parameters<NodeEngineCompatibilityRule['run']>[0];
 
-export function enginePublishedPackage(
+function enginePublishedPackage(
     name: string,
     fields: Readonly<Record<string, unknown>>
 ): PublishedPackageWithManifest {
@@ -20,14 +22,25 @@ export function enginePublishedPackage(
     };
 }
 
-export function engineCheckInput(fields: Readonly<Record<string, unknown>>): EngineCheckInput {
+export function enginePackage(
+    bundle: AnalyzedBundle,
+    fields: Readonly<Record<string, unknown>>,
+    sourceFolder: string
+): PublishedCheckPackage {
     return {
-        bundles: [ analyzedBundle({ name: 'root' }) ],
-        sourceFolders: new Map([ [ 'root', '/repo/source' ] ]),
-        publishedPackages: new Map([ [ 'root', enginePublishedPackage('root', fields) ] ]),
-        settings: { nodeEngineCompatibility: { enabled: true } },
-        perPackageSettings: new Map(),
-        packageConfigurations: {}
+        bundle,
+        publishedPackage: enginePublishedPackage(bundle.name, fields),
+        sourceFolder
+    };
+}
+
+export function engineCheckInput(
+    fields: Readonly<Record<string, unknown>>,
+    bundle: AnalyzedBundle = analyzedBundle({ name: 'root' })
+): EngineCheckInput {
+    return {
+        packages: new Map([ [ bundle.name, enginePackage(bundle, fields, '/repo/source') ] ]),
+        settings: { nodeEngineCompatibility: { enabled: true } }
     };
 }
 

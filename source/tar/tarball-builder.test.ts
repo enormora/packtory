@@ -144,98 +144,44 @@ suite('tarball-builder', function () {
         const createGzip = sinon.spy(function (options?: Readonly<zlib.ZlibOptions>) {
             return zlib.createGzip(options);
         });
-        const builder = createTarballBuilder({ createGzip });
+        const builder = createTarballBuilder(createGzip);
         await builder.build([ { filePath: 'foo.txt', content: 'bar', isExecutable: false } ]);
 
         assert.deepStrictEqual(createGzip.firstCall.args, [ { level: 9 } ]);
     });
 
-    test('includes vendor entries with raw bytes from the file manager alongside inline file descriptions', async function () {
-        const builder = createTarballBuilder({
-            fileManager: {
-                async getRealPath(filePath: string) {
-                    return filePath;
-                },
-                async readFileBytes() {
-                    return Buffer.from('vendored-bytes', 'utf8');
-                }
-            }
-        });
-
-        const tarballBuffer = await builder.build(
-            [ { filePath: 'index.js', content: 'console.log(0);', isExecutable: false } ],
-            [
-                {
-                    sourceAbsolutePath: '/repo/node_modules/package/dist/main.js',
-                    sourcePackageRootPath: '/repo/node_modules/package',
-                    targetRelativePath: 'node_modules/package/main.js',
-                    isExecutable: false
-                }
-            ]
-        );
-        const entries = await withPromiseDeadline(extractTarEntries(tarballBuffer), 'vendor tar extraction');
-
-        const names = entries.map(function (entry) {
-            return entry.header.name;
-        });
-        assert.deepStrictEqual(names, [ 'index.js', 'node_modules/package/main.js' ]);
-        const vendorEntry = entries.find(function (entry) {
-            return entry.header.name === 'node_modules/package/main.js';
-        });
-        if (vendorEntry === undefined) {
-            assert.fail('Expected vendor entry');
-        }
-        assert.strictEqual(vendorEntry.content, 'vendored-bytes');
-    });
-
-    test('marks executable vendor entries with the executable mode in the tarball', async function () {
-        const builder = createTarballBuilder({
-            fileManager: {
-                async getRealPath(filePath: string) {
-                    return filePath;
-                },
-                async readFileBytes() {
-                    return Buffer.from('#!/bin/sh', 'utf8');
-                }
-            }
-        });
-
-        const tarballBuffer = await builder.build(
-            [],
-            [
-                {
-                    sourceAbsolutePath: '/repo/bin/run.sh',
-                    sourcePackageRootPath: '/repo',
-                    targetRelativePath: 'node_modules/package/bin/run.sh',
-                    isExecutable: true
-                }
-            ]
-        );
-        const [ entry ] = await withPromiseDeadline(
-            extractTarEntries(tarballBuffer),
-            'executable vendor tar extraction'
-        );
-        if (entry === undefined) {
-            assert.fail('Expected executable vendor entry');
-        }
-        assert.strictEqual(entry.header.mode, 493);
-    });
-
-    test('rejects vendor materialization when no file manager is wired into the tarball builder', async function () {
+    test('includes raw bytes alongside inline file descriptions', async function () {
         const builder = createTarballBuilder();
-        const vendorEntry = {
-            sourceAbsolutePath: '/missing',
-            sourcePackageRootPath: '/missing',
-            targetRelativePath: 'node_modules/package/lib.js',
-            isExecutable: false
-        };
-        let capturedMessage = '';
-        try {
-            await builder.build([], [ vendorEntry ]);
-            assert.fail('expected build() to reject because the tarball builder lacks readFileBytes');
-        } catch (error: unknown) {
-            capturedMessage = (error as Error).message;
-        }
-        assert.strictEqual(capturedMessage, 'readFileBytes is required to materialize vendor entries into the tarball');
+        const tarballBuffer = await builder.build([
+            { filePath: 'index.js', content: 'console.log(0);', isExecutable: false },
+            {
+                filePath: 'node_modules/package/main.js',
+                content: Buffer.from('vendored-bytes', 'utf8'),
+                isExecutable: false
+            }
+        ]);
+        const entries = await withPromiseDeadline(extractTarEntries(tarballBuffer), 'binary tar extraction');
+
+        assert.deepStrictEqual(
+            entries.map(function (entry) {
+                return { name: entry.header.name, content: entry.content };
+            }),
+            [
+                { name: 'index.js', content: 'console.log(0);' },
+                { name: 'node_modules/package/main.js', content: 'vendored-bytes' }
+            ]
+        );
+    });
+
+    test('uses executable mode for binary archive files', async function () {
+        const builder = createTarballBuilder();
+        const tarballBuffer = await builder.build([ {
+            filePath: 'node_modules/package/bin/run.sh',
+            content: Buffer.from('#!/bin/sh', 'utf8'),
+            isExecutable: true
+        } ]);
+        const [ entry ] = await withPromiseDeadline(extractTarEntries(tarballBuffer), 'executable tar extraction');
+
+        assert.strictEqual(entry?.header.mode, 493);
     });
 });

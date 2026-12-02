@@ -41,12 +41,14 @@ suite('terminal-preview-renderer', function () {
 
     test('renderFailureOnlyTerminalPreview renders issues and package failures for failure-only runs', function () {
         const output = renderFailureOnlyTerminalPreview(
-            createPreviewDocumentFixture({
+            {
+                ...createPreviewDocumentFixture({
+                    packages: [ createPreviewPackageFixture({ failure: { stage: 'resolveAndLink', message: 'boom' } }) ]
+                }),
                 previewable: false,
                 resultType: 'checks',
-                issues: [ 'bundle is too large' ],
-                packages: [ createPreviewPackageFixture({ failure: { stage: 'resolveAndLink', message: 'boom' } }) ]
-            }),
+                issues: [ 'bundle is too large' ]
+            },
             { color: false }
         );
 
@@ -65,10 +67,13 @@ suite('terminal-preview-renderer', function () {
 
     test('renderTerminalPreview renders issues and package failures in the normal preview view', function () {
         const output = renderTerminalPreview(
-            createPreviewDocumentFixture({
-                issues: [ 'warning' ],
-                packages: [ createPreviewPackageFixture({ failure: { stage: 'publish', message: 'boom' } }) ]
-            }),
+            {
+                ...createPreviewDocumentFixture({
+                    packages: [ createPreviewPackageFixture({ failure: { stage: 'publish', message: 'boom' } }) ]
+                }),
+                resultType: 'partial',
+                issues: [ 'warning' ]
+            },
             { color: false }
         );
 
@@ -79,10 +84,11 @@ suite('terminal-preview-renderer', function () {
 
     test('renderTerminalPreview joins multiple issues with newlines and skips directory diff payloads', function () {
         const output = renderTerminalPreview(
-            createPreviewDocumentFixture({
-                issues: [ 'first', 'second' ],
-                packages: [ createDirectoryDiffPreviewPackageFixture() ]
-            }),
+            {
+                ...createPreviewDocumentFixture({ packages: [ createDirectoryDiffPreviewPackageFixture() ] }),
+                resultType: 'partial',
+                issues: [ 'first', 'second' ]
+            },
             { color: false }
         );
 
@@ -92,25 +98,26 @@ suite('terminal-preview-renderer', function () {
 
     test('renderFailureOnlyTerminalPreview renders config and partial headings', function () {
         const configurationOutput = renderFailureOnlyTerminalPreview(
-            createPreviewDocumentFixture({ previewable: false, resultType: 'configuration', packages: [] }),
+            {
+                ...createPreviewDocumentFixture({ packages: [] }),
+                previewable: false,
+                resultType: 'configuration',
+                issues: [ 'invalid configuration' ]
+            },
             { color: false }
         );
         const partialOutput = renderFailureOnlyTerminalPreview(
-            createPreviewDocumentFixture({ previewable: false, resultType: 'partial', packages: [] }),
+            {
+                ...createPreviewDocumentFixture({ packages: [] }),
+                previewable: false,
+                resultType: 'partial',
+                issues: [ 'package failed' ]
+            },
             { color: false }
         );
 
         assert.ok(configurationOutput.includes('Configuration issues'));
         assert.ok(partialOutput.includes('Package failures'));
-    });
-
-    test('renderFailureOnlyTerminalPreview omits failure headings for success results', function () {
-        const output = renderFailureOnlyTerminalPreview(
-            createPreviewDocumentFixture({ previewable: false, resultType: 'success', issues: [] }),
-            { color: false }
-        );
-
-        assert.strictEqual(output, 'Packtory preview [Dry run]\n');
     });
 
     test('renderTerminalPreview supports color-enabled rendering', function () {
@@ -135,6 +142,7 @@ suite('terminal-preview-renderer', function () {
                                     path: 'source/index.js',
                                     sizeBytes: 20,
                                     kind: 'source',
+                                    sourcePath: '/workspace/source/index.js',
                                     status: 'changed',
                                     badges: [],
                                     diff: [
@@ -170,7 +178,6 @@ suite('terminal-preview-renderer', function () {
     test('renderTerminalPreview omits issues, eliminated files, and diffs when they are absent', function () {
         const output = renderTerminalPreview(
             createPreviewDocumentFixture({
-                issues: [],
                 packages: [ createManifestOnlyPreviewPackageFixture() ]
             }),
             { color: false }

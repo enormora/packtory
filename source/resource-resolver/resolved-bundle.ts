@@ -1,77 +1,66 @@
 import type { Project } from 'ts-morph';
-import type { PackageRoot } from '../common/package-root.ts';
+import type {
+    ArtifactModuleReference,
+    ScannedArtifactReference
+} from '../dependency-scanner/artifact-module-reference.ts';
+import type { packageManifestFilePath } from '../common/package-layout.ts';
+import type { PackageRoot, RootFile } from '../common/package-root.ts';
 import type { ExternalDependencies } from '../dependency-scanner/external-dependencies.ts';
 import type { TransferableFileDescription } from '../file-manager/file-description.ts';
-import type { PackageSurface } from '../package-surface/surface.ts';
+import type { PackageRootLayout } from '../package-surface/manifest-surface.ts';
 
-type ExternalPackageArtifactModuleReference = {
-    readonly type: 'external-package';
-    readonly sourceSpecifier: string;
-    readonly emittedSpecifier: string;
-    readonly packageName: string;
-};
-
-type GeneratedManifestArtifactModuleReference = {
-    readonly type: 'generated-manifest';
-    readonly sourceSpecifier: string;
-    readonly emittedSpecifier: string;
-    readonly targetFilePath: string;
-};
-
-type LinkedCodeArtifactModuleReference = {
-    readonly type: 'linked-code';
-    readonly sourceSpecifier: string;
-    readonly emittedSpecifier: string;
-    readonly packageName: string;
-    readonly targetFilePath: string;
-};
-
-type LocalAssetArtifactModuleReference = {
-    readonly type: 'local-asset';
-    readonly sourceSpecifier: string;
-    readonly emittedSpecifier: string;
-    readonly targetFilePath: string;
-};
-
-type LocalCodeArtifactModuleReference = {
-    readonly type: 'local-code';
-    readonly sourceSpecifier: string;
-    readonly emittedSpecifier: string;
-    readonly targetFilePath: string;
-};
-
-type PackageArtifactModuleReference = ExternalPackageArtifactModuleReference | LinkedCodeArtifactModuleReference;
-
-type LocalFileArtifactModuleReference = LocalAssetArtifactModuleReference | LocalCodeArtifactModuleReference;
-
-type LocalArtifactModuleReference = GeneratedManifestArtifactModuleReference | LocalFileArtifactModuleReference;
-
-export type ArtifactModuleReference = LocalArtifactModuleReference | PackageArtifactModuleReference;
-
-export type BundleResource = {
+type BundleResourceIdentity = {
     readonly fileDescription: TransferableFileDescription;
-    readonly directDependencies: ReadonlySet<string>;
-    readonly moduleReferences: readonly ArtifactModuleReference[];
     readonly isExplicitlyIncluded: boolean;
     readonly isGeneratedManifest?: true | undefined;
 };
 
-export type ResolvedContent = BundleResource & {
-    readonly project?: Project | undefined;
+export type BundleResource = BundleResourceIdentity & {
+    readonly directDependencies: ReadonlySet<string>;
+    readonly moduleReferences: readonly ArtifactModuleReference[];
 };
+
+type DiscoveredResolvedContent = BundleResourceIdentity & {
+    readonly directDependencies: ReadonlySet<string>;
+    readonly moduleReferences: readonly ScannedArtifactReference[];
+    readonly project?: Project | undefined;
+    readonly isGeneratedManifest?: never;
+    readonly isExplicitlyIncluded: false;
+};
+
+type ContentWithoutReferences = BundleResourceIdentity & {
+    readonly project?: never;
+    readonly directDependencies: ReadonlySet<never>;
+    readonly moduleReferences: readonly [];
+};
+
+type AdditionalResolvedContent = ContentWithoutReferences & {
+    readonly isGeneratedManifest?: never;
+    readonly isExplicitlyIncluded: true;
+};
+
+type GeneratedManifestResolvedContent = ContentWithoutReferences & {
+    readonly fileDescription: TransferableFileDescription & {
+        readonly targetFilePath: typeof packageManifestFilePath;
+        readonly isExecutable: false;
+    };
+    readonly isGeneratedManifest: true;
+    readonly isExplicitlyIncluded: false;
+};
+
+export type ResolvedContent = AdditionalResolvedContent | DiscoveredResolvedContent | GeneratedManifestResolvedContent;
 
 export type RootFileDescription = PackageRoot<TransferableFileDescription>;
 
 export type ResolvedBundle = {
     readonly contents: readonly ResolvedContent[];
-    readonly roots: Readonly<Record<string, RootFileDescription>>;
-    readonly surface: PackageSurface;
+    readonly rootLayout: PackageRootLayout<RootFileDescription>;
     readonly name: string;
     readonly exportPackageManifest?: true | undefined;
     readonly externalDependencies: ExternalDependencies;
 };
 
-export function rootHasDeclarationFile<TFile>(
+export function rootHasDeclarationFile<TFile extends RootFile>(
     root: PackageRoot<TFile>
 ): root is PackageRoot<TFile> & { readonly declarationFile: TFile; } {
     return root.declarationFile !== undefined;

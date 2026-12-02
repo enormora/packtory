@@ -84,9 +84,8 @@ suite('hypertext-markup-language-renderer', function () {
     });
 
     test('renders issues and diagnostics sections', function () {
-        const hypertextMarkupLanguage = renderHypertextMarkupLanguageReport(
-            createPreviewDocumentFixture({
-                issues: [ '<bad>' ],
+        const hypertextMarkupLanguage = renderHypertextMarkupLanguageReport({
+            ...createPreviewDocumentFixture({
                 packages: [
                     createPreviewPackageFixture({
                         diagnostics: {
@@ -98,8 +97,10 @@ suite('hypertext-markup-language-renderer', function () {
                         }
                     })
                 ]
-            })
-        );
+            }),
+            resultType: 'partial',
+            issues: [ '<bad>' ]
+        });
 
         assert.ok(hypertextMarkupLanguage.includes('<h2>Issues</h2>'));
         assert.ok(hypertextMarkupLanguage.includes('<summary>Inputs</summary>'));

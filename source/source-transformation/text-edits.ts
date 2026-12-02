@@ -19,6 +19,8 @@ export type SourceMapTransform = {
     readonly atoms: readonly PositionAtom[];
 };
 
+export type SourceMapTransformSequence = readonly [SourceMapTransform, ...(readonly SourceMapTransform[])];
+
 export type SourceTextEdit = {
     readonly start: number;
     readonly end: number;
@@ -57,14 +59,13 @@ export function applySourceTextEdits(originalCode: string, edits: readonly Sourc
 
 export function buildTextTransformMap(originalCode: string, transformedCode: string): TextTransformMap {
     let originalOffset = 0;
-    const edits = diffChars(originalCode, transformedCode).flatMap(function (change): readonly SourceTextEdit[] {
+    const edits = diffChars(originalCode, transformedCode).flatMap(function (change): SourceTextEdit | readonly [] {
         const start = originalOffset;
-        if (!change.added) {
-            originalOffset += change.value.length;
+        if (change.added) {
+            return { start, end: start, content: change.value };
         }
-        return change.added || change.removed
-            ? [ { start, end: originalOffset, content: change.added ? change.value : '' } ]
-            : [];
+        originalOffset += change.value.length;
+        return change.removed ? { start, end: originalOffset, content: '' } : [];
     });
     return { originalCode, transformedCode, atoms: retainedTextRanges(originalCode.length, edits) };
 }

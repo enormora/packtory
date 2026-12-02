@@ -1,6 +1,5 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { BuildAndPublishResult } from '../../packtory/package-processor.ts';
 import { buildBundleArtifactIndex } from './bundle-artifact-index.ts';
 
 function buildResult(
@@ -11,23 +10,16 @@ function buildResult(
         readonly targetFilePath: string;
         readonly content: string;
     }[] = []
-): BuildAndPublishResult {
+): Parameters<typeof buildBundleArtifactIndex>[0][number] {
     return {
         bundle: {
             name,
-            manifestFile: { filePath: 'package.json', content: manifestContent, isExecutable: false },
-            contents: contents.map(function (entry) {
-                return {
-                    fileDescription: {
-                        inputFilePath: entry.inputFilePath,
-                        targetFilePath: entry.targetFilePath,
-                        content: entry.content,
-                        isExecutable: false
-                    }
-                };
+            manifestFile: { content: manifestContent },
+            contents: contents.map(function (fileDescription) {
+                return { fileDescription };
             })
         }
-    } as unknown as BuildAndPublishResult;
+    };
 }
 
 suite('bundle-artifact-index', function () {

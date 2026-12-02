@@ -99,7 +99,8 @@ async function verifyTarget(input: TargetVerificationInput): ReturnType<BundleEm
 
     const verification = emitter.verifyBundlePublishTarget({
         registrySettings,
-        bundle: versionedNamedBundle()
+        bundle: versionedNamedBundle(),
+        extraFiles: []
     });
     return await withPromiseDeadline(verification, 'published artifact verification');
 }
@@ -111,7 +112,8 @@ suite('emitter publish target verification', function () {
 
         await emitter.verifyBundlePublishTarget({
             registrySettings,
-            bundle: versionedNamedBundle()
+            bundle: versionedNamedBundle(),
+            extraFiles: []
         });
 
         assert.deepStrictEqual(fetchVersionReleaseMetadata.firstCall.args, [
@@ -129,13 +131,11 @@ suite('emitter publish target verification', function () {
 
         const result = await emitter.verifyBundlePublishTarget({
             registrySettings,
-            bundle: versionedNamedBundle()
+            bundle: versionedNamedBundle(),
+            extraFiles: []
         });
 
-        assert.deepStrictEqual(result, {
-            alreadyPublished: false,
-            publishedArtifacts: Maybe.nothing()
-        });
+        assert.deepStrictEqual(result, Maybe.nothing());
         assert.strictEqual(fetchTarball.callCount, 0);
         assert.strictEqual(collectContents.callCount, 0);
     });
@@ -145,11 +145,8 @@ suite('emitter publish target verification', function () {
         const collectContents = fake.returns([]);
         const result = await verifyTarget({ metadata: targetReleaseMetadata, fetchTarball, collectContents });
 
-        assert.strictEqual(result.alreadyPublished, true);
-        if (result.publishedArtifacts.isNothing) {
-            assert.fail('expected exact published artifacts');
-        }
-        assert.deepStrictEqual(result.publishedArtifacts.value, {
+        assert.ok(result.isJust, 'expected exact published artifacts');
+        assert.deepStrictEqual(result.value, {
             version: '1.2.4',
             publishedAt,
             gitHead: undefined,

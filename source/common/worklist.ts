@@ -1,14 +1,22 @@
-export type Worklist<T> = {
+export type Worklist<T> = Iterable<T> & {
     readonly schedule: (item: T) => void;
     readonly scheduleAll: (items: Iterable<T>) => void;
-    readonly takeNext: () => T | undefined;
 };
 
 export function createWorklist<T>(initialItems: Iterable<T>): Worklist<T> {
-    const items = Array.from(initialItems);
-    let nextIndex = 0;
+    let items = Array.from(initialItems);
+    let pending = items.values();
+
+    function* consume(): IterableIterator<T> {
+        for (let next = pending.next(); next.done !== true; next = pending.next()) {
+            yield next.value;
+        }
+        items = [];
+        pending = items.values();
+    }
 
     return {
+        [Symbol.iterator]: consume,
         schedule(item) {
             items.push(item);
         },
@@ -16,14 +24,6 @@ export function createWorklist<T>(initialItems: Iterable<T>): Worklist<T> {
             for (const item of additions) {
                 items.push(item);
             }
-        },
-        takeNext() {
-            if (nextIndex >= items.length) {
-                return undefined;
-            }
-            const nextItem = items[nextIndex];
-            nextIndex += 1;
-            return nextItem;
         }
     };
 }

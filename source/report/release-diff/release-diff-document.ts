@@ -1,29 +1,22 @@
-import type { BuildReport } from '../aggregator/report-types.ts';
-import {
-    getIssues,
-    getResultType,
-    isPreviewableResult,
-    type PreviewResultType
-} from '../preview/preview-result-inspectors.ts';
 import type { ReleaseDiffAllResult } from '../../packtory/packtory-results.ts';
+import { succeededResultsFrom } from '../../packtory/partial-result.ts';
+import type { BuildReport } from '../aggregator/report-types.ts';
+import { describePreviewResult, type PreviewResult } from '../preview/preview-result-inspectors.ts';
 import type { PackageReleaseDiff } from './file-set-diff.ts';
 import { summarizeReleaseDiff, type ReleaseDiffSummary } from './release-diff-summary.ts';
 
-export type ReleaseDiffDocument = {
+export type ReleaseDiffDocument = PreviewResult & {
     readonly title: string;
     readonly modeLabel: string;
-    readonly previewable: boolean;
-    readonly resultType: PreviewResultType;
     readonly summary: ReleaseDiffSummary;
     readonly packages: readonly PackageReleaseDiff[];
-    readonly issues: readonly string[];
     readonly report: BuildReport;
 };
 
 type ReleaseDiffDocumentInput = {
     readonly report: BuildReport;
     readonly result: ReleaseDiffAllResult;
-    readonly packages: readonly PackageReleaseDiff[];
+    readonly packageName: string | undefined;
 };
 
 function countFailedPackages(report: BuildReport): number {
@@ -39,16 +32,18 @@ function countFailedPackages(report: BuildReport): number {
 }
 
 export function buildReleaseDiffDocument(input: ReleaseDiffDocumentInput): ReleaseDiffDocument {
-    const { report, result, packages } = input;
+    const { report, result, packageName } = input;
+    const completed = succeededResultsFrom(result);
+    const packages = packageName === undefined ? completed : completed.filter(function (entry) {
+        return entry.name === packageName;
+    });
     const failedPackages = countFailedPackages(report);
     return {
         title: 'Packtory release diff',
         modeLabel: 'vs registry latest',
-        previewable: isPreviewableResult(result),
-        resultType: getResultType(result),
+        ...describePreviewResult(result),
         summary: summarizeReleaseDiff(packages, failedPackages),
         packages,
-        issues: getIssues(result),
         report
     };
 }

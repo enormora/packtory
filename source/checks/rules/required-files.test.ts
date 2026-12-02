@@ -58,7 +58,6 @@ suite('required-files', function () {
         const result = await requiredFilesRule.run({
             bundles: [ bundle('a', [ 'LICENSE' ]) ],
             settings: { requiredFiles: { enabled: true, files: [ 'LICENSE' ] } },
-            sourceFolders: new Map(),
             perPackageSettings: new Map([ [ 'a', packageRequiring([ 'CHANGELOG.md' ]) ] ])
         });
 
@@ -69,7 +68,6 @@ suite('required-files', function () {
         const result = await requiredFilesRule.run({
             bundles: [ bundle('a', []) ],
             settings: { requiredFiles: { enabled: true, files: [ 'LICENSE' ] } },
-            sourceFolders: new Map(),
             perPackageSettings: new Map([ [ 'a', packageRequiring([ 'LICENSE' ]) ] ])
         });
 
@@ -80,7 +78,6 @@ suite('required-files', function () {
         const result = await requiredFilesRule.run({
             bundles: [ bundle('a', []) ],
             settings: { requiredFiles: { enabled: true } },
-            sourceFolders: new Map(),
             perPackageSettings: new Map([ [ 'a', packageRequiring([ 'LICENSE' ]) ] ])
         });
 

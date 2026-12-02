@@ -14,10 +14,10 @@ suite('workspace package renderer', function () {
             sourceTree: tree,
             tree,
             comparisonRows: [
-                { label: '<label>', before: '<before>', after: '<after>' },
-                { label: 'same', before: 'same', after: 'same' },
-                { label: 'another', before: 'same', after: 'same' },
-                { label: 'unknown', before: 'unknown exports', after: 'unknown exports' }
+                { label: '<label>', before: '<before>', after: '<after>', status: 'changed' },
+                { label: 'same', before: 'same', after: 'same', status: 'unchanged' },
+                { label: 'another', before: './unknown.js', after: './unknown.js', status: 'unchanged' },
+                { label: 'unknown', before: 'unknown exports', after: 'unknown exports', status: 'unresolved' }
             ]
         }));
         assert.strictEqual(markup.split('retained.js').length - 1, 2);
@@ -46,5 +46,13 @@ suite('workspace package renderer', function () {
     test('keeps missing source and comparison information explicit', function () {
         const markup = renderWorkspaceComparison(createPreviewPackageFixture());
         assert.strictEqual(markup.split('<p>Comparison unavailable</p>').length - 1, 2);
+    });
+
+    test('renders workspace sources when the package snapshot is unavailable', function () {
+        const sourceTree = buildArtifactTree([ createArtifactEntryFixture({ path: 'workspace-only.js' }) ]);
+        const markup = renderWorkspaceComparison(createPreviewPackageFixture({ sourceTree }));
+
+        assert.ok(markup.includes('workspace-only.js'));
+        assert.strictEqual(markup.split('<p>Comparison unavailable</p>').length - 1, 1);
     });
 });

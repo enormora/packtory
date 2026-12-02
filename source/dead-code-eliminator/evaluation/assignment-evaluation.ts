@@ -51,7 +51,7 @@ function updateReference(reference: EvaluationReference, operator: SyntaxKind): 
         return undefined;
     }
     const delta = operator === SyntaxKind.PlusPlusToken ? 1 : -1;
-    return reference.assign(evaluated(reference.value.value + delta));
+    return reference.assign?.(evaluated(reference.value.value + delta));
 }
 
 export function evaluateUpdate(
@@ -68,7 +68,7 @@ export function evaluateUpdate(
 }
 
 function writeReference(reference: EvaluationReference, result: AbstractValue | undefined): AbstractValue | undefined {
-    return result === undefined ? undefined : reference.assign(result);
+    return result === undefined ? undefined : reference.assign?.(result);
 }
 
 function compoundAssignmentValue(

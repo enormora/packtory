@@ -43,7 +43,7 @@ export function createBenchmarkPipeline(fileManager: FileManager, inputs: Pipeli
             fileManager: files.fileManager,
             packageProcessor: { ...parts.packageProcessor, ...analysis.operations },
             deadCodeEliminator: analysis.deadCodeEliminator,
-            inspectSymbols: analysis.deadCodeEliminator.inspectSymbols,
+            inspectSymbols: analysis.deadCodeEliminator.inspectSymbolGenerations,
             scheduler: createScheduler({ progressBroadcastProvider: parts.progressBroadcaster.provider }),
             vendorMaterializer: createVendorMaterializer({ fileManager: files.fileManager }),
             runChecks: createBenchmarkIntegrityChecks(inputs.repositoryFolder, files.fileManager, function (bytes) {

@@ -1,66 +1,98 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { bindPackageRootLayout } from '../package-surface/manifest-surface.ts';
 import {
     applySourceTextEdits,
     toSourceMapTransform,
-    type SourceMapTransform
+    type SourceMapTransformSequence
 } from '../source-transformation/text-edits.ts';
-import { bundleForCodeFile, inputs } from '../test-libraries/eliminator-test-support.ts';
+import { bundleForCodeFile, inputForBundle } from '../test-libraries/eliminator-test-support.ts';
+import { bundleResource } from '../test-libraries/bundle-fixtures.ts';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
+import type { EliminationInput } from './analyzed-bundle.ts';
 import { eliminationInputIdentity } from './elimination-input-identity.ts';
 
-function analysisIdentity(target: string, transforms: readonly SourceMapTransform[], entryName: string): string | null {
+const entryContent = "export { value } from './values.js';";
+
+function analysisIdentity(
+    target: string,
+    transforms: SourceMapTransformSequence | undefined,
+    entryName: string
+): string | null {
     const bundle = bundleForCodeFile({
         name: 'package',
         inputFilePath: '/source/index.js',
         targetFilePath: 'index.js',
         content: 'export const value = 42;'
     });
-    const eliminationInputs = inputs({
-        ...bundle,
-        roots: Object.fromEntries(
-            Object.values(bundle.roots).map(function (root) {
-                return [ entryName, root ];
-            })
-        ),
-        sourceMapTransformsByTargetPath: new Map([ [ target, transforms ] ])
+    const roots = Object.values(bundle.rootLayout.roots).map(function (root) {
+        return [ entryName, root ] as const;
     });
-    return eliminationInputIdentity(eliminationInputs);
+    const input = inputForBundle({
+        ...bundle,
+        rootLayout: bindPackageRootLayout({
+            name: bundle.name,
+            roots: Object.fromEntries(roots),
+            surface: { mode: 'implicit', defaultModuleRoot: entryName }
+        }),
+        sourceMapTransformsByTargetPath: transforms === undefined ? new Map() : new Map([ [ target, transforms ] ])
+    });
+    return eliminationInputIdentity([ [ input ] ]);
+}
+
+function eliminationInputWithContent(content: string): EliminationInput {
+    return inputForBundle(bundleForCodeFile({
+        name: 'package',
+        inputFilePath: '/source/index.js',
+        targetFilePath: 'index.js',
+        content: entryContent,
+        extraResources: [ {
+            ...bundleResource('/source/values.js', { targetFilePath: 'values.js', content }),
+            isSubstituted: false
+        } ]
+    }));
 }
 
 suite('elimination input identity', function () {
     test('preserves cloned identities and distinguishes edited source contents', function () {
-        const original = inputs(bundleForCodeFile({
-            name: 'package',
-            inputFilePath: '/source/index.js',
-            targetFilePath: 'index.js',
-            content: 'export const value=42;'
-        }));
+        const original = [ [ eliminationInputWithContent('export const value=42;') ] ] as const;
         const identity = eliminationInputIdentity(original);
         assert.notStrictEqual(identity, null);
-        const changed = structuredClone(original);
-        assert.strictEqual(eliminationInputIdentity(changed), identity);
-        const resource = changed[0]?.bundle.contents[0];
-        assertDefined(resource);
-        Object.assign(resource.fileDescription, { content: 'export const value=43;' });
-        assert.notStrictEqual(eliminationInputIdentity(changed), identity);
+        assert.strictEqual(eliminationInputIdentity(structuredClone(original)), identity);
+        assert.notStrictEqual(
+            eliminationInputIdentity([ [ eliminationInputWithContent('export const value=43;') ] ]),
+            identity
+        );
     });
 
     test('rejects nonserializable input metadata', function () {
-        const original = inputs(bundleForCodeFile({
-            name: 'package',
-            inputFilePath: '/source/index.js',
-            targetFilePath: 'index.js',
-            content: 'export const value=42;'
-        }));
-        const input = original[0];
-        assertDefined(input);
-        Object.assign(input.bundle, {
+        const input = eliminationInputWithContent('export const value=42;');
+        const bundle = {
+            ...input.bundle,
             describe() {
                 return 'metadata';
             }
-        });
-        assert.strictEqual(eliminationInputIdentity(original), null);
+        };
+        assert.strictEqual(eliminationInputIdentity([ [ { ...input, bundle } ] ]), null);
+    });
+
+    test('distinguishes root assignments when the files and entry paths are identical', function () {
+        const { bundle } = eliminationInputWithContent('export const value = 42;');
+        const [ entry, values ] = bundle.contents;
+        assertDefined(entry);
+        assertDefined(values);
+        const roots = { entry: { javaScript: entry.fileDescription }, values: { javaScript: values.fileDescription } };
+
+        function identityForMain(main: keyof typeof roots): string | null {
+            const rootLayout = bindPackageRootLayout({
+                name: bundle.name,
+                surface: bundle.rootLayout.declaredSurface,
+                roots: { ...roots, main: roots[main] }
+            });
+            return eliminationInputIdentity([ [ inputForBundle({ ...bundle, rootLayout }) ] ]);
+        }
+
+        assert.notStrictEqual(identityForMain('entry'), identityForMain('values'));
     });
 
     test('distinguishes source map targets and mappings when source code is unchanged', function () {
@@ -72,7 +104,7 @@ suite('elimination input identity', function () {
         assert.notStrictEqual(identity, null);
         assert.notStrictEqual(analysisIdentity('other.js', [ transform ], 'main'), identity);
         assert.notStrictEqual(analysisIdentity('index.js', [ changed ], 'main'), identity);
-        assert.notStrictEqual(analysisIdentity('index.js', [], 'main'), identity);
+        assert.notStrictEqual(analysisIdentity('index.js', undefined, 'main'), identity);
         assert.notStrictEqual(analysisIdentity('index.js', [ transform ], 'other'), identity);
     });
 });

@@ -49,8 +49,7 @@ function referencedInputFilePath(declaration: ExportDeclaration | ImportDeclarat
     return resolveTypescriptModuleFilePath({
         moduleSpecifier,
         containingSourceFile: sourceFile,
-        containingFilePath: sourceFile.getFilePath(),
-        resolutionMode: 'type'
+        containingFilePath: sourceFile.getFilePath()
     });
 }
 

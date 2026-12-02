@@ -1,40 +1,34 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { Node as TypeScriptMorphNode, Statement } from 'ts-morph';
+import type { Node as TypeScriptMorphNode } from 'ts-morph';
+import { createProject } from '../../test-libraries/typescript-project.ts';
 import {
     bindingIdentifier,
-    buildBindingsByFile,
     buildDeclarationNodeIndex,
     buildNodeByIdentifier,
-    type FileBindingSet,
+    type IndexedFileBindingSet,
     type DeclarationNodeIndex
 } from './binding-identifier.ts';
 import type { BindingDescriptor } from './binding-extractor.ts';
 
-const declarationStub = { identifier: 'decl' };
-const referenceStub = { identifier: 'ref' };
-const statementStub = { identifier: 'statement' };
-
-function descriptor(name: string, overrides: Partial<BindingDescriptor> = {}): BindingDescriptor {
+function descriptor(filePath: string, name: string): BindingDescriptor {
+    const project = createProject({ withFiles: [ { filePath, content: `const ${name} = 1;` } ] });
+    const declaration = project.getSourceFileOrThrow(filePath).getVariableDeclarationOrThrow(name);
     return {
         name,
-
-        declarationNode: declarationStub as unknown as TypeScriptMorphNode,
-
-        referenceNode: referenceStub as unknown as TypeScriptMorphNode,
-
-        statement: statementStub as unknown as Statement,
-        isExported: false,
-        ...overrides
+        declarationNode: declaration,
+        referenceNode: declaration,
+        statement: declaration.getVariableStatementOrThrow(),
+        isExported: false
     };
 }
 
-function fileBindings(inputFilePath: string, bindings: readonly BindingDescriptor[]): FileBindingSet {
+function fileBindings(inputFilePath: string, bindings: readonly BindingDescriptor[]): IndexedFileBindingSet {
     return {
         inputFilePath,
         parsedInputFilePath: inputFilePath,
         targetFilePath: inputFilePath,
-        moduleReferences: [],
+        referencesBySpecifier: new Map(),
         bindings
     };
 }
@@ -51,17 +45,11 @@ type CompanionIndexFixture = {
 };
 
 function companionIndexFixture(options: CompanionIndexFixtureOptions): CompanionIndexFixture {
-    const runtimeDeclaration = { identifier: 'runtime-decl' };
-    const declarationDeclaration = { identifier: 'declaration-decl' };
-    const runtimeBinding = descriptor(options.runtimeBindingName, {
-        declarationNode: runtimeDeclaration as unknown as TypeScriptMorphNode
-    });
-    const declarationBinding = descriptor(options.declarationBindingName, {
-        declarationNode: declarationDeclaration as unknown as TypeScriptMorphNode
-    });
+    const runtimeBinding = descriptor('/source/shared.js', options.runtimeBindingName);
+    const declarationBinding = descriptor(options.declarationFilePath, options.declarationBindingName);
 
     return {
-        declarationNode: declarationDeclaration as unknown as TypeScriptMorphNode,
+        declarationNode: declarationBinding.declarationNode,
         index: buildDeclarationNodeIndex([
             fileBindings('/source/shared.js', [ runtimeBinding ]),
             fileBindings(options.declarationFilePath, [ declarationBinding ])
@@ -75,19 +63,15 @@ suite('binding-id', function () {
     });
 
     test('buildDeclarationNodeIndex maps every declaration node to its binding id', function () {
-        const declarationA = { identifier: 'decl-a' };
-        const declarationB = { identifier: 'decl-b' };
-
-        const bindingA = descriptor('a', { declarationNode: declarationA as unknown as TypeScriptMorphNode });
-
-        const bindingB = descriptor('b', { declarationNode: declarationB as unknown as TypeScriptMorphNode });
+        const bindingA = descriptor('/source/a.ts', 'a');
+        const bindingB = descriptor('/source/a.ts', 'b');
         const index = buildDeclarationNodeIndex([ fileBindings('/source/a.ts', [ bindingA, bindingB ]) ]);
         assert.strictEqual(index.identifiersByNode.size, 2);
-        assert.deepStrictEqual(index.identifiersByNode.get(declarationA as unknown as TypeScriptMorphNode), [
+        assert.deepStrictEqual(index.identifiersByNode.get(bindingA.declarationNode), [
             '/source/a.ts::a'
         ]);
 
-        assert.deepStrictEqual(index.identifiersByNode.get(declarationB as unknown as TypeScriptMorphNode), [
+        assert.deepStrictEqual(index.identifiersByNode.get(bindingB.declarationNode), [
             '/source/a.ts::b'
         ]);
     });
@@ -129,9 +113,11 @@ suite('binding-id', function () {
                 test(`keeps the first companion match for ${extensions.join(',')} with ${firstName}`, function () {
                     const [ first, second ] = extensions;
                     const index = buildDeclarationNodeIndex([
-                        fileBindings(`/source/shared.${first}`, [ descriptor(firstName) ]),
-                        fileBindings(`/source/shared.${second}`, [ descriptor('configuration') ]),
-                        fileBindings('/source/shared.d.ts', [ descriptor('configuration') ])
+                        fileBindings(`/source/shared.${first}`, [ descriptor(`/source/shared.${first}`, firstName) ]),
+                        fileBindings(`/source/shared.${second}`, [
+                            descriptor(`/source/shared.${second}`, 'configuration')
+                        ]),
+                        fileBindings('/source/shared.d.ts', [ descriptor('/source/shared.d.ts', 'configuration') ])
                     ]);
                     assert.deepStrictEqual(
                         index.identifiersByFileAndName.get('/source/shared.d.ts')?.get('configuration'),
@@ -157,23 +143,14 @@ suite('binding-id', function () {
     });
 
     test('buildDeclarationNodeIndex maps parsed declaration source paths to target files', function () {
-        const declarationNode = {
-            getSourceFile() {
-                return {
-                    getFilePath() {
-                        return '/authored/index.ts';
-                    }
-                };
-            }
-        };
-        const binding = descriptor('api', { declarationNode: declarationNode as unknown as TypeScriptMorphNode });
+        const binding = descriptor('/authored/index.ts', 'api');
 
         const index = buildDeclarationNodeIndex([
             {
                 inputFilePath: '/generated/index.js',
                 parsedInputFilePath: '/virtual/index.js',
                 targetFilePath: 'index.js',
-                moduleReferences: [],
+                referencesBySpecifier: new Map(),
                 bindings: [ binding ]
             }
         ]);
@@ -181,42 +158,13 @@ suite('binding-id', function () {
         assert.deepStrictEqual(index.identifiersByFileAndName.get('/authored/index.ts')?.get('api'), [
             'index.js::api'
         ]);
-        assert.strictEqual(index.targetFilePathByInputFilePath.get('/authored/index.ts'), 'index.js');
-    });
-
-    test('buildDeclarationNodeIndex ignores declarations without source file paths', function () {
-        const index = buildDeclarationNodeIndex([
-            {
-                inputFilePath: '/generated/index.js',
-                parsedInputFilePath: '/virtual/index.js',
-                targetFilePath: 'index.js',
-                moduleReferences: [],
-                bindings: [ descriptor('api') ]
-            }
-        ]);
-
-        assert.strictEqual(index.identifiersByFileAndName.has('Stryker was here'), false);
-        assert.strictEqual(index.targetFilePathByInputFilePath.has('Stryker was here'), false);
-        assert.strictEqual(index.identifiersByFileAndName.has(undefined as unknown as string), false);
-        assert.strictEqual(index.targetFilePathByInputFilePath.has(undefined as unknown as string), false);
-    });
-
-    test('buildBindingsByFile groups binding ids by their source file', function () {
-        const result = buildBindingsByFile([
-            fileBindings('/source/a.ts', [ descriptor('a'), descriptor('b') ]),
-            fileBindings('/source/b.ts', [ descriptor('c') ])
-        ]);
-
-        assert.deepStrictEqual(result.get('/source/a.ts'), new Set([ '/source/a.ts::a', '/source/a.ts::b' ]));
-        assert.deepStrictEqual(result.get('/source/b.ts'), new Set([ '/source/b.ts::c' ]));
+        assert.strictEqual(index.boundFileByParsedPath.get('/authored/index.ts')?.targetFilePath, 'index.js');
     });
 
     test('buildNodeByIdentifier maps every binding id back to its reference node', function () {
-        const referenceA = { identifier: 'ref-a' };
-
-        const bindingA = descriptor('a', { referenceNode: referenceA as unknown as TypeScriptMorphNode });
+        const bindingA = descriptor('/source/a.ts', 'a');
         const map = buildNodeByIdentifier([ fileBindings('/source/a.ts', [ bindingA ]) ]);
 
-        assert.strictEqual(map.get('/source/a.ts::a'), referenceA as unknown as TypeScriptMorphNode);
+        assert.strictEqual(map.get('/source/a.ts::a'), bindingA.referenceNode);
     });
 });

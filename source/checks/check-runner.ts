@@ -4,8 +4,18 @@ import type {
     PackageConfigurationsByName
 } from '../configuration/configuration.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
-import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
-import type { AllCheckRules } from './rules/registry.ts';
+import type { PublishedCheckPackage } from './rule.ts';
+import { checkRuleSchemas, type AllCheckRules } from './rules/registry.ts';
+
+type CheckEnablement = Readonly<
+    Partial<Record<keyof typeof checkRuleSchemas, { readonly enabled: boolean; } | undefined>>
+>;
+
+export function checksRequirePublishedPackages(settings: CheckEnablement | undefined): boolean {
+    return Object.values(checkRuleSchemas).some(function (rule) {
+        return rule.requiresPublishedPackages === true && settings?.[rule.name]?.enabled === true;
+    });
+}
 
 export type CheckRunnerDependencies = {
     readonly rules: AllCheckRules;
@@ -13,8 +23,7 @@ export type CheckRunnerDependencies = {
 
 type CheckRunnerInput = {
     readonly bundles: readonly AnalyzedBundle[];
-    readonly sourceFolders: ReadonlyMap<string, string>;
-    readonly publishedPackages: ReadonlyMap<string, PublishedPackageWithManifest> | undefined;
+    readonly publishedPackages: ReadonlyMap<string, PublishedCheckPackage> | undefined;
     readonly settings: ChecksSettings | undefined;
     readonly perPackageSettings: ReadonlyMap<string, PackageChecksSettings | undefined>;
     readonly packageConfigurations: PackageConfigurationsByName;
@@ -26,6 +35,11 @@ export function createCheckRunner(dependencies: CheckRunnerDependencies): CheckR
     return async function runChecks(input) {
         const issues = await Promise.all(
             dependencies.rules.map(async function (rule) {
+                if (rule.requiresPublishedPackages === true) {
+                    return input.publishedPackages === undefined
+                        ? []
+                        : await rule.run({ packages: input.publishedPackages, settings: input.settings });
+                }
                 return await rule.run(input);
             })
         );

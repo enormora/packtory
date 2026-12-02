@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fastCheck from 'fast-check';
 import type { LinkedBundle } from '../linker/linked-bundle.ts';
-import type { ArtifactModuleReference } from '../resource-resolver/resolved-bundle.ts';
+import type { ArtifactModuleReference } from '../dependency-scanner/artifact-module-reference.ts';
 import {
     deadCodeEliminationDeclarationFileFromSource as declarationFileFromSource,
     deadCodeEliminationEventNameArbitrary as eventNameArbitrary,

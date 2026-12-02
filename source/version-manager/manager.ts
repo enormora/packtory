@@ -40,41 +40,37 @@ function toVersionedBundleWithManifest(versionedBundle: VersionedBundle): Versio
 export function createVersionManager(dependencies: VersionManagerDependencies): VersionManager {
     const { progressBroadcaster } = dependencies;
 
-    function capturePackage(bundle: VersionedBundleWithManifest): VersionedBundleWithManifest {
+    function capturePackage(bundle: VersionedBundleWithManifest): void {
         if (progressBroadcaster.hasSubscribers('packageCaptured')) {
             const snapshot = dependencies.inspectWorkspace(bundle, {
                 dependencies: bundle.dependencies,
-                peerDependencies: bundle.peerDependencies
+                peerDependencies: bundle.peerDependencies,
+                exports: JSON.stringify(bundle.exportsField),
+                executables: JSON.stringify(bundle.packageManifest.bin ?? {})
             });
-            progressBroadcaster.emit('packageCaptured', {
-                packageName: bundle.name,
-                snapshot: {
-                    ...snapshot,
-                    exports: JSON.stringify(bundle.packageManifest.exports),
-                    executables: JSON.stringify(bundle.packageManifest.bin ?? {})
-                }
+            progressBroadcaster.emit('packageCaptured', { packageName: bundle.name, snapshot });
+        }
+    }
+    function addVersion(options: BuildVersionedBundleOptions): VersionedBundleWithManifest {
+        const bundle = buildVersionedBundle(options);
+        const materializedBundle = toVersionedBundleWithManifest(bundle);
+
+        if (progressBroadcaster.hasSubscribers('packageManifestAssembled')) {
+            progressBroadcaster.emit('packageManifestAssembled', {
+                packageName: materializedBundle.name,
+                fields: inspectPackageManifestProvenance(
+                    materializedBundle.packageManifest,
+                    options.mainPackageManifest,
+                    options.additionalPackageManifestAttributes
+                )
             });
         }
-        return bundle;
+
+        capturePackage(materializedBundle);
+        return materializedBundle;
     }
     return {
-        addVersion(options) {
-            const versionedBundle = buildVersionedBundle(options);
-            const materializedBundle = toVersionedBundleWithManifest(versionedBundle);
-
-            if (progressBroadcaster.hasSubscribers('packageManifestAssembled')) {
-                progressBroadcaster.emit('packageManifestAssembled', {
-                    packageName: materializedBundle.name,
-                    fields: inspectPackageManifestProvenance(
-                        materializedBundle.packageManifest as Readonly<Record<string, unknown>>,
-                        options.mainPackageManifest as Readonly<Record<string, unknown>>,
-                        options.additionalPackageManifestAttributes as Readonly<Record<string, unknown>> | undefined
-                    )
-                });
-            }
-
-            return capturePackage(materializedBundle);
-        },
+        addVersion,
 
         increaseVersion(versionedBundle) {
             const newVersion = semver.inc(versionedBundle.version, 'patch');
@@ -87,7 +83,9 @@ export function createVersionManager(dependencies: VersionManagerDependencies): 
                 version: newVersion
             };
 
-            return capturePackage(toVersionedBundleWithManifest(newVersionedBundle));
+            const materializedBundle = toVersionedBundleWithManifest(newVersionedBundle);
+            capturePackage(materializedBundle);
+            return materializedBundle;
         }
     };
 }

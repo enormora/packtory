@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { Node as TypeScriptMorphNode, type ExportDeclaration, type ImportDeclaration, type SourceFile } from 'ts-morph';
-import type { ArtifactModuleReference } from '../../resource-resolver/resolved-bundle.ts';
+import type { ArtifactModuleReference } from '../../dependency-scanner/artifact-module-reference.ts';
 import type { LoadedResource, LoadedCodeResource } from '../load-resource.ts';
 import { runtimeSourceIsValid } from '../runtime-source-validity.ts';
 import { sourceReplacement } from './source-replacement.ts';

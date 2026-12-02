@@ -1,22 +1,32 @@
-import type { PacktoryConfigurationWithoutRegistry } from './configuration.ts';
+import { map } from 'remeda';
+import { Result } from 'true-myth';
+import { all } from 'true-myth/result';
+import type { NonEmptyTuple } from 'type-fest';
+import type {
+    PackageConfiguration,
+    PackageWithPublishSettings,
+    ParsedPacktoryConfiguration
+} from './configuration.ts';
 
-export function validatePublishSettingsArePlaced(
-    packtoryConfiguration: Readonly<PacktoryConfigurationWithoutRegistry>
-): readonly string[] {
-    if (packtoryConfiguration.commonPackageSettings?.publishSettings !== undefined) {
-        return [];
+export function resolvePackagePublishSettings<TPackage extends Pick<PackageConfiguration, 'publishSettings'>>(
+    packtoryConfiguration: Pick<ParsedPacktoryConfiguration, 'commonPackageSettings'> & {
+        readonly packages: NonEmptyTuple<TPackage>;
     }
-    const everyPackageHasIt = packtoryConfiguration.packages.every(function (packageConfiguration) {
-        return packageConfiguration.publishSettings !== undefined;
-    });
-    if (everyPackageHasIt) {
-        return [];
-    }
-    return [ 'publishSettings must be set in commonPackageSettings or in every package' ];
+): Result<NonEmptyTuple<PackageWithPublishSettings<TPackage>>, string> {
+    const commonPublishSettings = packtoryConfiguration.commonPackageSettings?.publishSettings;
+    return all(map(packtoryConfiguration.packages, function (
+        packageConfiguration
+    ): Result<PackageWithPublishSettings<TPackage>, string> {
+        const publishSettings = packageConfiguration.publishSettings ?? commonPublishSettings;
+        if (publishSettings === undefined) {
+            return Result.err('publishSettings must be set in commonPackageSettings or in every package');
+        }
+        return Result.ok({ ...packageConfiguration, publishSettings });
+    }));
 }
 
 export function validateAllowScriptsConsistency(
-    packtoryConfiguration: Readonly<PacktoryConfigurationWithoutRegistry>
+    packtoryConfiguration: Readonly<ParsedPacktoryConfiguration>
 ): readonly string[] {
     const commonAttributes = packtoryConfiguration.commonPackageSettings?.additionalPackageManifestAttributes;
     const commonPublishSettings = packtoryConfiguration.commonPackageSettings?.publishSettings;

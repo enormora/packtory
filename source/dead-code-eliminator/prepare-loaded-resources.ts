@@ -1,22 +1,27 @@
 import type { EliminationInput } from './analyzed-bundle.ts';
 import type { LoadedResource, LoadedCodeResource } from './load-resource.ts';
-import { extractTopLevelBindings } from './reachability/binding-extractor.ts';
+import { extractTopLevelBindings, type BindingDescriptor } from './reachability/binding-extractor.ts';
 import { bindingIdentifier } from './reachability/binding-identifier.ts';
 import type { DeadCodeEliminationTrace } from './trace.ts';
 import { prepareLoadedExports } from './exports/loaded-export-preparation.ts';
 import { prepareRuntimeResources } from './prepare-runtime-resources.ts';
 
-function recordRemovedBindings(entry: LoadedCodeResource, bundleName: string, trace: DeadCodeEliminationTrace): void {
-    const remaining = new Set(entry.bindings.map(function (binding) {
+function recordRemovedBindings(
+    entry: LoadedCodeResource,
+    bindings: readonly BindingDescriptor[],
+    bundleName: string,
+    trace: NonNullable<DeadCodeEliminationTrace>
+): void {
+    const remaining = new Set(bindings.map(function (binding) {
         return binding.name;
     }));
-    for (const location of entry.symbolLocations) {
-        if (!remaining.has(location.name)) {
-            trace?.collector.record({
+    for (const { name } of entry.bindings) {
+        if (!remaining.has(name)) {
+            trace.collector.record({
                 type: 'binding-removed',
                 bundleName,
                 inputFilePath: entry.resource.fileDescription.inputFilePath,
-                bindingIdentifier: bindingIdentifier(entry.resource.fileDescription.targetFilePath, location.name)
+                bindingIdentifier: bindingIdentifier(entry.resource.fileDescription.targetFilePath, name)
             });
         }
     }
@@ -27,7 +32,7 @@ export function prepareLoadedResources(
     input: EliminationInput,
     trace: DeadCodeEliminationTrace
 ): readonly LoadedResource[] {
-    if (!input.transformationsEnabled) {
+    if (!input.deadCodeElimination.enabled) {
         return loaded;
     }
     prepareLoadedExports(loaded);
@@ -35,8 +40,10 @@ export function prepareLoadedResources(
         if (entry.sourceFile === undefined) {
             return entry;
         }
-        const prepared = { ...entry, bindings: extractTopLevelBindings(entry.sourceFile) };
-        recordRemovedBindings(prepared, input.bundle.name, trace);
-        return prepared;
+        const bindings = extractTopLevelBindings(entry.sourceFile);
+        if (trace !== undefined) {
+            recordRemovedBindings(entry, bindings, input.bundle.name, trace);
+        }
+        return { ...entry, bindings };
     });
 }

@@ -80,6 +80,24 @@ function observeCompilerQueries<Context extends Project | TypeScriptMorphNode>(
 const factoryMethodPath = [ 'factory', { type: 'call-result' }, 'method' ] as const;
 
 suite('external purity summary boundaries', function () {
+    for (const declaration of [ 'function hidden(){return 42;}', 'const hidden=()=>42;' ]) {
+        test(`reports a private callable as unknown: ${declaration}`, function () {
+            const fixture = createExportModuleFixture({
+                'index.js': 'import * as library from "./library.js";library.hidden();',
+                'library.js': `${declaration}export const visible=1;`
+            }, []);
+
+            assert.strictEqual(
+                exportPurityForOrigin(
+                    { from: './library.js', path: [ 'hidden' ] },
+                    fixture.source('index.js'),
+                    resolveRuntimeModule
+                ),
+                'unknown'
+            );
+        });
+    }
+
     test('does not resolve unrelated named re-exports', function () {
         const fixture = createExportModuleFixture({
             'index.js': '',

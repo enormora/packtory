@@ -1,18 +1,11 @@
 import path from 'node:path';
 import type { FileDescription } from '../file-manager/file-description.ts';
 import { explicitExecutableTargetPaths, type ArtifactSourcePackage } from '../published-package/published-package.ts';
+import type { ArtifactDescriptor } from '../report/inspectors/inspect-artifact-sizes.ts';
 
 function applyPrefix(filePath: string, prefix: string | undefined): string {
     return prefix === undefined ? filePath : path.join(prefix, filePath);
 }
-
-type ArtifactReportFileDescription = {
-    readonly filePath: string;
-    readonly content: string;
-    readonly isExecutable: boolean;
-    readonly inputFilePath?: string;
-    readonly isSubstituted?: boolean;
-};
 
 export function collectArtifactContents(
     bundle: ArtifactSourcePackage,
@@ -49,16 +42,21 @@ export function collectArtifactContents(
     return artifactContents;
 }
 
+function describeGeneratedArtifact(file: FileDescription, prefix: string | undefined): FileDescription {
+    return {
+        filePath: applyPrefix(file.filePath, prefix),
+        content: file.content,
+        isExecutable: file.isExecutable
+    };
+}
+
 export function describeArtifactsForReport(
     bundle: ArtifactSourcePackage,
     prefix: string | undefined,
     extraFiles: readonly FileDescription[]
-): readonly ArtifactReportFileDescription[] {
+): readonly ArtifactDescriptor[] {
     return [
-        {
-            ...bundle.manifestFile,
-            filePath: applyPrefix(bundle.manifestFile.filePath, prefix)
-        },
+        describeGeneratedArtifact(bundle.manifestFile, prefix),
         ...bundle.contents.flatMap(function (entry) {
             if (entry.isGeneratedManifest) {
                 return [];
@@ -72,10 +70,7 @@ export function describeArtifactsForReport(
             };
         }),
         ...extraFiles.map(function (entry) {
-            return {
-                ...entry,
-                filePath: applyPrefix(entry.filePath, prefix)
-            };
+            return describeGeneratedArtifact(entry, prefix);
         })
     ];
 }

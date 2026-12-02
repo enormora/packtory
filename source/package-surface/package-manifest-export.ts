@@ -4,10 +4,10 @@ function packageManifestExportPath(): './package.json' {
     return './package.json';
 }
 
-export function decorateWithPackageManifestExport<TExports extends Record<string, ExportEntry | string>>(
+export function decorateWithPackageManifestExport(
     bundle: PackageManifestExportLike,
-    exportsField: TExports
-): TExports {
+    exportsField: Readonly<Record<string, ExportEntry>>
+): Readonly<Record<string, ExportEntry>> {
     if (bundle.exportPackageManifest !== true) {
         return exportsField;
     }

@@ -16,7 +16,6 @@ type DuplicateRuleSettings = {
     readonly noDuplicatedFiles: { readonly enabled: boolean; readonly allowList?: readonly string[]; };
 };
 type DuplicateRuleRunArguments = {
-    readonly sourceFolders: ReadonlyMap<string, string>;
     readonly bundles: readonly AnalyzedBundle[];
     readonly settings: DuplicateRuleSettings | undefined;
     readonly perPackageSettings: ReadonlyMap<string, PackageChecksSettings>;
@@ -87,7 +86,6 @@ async function runWithConsent(
     return await runRule({
         bundles,
         settings: { noDuplicatedFiles: { enabled: true } },
-        sourceFolders: new Map(),
         perPackageSettings: consentMap(consenters)
     });
 }
@@ -96,7 +94,6 @@ async function runWithMixedConsent(secondOwnerSettings: PackageChecksSettings): 
     return await runRule({
         bundles: [ bundle('a'), bundle('b') ],
         settings: { noDuplicatedFiles: { enabled: true } },
-        sourceFolders: new Map(),
         perPackageSettings: new Map([
             [ 'a', { noDuplicatedFiles: { allowList: [ sharedFilePath ] } } ],
             [ 'b', secondOwnerSettings ]
@@ -129,14 +126,18 @@ suite('no-duplicated-files', function () {
                 name: 'returns no issues when settings are missing entirely',
                 settings: undefined,
                 ...emptyCheckContext(),
-                bundles: [ bundle('a'), bundle('b') ],
+                bundles() {
+                    return [ bundle('a'), bundle('b') ];
+                },
                 expected: []
             },
             {
                 name: 'returns no issues when the rule is disabled at the top level',
                 settings: { noDuplicatedFiles: { enabled: false } },
                 ...emptyCheckContext(),
-                bundles: [ bundle('a'), bundle('b') ],
+                bundles() {
+                    return [ bundle('a'), bundle('b') ];
+                },
                 expected: []
             }
         ] as const;
@@ -145,7 +146,7 @@ suite('no-duplicated-files', function () {
             return {
                 name: scenario.name,
                 async execute() {
-                    const result = await runRule(scenario);
+                    const result = await runRule({ ...scenario, bundles: scenario.bundles() });
                     assert.deepStrictEqual(result, scenario.expected);
                 }
             };
@@ -154,13 +155,17 @@ suite('no-duplicated-files', function () {
         const duplicateConsentScenarios = [
             {
                 name: 'reports every duplicate when no per-package consent is configured',
-                bundles: [ bundle('b'), bundle('a') ],
+                bundles() {
+                    return [ bundle('b'), bundle('a') ];
+                },
                 consenters: [],
                 expected: duplicateIssue([ 'a', 'b' ])
             },
             {
                 name: 'ignores duplicates when every owning package consents via its allowList',
-                bundles: [ bundle('a'), bundle('b') ],
+                bundles() {
+                    return [ bundle('a'), bundle('b') ];
+                },
                 consenters: [
                     [ 'a', [ sharedFilePath ] ],
                     [ 'b', [ sharedFilePath ] ]
@@ -169,13 +174,17 @@ suite('no-duplicated-files', function () {
             },
             {
                 name: 'reports a duplicate when only one owner consents',
-                bundles: [ bundle('a'), bundle('b') ],
+                bundles() {
+                    return [ bundle('a'), bundle('b') ];
+                },
                 consenters: [ [ 'a', [ sharedFilePath ] ] ],
                 expected: duplicateIssue([ 'a', 'b' ])
             },
             {
                 name: 'reports a duplicate when a third owner did not consent',
-                bundles: [ bundle('a'), bundle('b'), bundle('c') ],
+                bundles() {
+                    return [ bundle('a'), bundle('b'), bundle('c') ];
+                },
                 consenters: [
                     [ 'a', [ sharedFilePath ] ],
                     [ 'b', [ sharedFilePath ] ]
@@ -184,7 +193,9 @@ suite('no-duplicated-files', function () {
             },
             {
                 name: 'does not match consent for a different file path',
-                bundles: [ bundle('a'), bundle('b') ],
+                bundles() {
+                    return [ bundle('a'), bundle('b') ];
+                },
                 consenters: [
                     [ 'a', [ 'other.ts' ] ],
                     [ 'b', [ 'other.ts' ] ]
@@ -193,7 +204,9 @@ suite('no-duplicated-files', function () {
             },
             {
                 name: 'returns no issues when there are no duplicates',
-                bundles: [ bundle('a', 'a.ts'), bundle('b', 'b.ts') ],
+                bundles() {
+                    return [ bundle('a', 'a.ts'), bundle('b', 'b.ts') ];
+                },
                 consenters: [],
                 expected: []
             }
@@ -203,7 +216,7 @@ suite('no-duplicated-files', function () {
             return {
                 name: scenario.name,
                 async execute() {
-                    const result = await runWithConsent(scenario.bundles, scenario.consenters);
+                    const result = await runWithConsent(scenario.bundles(), scenario.consenters);
                     assert.deepStrictEqual(result, scenario.expected);
                 }
             };
@@ -267,47 +280,57 @@ suite('no-duplicated-files', function () {
         const sharedDeclarationScenarios = [
             {
                 name: 'reports shared declarations when surviving bindings overlap',
-                bundles: [
-                    project.bundle('pkg1', '/helpers.ts', new Set([ 'format', 'validate' ])),
-                    project.bundle('pkg2', '/helpers.ts', new Set([ 'format', 'parse' ]))
-                ],
+                bundles() {
+                    return [
+                        project.bundle('pkg1', '/helpers.ts', new Set([ 'format', 'validate' ])),
+                        project.bundle('pkg2', '/helpers.ts', new Set([ 'format', 'parse' ]))
+                    ];
+                },
                 settings: { noDuplicatedFiles: { enabled: true } },
                 expected: sharedDeclarationIssue('/helpers.ts', [ 'pkg1', 'pkg2' ], [ 'format' ])
             },
             {
                 name: 'does not report when surviving binding sets are fully disjoint',
-                bundles: [
-                    project.bundle('pkg1', '/helpers.ts', new Set([ 'validate' ])),
-                    project.bundle('pkg2', '/helpers.ts', new Set([ 'parse' ]))
-                ],
+                bundles() {
+                    return [
+                        project.bundle('pkg1', '/helpers.ts', new Set([ 'validate' ])),
+                        project.bundle('pkg2', '/helpers.ts', new Set([ 'parse' ]))
+                    ];
+                },
                 settings: { noDuplicatedFiles: { enabled: true } },
                 expected: []
             },
             {
                 name: 'lists every shared declaration in alphabetical order',
-                bundles: [
-                    project.bundle('pkg1', '/util.ts', new Set([ 'zeta', 'alpha', 'parse' ])),
-                    project.bundle('pkg2', '/util.ts', new Set([ 'zeta', 'alpha', 'validate' ]))
-                ],
+                bundles() {
+                    return [
+                        project.bundle('pkg1', '/util.ts', new Set([ 'zeta', 'alpha', 'parse' ])),
+                        project.bundle('pkg2', '/util.ts', new Set([ 'zeta', 'alpha', 'validate' ]))
+                    ];
+                },
                 settings: { noDuplicatedFiles: { enabled: true } },
                 expected: sharedDeclarationIssue('/util.ts', [ 'pkg1', 'pkg2' ], [ 'alpha', 'zeta' ])
             },
             {
                 name:
                     'does not report when one owner has no surviving bindings and the other has bindings that do not match',
-                bundles: [
-                    project.bundle('pkg1', '/helpers.ts', new Set([ 'format' ])),
-                    bundle('pkg2', '/helpers.ts')
-                ],
+                bundles() {
+                    return [
+                        project.bundle('pkg1', '/helpers.ts', new Set([ 'format' ])),
+                        bundle('pkg2', '/helpers.ts')
+                    ];
+                },
                 settings: { noDuplicatedFiles: { enabled: true } },
                 expected: []
             },
             {
                 name: 'global allowList suppresses the symbol-level message',
-                bundles: [
-                    project.bundle('pkg1', '/helpers.ts', new Set([ 'format' ])),
-                    project.bundle('pkg2', '/helpers.ts', new Set([ 'format' ]))
-                ],
+                bundles() {
+                    return [
+                        project.bundle('pkg1', '/helpers.ts', new Set([ 'format' ])),
+                        project.bundle('pkg2', '/helpers.ts', new Set([ 'format' ]))
+                    ];
+                },
                 settings: { noDuplicatedFiles: { enabled: true, allowList: [ '/helpers.ts' ] } },
                 expected: []
             }
@@ -318,7 +341,7 @@ suite('no-duplicated-files', function () {
                 name: scenario.name,
                 async execute() {
                     const result = await runRule({
-                        bundles: scenario.bundles,
+                        bundles: scenario.bundles(),
                         settings: scenario.settings,
                         ...emptyCheckContext()
                     });

@@ -1,25 +1,17 @@
-export type ReleaseVersionFields = {
-    readonly previousVersion: string | undefined;
-    readonly chosenVersion: string | undefined;
+export type ReleaseVersionLabels<TPreviousVersion extends string = string> = {
+    readonly previousVersionLabel: TPreviousVersion;
+    readonly versionTransition: `${TPreviousVersion} -> ${string}`;
 };
 
-function unpublishedLabel(): string {
-    return '(unpublished)';
+export function formatReleaseVersions<TPreviousVersion extends string>(
+    previousVersion: TPreviousVersion,
+    chosenVersion: string
+): ReleaseVersionLabels<TPreviousVersion> {
+    return { previousVersionLabel: previousVersion, versionTransition: `${previousVersion} -> ${chosenVersion}` };
 }
 
-export function buildReleaseVersionTransition(fields: ReleaseVersionFields): string {
-    if (fields.chosenVersion === undefined) {
-        return unpublishedLabel();
-    }
-    if (fields.previousVersion === undefined) {
-        return `${unpublishedLabel()} -> ${fields.chosenVersion}`;
-    }
-    return `${fields.previousVersion} -> ${fields.chosenVersion}`;
-}
+export type FirstReleaseVersionLabels = ReleaseVersionLabels<'(unpublished)'>;
 
-export function buildReleaseVersionLabel(fields: Pick<ReleaseVersionFields, 'previousVersion'>): string {
-    if (fields.previousVersion === undefined) {
-        return unpublishedLabel();
-    }
-    return fields.previousVersion;
+export function formatFirstReleaseVersion(chosenVersion: string): FirstReleaseVersionLabels {
+    return formatReleaseVersions('(unpublished)', chosenVersion);
 }

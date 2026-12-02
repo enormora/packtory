@@ -1,6 +1,6 @@
 import type { AnalyzedBundle } from './analyzed-bundle.ts';
 import { buildAnalyzedResource, type AnalysisContext, type AnalyzedResourceOutput } from './code-file-analyzer.ts';
-import type { CrossBundleInput } from './cross-bundle/cross-bundle-seeds.ts';
+import { buildCrossBundleSeeds, type CrossBundleInput } from './cross-bundle/cross-bundle-seeds.ts';
 import { indexSourceFiles, recomputeDependencyMetadata } from './dependency-metadata.ts';
 import type { LoadedBundle } from './load-bundle.ts';
 import { pruneContents } from './liveness/resource-retention.ts';
@@ -9,7 +9,9 @@ import { removeEmptyModuleLinks } from './transform/empty-module-links.ts';
 import { computeSideEffectsField } from './side-effects-field.ts';
 import type { DeadCodeEliminationTrace } from './trace.ts';
 
-export function crossBundleInputFrom(loaded: LoadedBundle): CrossBundleInput {
+type BundleSeeds = Parameters<LoadedBundle['reachability']['resolveWith']>[0];
+
+function crossBundleInputFrom(loaded: LoadedBundle): CrossBundleInput {
     return {
         bundle: loaded.input.bundle,
         fileBindings: loaded.fileBindings,
@@ -19,17 +21,23 @@ export function crossBundleInputFrom(loaded: LoadedBundle): CrossBundleInput {
 
 function analysisContextFor(
     loaded: LoadedBundle,
-    externalSeeds: ReadonlySet<string> | undefined,
+    externalSeeds: BundleSeeds,
     trace: DeadCodeEliminationTrace
 ): AnalysisContext {
-    const reachable = loaded.reachability.resolveWith(externalSeeds);
-    return {
+    const details = {
         bundleName: loaded.input.bundle.name,
-        reachable: reachable.bindings,
-        survivingExports: reachable.exports,
-        transformationsEnabled: loaded.input.transformationsEnabled,
         classifySideEffects: loaded.classifySideEffects,
         trace
+    };
+    const reachable = loaded.reachability.resolveWith(externalSeeds);
+    if (!loaded.input.deadCodeElimination.enabled) {
+        return { ...details, transformationsEnabled: false };
+    }
+    return {
+        ...details,
+        transformationsEnabled: true,
+        reachable: reachable.bindings,
+        survivingExports: reachable.exports
     };
 }
 
@@ -37,12 +45,12 @@ function analyzeResources(loaded: LoadedBundle, context: AnalysisContext): reado
     const outputs = loaded.loaded.map(function (entry) {
         return buildAnalyzedResource(entry, context);
     });
-    return loaded.input.transformationsEnabled ? removeEmptyModuleLinks(outputs, loaded.loaded) : outputs;
+    return context.transformationsEnabled ? removeEmptyModuleLinks(outputs, loaded.loaded) : outputs;
 }
 
-export function analyzeBundleWithSeeds(
+function analyzeBundleWithSeeds(
     loaded: LoadedBundle,
-    externalSeeds: ReadonlySet<string> | undefined,
+    externalSeeds: BundleSeeds,
     trace: DeadCodeEliminationTrace
 ): AnalyzedBundle {
     const context = analysisContextFor(loaded, externalSeeds, trace);
@@ -61,12 +69,22 @@ export function analyzeBundleWithSeeds(
         finalContents,
         sourceFileIndex,
         function (resources) {
-            return pruneContents(loaded.input.bundle, resources, loaded.input.transformationsEnabled, trace);
+            return pruneContents(loaded.input.bundle, resources, loaded.input.deadCodeElimination.enabled, trace);
         }
     );
     return {
         ...loaded.input.bundle,
         ...dependencyMetadata,
         sideEffectsField: computeSideEffectsField(dependencyMetadata.contents)
+    };
+}
+
+export function createBundleAnalysis(
+    loadedBundles: readonly LoadedBundle[],
+    trace: DeadCodeEliminationTrace
+): (loaded: LoadedBundle) => AnalyzedBundle {
+    const seedsByName = buildCrossBundleSeeds(loadedBundles.map(crossBundleInputFrom), trace);
+    return function (loaded) {
+        return analyzeBundleWithSeeds(loaded, seedsByName.get(loaded.input.bundle.name), trace);
     };
 }

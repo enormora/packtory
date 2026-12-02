@@ -10,16 +10,6 @@ type TerminalPackageDependenciesRendererOptions = {
     readonly color?: boolean | undefined;
 };
 
-type VersionedManifestState = Extract<PackageDependencyManifestState, { readonly group: PackageDependencyGroup; }>;
-
-function isVersionedManifestState(manifest: PackageDependencyManifestState): manifest is VersionedManifestState {
-    return Object.hasOwn(manifest, 'group');
-}
-
-function hasManifestGroup(manifest: PackageDependencyManifestState, group: PackageDependencyGroup): boolean {
-    return isVersionedManifestState(manifest) && manifest.group === group;
-}
-
 function renderManifest(manifest: PackageDependencyManifestState): string {
     if (manifest.type === 'missing-version') {
         return 'missing version';
@@ -51,7 +41,8 @@ function dependenciesForGroup(
     group: PackageDependencyGroup
 ): readonly PackageDependency[] {
     return dependencies.filter(function (dependency) {
-        return hasManifestGroup(dependency.manifest, group);
+        const { manifest } = dependency;
+        return manifest.type !== 'missing-version' && manifest.group === group;
     });
 }
 

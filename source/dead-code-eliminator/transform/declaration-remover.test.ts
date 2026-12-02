@@ -7,7 +7,6 @@ import { applyRemovalPlan } from './declaration-remover.ts';
 
 type TransformResult = {
     readonly text: string;
-    readonly mutated: boolean;
     readonly atoms: readonly PositionAtom[];
 };
 
@@ -26,55 +25,48 @@ function transform(
         survivingExportNames: undefined,
         trace: undefined
     });
-    return { text: sourceFile.getFullText(), mutated: result.mutated, atoms: result.atoms };
+    return { text: sourceFile.getFullText(), atoms: result.atoms };
 }
 
 suite('declaration-remover', function () {
     suite('declaration removal for reachable values', function () {
         test('removes an unreachable function declaration', function () {
-            const { text, mutated } = transform('function dead() {}\nexport function live() {}', new Set([ 'live' ]));
+            const { text } = transform('function dead() {}\nexport function live() {}', new Set([ 'live' ]));
             assert.strictEqual(text.includes('dead'), false);
             assert.strictEqual(text.includes('live'), true);
-            assert.strictEqual(mutated, true);
         });
 
         test('keeps a reachable function declaration', function () {
-            const { text, mutated } = transform('function alive() {}', new Set([ 'alive' ]));
-            assert.strictEqual(text.includes('alive'), true);
-            assert.strictEqual(mutated, false);
+            const { text } = transform('function alive() {}', new Set([ 'alive' ]));
+            assert.strictEqual(text, 'function alive() {}');
         });
 
         test('removes the whole VariableStatement when every declarator is unreachable', function () {
-            const { text, mutated } = transform('const a = 1, b = 2;\nexport const live = 3;', new Set([ 'live' ]));
+            const { text } = transform('const a = 1, b = 2;\nexport const live = 3;', new Set([ 'live' ]));
             assert.strictEqual(text.includes('const a'), false);
             assert.strictEqual(text.includes('const b'), false);
             assert.strictEqual(text.includes('live'), true);
-            assert.strictEqual(mutated, true);
         });
 
         test('removes only the dead declarators when some are reachable', function () {
-            const { text, mutated } = transform('export const a = 1, b = 2;', new Set([ 'a' ]));
+            const { text } = transform('export const a = 1, b = 2;', new Set([ 'a' ]));
             assert.strictEqual(text.includes('a'), true);
             assert.strictEqual(text.includes('b = 2'), false);
-            assert.strictEqual(mutated, true);
         });
 
         test('keeps a whole destructuring declarator when any bound identifier survives', function () {
-            const { text, mutated } = transform('export const { a, b } = value;', new Set([ 'a' ]));
-            assert.strictEqual(text.includes('{ a, b }'), true);
-            assert.strictEqual(mutated, false);
+            const { text } = transform('export const { a, b } = value;', new Set([ 'a' ]));
+            assert.strictEqual(text, 'export const { a, b } = value;');
         });
 
         test('keeps destructuring effects when no bound identifier survives', function () {
-            const { text, mutated } = transform('export const { a, b } = value;', new Set<string>());
+            const { text } = transform('export const { a, b } = value;', new Set<string>());
             assert.strictEqual(text, 'export const { a, b } = value;');
-            assert.strictEqual(mutated, false);
         });
 
-        test('returns false when nothing needs to change', function () {
-            const { text, mutated } = transform('export const a = 1;', new Set([ 'a' ]));
-            assert.strictEqual(text.includes('a'), true);
-            assert.strictEqual(mutated, false);
+        test('leaves a reachable variable statement unchanged', function () {
+            const { text } = transform('export const a = 1;', new Set([ 'a' ]));
+            assert.strictEqual(text, 'export const a = 1;');
         });
 
         test('removes class declarations whose name is not surviving', function () {
@@ -104,28 +96,24 @@ suite('declaration-remover', function () {
 
         test('repairs imports but does not affect re-exports or other non-declaration statements', function () {
             const content = [ 'import { x } from "./other";', 'export { something } from "./other";' ].join('\n');
-            const { text, mutated } = transform(content, new Set<string>());
+            const { text } = transform(content, new Set<string>());
             assert.strictEqual(text.includes('import "./other";'), true);
             assert.strictEqual(text.includes('export'), true);
-            assert.strictEqual(mutated, true);
         });
 
-        test('returns true if any statement was mutated', function () {
-            const { mutated } = transform('function dead() {}', new Set<string>());
-            assert.strictEqual(mutated, true);
+        test('removes the only declaration from a script when it is unreachable', function () {
+            const { text } = transform('function dead() {}', new Set<string>());
+            assert.strictEqual(text, '');
         });
 
         test('an empty file produces no mutations', function () {
-            const { text, mutated } = transform('', new Set<string>());
+            const { text } = transform('', new Set<string>());
             assert.strictEqual(text, '');
-            assert.strictEqual(mutated, false);
         });
 
         test('keeps an anonymous default-exported function declaration whose name cannot be resolved', function () {
-            const { text, mutated } = transform('export default function() { return 1; }', new Set<string>());
-            assert.strictEqual(text.includes('default'), true);
-            assert.strictEqual(text.includes('function'), true);
-            assert.strictEqual(mutated, false);
+            const { text } = transform('export default function() { return 1; }', new Set<string>());
+            assert.strictEqual(text, 'export default function() { return 1; }');
         });
 
         test('captures an atom for an anonymous default-exported function declaration', function () {
@@ -230,10 +218,9 @@ suite('declaration-remover', function () {
         });
 
         test('leaves bare imports unchanged', function () {
-            const { text, mutated } = transform('import "./other";\n', new Set<string>());
+            const { text } = transform('import "./other";\n', new Set<string>());
 
             assert.strictEqual(text, 'import "./other";\n');
-            assert.strictEqual(mutated, false);
         });
     });
 

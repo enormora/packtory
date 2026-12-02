@@ -194,43 +194,9 @@ suite('manager', function () {
             }
         });
 
-        try {
-            manager.increaseVersion({
-                name: 'package-a',
-                version: 'not-a-semver',
-                contents: [],
-                roots: {
-                    main: {
-                        javaScript: {
-                            inputFilePath: '/source/index.js',
-                            targetFilePath: 'index.js',
-                            content: '',
-                            isExecutable: false
-                        }
-                    }
-                },
-                surface: { mode: 'implicit', defaultModuleRoot: 'main' },
-                dependencies: {},
-                peerDependencies: {},
-                additionalAttributes: {},
-                exportsField: {
-                    '.': {
-                        import: './index.js'
-                    }
-                },
-                mainFile: {
-                    inputFilePath: '/source/index.js',
-                    targetFilePath: 'index.js',
-                    content: '',
-                    isExecutable: false
-                },
-                packageType: 'module',
-                sideEffectsField: undefined
-            });
-            assert.fail('Expected increaseVersion() should fail but it did not');
-        } catch (error: unknown) {
-            assert.strictEqual((error as Error).message, 'Failed to increase version');
-        }
+        assert.throws(function () {
+            manager.increaseVersion(standardVersionedBundle({ version: 'not-a-semver' }));
+        }, /^Error: Failed to increase version$/u);
     });
 
     test('addVersion() emits a packageManifestAssembled event with the package name when subscribed', function () {

@@ -1,4 +1,4 @@
-import { createDirectedGraph, type DirectedGraph } from '../../directed-graph/graph.ts';
+import { breadthFirstClosure } from '../../directed-graph/breadth-first-closure.ts';
 import { declarationCandidatesFor, isRelativeSpecifier } from './type-script-declaration-paths.ts';
 
 export type DeclarationReferences = {
@@ -7,8 +7,8 @@ export type DeclarationReferences = {
     readonly moduleSpecifiersOf: (declarationPath: string) => readonly string[];
 };
 
-function referencedDeclarationPaths(references: DeclarationReferences, declarationPath: string): ReadonlySet<string> {
-    const referencedPaths = references
+function referencedDeclarationPaths(references: DeclarationReferences, declarationPath: string): readonly string[] {
+    return references
         .moduleSpecifiersOf(declarationPath)
         .filter(isRelativeSpecifier)
         .flatMap(function (specifier) {
@@ -17,37 +17,18 @@ function referencedDeclarationPaths(references: DeclarationReferences, declarati
         .filter(function (candidate) {
             return references.declarationPaths.has(candidate);
         });
-
-    return new Set(referencedPaths);
-}
-
-function buildDeclarationGraph(references: DeclarationReferences): DirectedGraph<string, undefined> {
-    const graph = createDirectedGraph<string, undefined>();
-
-    for (const declarationPath of references.declarationPaths) {
-        graph.addNode(declarationPath, undefined);
-    }
-
-    for (const declarationPath of references.declarationPaths) {
-        for (const referencedPath of referencedDeclarationPaths(references, declarationPath)) {
-            graph.connect({ from: declarationPath, to: referencedPath });
-        }
-    }
-
-    return graph;
 }
 
 export function reachableDeclarationPaths(references: DeclarationReferences): ReadonlySet<string> {
-    const graph = buildDeclarationGraph(references);
-    const reachable = new Set<string>();
-
-    for (const rootPath of references.rootPaths) {
-        if (references.declarationPaths.has(rootPath)) {
-            graph.visitBreadthFirstSearch(rootPath, function (node) {
-                reachable.add(node.identifier);
-            });
-        }
-    }
-
-    return reachable;
+    const roots = references.rootPaths.values().filter(function (root) {
+        return references.declarationPaths.has(root);
+    });
+    return breadthFirstClosure(
+        roots,
+        function (declarationPath) {
+            return referencedDeclarationPaths(references, declarationPath);
+        },
+        undefined,
+        undefined
+    );
 }

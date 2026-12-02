@@ -31,7 +31,7 @@ suite('package-report-materialization', function () {
             sizeBytes: 10,
             kind: 'source' as const,
             sourcePath: '/source/a.js',
-            status: 'generated' as const,
+            status: 'unchanged' as const,
             badges: [] as const
         };
         const result = toPackageReport(report({ outputs: { tarball: { entries: [ entry ], totalBytes: 10 } } }));
@@ -44,7 +44,7 @@ suite('package-report-materialization', function () {
         if (firstEntry === undefined) {
             assert.fail('expected at least one tarball entry');
         }
-        assert.strictEqual(firstEntry.status, 'generated');
+        assert.strictEqual(firstEntry.status, 'unchanged');
     });
 
     test('toPackageReport surfaces eliminatedSourceFiles when present on the report report', function () {
@@ -102,7 +102,6 @@ suite('package-report-materialization', function () {
         if (firstEntry === undefined) {
             assert.fail('expected an output entry');
         }
-        assert.ok(firstEntry.badges.includes('import-path-rewrite'));
-        assert.strictEqual(firstEntry.status, 'changed');
+        assert.partialDeepStrictEqual(firstEntry, { status: 'changed', badges: [ 'import-path-rewrite' ] });
     });
 });

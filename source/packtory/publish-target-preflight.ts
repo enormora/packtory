@@ -1,54 +1,23 @@
-import { isDefined, pickBy } from 'remeda';
-import { noPublication } from '../bundle-emitter/publication-outcome.ts';
-import type { BundleEmitter } from '../bundle-emitter/emitter.ts';
-import type { BuildAndPublishOptions } from './map-configuration.ts';
-import {
-    type BuildAndPublishResult,
-    type DetermineVersionAndPublishOptions,
-    type PublishDependencies,
-    publishedReleaseStatus,
-    wasAlreadyPublished
-} from './package-publication.ts';
+import { publishedReleaseStatus } from '../bundle-emitter/publication-outcome.ts';
+import type { DetermineVersionAndPublishOptions, PublishDependencies } from './package-publication-options.ts';
+import type { AlreadyPublishedBuildResult, PublishableBuildResult } from './package-publication.ts';
 
-type PublishedTargetCheckResult = Awaited<ReturnType<BundleEmitter['verifyBundlePublishTarget']>>;
-
-function publishTargetCheckOptions(
-    result: BuildAndPublishResult,
-    buildOptions: BuildAndPublishOptions
-): Parameters<BundleEmitter['verifyBundlePublishTarget']>[0] {
-    return pickBy(
-        {
-            bundle: result.bundle,
-            registrySettings: buildOptions.registrySettings,
-            extraFiles: result.extraFiles.length === 0 ? undefined : result.extraFiles
-        },
-        isDefined
-    );
-}
-
-function finalizedAlreadyPublishedResult(
-    result: BuildAndPublishResult,
-    checkResult: PublishedTargetCheckResult
-): BuildAndPublishResult {
+export async function findPublishedTarget(
+    dependencies: PublishDependencies,
+    registrySettings: DetermineVersionAndPublishOptions['buildOptions']['registrySettings'],
+    result: PublishableBuildResult
+): Promise<AlreadyPublishedBuildResult | undefined> {
+    const publishedArtifacts = await dependencies.bundleEmitter.verifyBundlePublishTarget({
+        bundle: result.bundle,
+        registrySettings,
+        extraFiles: result.extraFiles
+    });
+    if (publishedArtifacts.isNothing) {
+        return undefined;
+    }
     return {
         ...result,
         status: publishedReleaseStatus.alreadyPublished,
-        publication: noPublication,
-        previousReleaseArtifacts: checkResult.publishedArtifacts
+        previousReleaseArtifacts: publishedArtifacts
     };
-}
-
-export async function verifyPublishTarget(
-    dependencies: PublishDependencies,
-    options: DetermineVersionAndPublishOptions,
-    result: BuildAndPublishResult
-): Promise<BuildAndPublishResult> {
-    if (options.stage || wasAlreadyPublished(result)) {
-        return result;
-    }
-
-    const checkResult = await dependencies.bundleEmitter.verifyBundlePublishTarget(
-        publishTargetCheckOptions(result, options.buildOptions)
-    );
-    return checkResult.alreadyPublished ? finalizedAlreadyPublishedResult(result, checkResult) : result;
 }

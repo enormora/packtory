@@ -2,7 +2,6 @@ import assert from 'node:assert';
 import { ClientRequest } from 'node:http';
 import { Readable } from 'node:stream';
 import { suite, test } from 'mocha';
-import { ProxyAgent } from 'proxy-agent';
 import { createStubInstance } from 'sinon';
 import { createFakeClock } from '../../test-libraries/fake-clock.ts';
 import { createRegistryJavaScriptObjectNotationFetch, withRegistryTransport } from './registry-transport.ts';
@@ -29,7 +28,6 @@ suite('registry transport', function () {
             { registry: 'https://private-registry.test/', forceAuth: credentials },
             async function (options) {
                 assert.deepStrictEqual(options.forceAuth, credentials);
-                assert.ok(options.agent instanceof ProxyAgent);
                 await options.agent.getProxyForUrl('https://private-registry.test/package', request);
             }
         );
@@ -40,7 +38,6 @@ suite('registry transport', function () {
         const clock = createFakeClock();
         const signals: AbortSignal[] = [];
         const pending = withRegistryTransport({ clock, resolveProxy }, {}, async function (options) {
-            assert.ok(options.signal instanceof AbortSignal);
             signals.push(options.signal);
             options.signal.throwIfAborted();
             return new Promise(function (_resolve, reject) {
@@ -62,7 +59,6 @@ suite('registry transport', function () {
         const clock = createFakeClock();
         const signals: AbortSignal[] = [];
         const result = await withRegistryTransport({ clock, resolveProxy }, {}, async function (options) {
-            assert.ok(options.signal instanceof AbortSignal);
             signals.push(options.signal);
             return 'completed';
         });
@@ -77,7 +73,6 @@ suite('registry transport', function () {
             clock: createFakeClock(),
             resolveProxy,
             async npmFetch(_address, options) {
-                assert.ok(options.signal instanceof AbortSignal);
                 signals.push(options.signal);
                 return { body: Readable.from([ 'invalid chunk' ]) };
             }
@@ -125,7 +120,6 @@ suite('registry transport', function () {
         const signals: AbortSignal[] = [];
         await assert.rejects(
             withRegistryTransport({ clock, resolveProxy }, {}, function (options) {
-                assert.ok(options.signal instanceof AbortSignal);
                 signals.push(options.signal);
                 throw new Error('opening failed');
             }),

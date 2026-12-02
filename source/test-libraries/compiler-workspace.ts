@@ -1,4 +1,3 @@
-import assert from 'node:assert';
 import fileSystem from 'node:fs/promises';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import path from 'node:path';
@@ -41,15 +40,14 @@ export function createCompilerWorkspace(dependencies: WorkspaceDependencies): Co
             }
         }),
         Project: new Proxy(Project, {
-            construct(projectConstructor, [ options ]: readonly (Readonly<ProjectOptions> | undefined)[]) {
+            construct(target, [ options ]: readonly (Readonly<ProjectOptions> | undefined)[]) {
+                const ProjectConstructor = target;
                 projectCount += 1;
-                const project: unknown = Reflect.construct(projectConstructor, [ {
+                return new ProjectConstructor({
                     ...options,
                     fileSystem: options?.fileSystem ?? fileSystemHost,
                     compilerOptions: { ...options?.compilerOptions, noLib: true, types: [] }
-                } ]);
-                assert.ok(project instanceof Project);
-                return project;
+                });
             }
         }),
         projectCount() {
@@ -82,15 +80,12 @@ export async function withCompilerWorkspace(run: (workspace: CompilerWorkspace) 
 
 export function createProjectWithUntrackedInputs(projectConstructor: typeof Project): typeof Project {
     return new Proxy(projectConstructor, {
-        construct(target, parameters: readonly unknown[]) {
-            const project: unknown = Reflect.construct(target, parameters);
-            assert.ok(project instanceof Project);
+        construct(target, [ options ]: readonly (Readonly<ProjectOptions> | undefined)[]) {
+            const ProjectConstructor = target;
+            const project = new ProjectConstructor(options);
             const host = project.getFileSystem();
-            const glob: unknown = Reflect.get(host, 'globSync');
-            if (typeof glob !== 'function') {
-                throw new TypeError('Expected a filesystem glob method');
-            }
-            Reflect.apply(glob, host, [ [] ]);
+            // eslint-disable-next-line node/no-sync -- Exercise a synchronous ts-morph glob observation.
+            host.globSync([]);
             return project;
         }
     });

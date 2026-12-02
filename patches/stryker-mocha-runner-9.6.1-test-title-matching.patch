@@ -1,0 +1,36 @@
+Select the same covered tests by exact title without compiling a regular expression for each mutant.
+--- a/node_modules/@stryker-mutator/mocha-runner/dist/src/mocha-test-runner.js
++++ b/node_modules/@stryker-mutator/mocha-runner/dist/src/mocha-test-runner.js
+@@ -1,8 +1,18 @@
+ import { commonTokens, tokens } from '@stryker-mutator/api/plugin';
+-import { escapeRegExp, testFilesProvided } from '@stryker-mutator/util';
++import { testFilesProvided } from '@stryker-mutator/util';
+ import { DryRunStatus, toMutantRunResult, determineHitLimitReached, } from '@stryker-mutator/api/test-runner';
+ import { StrykerMochaReporter } from './stryker-mocha-reporter.js';
+ import * as pluginTokens from './plugin-tokens.js';
++class TestTitleFilter extends RegExp {
++    #titles;
++    constructor(titles) {
++        super();
++        this.#titles = new Set(titles);
++    }
++    test(title) {
++        return this.#titles.has(title);
++    }
++}
+ export class MochaTestRunner {
+     log;
+     options;
+@@ -85,11 +95,7 @@
+         this.instrumenterContext.hitLimit = hitLimit;
+         this.instrumenterContext.hitCount = hitLimit ? 0 : undefined;
+         if (testFilter) {
+-            const metaRegExp = testFilter
+-                .map((testId) => `(^${escapeRegExp(testId)}$)`)
+-                .join('|');
+-            const regex = new RegExp(metaRegExp);
+-            this.mocha.grep(regex);
++            this.mocha.grep(new TestTitleFilter(testFilter));
+         }
+         else {
+             this.setIfDefined(this.originalGrep, this.mocha.grep);

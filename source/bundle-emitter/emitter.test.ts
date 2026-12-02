@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { fake } from 'sinon';
+import { fake, type SinonSpy } from 'sinon';
 import { Maybe } from 'true-myth';
 import {
     assertDifferentContentsResult,
@@ -17,11 +17,21 @@ import {
 } from '../test-libraries/bundle-emitter-fixtures.ts';
 import { buildSoftwareBillOfMaterialsFixtureContent } from '../test-libraries/software-bill-of-materials-fixtures.ts';
 import { emptyTarball, tarballWithOneFile } from '../test-libraries/tarball-fixtures.ts';
+import type { RegistryClient } from './registry/registry-client.ts';
+
+type LatestVersionLookup = RegistryClient['fetchLatestVersion'];
+type LatestVersionResult = Awaited<ReturnType<LatestVersionLookup>>;
+
+function recordLatestVersion(
+    version: LatestVersionResult
+): SinonSpy<Parameters<LatestVersionLookup>, ReturnType<LatestVersionLookup>> {
+    return fake.resolves<Parameters<LatestVersionLookup>, ReturnType<LatestVersionLookup>>(version);
+}
 
 suite('emitter', function () {
     suite('current version lookup', function () {
         test('determineCurrentVersion() fetches the latest version when automatic versioning is enabled', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.nothing());
+            const fetchLatestVersion = recordLatestVersion(Maybe.nothing());
             const emitter = emitterFactory({ fetchLatestVersion });
 
             await determineCurrentVersion(emitter, { stage: false, versioning: { automatic: true } });
@@ -33,7 +43,9 @@ suite('emitter', function () {
         });
 
         test('determineCurrentVersion() returns the fetched version when automatic versioning is enabled', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.just({ version: 'the-version' }));
+            const fetchLatestVersion = recordLatestVersion(
+                Maybe.just({ ...latestReleaseMetadata, version: 'the-version' })
+            );
             const emitter = emitterFactory({ fetchLatestVersion });
 
             const result = await determineCurrentVersion(emitter, {
@@ -45,7 +57,7 @@ suite('emitter', function () {
         });
 
         test('determineCurrentVersion() doesn’t fetch the latest version when static manual versioning is enabled', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.nothing());
+            const fetchLatestVersion = recordLatestVersion(Maybe.nothing());
             const emitter = emitterFactory({ fetchLatestVersion });
 
             await determineCurrentVersion(emitter, {
@@ -68,7 +80,7 @@ suite('emitter', function () {
         });
 
         test('determineCurrentVersion() fetches the latest version when provider manual versioning is enabled', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.just({ version: '1.2.3' }));
+            const fetchLatestVersion = recordLatestVersion(Maybe.just({ ...latestReleaseMetadata, version: '1.2.3' }));
             const emitter = emitterFactory({ fetchLatestVersion });
 
             const result = await determineCurrentVersion(emitter, {
@@ -88,7 +100,9 @@ suite('emitter', function () {
 
     suite('current-head published version lookup', function () {
         test('findCurrentHeadPublishedVersion() returns the latest version when gitHead matches current HEAD', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.just({ version: '1.2.3', gitHead: 'current-head' }));
+            const fetchLatestVersion = recordLatestVersion(
+                Maybe.just({ ...latestReleaseMetadata, version: '1.2.3', gitHead: 'current-head' })
+            );
             const emitter = emitterFactory({ fetchLatestVersion, currentGitHead: 'current-head' });
 
             const result = await emitter.findCurrentHeadPublishedVersion({
@@ -101,7 +115,9 @@ suite('emitter', function () {
         });
 
         test('findCurrentHeadPublishedVersion() returns undefined when no current HEAD is available', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.just({ version: '1.2.3', gitHead: 'current-head' }));
+            const fetchLatestVersion = recordLatestVersion(
+                Maybe.just({ ...latestReleaseMetadata, version: '1.2.3', gitHead: 'current-head' })
+            );
             const emitter = emitterFactory({ fetchLatestVersion, currentGitHead: undefined });
 
             assert.strictEqual(
@@ -112,7 +128,7 @@ suite('emitter', function () {
         });
 
         test('findCurrentHeadPublishedVersion() returns undefined when the registry has no latest version', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.nothing());
+            const fetchLatestVersion = recordLatestVersion(Maybe.nothing());
             const emitter = emitterFactory({ fetchLatestVersion, currentGitHead: 'current-head' });
 
             assert.strictEqual(
@@ -122,7 +138,9 @@ suite('emitter', function () {
         });
 
         test('findCurrentHeadPublishedVersion() returns undefined when gitHead differs', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.just({ version: '1.2.3', gitHead: 'other-head' }));
+            const fetchLatestVersion = recordLatestVersion(
+                Maybe.just({ ...latestReleaseMetadata, version: '1.2.3', gitHead: 'other-head' })
+            );
             const emitter = emitterFactory({ fetchLatestVersion, currentGitHead: 'current-head' });
 
             assert.strictEqual(
@@ -140,7 +158,9 @@ suite('emitter', function () {
                     [ '1.2.5', '1.2.4' ]
                 ] as const
             ) {
-                const fetchLatestVersion = fake.resolves(Maybe.just({ version: '1.2.3' }));
+                const fetchLatestVersion = recordLatestVersion(
+                    Maybe.just({ ...latestReleaseMetadata, version: '1.2.3' })
+                );
                 const fetchStagedVersions = fake.resolves(stagedVersions);
                 const emitter = emitterFactory({ fetchLatestVersion, fetchStagedVersions });
 
@@ -155,7 +175,7 @@ suite('emitter', function () {
         });
 
         test('determineCurrentVersion() returns the configured manual version in stage mode after validating package existence', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.just({ version: '1.2.3' }));
+            const fetchLatestVersion = recordLatestVersion(Maybe.just({ ...latestReleaseMetadata, version: '1.2.3' }));
             const fetchStagedVersions = fake.resolves([ '1.2.4' ]);
             const emitter = emitterFactory({ fetchLatestVersion, fetchStagedVersions });
 
@@ -169,7 +189,7 @@ suite('emitter', function () {
         });
 
         test('determineCurrentVersion() selects the highest staged version for provider manual versioning in stage mode', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.just({ version: '1.2.3' }));
+            const fetchLatestVersion = recordLatestVersion(Maybe.just({ ...latestReleaseMetadata, version: '1.2.3' }));
             const fetchStagedVersions = fake.resolves([ '1.2.5', '1.2.4' ]);
             const emitter = emitterFactory({ fetchLatestVersion, fetchStagedVersions });
 
@@ -188,7 +208,7 @@ suite('emitter', function () {
         });
 
         test('determineCurrentVersion() rejects an invalid staged version returned by the registry', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.just({ version: '1.2.3' }));
+            const fetchLatestVersion = recordLatestVersion(Maybe.just({ ...latestReleaseMetadata, version: '1.2.3' }));
             const fetchStagedVersions = fake.resolves([ 'not-semver' ]);
             const emitter = emitterFactory({ fetchLatestVersion, fetchStagedVersions });
 
@@ -200,19 +220,21 @@ suite('emitter', function () {
         });
 
         test('determineCurrentVersion() rejects an invalid latest version returned by the registry in stage mode', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.just({ version: undefined } as never));
+            const fetchLatestVersion = recordLatestVersion(
+                Maybe.just({ ...latestReleaseMetadata, version: 'invalid-latest' })
+            );
             const fetchStagedVersions = fake.resolves([]);
             const emitter = emitterFactory({ fetchLatestVersion, fetchStagedVersions });
 
             await expectCurrentVersionFailure(
                 emitter,
                 { stage: true, versioning: { automatic: true } },
-                /invalid version "undefined"/u
+                /invalid version "invalid-latest"/u
             );
         });
 
         test('determineCurrentVersion() rejects staged publishing for a first publish', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.nothing());
+            const fetchLatestVersion = recordLatestVersion(Maybe.nothing());
             const emitter = emitterFactory({ fetchLatestVersion });
 
             await expectCurrentVersionFailure(
@@ -223,7 +245,7 @@ suite('emitter', function () {
         });
 
         test('determineCurrentVersion() rejects staged publishing for non-npm registries', async function () {
-            const fetchLatestVersion = fake.resolves(Maybe.just({ version: '1.2.3' }));
+            const fetchLatestVersion = recordLatestVersion(Maybe.just({ ...latestReleaseMetadata, version: '1.2.3' }));
             const emitter = emitterFactory({ fetchLatestVersion });
 
             await expectCurrentVersionFailure(
@@ -249,7 +271,8 @@ suite('emitter', function () {
 
             await emitter.checkBundleAlreadyPublished({
                 registrySettings,
-                bundle: namedBundle()
+                bundle: namedBundle(),
+                extraFiles: []
             });
 
             assert.deepStrictEqual(
@@ -268,7 +291,8 @@ suite('emitter', function () {
 
             const result = await emitter.checkBundleAlreadyPublished({
                 registrySettings,
-                bundle: namedBundle()
+                bundle: namedBundle(),
+                extraFiles: []
             });
 
             assert.deepStrictEqual(
@@ -293,7 +317,8 @@ suite('emitter', function () {
             const bundle = namedBundle();
             const result = await emitter.checkBundleAlreadyPublished({
                 registrySettings,
-                bundle
+                bundle,
+                extraFiles: []
             });
 
             assertDifferentContentsResult(result, bundle, collectContents, fetchTarball);
@@ -324,7 +349,8 @@ suite('emitter', function () {
 
             const result = await emitter.checkBundleAlreadyPublished({
                 registrySettings,
-                bundle: namedBundle()
+                bundle: namedBundle(),
+                extraFiles: []
             });
 
             assertMatchingContentsResult(result, collectContents, fetchTarball);

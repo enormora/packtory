@@ -2,8 +2,8 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { explicitPackageSurface } from '../../package-surface/surface.ts';
 import type { LinkedBundleResource } from '../../linker/linked-bundle.ts';
-import { bundleResource, linkedBundle } from '../../test-libraries/bundle-fixtures.ts';
-import { inspectWorkspace } from '../../test-libraries/workspace-inspector.ts';
+import { bundleResource, generatedManifestResource, linkedBundle } from '../../test-libraries/bundle-fixtures.ts';
+import { inspectResolvedWorkspace } from '../../test-libraries/workspace-inspector.ts';
 
 function resource(filePath: string, content: string): LinkedBundleResource {
     return { ...bundleResource(filePath, { content }), isSubstituted: false };
@@ -23,7 +23,10 @@ suite('inspect workspace', function () {
                 resource('/source/readme.md', 'Hello')
             ]
         });
-        const snapshot = inspectWorkspace(bundle, { dependencies: { dep: '^1' }, peerDependencies: { peer: '^2' } });
+        const snapshot = inspectResolvedWorkspace(bundle, {
+            dependencies: { dep: '^1' },
+            peerDependencies: { peer: '^2' }
+        });
         const root = snapshot.modules.find(function (module) {
             return module.specifier === 'pkg';
         });
@@ -40,7 +43,7 @@ suite('inspect workspace', function () {
     });
 
     test('records unresolved external forwarding as incomplete', function () {
-        const snapshot = inspectWorkspace(
+        const snapshot = inspectResolvedWorkspace(
             linkedBundle({
                 name: 'pkg',
                 contents: [ resource('/source/index.js', "export * from 'unknown-package';") ]
@@ -56,7 +59,7 @@ suite('inspect workspace', function () {
     });
 
     test('reports missing roots without inventing export names', function () {
-        const snapshot = inspectWorkspace(linkedBundle({ name: 'pkg', contents: [] }), {
+        const snapshot = inspectResolvedWorkspace(linkedBundle({ name: 'pkg', contents: [] }), {
             dependencies: undefined,
             peerDependencies: undefined
         });
@@ -64,8 +67,8 @@ suite('inspect workspace', function () {
     });
 
     test('excludes generated manifests and keeps assets outside symbol analysis', function () {
-        const generated = { ...resource('/source/package.json', '{}'), isGeneratedManifest: true } as const;
-        const snapshot = inspectWorkspace(
+        const generated = { ...generatedManifestResource('/source/package.json', '{}'), isSubstituted: false } as const;
+        const snapshot = inspectResolvedWorkspace(
             linkedBundle({
                 name: 'pkg',
                 contents: [
@@ -98,7 +101,7 @@ suite('inspect workspace', function () {
     });
 
     test('keeps unresolved declaration forwarding unknown even when runtime exports resolve', function () {
-        const snapshot = inspectWorkspace(
+        const snapshot = inspectResolvedWorkspace(
             linkedBundle({
                 name: 'pkg',
                 contents: [
@@ -119,7 +122,7 @@ suite('inspect workspace', function () {
     test('selects an available declaration fallback by path rather than resource order', function () {
         const runtime = resource('/source/main.mjs', 'export const value = 1;');
         const declaration = resource('/source/main.d.ts', 'export interface Shape {}');
-        const snapshot = inspectWorkspace(
+        const snapshot = inspectResolvedWorkspace(
             linkedBundle({
                 name: 'pkg',
                 roots: {
@@ -142,7 +145,7 @@ suite('inspect workspace', function () {
 
     test('captures executable mappings without exposing executable roots as modules', function () {
         const runtime = resource('/source/cli.js', '#!/usr/bin/env node\nconsole.log(1);');
-        const snapshot = inspectWorkspace(
+        const snapshot = inspectResolvedWorkspace(
             linkedBundle({
                 name: 'pkg',
                 roots: { main: { javaScript: runtime.fileDescription } },

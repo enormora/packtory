@@ -11,8 +11,8 @@ type PackageSymbolsFlags = {
 
 export type PackageSymbolsHandlerDependencies = {
     readonly log: (message: string) => void;
-    readonly packtory: Packtory;
-    readonly spinnerRenderer: TerminalSpinnerRenderer;
+    readonly packtory: Pick<Packtory, 'inspectPackageSymbols'>;
+    readonly spinnerRenderer: Pick<TerminalSpinnerRenderer, 'stopAll'>;
     readonly configurationLoader: ConfigurationLoader;
     readonly flags: PackageSymbolsFlags;
 };

@@ -9,25 +9,28 @@ import type {
 export const npmRegistryAddress = 'https://registry.npmjs.org/';
 
 export type NpmFetchOptions = Readonly<NonNullable<Parameters<typeof _npmFetch>[1]>>;
+export type RegistryAddressOptions = Pick<NpmFetchOptions, 'registry'>;
 
-export type AuthenticationResolution = {
-    readonly authorization: string | undefined;
-    readonly allowsAutomaticRetry: boolean;
-    readonly registry: string | undefined;
-    readonly options: NpmFetchOptions;
+type BasicAuthentication = { readonly _auth: string; readonly token?: never; };
+type TokenAuthentication = { readonly token: string; readonly _auth?: never; };
+type ForcedAuthentication = BasicAuthentication | TokenAuthentication;
+
+type AuthenticatedFetchOptions = NpmFetchOptions & { readonly forceAuth: ForcedAuthentication; };
+type AnonymousFetchOptions = NpmFetchOptions & { readonly forceAuth?: never; };
+
+export type AuthenticatedRequest = {
+    readonly authorization: string;
+    readonly retry: undefined;
+    readonly options: AuthenticatedFetchOptions;
 };
 
-type RegistryAuthentication = NonNullable<RegistrySettings['authentication']>;
-type SplitRegistryAuthentication = Extract<
-    RegistryAuthentication,
-    { readonly publish: PublishAuthenticationStrategy; }
->;
+type AnonymousRequest = {
+    readonly authorization: undefined;
+    readonly retry: (() => AuthenticatedRequest) | undefined;
+    readonly options: AnonymousFetchOptions;
+};
 
-function isSplitRegistryAuthentication(
-    authentication: RegistryAuthentication
-): authentication is SplitRegistryAuthentication {
-    return Object.hasOwn(authentication, 'publish');
-}
+export type AuthenticationResolution = AnonymousRequest | AuthenticatedRequest;
 
 export function resolveRegistryAddress(registrySettings: Readonly<RegistrySettings>): string | undefined {
     return registrySettings.registryAddress;
@@ -43,15 +46,14 @@ const publishAuthenticationRequiredErrorMessage = 'registrySettings.authenticati
 export function resolvePublishAuthentication(
     registrySettings: Readonly<RegistrySettings>
 ): PublishAuthenticationStrategy {
-    if (registrySettings.authentication === undefined) {
+    const { authentication } = registrySettings;
+    if (authentication === undefined) {
         throw new Error(publishAuthenticationRequiredErrorMessage);
     }
-    return isSplitRegistryAuthentication(registrySettings.authentication)
-        ? registrySettings.authentication.publish
-        : registrySettings.authentication;
+    return authentication.publish ?? authentication;
 }
 
-export function createBaseOptions(registrySettings: Readonly<RegistrySettings>): NpmFetchOptions {
+export function createBaseOptions(registrySettings: Readonly<RegistrySettings>): AnonymousFetchOptions {
     return {
         alwaysAuth: true,
         registry: resolveRegistryAddress(registrySettings)
@@ -61,15 +63,13 @@ export function createBaseOptions(registrySettings: Readonly<RegistrySettings>):
 export function buildAuthenticationOptions(
     authentication: MetadataAuthenticationStrategy,
     registrySettings: Readonly<RegistrySettings>
-): AuthenticationResolution {
-    const registry = resolveRegistryAddress(registrySettings);
+): AuthenticatedRequest {
     const options = createBaseOptions(registrySettings);
 
     if (authentication.type === 'bearer-token') {
         return {
             authorization: `Bearer ${authentication.token}`,
-            allowsAutomaticRetry: false,
-            registry,
+            retry: undefined,
             options: {
                 ...options,
                 forceAuth: {
@@ -82,8 +82,7 @@ export function buildAuthenticationOptions(
     const encodedCredentials = Buffer.from(`${authentication.username}:${authentication.password}`).toString('base64');
     return {
         authorization: `Basic ${encodedCredentials}`,
-        allowsAutomaticRetry: false,
-        registry,
+        retry: undefined,
         options: {
             ...options,
             forceAuth: {
@@ -95,23 +94,10 @@ export function buildAuthenticationOptions(
 }
 
 function createAnonymousAuthenticationResolution(
-    registrySettings: Readonly<RegistrySettings>
-): AuthenticationResolution {
-    return {
-        authorization: undefined,
-        allowsAutomaticRetry: false,
-        registry: resolveRegistryAddress(registrySettings),
-        options: createBaseOptions(registrySettings)
-    };
-}
-
-function createAutomaticRetryAuthenticationResolution(
-    registrySettings: Readonly<RegistrySettings>
-): AuthenticationResolution {
-    return {
-        ...createAnonymousAuthenticationResolution(registrySettings),
-        allowsAutomaticRetry: true
-    };
+    registrySettings: Readonly<RegistrySettings>,
+    retry: AnonymousRequest['retry']
+): AnonymousRequest {
+    return { authorization: undefined, retry, options: createBaseOptions(registrySettings) };
 }
 
 function resolveInheritedMetadataAuthentication(
@@ -119,7 +105,7 @@ function resolveInheritedMetadataAuthentication(
     registrySettings: Readonly<RegistrySettings>
 ): AuthenticationResolution {
     return publishAuthentication.type === 'npm-open-identity-connect'
-        ? createAnonymousAuthenticationResolution(registrySettings)
+        ? createAnonymousAuthenticationResolution(registrySettings, undefined)
         : buildAuthenticationOptions(publishAuthentication, registrySettings);
 }
 
@@ -129,10 +115,15 @@ function resolveMetadataAuthenticationFromMode(
     registrySettings: Readonly<RegistrySettings>
 ): AuthenticationResolution {
     if (metadataMode === 'automatic') {
-        return createAutomaticRetryAuthenticationResolution(registrySettings);
+        const retry = publishAuthentication.type === 'npm-open-identity-connect'
+            ? undefined
+            : function () {
+                return buildAuthenticationOptions(publishAuthentication, registrySettings);
+            };
+        return createAnonymousAuthenticationResolution(registrySettings, retry);
     }
     if (metadataMode === 'anonymous') {
-        return createAnonymousAuthenticationResolution(registrySettings);
+        return createAnonymousAuthenticationResolution(registrySettings, undefined);
     }
     if (typeof metadataMode === 'object') {
         return buildAuthenticationOptions(metadataMode, registrySettings);
@@ -143,17 +134,14 @@ function resolveMetadataAuthenticationFromMode(
 export function resolveMetadataAuthenticationOptions(
     registrySettings: Readonly<RegistrySettings>
 ): AuthenticationResolution {
-    if (registrySettings.authentication === undefined) {
-        return createAnonymousAuthenticationResolution(registrySettings);
+    const { authentication } = registrySettings;
+    if (authentication === undefined) {
+        return createAnonymousAuthenticationResolution(registrySettings, undefined);
     }
-    if (isSplitRegistryAuthentication(registrySettings.authentication)) {
-        return resolveMetadataAuthenticationFromMode(
-            registrySettings.authentication.metadata,
-            registrySettings.authentication.publish,
-            registrySettings
-        );
+    if (authentication.publish !== undefined) {
+        return resolveMetadataAuthenticationFromMode(authentication.metadata, authentication.publish, registrySettings);
     }
-    return resolveInheritedMetadataAuthentication(registrySettings.authentication, registrySettings);
+    return resolveInheritedMetadataAuthentication(authentication, registrySettings);
 }
 
 export function resolveStageListingAuthenticationOptions(
@@ -164,19 +152,19 @@ export function resolveStageListingAuthenticationOptions(
         throw new Error(publishAuthenticationRequiredErrorMessage);
     }
 
-    const publishAuthentication = isSplitRegistryAuthentication(authentication)
-        ? authentication.publish
+    const { publish, metadata } = authentication.publish === undefined
+        ? { publish: authentication, metadata: undefined }
         : authentication;
 
-    if (isSplitRegistryAuthentication(authentication) && typeof authentication.metadata === 'object') {
-        return buildAuthenticationOptions(authentication.metadata, registrySettings);
+    if (typeof metadata === 'object') {
+        return buildAuthenticationOptions(metadata, registrySettings);
     }
 
-    if (publishAuthentication.type === 'npm-open-identity-connect') {
+    if (publish.type === 'npm-open-identity-connect') {
         const message = 'npm staged publishing with automatic versioning requires token-based metadata auth ' +
             'when publish auth uses npm-oidc';
         throw new Error(message);
     }
 
-    return buildAuthenticationOptions(publishAuthentication, registrySettings);
+    return buildAuthenticationOptions(publish, registrySettings);
 }

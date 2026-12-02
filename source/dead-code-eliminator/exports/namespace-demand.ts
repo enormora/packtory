@@ -71,7 +71,7 @@ export function mergeNamespaceDemand(left: NamespaceDemand, right: NamespaceDema
     operation.merge(left, right, function (merged) {
         result = merged;
     });
-    for (let next = pending.takeNext(); next !== undefined; next = pending.takeNext()) {
+    for (const next of pending) {
         next();
     }
     return result;

@@ -1,7 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { classifySideEffects } from '../../test-libraries/side-effect-classifier-test-support.ts';
-import type { LinkedBundle } from '../../linker/linked-bundle.ts';
 import { analyzedBundleResource, linkedBundle } from '../../test-libraries/bundle-fixtures.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { extractTopLevelBindings } from '../reachability/binding-extractor.ts';
@@ -11,9 +10,10 @@ import {
     buildCrossBundleSeeds as buildCrossBundleSeedsWithTrace,
     type CrossBundleInput
 } from './cross-bundle-seeds.ts';
+import type { ExternalSeeds, SeedMap } from './seed-store.ts';
 
 type FileBindings = ReachabilityInput['files'][number];
-type SeedMap = ReadonlyMap<string, ReadonlySet<string>>;
+type LinkedBundle = CrossBundleInput['bundle'];
 type LinkedBundleResource = LinkedBundle['contents'][number];
 const disabledTrace = undefined;
 
@@ -137,7 +137,7 @@ function inputFor(
 function seedsForConsumerProducer(
     consumerContent: string,
     producerContent: string
-): ReadonlySet<string> | undefined {
+): ExternalSeeds | undefined {
     const consumer = bundleWith('package-a', [
         { inputFilePath: '/a/index.ts', targetFilePath: 'index.ts', content: consumerContent }
     ]);
@@ -160,7 +160,7 @@ function seedsForLoneConsumer(consumerContent: string): SeedMap {
     ]);
 }
 
-function assertHelpersBindingsSeeded(bSeeds: ReadonlySet<string> | undefined): void {
+function assertHelpersBindingsSeeded(bSeeds: ExternalSeeds | undefined): void {
     assertDefined(bSeeds);
     assert.ok(bSeeds.has(bindingIdentifier('helpers.ts', 'a')));
     assert.ok(bSeeds.has(bindingIdentifier('helpers.ts', 'b')));

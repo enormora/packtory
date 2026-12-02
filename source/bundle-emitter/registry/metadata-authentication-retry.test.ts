@@ -1,33 +1,30 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { RegistrySettings } from '../../configuration/registry-settings.ts';
-import type { AuthenticationResolution, NpmFetchOptions } from './registry-authentication-configuration.ts';
+import {
+    resolveMetadataAuthenticationOptions,
+    type AuthenticationResolution,
+    type NpmFetchOptions
+} from './registry-authentication-configuration.ts';
 import { retryWithFallbackAuthentication } from './metadata-authentication-retry.ts';
 
 const tokenAuthentication = { type: 'bearer-token', token: 'abc' } as const;
 
-function authenticationResolution(overrides: Partial<AuthenticationResolution> = {}): AuthenticationResolution {
-    return {
-        authorization: undefined,
-        allowsAutomaticRetry: false,
-        registry: undefined,
-        options: { alwaysAuth: true, registry: undefined },
-        ...overrides
-    };
-}
+const anonymousRequest = resolveMetadataAuthenticationOptions({});
+const automaticRequest = resolveMetadataAuthenticationOptions({
+    authentication: { publish: tokenAuthentication, metadata: 'automatic' }
+});
 
 function authenticationFailure(statusCode: number): Error & { readonly statusCode: number; } {
     return Object.assign(new Error(`HTTP ${statusCode}`), { statusCode });
 }
 
 async function expectRethrown(
-    settings: RegistrySettings,
     resolution: AuthenticationResolution,
     statusCode: number
 ): Promise<void> {
     let attempts = 0;
     try {
-        await retryWithFallbackAuthentication(settings, resolution, async function () {
+        await retryWithFallbackAuthentication(resolution, async function () {
             attempts += 1;
             throw authenticationFailure(statusCode);
         });
@@ -43,8 +40,7 @@ suite('metadata-auth-retry', function () {
         const callOptions: NpmFetchOptions[] = [];
 
         const result = await retryWithFallbackAuthentication(
-            { authentication: tokenAuthentication },
-            authenticationResolution(),
+            anonymousRequest,
             async function ({ options }) {
                 callOptions.push(options);
                 return 'ok' as const;
@@ -56,13 +52,12 @@ suite('metadata-auth-retry', function () {
     });
 
     test('retryWithFallbackAuthentication rethrows the error when retry is not allowed', async function () {
-        await expectRethrown({ authentication: tokenAuthentication }, authenticationResolution(), 401);
+        await expectRethrown(anonymousRequest, 401);
     });
 
     test('retryWithFallbackAuthentication rethrows non-auth failures even when retry is allowed', async function () {
         await expectRethrown(
-            { authentication: tokenAuthentication },
-            authenticationResolution({ allowsAutomaticRetry: true }),
+            automaticRequest,
             500
         );
     });
@@ -84,8 +79,7 @@ suite('metadata-auth-retry', function () {
 
         try {
             await retryWithFallbackAuthentication(
-                { authentication: tokenAuthentication },
-                authenticationResolution({ allowsAutomaticRetry: true }),
+                automaticRequest,
                 async function () {
                     throw proxiedError;
                 }
@@ -97,13 +91,11 @@ suite('metadata-auth-retry', function () {
     });
 
     test('retryWithFallbackAuthentication retries with publish auth options on auth failure when retry is allowed', async function () {
-        const settings: RegistrySettings = { authentication: tokenAuthentication };
         let attempts = 0;
         const callOptions: NpmFetchOptions[] = [];
 
         const result = await retryWithFallbackAuthentication(
-            settings,
-            authenticationResolution({ allowsAutomaticRetry: true }),
+            automaticRequest,
             async function ({ options }) {
                 callOptions.push(options);
                 attempts += 1;
@@ -116,15 +108,14 @@ suite('metadata-auth-retry', function () {
 
         assert.strictEqual(result, 'fallback');
         assert.strictEqual(attempts, 2);
-        assert.deepStrictEqual((callOptions[1] as { readonly forceAuth?: { readonly token?: string; }; }).forceAuth, {
-            token: 'abc'
-        });
+        assert.partialDeepStrictEqual(callOptions[1], { forceAuth: { token: 'abc' } });
     });
 
-    test('retryWithFallbackAuthentication rethrows when retry is allowed but publish auth is npm-oidc', async function () {
+    test('automatic metadata rethrows the original auth failure for npm-oidc publishing', async function () {
         await expectRethrown(
-            { authentication: { type: 'npm-open-identity-connect' } },
-            authenticationResolution({ allowsAutomaticRetry: true }),
+            resolveMetadataAuthenticationOptions({
+                authentication: { publish: { type: 'npm-open-identity-connect' }, metadata: 'automatic' }
+            }),
             401
         );
     });

@@ -1,5 +1,6 @@
 type EnabledDeadCodeEliminationTrace = {
     readonly collector: DeadCodeEliminationTraceCollector;
+    readonly retention: SymbolRetentionTrace | undefined;
 };
 
 export type DeadCodeEliminationTrace = EnabledDeadCodeEliminationTrace | undefined;
@@ -85,6 +86,23 @@ type LocalSeedTraceEvent = {
     readonly line: number;
     readonly reason: LocalSeedReason;
 };
+
+export type RetentionSeed = CrossBundleSeedTraceEvent | LocalSeedTraceEvent;
+
+export type RetentionPass = {
+    readonly recordReference: (source: string, target: string) => void;
+    readonly complete: () => void;
+};
+
+export type SymbolRetentionTrace = {
+    readonly recordSeed: (seed: RetentionSeed) => void;
+    readonly beginPass: (bundleName: string, seeds: ReadonlySet<string>) => RetentionPass;
+};
+
+export function emitRetentionSeed(trace: EnabledDeadCodeEliminationTrace, seed: RetentionSeed): void {
+    trace.retention?.recordSeed(seed);
+    trace.collector.record(seed);
+}
 
 type DeadCodeEliminationTraceEvents = readonly [
     BindingRemovedTraceEvent,

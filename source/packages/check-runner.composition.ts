@@ -46,7 +46,9 @@ export function buildCheckRunner(options: CheckRunnerCompositionOptions): CheckR
         summarizeDeclarationIntegrity: createDeclarationValidation({
             storage,
             inputValidator,
-            Project,
+            createProject(projectOptions) {
+                return new Project(projectOptions);
+            },
             fileSystemHost: new RealFileSystemHost(),
             packageResolutionBaseFolder: repositoryFolder
         })

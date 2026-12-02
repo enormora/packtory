@@ -1,7 +1,13 @@
 import {
     Node as TypeScriptMorphNode,
-    SyntaxKind,
     VariableDeclarationKind,
+    type Block,
+    type BreakStatement,
+    type ContinueStatement,
+    type ExpressionStatement,
+    type IfStatement,
+    type ReturnStatement,
+    type VariableStatement,
     type DoStatement,
     type Expression,
     type ForStatement,
@@ -12,8 +18,10 @@ import {
 } from 'ts-morph';
 import {
     normalCompletion,
+    readOnlyBinding,
     type Completion,
-    type EvaluationContext
+    type EvaluationContext,
+    writableBinding
 } from './evaluation-context.ts';
 import { initializeLocalBinding } from './binding-evaluation.ts';
 import { evaluated } from './primitive-value.ts';
@@ -21,7 +29,11 @@ import { truthinessOf } from './abstract-value.ts';
 import { resourceBindingIsHarmless } from './resource-binding.ts';
 import { evaluateSwitch } from './switch-evaluation.ts';
 
-type LoopStatement = DoStatement | ForStatement | WhileStatement;
+type Loop = {
+    readonly body: Statement;
+    readonly condition: Expression | undefined;
+    readonly incrementor: Expression | undefined;
+};
 
 function initializeHoistedDeclaration(declaration: VariableDeclaration, context: EvaluationContext): boolean {
     const reference = context.locals.get(declaration);
@@ -33,7 +45,7 @@ function initializeHoistedDeclaration(declaration: VariableDeclaration, context:
         return true;
     }
     const value = context.evaluate(initializer, context);
-    return value !== undefined && reference.assign(value) !== undefined;
+    return value !== undefined && reference.assign?.(value) !== undefined;
 }
 
 function declareLocal(
@@ -49,7 +61,8 @@ function declareLocal(
     if (kind === VariableDeclarationKind.Using && !resourceBindingIsHarmless(kind, value)) {
         return false;
     }
-    return initializeLocalBinding(declaration, value, kind === VariableDeclarationKind.Let, context);
+    const createReference = kind === VariableDeclarationKind.Let ? writableBinding : readOnlyBinding;
+    return initializeLocalBinding(declaration, value, createReference, context);
 }
 
 function declareLocals(list: VariableDeclarationList, context: EvaluationContext): boolean {
@@ -68,8 +81,7 @@ function declareLocals(list: VariableDeclarationList, context: EvaluationContext
         });
 }
 
-function executeBlock(statement: Statement, context: EvaluationContext): Completion | undefined {
-    const block = statement.asKindOrThrow(SyntaxKind.Block);
+function executeBlock(block: Block, context: EvaluationContext): Completion | undefined {
     const local = { ...context, locals: context.locals.fork() };
     for (const child of block.getStatements()) {
         const completion = context.execute(child, local);
@@ -88,12 +100,12 @@ function completeLoop(completion: Completion | undefined): Completion | undefine
     return completion?.type === 'break' ? normalCompletion : completion;
 }
 
-function executeIteration(statement: LoopStatement, context: EvaluationContext): Completion | undefined {
-    const completion = completeIteration(context.execute(statement.getStatement(), context));
+function executeIteration(loop: Loop, context: EvaluationContext): Completion | undefined {
+    const { body, incrementor } = loop;
+    const completion = completeIteration(context.execute(body, context));
     if (completion?.type !== 'normal') {
         return completion;
     }
-    const incrementor = TypeScriptMorphNode.isForStatement(statement) ? statement.getIncrementor() : undefined;
     return incrementor !== undefined && context.evaluate(incrementor, context) === undefined
         ? undefined
         : normalCompletion;
@@ -108,16 +120,15 @@ function loopContinues(condition: Expression | undefined, context: EvaluationCon
 }
 
 function iterateLoop(
-    statement: LoopStatement,
-    condition: Expression | undefined,
+    loop: Loop,
     context: EvaluationContext
 ): Completion | undefined {
     while (context.consume()) {
-        const continues = loopContinues(condition, context);
+        const continues = loopContinues(loop.condition, context);
         if (continues !== true) {
             return continues === false ? normalCompletion : undefined;
         }
-        const completion = executeIteration(statement, context);
+        const completion = executeIteration(loop, context);
         if (completion?.type !== 'normal') {
             return completeLoop(completion);
         }
@@ -125,10 +136,7 @@ function iterateLoop(
     return undefined;
 }
 
-function initializeLoop(statement: LoopStatement, context: EvaluationContext): boolean {
-    if (!TypeScriptMorphNode.isForStatement(statement)) {
-        return true;
-    }
+function initializeFor(statement: ForStatement, context: EvaluationContext): boolean {
     const initializer = statement.getInitializer();
     if (initializer === undefined) {
         return true;
@@ -138,45 +146,47 @@ function initializeLoop(statement: LoopStatement, context: EvaluationContext): b
         : context.evaluate(initializer, context) !== undefined;
 }
 
-function loopStatement(statement: Statement): LoopStatement {
-    return statement.asKind(SyntaxKind.ForStatement) ?? statement.asKind(SyntaxKind.WhileStatement) ??
-        statement.asKindOrThrow(SyntaxKind.DoStatement);
-}
-
-function executeLoop(statement: Statement, context: EvaluationContext): Completion | undefined {
-    const loop = loopStatement(statement);
+function executeFor(statement: ForStatement, context: EvaluationContext): Completion | undefined {
     const local = { ...context, locals: context.locals.fork() };
-    if (!initializeLoop(loop, local)) {
+    if (!initializeFor(statement, local)) {
         return undefined;
     }
-    const condition = TypeScriptMorphNode.isForStatement(loop) ? loop.getCondition() : loop.getExpression();
-    if (TypeScriptMorphNode.isDoStatement(loop)) {
+    return iterateLoop({
+        body: statement.getStatement(),
+        condition: statement.getCondition(),
+        incrementor: statement.getIncrementor()
+    }, local);
+}
+
+function executeWhileOrDo(statement: DoStatement | WhileStatement, context: EvaluationContext): Completion | undefined {
+    const local = { ...context, locals: context.locals.fork() };
+    const loop = { body: statement.getStatement(), condition: statement.getExpression(), incrementor: undefined };
+    if (TypeScriptMorphNode.isDoStatement(statement)) {
         const completion = executeIteration(loop, local);
         if (completion?.type !== 'normal') {
             return completeLoop(completion);
         }
     }
-    return iterateLoop(loop, condition, local);
+    return iterateLoop(loop, local);
 }
 
-function executeBreak(statement: Statement): Completion | undefined {
-    return statement.asKindOrThrow(SyntaxKind.BreakStatement).getLabel() === undefined ? { type: 'break' } : undefined;
+function executeBreak(statement: BreakStatement): Completion | undefined {
+    return statement.getLabel() === undefined ? { type: 'break' } : undefined;
 }
 
-function executeContinue(statement: Statement): Completion | undefined {
-    return statement.asKindOrThrow(SyntaxKind.ContinueStatement).getLabel() === undefined
+function executeContinue(statement: ContinueStatement): Completion | undefined {
+    return statement.getLabel() === undefined
         ? { type: 'continue' }
         : undefined;
 }
 
-function executeReturn(statement: Statement, context: EvaluationContext): Completion | undefined {
-    const expression = statement.asKindOrThrow(SyntaxKind.ReturnStatement).getExpression();
+function executeReturn(statement: ReturnStatement, context: EvaluationContext): Completion | undefined {
+    const expression = statement.getExpression();
     const value = expression === undefined ? evaluated(undefined) : context.evaluate(expression, context);
     return value === undefined ? undefined : { type: 'return', value };
 }
 
-function executeIf(statement: Statement, context: EvaluationContext): Completion | undefined {
-    const branch = statement.asKindOrThrow(SyntaxKind.IfStatement);
+function executeIf(branch: IfStatement, context: EvaluationContext): Completion | undefined {
     const condition = context.evaluate(branch.getExpression(), context);
     if (condition === undefined) {
         return undefined;
@@ -189,34 +199,58 @@ function executeIf(statement: Statement, context: EvaluationContext): Completion
     return selected === undefined ? normalCompletion : context.execute(selected, context);
 }
 
-function executeVariable(statement: Statement, context: EvaluationContext): Completion | undefined {
-    return declareLocals(statement.asKindOrThrow(SyntaxKind.VariableStatement).getDeclarationList(), context)
+function executeVariable(statement: VariableStatement, context: EvaluationContext): Completion | undefined {
+    return declareLocals(statement.getDeclarationList(), context)
         ? normalCompletion
         : undefined;
 }
 
-function executeExpression(statement: Statement, context: EvaluationContext): Completion | undefined {
-    const expression = statement.asKindOrThrow(SyntaxKind.ExpressionStatement).getExpression();
+function executeExpression(statement: ExpressionStatement, context: EvaluationContext): Completion | undefined {
+    const expression = statement.getExpression();
     return context.evaluate(expression, context) === undefined ? undefined : normalCompletion;
 }
 
-type StatementEvaluator = (statement: Statement, context: EvaluationContext) => Completion | undefined;
+function executeLoopStatement(statement: Statement, context: EvaluationContext): Completion | undefined {
+    if (TypeScriptMorphNode.isForStatement(statement)) {
+        return executeFor(statement, context);
+    }
+    return TypeScriptMorphNode.isWhileStatement(statement) || TypeScriptMorphNode.isDoStatement(statement)
+        ? executeWhileOrDo(statement, context)
+        : undefined;
+}
+
+function executeControlFlow(statement: Statement, context: EvaluationContext): Completion | undefined {
+    if (TypeScriptMorphNode.isIfStatement(statement)) {
+        return executeIf(statement, context);
+    }
+    if (TypeScriptMorphNode.isSwitchStatement(statement)) {
+        return evaluateSwitch(statement, context);
+    }
+    if (TypeScriptMorphNode.isBreakStatement(statement)) {
+        return executeBreak(statement);
+    }
+    if (TypeScriptMorphNode.isContinueStatement(statement)) {
+        return executeContinue(statement);
+    }
+    return executeLoopStatement(statement, context);
+}
+
+function statementCompletion(statement: Statement, context: EvaluationContext): Completion | undefined {
+    if (TypeScriptMorphNode.isBlock(statement)) {
+        return executeBlock(statement, context);
+    }
+    if (TypeScriptMorphNode.isReturnStatement(statement)) {
+        return executeReturn(statement, context);
+    }
+    if (TypeScriptMorphNode.isExpressionStatement(statement)) {
+        return executeExpression(statement, context);
+    }
+    if (TypeScriptMorphNode.isVariableStatement(statement)) {
+        return executeVariable(statement, context);
+    }
+    return TypeScriptMorphNode.isEmptyStatement(statement) ? normalCompletion : executeControlFlow(statement, context);
+}
+
 export function evaluateStatement(statement: Statement, context: EvaluationContext): Completion | undefined {
-    const evaluators: Partial<Record<SyntaxKind, StatementEvaluator>> = {
-        [SyntaxKind.Block]: executeBlock,
-        [SyntaxKind.ReturnStatement]: executeReturn,
-        [SyntaxKind.IfStatement]: executeIf,
-        [SyntaxKind.SwitchStatement]: evaluateSwitch,
-        [SyntaxKind.ForStatement]: executeLoop,
-        [SyntaxKind.WhileStatement]: executeLoop,
-        [SyntaxKind.DoStatement]: executeLoop,
-        [SyntaxKind.BreakStatement]: executeBreak,
-        [SyntaxKind.ContinueStatement]: executeContinue,
-        [SyntaxKind.VariableStatement]: executeVariable,
-        [SyntaxKind.ExpressionStatement]: executeExpression,
-        [SyntaxKind.EmptyStatement]() {
-            return normalCompletion;
-        }
-    };
-    return context.consume() ? evaluators[statement.getKind()]?.(statement, context) : undefined;
+    return context.consume() ? statementCompletion(statement, context) : undefined;
 }

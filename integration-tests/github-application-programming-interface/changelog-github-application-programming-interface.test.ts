@@ -7,7 +7,7 @@ import {
 import { suite, test } from 'mocha';
 import { createPullRequestLogEngineFactory } from '../../source/changelog/pull-request-log.ts';
 import { generateChangelogOutputs } from '../../source/packtory/packtory-changelog.ts';
-import type { ReleasePlanPackage } from '../../source/packtory/packtory.ts';
+import type { ChangedReleaseClassification, ReleasePlanPackage } from '../../source/packtory/packtory-results.ts';
 import { createChangelogGitRepository } from './changelog-git-repository.ts';
 import type {
     DeterministicGitHubApplicationProgrammingInterfaceScenario,
@@ -43,7 +43,7 @@ type PackagePlanInput = {
     readonly changelogDependencyNames: readonly string[];
     readonly changelogDependencyUpdates: ReleasePlanPackage['changelogDependencyUpdates'];
     readonly changelogSourceFiles: readonly string[];
-    readonly releaseClassification: ReleasePlanPackage['releaseClassification'];
+    readonly releaseClassification: ChangedReleaseClassification;
 };
 type ChangelogScenarioInput = {
     readonly includeReadmeContentChange: boolean;
@@ -58,7 +58,9 @@ type ChangedFileResponse = {
     readonly status: string;
 };
 
-function packagePlan(input: PackagePlanInput): ReleasePlanPackage {
+type ChangedPackage = Extract<ReleasePlanPackage, { readonly artifactState: 'changed'; }>;
+
+function packagePlan(input: PackagePlanInput): ChangedPackage {
     return {
         name: 'package-a',
         previousVersion: '1.0.0',
@@ -68,7 +70,7 @@ function packagePlan(input: PackagePlanInput): ReleasePlanPackage {
         changed: true,
         previousGitHead: undefined,
         currentGitHead: 'head',
-        latestRegistryMetadata: undefined,
+        latestRegistryMetadata: { version: '1.0.0', publishedAt: undefined, gitHead: undefined },
         artifactFiles: [ 'package.json', 'README.md' ],
         changedArtifactFiles: [ 'package.json' ],
         sourceFiles: [ 'source/packages/package-a/README.md' ],

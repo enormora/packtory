@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
-import { Result } from 'true-myth';
+import { mapDependencyGenerations } from '../directed-graph/graph.ts';
 import {
     createConfigurationWithoutRegistry,
     twoPackageEntries,
@@ -27,9 +27,7 @@ suite('packtory package files', function () {
             packageName: 'missing'
         });
         const failing = createPacktoryUnderTest({
-            async resolveStage() {
-                return Result.err({ skipped: [], succeeded: [], failures: [ new Error('cannot resolve') ] });
-            }
+            resolveAndLink: fake.rejects(new Error('cannot resolve'))
         });
         const failure = await failing.packtory.inspectPackageFiles(createConfigurationWithoutRegistry(), 'package-a');
         assert.strictEqual(getErrorResult(failure.result, 'expected resolution failure').type, 'partial');
@@ -52,8 +50,13 @@ suite('packtory package files', function () {
         const { packtory } = createPacktoryUnderTest({
             resolveAndLink: fake.resolves(bundle),
             deadCodeEliminator: {
-                async eliminate() {
-                    return [ { ...bundle, contents: [ leaf ], sideEffectsField: false } ];
+                eliminateEmptySchedule() {
+                    return [];
+                },
+                async eliminateGenerations(generations) {
+                    return mapDependencyGenerations(generations, function (input) {
+                        return { input, bundle: { ...input.bundle, contents: [ leaf ], sideEffectsField: false } };
+                    });
                 }
             }
         });

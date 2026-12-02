@@ -116,7 +116,7 @@ suite('empty module links', function () {
             name: 'disabled empty link pruning',
             entry: { bundleName: 'package', targetFilePath: 'index.js', exportName: 'probe' },
             eliminationInputs: moduleEliminationInputs(content, { 'dep.js': 'export {};' }).map(function (input) {
-                return { ...input, transformationsEnabled: false };
+                return { ...input, deadCodeElimination: { ...input.deadCodeElimination, enabled: false } };
             })
         });
         assertDefined(result);

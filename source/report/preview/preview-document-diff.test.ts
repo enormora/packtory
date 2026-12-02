@@ -17,10 +17,6 @@ suite('preview-document-diff', function () {
         assert.strictEqual(isDiffableArtifact(diffable), true);
     });
 
-    test('isDiffableArtifact returns false when the entry has no sourcePath', function () {
-        assert.strictEqual(isDiffableArtifact({ ...diffable, sourcePath: undefined }), false);
-    });
-
     test('isDiffableArtifact returns false when the entry status is not "changed"', function () {
         assert.strictEqual(isDiffableArtifact({ ...diffable, status: 'unchanged' }), false);
     });

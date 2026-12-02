@@ -1,4 +1,5 @@
 import assert from 'node:assert';
+import type { DirectoryEntry } from '../file-manager/file-manager.ts';
 import {
     createVendorMaterializer,
     type MaterializedExternals,
@@ -12,11 +13,7 @@ type ReadabilityResponse = { readonly value: { readonly isReadable: boolean; }; 
 export type StringResponse = { readonly error: Error; } | { readonly value: string; };
 
 type DirectoryEntriesResponse = {
-    readonly value: readonly {
-        readonly name: string;
-        readonly isDirectory: boolean;
-        readonly isSymbolicLink: boolean;
-    }[];
+    readonly value: readonly DirectoryEntry[];
 };
 
 export type FakeSetup = {

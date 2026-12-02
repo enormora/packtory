@@ -2,23 +2,10 @@ import assert from 'node:assert';
 import fastCheck from 'fast-check';
 import { suite, test } from 'mocha';
 import { hasProp as hasProperty } from 'remeda';
-import type { AdditionalPackageManifestAttributes } from '../../configuration/package-manifest.ts';
-import type { VersionedBundle } from '../versioned-bundle.ts';
-import { buildPackageManifest } from './builder.ts';
-
-const reservedAttributeNames = new Set([
-    'bin',
-    'dependencies',
-    'peerDependencies',
-    'devDependencies',
-    'exports',
-    'imports',
-    'main',
-    'name',
-    'types',
-    'type',
-    'version'
-]);
+import { additionalPackageManifestAttributesSchema } from '../../configuration/additional-package-manifest-attributes-schema.ts';
+import { isForbiddenAdditionalPackageManifestAttributeName } from '../../configuration/package-manifest.ts';
+import type { PublishedPackageManifest } from '../../published-package/published-package.ts';
+import { buildPackageManifest, type PackageManifestFields } from './builder.ts';
 
 const packageNameArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,7}$/u);
 const filePathArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,7}\.(?:js|d\.ts)$/u);
@@ -33,18 +20,18 @@ const versionArbitrary = fastCheck
     });
 const dependencyRecordArbitrary = fastCheck.dictionary(packageNameArbitrary, versionArbitrary, { maxKeys: 3 });
 const additionalAttributeKeyArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,10}$/u).filter(function (key) {
-    return !reservedAttributeNames.has(key);
+    return !isForbiddenAdditionalPackageManifestAttributeName(key);
 });
 
-const additionalAttributesArbitrary: fastCheck.Arbitrary<AdditionalPackageManifestAttributes> = fastCheck.dictionary(
-    additionalAttributeKeyArbitrary,
-    fastCheck.jsonValue(),
-    { maxKeys: 3 }
-) as fastCheck.Arbitrary<AdditionalPackageManifestAttributes>;
+const additionalAttributesArbitrary = fastCheck
+    .dictionary(additionalAttributeKeyArbitrary, fastCheck.jsonValue(), { maxKeys: 3 })
+    .map(function (attributes) {
+        return additionalPackageManifestAttributesSchema.parse(attributes);
+    });
 
-type PackageManifest = ReturnType<typeof buildPackageManifest>;
+type PackageManifest = PublishedPackageManifest;
 
-const bundleArbitrary: fastCheck.Arbitrary<VersionedBundle> = fastCheck
+const bundleArbitrary: fastCheck.Arbitrary<PackageManifestFields> = fastCheck
     .record({
         name: packageNameArbitrary,
         version: versionArbitrary,
@@ -62,53 +49,19 @@ const bundleArbitrary: fastCheck.Arbitrary<VersionedBundle> = fastCheck
             return !hasProperty(bundle.peerDependencies, name);
         });
     })
-    .map(function (bundle): VersionedBundle {
+    .map(function (bundle): PackageManifestFields {
         return {
             name: bundle.name,
             version: bundle.version,
             dependencies: bundle.dependencies,
             peerDependencies: bundle.peerDependencies,
             additionalAttributes: bundle.additionalAttributes,
-            contents: [],
-            roots: {
-                main: {
-                    javaScript: {
-                        inputFilePath: `/source/${bundle.mainTargetFilePath}`,
-                        targetFilePath: bundle.mainTargetFilePath,
-                        content: '',
-                        isExecutable: false
-                    },
-                    ...bundle.typesTargetFilePath === undefined ? {} : {
-                        declarationFile: {
-                            inputFilePath: `/source/${bundle.typesTargetFilePath}`,
-                            targetFilePath: bundle.typesTargetFilePath,
-                            content: '',
-                            isExecutable: false
-                        }
-                    }
-                }
-            },
-            surface: { mode: 'implicit', defaultModuleRoot: 'main' as const },
             exportsField: {
                 '.': {
                     import: `./${bundle.mainTargetFilePath}`,
                     ...bundle.typesTargetFilePath === undefined ? {} : { types: `./${bundle.typesTargetFilePath}` }
                 }
             },
-            mainFile: {
-                inputFilePath: `/source/${bundle.mainTargetFilePath}`,
-                targetFilePath: bundle.mainTargetFilePath,
-                content: '',
-                isExecutable: false
-            },
-            typesMainFile: bundle.typesTargetFilePath === undefined
-                ? undefined
-                : {
-                    inputFilePath: `/source/${bundle.typesTargetFilePath}`,
-                    targetFilePath: bundle.typesTargetFilePath,
-                    content: '',
-                    isExecutable: false
-                },
             packageType: bundle.packageType,
             sideEffectsField: undefined
         };

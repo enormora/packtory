@@ -9,7 +9,7 @@ export type TarEntry = {
 };
 
 type ExtractTarDependencies = {
-    readonly createSource: (buffer: Buffer) => Readable;
+    readonly createSource: (buffer: Buffer) => TarInputStream;
 };
 
 type ExtractTarLimits = {
@@ -54,6 +54,14 @@ type TarStreamEntry = AsyncIterable<unknown> & {
 
 type ErrorEmitter = {
     readonly once: (eventName: 'error', listener: (error: unknown) => void) => unknown;
+};
+
+type TarExtractorStream = {
+    readonly pipe: (destination: ReturnType<typeof extract>) => AsyncIterable<TarStreamEntry>;
+};
+
+type TarInputStream = ErrorEmitter & {
+    readonly pipe: (destination: ReturnType<typeof createGunzip>) => TarExtractorStream;
 };
 
 function assertWithinEntryCountLimit(entries: readonly TarEntry[], limits: ExtractTarLimits): void {
@@ -118,22 +126,28 @@ async function collectTarEntries(stream: AsyncIterable<TarStreamEntry>, limits: 
 }
 
 async function waitForStreamError(stream: ErrorEmitter): Promise<never> {
-    return await new Promise<never>(function (_resolve, reject) {
+    return new Promise<never>(function (_resolve, reject) {
         stream.once('error', function (error: unknown) {
             reject(ensureError(error));
         });
     });
 }
 
+type ExtractionOutcomes = readonly [
+    entries: Promise<TarEntry[]>,
+    sourceFailure: Promise<never>,
+    decompressionFailure: Promise<never>,
+    extractionFailure: Promise<never>
+];
+
 async function raceExtractionOutcomes(streams: ExtractionStreams, limits: ExtractTarLimits): Promise<TarEntry[]> {
-    const outcomes = new Set([
+    const outcomes: ExtractionOutcomes = [
         collectTarEntries(streams.tarEntries, limits),
         waitForStreamError(streams.source),
         waitForStreamError(streams.gunzip),
         waitForStreamError(streams.extractStream)
-    ]);
-    const entries = await Promise.race(outcomes);
-    return Array.from(entries);
+    ];
+    return Promise.race(outcomes);
 }
 
 export async function extractTarEntries(
@@ -141,7 +155,7 @@ export async function extractTarEntries(
     dependencies: Partial<ExtractTarDependencies> = {},
     limits: ExtractTarLimits = defaultExtractTarLimits()
 ): Promise<TarEntry[]> {
-    const createSource = dependencies.createSource ?? Readable.from;
+    const createSource: ExtractTarDependencies['createSource'] = dependencies.createSource ?? Readable.from;
     const extractStream = extract();
     const source = createSource(buffer);
     const gunzip = createGunzip();

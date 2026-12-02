@@ -32,9 +32,13 @@ type SharedProjectAnalyzer = {
 };
 
 function createSharedProject(dependencies: SharedProjectDependencies, request: ProjectRequest): SharedProject {
+    const { Project, getReferencedModules } = dependencies;
     const inputs = observeCompilerInputs(dependencies.fileSystemHost);
     const analyzer = createTypescriptProjectAnalyzer({
-        ...dependencies,
+        createProject(options) {
+            return new Project(options);
+        },
+        getReferencedModules,
         fileSystemAdapters: createFileSystemAdapters({ fileSystemHost: inputs.fileSystemHost })
     });
     const original = analyzer.analyzeProject(request.folder, request.options);

@@ -44,29 +44,64 @@ const metadataAuthenticationModeSchema = z.union([
     metadataAuthenticationStrategySchema
 ]);
 
-const publishAndMetadataAuthenticationFields = {
-    publish: publishAuthenticationStrategySchema,
-    metadata: z.optional(metadataAuthenticationModeSchema)
-};
+const expandedAuthenticationSchema = z.readonly(
+    z.strictObject({
+        publish: publishAuthenticationStrategySchema,
+        metadata: z.optional(metadataAuthenticationModeSchema)
+    })
+);
+
 const authenticationConfigurationSchema = z.union([
     z.readonly(publishAuthenticationStrategySchema),
-    z.readonly(
-        z.strictObject(publishAndMetadataAuthenticationFields)
-    )
+    expandedAuthenticationSchema
 ]);
 
-export const registrySettingsSchema = z.readonly(
+export const registrySettingsSchema: z.ZodMiniType<RegistrySettings> = z.readonly(
     z.strictObject({
         registryAddress: z.optional(nonEmptyStringSchema),
         authentication: z.optional(authenticationConfigurationSchema)
     })
 );
 
-export type PublishAuthenticationStrategy = z.infer<typeof publishAuthenticationStrategySchema>;
-export type NpmOpenIdentityConnectPublishAuthentication = Extract<
-    PublishAuthenticationStrategy,
-    { readonly type: 'npm-open-identity-connect'; }
->;
-export type MetadataAuthenticationStrategy = z.infer<typeof metadataAuthenticationStrategySchema>;
-export type MetadataAuthenticationMode = z.infer<typeof metadataAuthenticationModeSchema>;
-export type RegistrySettings = z.infer<typeof registrySettingsSchema>;
+type BearerTokenAuthentication = {
+    readonly type: 'bearer-token';
+    readonly token: string;
+};
+type BasicAuthentication = {
+    readonly type: 'basic';
+    readonly username: string;
+    readonly password: string;
+    readonly email?: string | undefined;
+};
+export type NpmOpenIdentityConnectPublishAuthentication = {
+    readonly type: 'npm-open-identity-connect';
+    readonly provider?: 'automatic' | 'environment' | 'github-actions' | undefined;
+    readonly identityTokenEnvironmentVariable?: string | undefined;
+};
+
+export type MetadataAuthenticationStrategy = BasicAuthentication | BearerTokenAuthentication;
+export type PublishAuthenticationStrategy =
+    MetadataAuthenticationStrategy |
+    NpmOpenIdentityConnectPublishAuthentication;
+export type MetadataAuthenticationMode =
+    MetadataAuthenticationStrategy |
+    'anonymous' |
+    'automatic' |
+    'inherit-publish-authentication';
+type DirectRegistryAuthentication = PublishAuthenticationStrategy & {
+    readonly publish?: never;
+    readonly metadata?: never;
+};
+
+type ExpandedRegistryAuthentication = {
+    readonly type?: never;
+    readonly publish: PublishAuthenticationStrategy;
+    readonly metadata?: MetadataAuthenticationMode | undefined;
+};
+
+type RegistryAuthentication = DirectRegistryAuthentication | ExpandedRegistryAuthentication;
+
+export type RegistrySettings = {
+    readonly registryAddress?: string | undefined;
+    readonly authentication?: RegistryAuthentication | undefined;
+};

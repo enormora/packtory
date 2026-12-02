@@ -1,24 +1,8 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { applyPrefixToVendorEntry, validateVendorEntrySource } from './vendor-entry.ts';
+import { validateVendorEntrySource } from './vendor-entry.ts';
 
 suite('vendor-entry', function () {
-    test('prepends the supplied prefix to the target relative path while preserving the other fields', function () {
-        const prefixed = applyPrefixToVendorEntry('package', {
-            sourceAbsolutePath: '/source/index.js',
-            sourcePackageRootPath: '/source',
-            targetRelativePath: 'node_modules/package/index.js',
-            isExecutable: true
-        });
-
-        assert.deepStrictEqual(prefixed, {
-            sourceAbsolutePath: '/source/index.js',
-            sourcePackageRootPath: '/source',
-            targetRelativePath: 'package/node_modules/package/index.js',
-            isExecutable: true
-        });
-    });
-
     test('accepts a vendored source path that resolves to the package root itself', async function () {
         let requestedPath = '';
 

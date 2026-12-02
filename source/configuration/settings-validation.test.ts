@@ -6,7 +6,7 @@ import {
     publicPublishSettingsAllowingScripts
 } from '../test-libraries/configuration-fixtures.ts';
 import type { PackageConfiguration, PacktoryConfigurationWithoutRegistry } from './configuration.ts';
-import { validateAllowScriptsConsistency, validatePublishSettingsArePlaced } from './settings-validation.ts';
+import { validateAllowScriptsConsistency, resolvePackagePublishSettings } from './settings-validation.ts';
 
 const packageConfiguration: (overrides: Partial<PackageConfiguration>) => PackageConfiguration =
     packageConfigurationFixture;
@@ -16,41 +16,41 @@ function configuration(overrides: Partial<PacktoryConfigurationWithoutRegistry>)
 }
 
 suite('settings-validation', function () {
-    test('validatePublishSettingsArePlaced returns no issues when commonPackageSettings.publishSettings is provided', function () {
-        const result = validatePublishSettingsArePlaced(
-            configuration({
-                commonPackageSettings: { publishSettings: publicPublishSettings },
-                packages: [ packageConfiguration({}) ]
-            })
-        );
+    test('resolvePackagePublishSettings fills missing package settings from common settings', function () {
+        const result = resolvePackagePublishSettings({
+            commonPackageSettings: { publishSettings: publicPublishSettings },
+            packages: [ packageConfiguration({}) ]
+        });
 
-        assert.deepStrictEqual(result, []);
+        assert.ok(result.isOk);
+        assert.partialDeepStrictEqual(result.value, [ { publishSettings: publicPublishSettings } ]);
     });
 
-    test('validatePublishSettingsArePlaced returns no issues when every package declares publishSettings individually', function () {
-        const result = validatePublishSettingsArePlaced(
-            configuration({
-                packages: [
-                    packageConfiguration({ publishSettings: publicPublishSettings }),
-                    packageConfiguration({ name: 'package-b', publishSettings: publicPublishSettings })
-                ]
-            })
-        );
+    test('resolvePackagePublishSettings retains each package’s own publish settings', function () {
+        const result = resolvePackagePublishSettings({
+            packages: [
+                packageConfiguration({ publishSettings: publicPublishSettings }),
+                packageConfiguration({ name: 'package-b', publishSettings: publicPublishSettings })
+            ]
+        });
 
-        assert.deepStrictEqual(result, []);
+        assert.ok(result.isOk);
+        assert.partialDeepStrictEqual(result.value, [
+            { publishSettings: publicPublishSettings },
+            { publishSettings: publicPublishSettings }
+        ]);
     });
 
-    test('validatePublishSettingsArePlaced reports when publishSettings is missing from a package and from commonPackageSettings', function () {
-        const result = validatePublishSettingsArePlaced(
-            configuration({
-                packages: [
-                    packageConfiguration({ publishSettings: publicPublishSettings }),
-                    packageConfiguration({ name: 'package-b' })
-                ]
-            })
-        );
+    test('resolvePackagePublishSettings reports when publishSettings is missing from a package and from commonPackageSettings', function () {
+        const result = resolvePackagePublishSettings({
+            packages: [
+                packageConfiguration({ publishSettings: publicPublishSettings }),
+                packageConfiguration({ name: 'package-b' })
+            ]
+        });
 
-        assert.deepStrictEqual(result, [ 'publishSettings must be set in commonPackageSettings or in every package' ]);
+        assert.ok(result.isErr);
+        assert.strictEqual(result.error, 'publishSettings must be set in commonPackageSettings or in every package');
     });
 
     test('validateAllowScriptsConsistency returns no issues when no package contributes a scripts attribute', function () {

@@ -82,33 +82,10 @@ function registerManifestFieldTests(): void {
         });
     });
 
-    test('buildPackageManifest() preserves string bin entries when present', function () {
+    test('buildPackageManifest() includes a map of executable targets', function () {
         const result = buildPackageManifest(
             createBundle({
-                executableField: './cli.js'
-            })
-        );
-
-        assert.deepStrictEqual(result, {
-            name: 'package-a',
-            version: '1.2.3',
-            bin: './cli.js',
-            exports: {
-                '.': {
-                    import: './index.js',
-                    types: './index.d.ts'
-                }
-            },
-            type: 'module'
-        });
-    });
-
-    test('buildPackageManifest() drops undefined entries from object bin fields', function () {
-        const result = buildPackageManifest(
-            createBundle({
-                executableField: { packageA: './cli.js', ignored: undefined } as unknown as NonNullable<
-                    VersionedBundle['executableField']
-                >
+                executableField: { packageA: './cli.js' }
             })
         );
 
@@ -147,12 +124,10 @@ function registerManifestFieldTests(): void {
         });
     });
 
-    test('buildPackageManifest() lets generated manifest fields override conflicting additional attributes', function () {
+    test('buildPackageManifest() includes additional attributes with generated manifest fields', function () {
         const result = buildPackageManifest(
             createBundle({
                 additionalAttributes: {
-                    name: 'wrong-name',
-                    version: '0.0.0',
                     customField: true
                 }
             })

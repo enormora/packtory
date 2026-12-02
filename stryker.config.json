@@ -3,6 +3,7 @@
     "testRunner": "mocha",
     "plugins": [
         "@stryker-mutator/mocha-runner",
+        "@stryker-mutator/typescript-checker",
         "./source/build-support/mutation-timeout/mutation-timeout-reporter.entry-point.ts"
     ],
     "coverageAnalysis": "perTest",
@@ -27,7 +28,9 @@
         "!source/packages/**/*.composition.ts"
     ],
     "ignorePatterns": ["/target", "/integration-tests"],
-    "disableTypeChecks": true,
+    "disableTypeChecks": false,
+    "checkers": ["typescript"],
+    "tsconfigFile": "source/tsconfig.mutation.json",
     "thresholds": {
         "high": 100,
         "low": 100,

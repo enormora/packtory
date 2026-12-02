@@ -1,4 +1,5 @@
 import type { ReleaseDiffDocument } from '../release-diff/release-diff-document.ts';
+import type { FailedPreview } from '../preview/preview-result-inspectors.ts';
 import { renderReleaseDiffPackage } from './terminal-release-diff-package-renderer.ts';
 import { createColors, renderFailureDocumentHeader, type Colors } from './terminal-preview-renderer-shared.ts';
 
@@ -60,11 +61,13 @@ export function renderTerminalReleaseDiff(
     return `${sections.join('\n\n')}\n`;
 }
 
+export type FailureReleaseDiffDocument = FailedPreview & ReleaseDiffDocument;
+
 export function renderFailureOnlyTerminalReleaseDiff(
-    document: ReleaseDiffDocument,
+    document: FailureReleaseDiffDocument,
     options: TerminalReleaseDiffRendererOptions = {}
 ): string {
     const colors = createColors(options.color);
-    const lines = Array.from(renderFailureDocumentHeader(document, colors));
+    const lines = renderFailureDocumentHeader(document, colors);
     return `${lines.join('\n')}\n`;
 }

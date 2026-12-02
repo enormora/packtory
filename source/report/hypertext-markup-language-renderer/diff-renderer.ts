@@ -1,4 +1,4 @@
-import type { ChangedPreviewArtifact, PreviewPackage } from '../preview/preview-package.ts';
+import type { ChangedPreviewArtifact } from '../preview/artifact-tree-builder.ts';
 import type { PreviewDiffLine } from '../preview/preview-document-diff.ts';
 import { escapeHypertextMarkupLanguage } from './hypertext-markup-language-escaping.ts';
 
@@ -26,12 +26,12 @@ function renderArtifactDiff(artifact: ChangedPreviewArtifact): string {
     }</summary>${hunks}</details>`;
 }
 
-export function renderPackageDiffs(previewPackage: PreviewPackage): string {
-    if (previewPackage.changedArtifacts.length === 0) {
+export function renderPackageDiffs(changedArtifacts: readonly ChangedPreviewArtifact[]): string {
+    if (changedArtifacts.length === 0) {
         return '';
     }
     let sections = '';
-    for (const artifact of previewPackage.changedArtifacts) {
+    for (const artifact of changedArtifacts) {
         sections += renderArtifactDiff(artifact);
     }
     return `<section class="package-block"><h3>Changed files</h3>${sections}</section>`;

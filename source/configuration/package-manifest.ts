@@ -30,4 +30,8 @@ export type MainPackageManifest = {
     readonly imports?: Readonly<Record<string, JavaScriptObjectNotationValue>> | undefined;
 };
 
-export type AdditionalPackageManifestAttributes = Readonly<Record<string, JavaScriptObjectNotationValue>>;
+type ReservedManifestAttribute = typeof forbiddenAdditionalPackageManifestAttributeNames[number];
+type ReservedManifestFields = Readonly<Partial<Record<ReservedManifestAttribute, never>>>;
+type ManifestAttributes = Readonly<Record<string, JavaScriptObjectNotationValue>>;
+
+export type AdditionalPackageManifestAttributes = ManifestAttributes & ReservedManifestFields;

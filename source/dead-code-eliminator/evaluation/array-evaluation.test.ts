@@ -61,6 +61,7 @@ suite('array evaluation bounds', function () {
         const array = evaluatedArray('[21]');
         const reference = array.propertyReference('0');
         assertDefined(reference);
+        assertDefined(reference.assign);
         assert.deepStrictEqual(reference.assign({ value: 42 }), { value: 42 });
         assert.deepStrictEqual(array.propertyReference('0')?.value, { value: 42 });
     });
@@ -69,7 +70,9 @@ suite('array evaluation bounds', function () {
         const array = evaluatedArray('[21]');
         const reference = array.propertyReference('length');
         assertDefined(reference);
-        assert.strictEqual(reference.assign({ value: 2 }), undefined);
-        assert.deepStrictEqual(reference.value, { value: 1 });
+        assert.partialDeepStrictEqual(
+            { assign: reference.assign, value: reference.value },
+            { assign: undefined, value: { value: 1 } }
+        );
     });
 });

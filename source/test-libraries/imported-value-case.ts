@@ -1,4 +1,5 @@
 import assert from 'node:assert';
+import { bindPackageRootLayout } from '../package-surface/manifest-surface.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import { createDeadCodeEliminator, type InspectableDeadCodeEliminator } from '../dead-code-eliminator/eliminator.ts';
 import { bundleResource, type BundleFixtureLinkedBundle as LinkedBundle } from './bundle-fixtures.ts';
@@ -45,13 +46,10 @@ function valueBundle(files: Readonly<Record<string, string>>): LinkedBundle {
     return {
         ...original,
         contents: original.contents.map(function (resource) {
-            const references = resource.moduleReferences.filter(function (reference) {
-                return reference.type === 'local-code';
-            });
             return {
                 ...resource,
-                directDependencies: new Set(references.map(function (reference) {
-                    return reference.targetFilePath;
+                directDependencies: new Set(resource.moduleReferences.flatMap(function (reference) {
+                    return reference.type === 'local-code' ? reference.targetFilePath : [];
                 }))
             };
         })
@@ -105,7 +103,7 @@ async function valueComparison(files: Readonly<Record<string, string>>, library:
     assertDefined(emitted);
     const dependency = {
         name: 'schema-lib',
-        roots: {},
+        rootLayout: bindPackageRootLayout<never>({ name: 'schema-lib', roots: {}, surface: { mode: 'files' } }),
         contents: [ {
             fileDescription: {
                 targetFilePath: 'index.js',

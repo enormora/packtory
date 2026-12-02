@@ -1,6 +1,14 @@
 import { constant } from 'remeda';
 import { match } from 'ts-pattern';
-import { Node as TypeScriptMorphNode, SyntaxKind, type Expression } from 'ts-morph';
+import {
+    Node as TypeScriptMorphNode,
+    SyntaxKind,
+    type BinaryExpression,
+    type ElementAccessExpression,
+    type Expression,
+    type Identifier,
+    type PropertyAccessExpression
+} from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { constantInitializer } from './constant-binding.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
@@ -14,8 +22,6 @@ type PathResolution = {
     readonly resolvePath: (expression: Expression, depth: number) => GlobalPath | undefined;
     readonly evaluateKey: PropertyKeyEvaluator;
 };
-
-type PathRule = (expression: Expression, depth: number, resolution: PathResolution) => GlobalPath | undefined;
 
 const globalObjectNames: ReadonlySet<string | undefined> = new Set([ 'globalThis', 'global', 'self', 'window' ]);
 
@@ -38,46 +44,62 @@ function propertyKeyAt(expression: Expression, depth: number, resolution: PathRe
     return wellKnownSymbolKey(resolution.resolvePath(expression, depth)) ?? resolution.evaluateKey(expression);
 }
 
-function aliasInitializer(expression: Expression): Expression | undefined {
-    const identifier = expression.asKindOrThrow(SyntaxKind.Identifier);
+function aliasInitializer(identifier: Identifier): Expression | undefined {
     const [ declaration ] = bindingDeclarationsOf(identifier);
     return TypeScriptMorphNode.isVariableDeclaration(declaration) ? constantInitializer(declaration) : undefined;
 }
 
-function identifierPath(expression: Expression, depth: number, resolution: PathResolution): GlobalPath | undefined {
-    if (resolvesToGlobal(expression.asKindOrThrow(SyntaxKind.Identifier))) {
+function identifierPath(expression: Identifier, depth: number, resolution: PathResolution): GlobalPath | undefined {
+    if (resolvesToGlobal(expression)) {
         return memberPath([], expression.getText());
     }
     const initializer = aliasInitializer(expression);
     return initializer === undefined ? undefined : resolution.resolvePath(initializer, depth);
 }
 
-function propertyAccessPath(expression: Expression, depth: number, resolution: PathResolution): GlobalPath | undefined {
-    const access = expression.asKindOrThrow(SyntaxKind.PropertyAccessExpression);
+function propertyAccessPath(
+    access: PropertyAccessExpression,
+    depth: number,
+    resolution: PathResolution
+): GlobalPath | undefined {
     return memberPath(resolution.resolvePath(access.getExpression(), depth), access.getName());
 }
 
-function elementAccessPath(expression: Expression, depth: number, resolution: PathResolution): GlobalPath | undefined {
-    const access = expression.asKindOrThrow(SyntaxKind.ElementAccessExpression);
+function elementAccessPath(
+    access: ElementAccessExpression,
+    depth: number,
+    resolution: PathResolution
+): GlobalPath | undefined {
     return memberPath(
         resolution.resolvePath(access.getExpression(), depth),
         propertyKeyAt(access.getArgumentExpressionOrThrow(), depth, resolution)
     );
 }
 
-function sequenceResultPath(expression: Expression, depth: number, resolution: PathResolution): GlobalPath | undefined {
-    const binary = expression.asKindOrThrow(SyntaxKind.BinaryExpression);
+function sequenceResultPath(
+    binary: BinaryExpression,
+    depth: number,
+    resolution: PathResolution
+): GlobalPath | undefined {
     return binary.getOperatorToken().getKind() === SyntaxKind.CommaToken
         ? resolution.resolvePath(binary.getRight(), depth)
         : undefined;
 }
 
-function pathRuleFor(kind: SyntaxKind): PathRule | undefined {
-    return match<number>(kind)
-        .with(SyntaxKind.Identifier, constant(identifierPath))
-        .with(SyntaxKind.PropertyAccessExpression, constant(propertyAccessPath))
-        .with(SyntaxKind.ElementAccessExpression, constant(elementAccessPath))
-        .with(SyntaxKind.BinaryExpression, constant(sequenceResultPath))
+function resolvePath(expression: Expression, depth: number, resolution: PathResolution): GlobalPath | undefined {
+    return match(expression)
+        .when(TypeScriptMorphNode.isIdentifier, function (identifier) {
+            return identifierPath(identifier, depth, resolution);
+        })
+        .when(TypeScriptMorphNode.isPropertyAccessExpression, function (access) {
+            return propertyAccessPath(access, depth, resolution);
+        })
+        .when(TypeScriptMorphNode.isElementAccessExpression, function (access) {
+            return elementAccessPath(access, depth, resolution);
+        })
+        .when(TypeScriptMorphNode.isBinaryExpression, function (binary) {
+            return sequenceResultPath(binary, depth, resolution);
+        })
         .otherwise(constant(undefined));
 }
 
@@ -89,7 +111,7 @@ function createPathResolution(evaluateKey: PropertyKeyEvaluator): PathResolution
                 return undefined;
             }
             const unwrapped = unwrapExpression(expression);
-            return pathRuleFor(unwrapped.getKind())?.(unwrapped, depth + 1, resolution);
+            return resolvePath(unwrapped, depth + 1, resolution);
         }
     };
     return resolution;

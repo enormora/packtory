@@ -1,12 +1,18 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { plainRoot, rootWithSource } from '../test-libraries/package-surface-fixtures.ts';
-import { getEntryRootIdentifiers, getEntryRootTargetFilePaths, getRoot } from './root-registry.ts';
+import { bindPackageRootLayout, type SurfaceSource } from './manifest-surface.ts';
+import { getRoot, rootTargetFilePaths } from './root-registry.ts';
+
+function entryTargetPaths(bundle: SurfaceSource): readonly string[] {
+    const layout = bindPackageRootLayout(bundle);
+    return Array.from(rootTargetFilePaths(layout.entryRoots));
+}
 
 suite('root-registry', function () {
     test('entry paths include JSON and declaration-only roots', function () {
         assert.deepStrictEqual(
-            getEntryRootTargetFilePaths({
+            entryTargetPaths({
                 name: 'data',
                 roots: {
                     data: {
@@ -27,7 +33,7 @@ suite('root-registry', function () {
 
     test('entry paths reject unknown roots referenced by an explicit surface', function () {
         assert.throws(function () {
-            return getEntryRootTargetFilePaths({
+            return entryTargetPaths({
                 name: 'data',
                 roots: {},
                 surface: {
@@ -35,45 +41,65 @@ suite('root-registry', function () {
                     packageInterface: { modules: [ { root: 'missing', export: '.' } ] }
                 }
             });
-        }, { message: 'Bundle "data" is missing root "missing" referenced by its entry surface' });
+        }, { message: 'Package "data" references unknown root "missing"' });
     });
 
     test('file-only packages have no code entry roots', function () {
-        assert.deepStrictEqual(getEntryRootIdentifiers({ roots: {}, surface: { mode: 'files' } }), new Set());
+        assert.deepStrictEqual(
+            entryTargetPaths({ name: 'package-a', roots: {}, surface: { mode: 'files' } }),
+            []
+        );
     });
 
-    test('getRoot returns the root for a known id', function () {
-        const root = rootWithSource('/source/index.js', 'index.js');
+    suite('named root lookup', function () {
+        test('getRoot returns the root for a known id', function () {
+            const root = rootWithSource('/source/index.js', 'index.js');
 
-        assert.strictEqual(getRoot({ name: 'package-a', roots: { main: root } }, 'main'), root);
+            assert.strictEqual(getRoot({ name: 'package-a', roots: { main: root } }, 'main'), root);
+        });
+
+        test('getRoot throws when the id is not present', function () {
+            assert.throws(function () {
+                getRoot(
+                    { name: 'package-a', roots: { main: rootWithSource('/source/index.js', 'index.js') } },
+                    'missing'
+                );
+            }, /^Error: Package "package-a" references unknown root "missing"$/u);
+        });
+
+        test('getRoot rejects an inherited property and accepts an explicitly declared root of the same name', function () {
+            const root = rootWithSource('/source/index.js', 'index.js');
+            assert.throws(function () {
+                getRoot({ name: 'package-a', roots: { main: root } }, 'constructor');
+            }, { message: 'Package "package-a" references unknown root "constructor"' });
+
+            assert.strictEqual(getRoot({ name: 'package-a', roots: { constructor: root } }, 'constructor'), root);
+        });
     });
 
-    test('getRoot throws when the id is not present', function () {
-        assert.throws(function () {
-            getRoot({ name: 'package-a', roots: { main: rootWithSource('/source/index.js', 'index.js') } }, 'missing');
-        }, /^Error: Package "package-a" references unknown root "missing"$/u);
-    });
-
-    test('getEntryRootIdentifiers returns every root id in implicit mode', function () {
-        const result = getEntryRootIdentifiers({
+    test('entry paths include every root file in implicit mode', function () {
+        const result = entryTargetPaths({
+            name: 'package-a',
             roots: { main: plainRoot('index.js'), worker: plainRoot('worker.js') },
             surface: { mode: 'implicit', defaultModuleRoot: 'main' }
         });
 
-        assert.deepStrictEqual(result, new Set([ 'main', 'worker' ]));
+        assert.deepStrictEqual(result, [ 'index.js', 'worker.js' ]);
     });
 
-    test('getEntryRootIdentifiers includes explicit module roots', function () {
-        const result = getEntryRootIdentifiers({
+    test('entry paths include explicit module roots', function () {
+        const result = entryTargetPaths({
+            name: 'package-a',
             roots: { main: plainRoot('index.js') },
             surface: { mode: 'explicit', packageInterface: { modules: [ { root: 'main', export: '.' } ] } }
         });
 
-        assert.deepStrictEqual(result, new Set([ 'main' ]));
+        assert.deepStrictEqual(result, [ 'index.js' ]);
     });
 
-    test('getEntryRootIdentifiers includes explicit bin roots', function () {
-        const result = getEntryRootIdentifiers({
+    test('entry paths include explicit bin roots', function () {
+        const result = entryTargetPaths({
+            name: 'package-a',
             roots: { commandLineInterface: plainRoot('cli.js') },
             surface: {
                 mode: 'explicit',
@@ -81,11 +107,12 @@ suite('root-registry', function () {
             }
         });
 
-        assert.deepStrictEqual(result, new Set([ 'commandLineInterface' ]));
+        assert.deepStrictEqual(result, [ 'cli.js' ]);
     });
 
-    test('getEntryRootIdentifiers includes explicit privateRoots alongside public roots', function () {
-        const result = getEntryRootIdentifiers({
+    test('entry paths include explicit privateRoots alongside public roots', function () {
+        const result = entryTargetPaths({
+            name: 'package-a',
             roots: { main: plainRoot('index.js'), worker: plainRoot('worker.js') },
             surface: {
                 mode: 'explicit',
@@ -96,11 +123,12 @@ suite('root-registry', function () {
             }
         });
 
-        assert.deepStrictEqual(result, new Set([ 'main', 'worker' ]));
+        assert.deepStrictEqual(result, [ 'index.js', 'worker.js' ]);
     });
 
-    test('getEntryRootIdentifiers dedupes a root referenced by both modules and executables', function () {
-        const result = getEntryRootIdentifiers({
+    test('entry paths deduplicate a root referenced by both modules and executables', function () {
+        const result = entryTargetPaths({
+            name: 'package-a',
             roots: { shared: plainRoot('shared.js') },
             surface: {
                 mode: 'explicit',
@@ -111,6 +139,6 @@ suite('root-registry', function () {
             }
         });
 
-        assert.deepStrictEqual(result, new Set([ 'shared' ]));
+        assert.deepStrictEqual(result, [ 'shared.js' ]);
     });
 });

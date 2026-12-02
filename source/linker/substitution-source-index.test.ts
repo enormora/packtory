@@ -50,8 +50,8 @@ suite('substitution source indexes', function () {
         }, {
             declarationCount: 2,
             stars: [],
-            firstModule: [ declarations.all[0] ],
-            secondModule: [ declarations.all[1] ]
+            firstModule: [ { reExport: declarations.all[0], sourceExportName: 'value0_0' } ],
+            secondModule: [ { reExport: declarations.all[1], sourceExportName: 'value1_0' } ]
         });
     });
 
@@ -63,7 +63,34 @@ suite('substitution source indexes', function () {
         const [ declaration ] = index.exportsOf(root).all;
         assertDefined(declaration);
 
-        assert.deepStrictEqual(index.inputPathsForExport('entry.js', declaration), [ '/source/module-0.js' ]);
+        assert.deepStrictEqual(
+            index.contentsForExport(root, declaration).map(function ({ fileDescription }) {
+                return fileDescription.inputFilePath;
+            }),
+            [ '/source/module-0.js' ]
+        );
+    });
+
+    test('follows the last placement of the source selected by the re-export target', function () {
+        const workload = createPathReplacementWorkload(1, 1);
+        const [ root, firstTarget ] = workload.bundle.contents;
+        assertDefined(root);
+        assertDefined(firstTarget);
+        const newerTarget = {
+            ...firstTarget,
+            fileDescription: { ...firstTarget.fileDescription, inputFilePath: '/source/newer.js' }
+        };
+        const lastPlacement = {
+            ...newerTarget,
+            fileDescription: { ...newerTarget.fileDescription, targetFilePath: 'alias.js' }
+        };
+        const index = createSubstitutionSourceIndex({
+            ...workload.bundle,
+            contents: [ root, firstTarget, newerTarget, lastPlacement ]
+        });
+        const [ declaration ] = index.exportsOf(root).all;
+        assertDefined(declaration);
+        assert.deepStrictEqual(index.contentsForExport(root, declaration), [ lastPlacement ]);
     });
 
     test('does not read peer exports for an unowned source', function () {
@@ -133,7 +160,7 @@ suite('substitution source indexes', function () {
         const reads = workload.surfaceReads();
 
         assert.deepStrictEqual(lookup(requests), first);
-        assert.strictEqual(workload.surfaceReads() - reads, 1);
+        assert.strictEqual(workload.surfaceReads(), reads);
         assert.deepStrictEqual(first.importPathReplacements.get('/source/module-1.js'), {
             packageName: workload.target.name,
             emittedSpecifier: 'indexed-package/module-1.js'

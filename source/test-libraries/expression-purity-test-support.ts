@@ -7,7 +7,7 @@ import { establishEvaluationEnvironment } from '../dead-code-eliminator/evaluati
 export function isPureExpression(expression: Expression, settings: DeadCodeEliminationSettings | undefined): boolean {
     establishEvaluationEnvironment(
         expression.getSourceFile().getProject().getSourceFiles(),
-        settings,
+        settings?.pureImports ?? [],
         resolveRuntimeModule
     );
     return createExpressionPurityChecker()(expression);

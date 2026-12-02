@@ -3,6 +3,14 @@ import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import type { PackageProcessor } from '../packtory/package-processor.ts';
 import { createProgressBroadcaster, type ProgressBroadcaster } from '../progress/progress-broadcaster.ts';
+import {
+    createAnalyzedBundle,
+    createBuildAndPublishOptions,
+    createLinkedBundle,
+    createResolveOptions,
+    createVersionedBundle
+} from '../test-libraries/package-processor-test-support.ts';
+import { createBuildResultFixture } from '../test-libraries/preview-fixtures.ts';
 import { createSpyingBroadcaster } from '../test-libraries/result-helpers.ts';
 import { withFailureCapture, withStageTimings } from './decorators.ts';
 
@@ -32,20 +40,32 @@ type PackageFailedPayload = {
     readonly stage: string;
 };
 
-function processorMethod<TMethod>(override: TMethod | undefined): TMethod {
-    return override ?? (fake.resolves({}) as TMethod);
+function resolveOptions(name: string): Parameters<PackageProcessor['resolveAndLink']>[0] {
+    return { ...createResolveOptions(), name };
+}
+
+function buildOptions(name: string): Parameters<PackageProcessor['build']>[0] {
+    return { ...createBuildAndPublishOptions(), name, version: '1.0.0' };
+}
+
+function publishOptions(name: string): Parameters<PackageProcessor['buildAndPublish']>[0] {
+    return {
+        analyzedBundle: createAnalyzedBundle(name),
+        buildOptions: { ...createBuildAndPublishOptions(), name },
+        stage: false
+    };
 }
 
 function createPlainProcessor(overrides: Partial<PackageProcessor> = {}): PackageProcessor {
+    const publishResult = createBuildResultFixture({ publication: { type: 'published' } });
     return {
-        resolveAndLink: processorMethod(overrides.resolveAndLink),
-        resolveAndLinkWithPromotedDeclarationCompanions: processorMethod(
-            overrides.resolveAndLinkWithPromotedDeclarationCompanions
-        ),
-        build: processorMethod(overrides.build),
-        buildAndPublish: processorMethod(overrides.buildAndPublish),
-        publishPreparedPackage: processorMethod(overrides.publishPreparedPackage),
-        tryBuildAndPublish: processorMethod(overrides.tryBuildAndPublish)
+        resolveAndLink: fake.resolves(createLinkedBundle()),
+        resolveAndLinkWithPromotedDeclarationCompanions: fake.resolves(createLinkedBundle()),
+        build: fake.resolves(createVersionedBundle()),
+        buildAndPublish: fake.resolves(publishResult),
+        publishPreparedPackage: fake.resolves(publishResult),
+        tryBuildAndPublish: fake.resolves(createBuildResultFixture()),
+        ...overrides
     };
 }
 
@@ -82,24 +102,20 @@ function expectPayload(received: readonly StagePayload[]): StagePayload {
 function registerStageTimingTests(): void {
     test('withStageTimings emits stageTimed events for resolveAndLink operations', async function () {
         const { broadcaster, received } = createStagePayloadCollector();
-        const promotedSentinel = { sentinel: 'promoted-resolve' };
+        const promotedSentinel = createLinkedBundle('package-b');
 
         const wrapped = withStageTimings(
             createPlainProcessor({
-                resolveAndLinkWithPromotedDeclarationCompanions: fake.resolves(
-                    promotedSentinel
-                ) as unknown as PackageProcessor['resolveAndLinkWithPromotedDeclarationCompanions']
+                resolveAndLinkWithPromotedDeclarationCompanions: fake.resolves(promotedSentinel)
             }),
             broadcaster.provider
         );
         await wrapped.resolveAndLink(
-            { name: 'package-a' } as unknown as Parameters<PackageProcessor['resolveAndLink']>[0]
+            resolveOptions('package-a')
         );
         const promotedResult = await wrapped.resolveAndLinkWithPromotedDeclarationCompanions(
-            { name: 'package-b' } as unknown as Parameters<
-                PackageProcessor['resolveAndLinkWithPromotedDeclarationCompanions']
-            >[0],
-            new Set([ '/source/feature.js' ])
+            resolveOptions('package-b'),
+            [ [ '/source/feature.d.ts' ] ]
         );
 
         assert.strictEqual(received.length, 2);
@@ -122,9 +138,7 @@ function registerStageTimingTests(): void {
 
         const wrapped = withStageTimings(createPlainProcessor(), broadcaster.provider);
         await wrapped.buildAndPublish(
-            { buildOptions: { name: 'package-b' } } as unknown as Parameters<
-                PackageProcessor['buildAndPublish']
-            >[0]
+            publishOptions('package-b')
         );
 
         assert.strictEqual(received.length, 1);
@@ -138,18 +152,16 @@ function registerStageTimingTests(): void {
 
     test('withStageTimings.buildAndPublish forwards the wrapped method result', async function () {
         const broadcaster = createProgressBroadcaster();
-        const sentinel = { sentinel: 'build-and-publish' };
+        const sentinel = createBuildResultFixture({ publication: { type: 'published' } });
         const wrapped = withStageTimings(
             createPlainProcessor({
-                buildAndPublish: fake.resolves(sentinel) as unknown as PackageProcessor['buildAndPublish']
+                buildAndPublish: fake.resolves(sentinel)
             }),
             broadcaster.provider
         );
 
         const result = await wrapped.buildAndPublish(
-            { buildOptions: { name: 'package-b' } } as unknown as Parameters<
-                PackageProcessor['buildAndPublish']
-            >[0]
+            publishOptions('package-b')
         );
 
         assert.strictEqual(result, sentinel);
@@ -157,18 +169,16 @@ function registerStageTimingTests(): void {
 
     test('withStageTimings.tryBuildAndPublish forwards the wrapped method result', async function () {
         const broadcaster = createProgressBroadcaster();
-        const sentinel = { sentinel: 'try-build-and-publish' };
+        const sentinel = createBuildResultFixture();
         const wrapped = withStageTimings(
             createPlainProcessor({
-                tryBuildAndPublish: fake.resolves(sentinel) as unknown as PackageProcessor['tryBuildAndPublish']
+                tryBuildAndPublish: fake.resolves(sentinel)
             }),
             broadcaster.provider
         );
 
         const result = await wrapped.tryBuildAndPublish(
-            { buildOptions: { name: 'package-c' } } as unknown as Parameters<
-                PackageProcessor['tryBuildAndPublish']
-            >[0]
+            publishOptions('package-c')
         );
 
         assert.strictEqual(result, sentinel);
@@ -179,9 +189,7 @@ function registerStageTimingTests(): void {
 
         const wrapped = withStageTimings(createPlainProcessor(), broadcaster.provider);
         await wrapped.tryBuildAndPublish(
-            { buildOptions: { name: 'package-c' } } as unknown as Parameters<
-                PackageProcessor['tryBuildAndPublish']
-            >[0]
+            publishOptions('package-c')
         );
 
         assert.deepStrictEqual(stages, [ 'tryPublish' ]);
@@ -190,19 +198,12 @@ function registerStageTimingTests(): void {
     test('withStageTimings still emits when the wrapped method rejects', async function () {
         const { broadcaster, stages } = createStageCollector();
 
-        const processor = createPlainProcessor({
-            resolveAndLink: fake.rejects(new Error('boom')) as unknown as PackageProcessor['resolveAndLink']
-        });
-        const wrapped = withStageTimings(
-            processor,
-            broadcaster.provider
-        );
+        const processor = createPlainProcessor({ resolveAndLink: fake.rejects(new Error('boom')) });
+        const wrapped = withStageTimings(processor, broadcaster.provider);
 
         try {
             await wrapped.resolveAndLink(
-                { name: 'package-d' } as unknown as Parameters<
-                    PackageProcessor['resolveAndLink']
-                >[0]
+                resolveOptions('package-d')
             );
             assert.fail('expected resolveAndLink to throw');
         } catch (error: unknown) {
@@ -216,7 +217,7 @@ function registerStageTimingTests(): void {
 
         const wrapped = withStageTimings(createPlainProcessor(), wrappedBroadcaster.provider);
         await wrapped.resolveAndLink(
-            { name: 'package-e' } as unknown as Parameters<PackageProcessor['resolveAndLink']>[0]
+            resolveOptions('package-e')
         );
 
         assert.strictEqual(wrappedBroadcaster.emitSpy.callCount, 0);
@@ -224,16 +225,16 @@ function registerStageTimingTests(): void {
 
     test('withStageTimings forwards the wrapped method return value', async function () {
         const broadcaster = createProgressBroadcaster();
-        const sentinel = { sentinel: true };
+        const sentinel = createVersionedBundle();
         const wrapped = withStageTimings(
             createPlainProcessor({
-                build: fake.resolves(sentinel) as unknown as PackageProcessor['build']
+                build: fake.resolves(sentinel)
             }),
             broadcaster.provider
         );
 
         const result = await wrapped.build(
-            { name: 'package-f' } as unknown as Parameters<PackageProcessor['build']>[0]
+            buildOptions('package-f')
         );
         assert.strictEqual(result, sentinel);
     });
@@ -242,7 +243,7 @@ function registerStageTimingTests(): void {
         const { broadcaster, received } = createStagePayloadCollector();
 
         const wrapped = withStageTimings(createPlainProcessor(), broadcaster.provider);
-        await wrapped.build({ name: 'package-build' } as unknown as Parameters<PackageProcessor['build']>[0]);
+        await wrapped.build(buildOptions('package-build'));
 
         assert.strictEqual(received.length, 1);
         const payload = expectPayload(received);
@@ -262,7 +263,7 @@ function registerStageTimingTests(): void {
 
         const wrapped = withStageTimings(createPlainProcessor(), broadcaster.provider);
         await wrapped.resolveAndLink(
-            { name: 'package-a' } as unknown as Parameters<PackageProcessor['resolveAndLink']>[0]
+            resolveOptions('package-a')
         );
 
         const [ durationMilliseconds ] = received;
@@ -280,19 +281,17 @@ function registerStageTimingTests(): void {
 function registerPreparedPublishTimingTests(): void {
     test('withStageTimings.publishPreparedPackage emits stage "publish" and forwards the result', async function () {
         const { broadcaster, received } = createStagePayloadCollector();
-        const sentinel = { sentinel: 'publish-prepared' };
+        const sentinel = createBuildResultFixture({ publication: { type: 'published' } });
         const wrapped = withStageTimings(
             createPlainProcessor({
-                publishPreparedPackage: fake.resolves(sentinel) as unknown as PackageProcessor['publishPreparedPackage']
+                publishPreparedPackage: fake.resolves(sentinel)
             }),
             broadcaster.provider
         );
 
         const result = await wrapped.publishPreparedPackage(
-            { buildOptions: { name: 'package-b' } } as unknown as Parameters<
-                PackageProcessor['publishPreparedPackage']
-            >[0],
-            {} as Parameters<PackageProcessor['publishPreparedPackage']>[1]
+            publishOptions('package-b'),
+            createBuildResultFixture()
         );
 
         assert.strictEqual(result, sentinel);
@@ -301,6 +300,10 @@ function registerPreparedPublishTimingTests(): void {
             stage: 'publish'
         });
     });
+}
+
+function failurePackageName(input: FailureInput): string {
+    return input.name;
 }
 
 function registerFailureCaptureTests(): void {
@@ -314,7 +317,8 @@ function registerFailureCaptureTests(): void {
             async function (input: FailureInput) {
                 assert.strictEqual(input.name, 'package-a');
                 return sentinel;
-            }
+            },
+            failurePackageName
         );
 
         const result = await wrapped({ name: 'package-a' });
@@ -335,7 +339,8 @@ function registerFailureCaptureTests(): void {
             async function (input: FailureInput) {
                 assert.strictEqual(input.name, 'package-a');
                 throw new Error('kaboom');
-            }
+            },
+            failurePackageName
         );
 
         try {
@@ -362,7 +367,8 @@ function registerFailureCaptureTests(): void {
                 const stringThrowable: unknown = 'plain string';
 
                 throw stringThrowable;
-            }
+            },
+            failurePackageName
         );
 
         try {
@@ -387,7 +393,8 @@ function registerFailureCaptureTests(): void {
             async function (input: FailureInput) {
                 assert.strictEqual(input.name, 'package-a');
                 throw original;
-            }
+            },
+            failurePackageName
         );
 
         try {
@@ -407,7 +414,8 @@ function registerFailureCaptureTests(): void {
             async function (input: FailureInput) {
                 assert.strictEqual(input.name, 'package-a');
                 throw new Error('boom');
-            }
+            },
+            failurePackageName
         );
 
         try {
@@ -432,7 +440,8 @@ function registerFailureCaptureTests(): void {
             async function (input: FailureInput) {
                 assert.strictEqual(input.name, 'package-a');
                 return undefined;
-            }
+            },
+            failurePackageName
         );
 
         await wrapped({ name: 'package-a' });
