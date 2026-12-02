@@ -5,6 +5,11 @@ import { referencedSymbol } from './evaluation/global-reference.ts';
 
 type CallResult = { readonly type: 'call-result'; };
 
+export type ImportedBindingOrigin = {
+    readonly from: string;
+    readonly path: readonly string[];
+};
+
 export type ImportedExpressionOrigin = {
     readonly from: string;
     readonly path: readonly (CallResult | string)[];
@@ -22,7 +27,7 @@ export function callResultOrigin(origin: ImportedExpressionOrigin): ImportedExpr
 
 export type ExpressionPurityChecker = (expression: Expression) => boolean;
 
-function importedOriginForDeclaration(declaration: TypeScriptMorphNode): ImportedExpressionOrigin | undefined {
+function importedOriginForDeclaration(declaration: TypeScriptMorphNode): ImportedBindingOrigin | undefined {
     if (TypeScriptMorphNode.isImportSpecifier(declaration)) {
         return {
             from: declaration.getImportDeclaration().getModuleSpecifierValue(),
@@ -69,7 +74,7 @@ function importedBindingNames(source: SourceFile): ReadonlySet<string | undefine
     return createSyntaxAnalysis(readImportedBindingNames, importedBindingResults)(source);
 }
 
-function importedOriginForIdentifier(identifier: Identifier): ImportedExpressionOrigin | undefined {
+function importedOriginForIdentifier(identifier: Identifier): ImportedBindingOrigin | undefined {
     if (!importedBindingNames(identifier.getSourceFile()).has(identifier.compilerNode.text)) {
         return undefined;
     }
@@ -100,12 +105,12 @@ function arePureCallArguments(
     });
 }
 
-export function resolveImportedExpressionPath(expression: Expression): ImportedExpressionOrigin | undefined {
+export function resolveImportedExpressionPath(expression: Expression): ImportedBindingOrigin | undefined {
     const identifier = unwrapExpression(expression).asKind(SyntaxKind.Identifier);
     return identifier === undefined ? undefined : importedOriginForIdentifier(identifier);
 }
 
-export function resolveImportedExpressionPropertyPath(expression: Expression): ImportedExpressionOrigin | undefined {
+export function resolveImportedExpressionPropertyPath(expression: Expression): ImportedBindingOrigin | undefined {
     const unwrapped = unwrapExpression(expression);
     if (TypeScriptMorphNode.isIdentifier(unwrapped)) {
         return resolveImportedExpressionPath(unwrapped);

@@ -8,7 +8,7 @@ import type { SourceTextEdit } from '../../source-transformation/text-edits.ts';
 import type { SourcePreparation } from '../../source-transformation/source-preparation.ts';
 import type { EvaluatedValue } from '../evaluation/primitive-value.ts';
 import { createPureCallResolver, type PureCallResolver } from '../evaluation/pure-local-call.ts';
-import { createSpecializationEvaluator } from './specialization-evaluation.ts';
+import { createSpecializationEvaluator, sourceSpecializationEvaluations } from './specialization-evaluation.ts';
 import { createFunctionSpecialization } from './function-specialization.ts';
 import { expressionIsWriteTarget, expressionNeedsReference } from './expression-write.ts';
 import { primitiveSource } from './primitive-source.ts';
@@ -59,7 +59,7 @@ function valueSpecializationEdits(
 }
 
 function expressionSpecializationEdits(sourceFile: SourceFile): readonly SourceTextEdit[] {
-    const evaluate = createSpecializationEvaluator(sourceFile);
+    const evaluate = createSpecializationEvaluator(sourceSpecializationEvaluations(sourceFile));
     const resolveCall = createPureCallResolver(sourceFile);
     const specializeFunction = createFunctionSpecialization(sourceFile);
     const changes: SourceTextEdit[] = [];

@@ -4,7 +4,13 @@ import {
     createRuntimeSourceEvaluation,
     type PrimitiveEvaluator
 } from '../evaluation/constant-evaluation.ts';
+import { callNeverReturnsPrimitive } from '../evaluation/never-primitive-result.ts';
 import { readsPackageImport } from '../evaluation/package-import-value.ts';
+
+export type SpecializationEvaluations = {
+    readonly standalone: PrimitiveEvaluator;
+    readonly withinPackageChain: PrimitiveEvaluator;
+};
 
 function isPackageChainReceiver(expression: Expression): boolean {
     const parent = expression.getParent();
@@ -13,10 +19,20 @@ function isPackageChainReceiver(expression: Expression): boolean {
     return isChainLink && parent.getExpression() === expression && readsPackageImport(expression);
 }
 
-export function createSpecializationEvaluator(sourceFile: SourceFile): PrimitiveEvaluator {
-    const evaluate = createRuntimeSourceEvaluation(sourceFile).primitiveValue;
-    const evaluateWithinChain = createBundleRuntimeSourceEvaluation(sourceFile).primitiveValue;
+export function sourceSpecializationEvaluations(sourceFile: SourceFile): SpecializationEvaluations {
+    return {
+        standalone: createRuntimeSourceEvaluation(sourceFile).primitiveValue,
+        withinPackageChain: createBundleRuntimeSourceEvaluation(sourceFile).primitiveValue
+    };
+}
+
+export function createSpecializationEvaluator(evaluations: SpecializationEvaluations): PrimitiveEvaluator {
     return function (expression) {
-        return isPackageChainReceiver(expression) ? evaluateWithinChain(expression) : evaluate(expression);
+        if (TypeScriptMorphNode.isCallExpression(expression) && callNeverReturnsPrimitive(expression)) {
+            return undefined;
+        }
+        return isPackageChainReceiver(expression)
+            ? evaluations.withinPackageChain(expression)
+            : evaluations.standalone(expression);
     };
 }
