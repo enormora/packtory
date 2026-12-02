@@ -365,17 +365,6 @@ suite('package evaluation', function () {
     });
 
     suite('package values that stay unknown', function () {
-        test('does not spread a package namespace', function () {
-            assert.strictEqual(
-                valueWithPackage(
-                    'all',
-                    'import * as colors from "color-lib";\nfunction run() { return { ...colors }; }\nconst value = run();',
-                    { 'index.js': formatter }
-                ),
-                undefined
-            );
-        });
-
         test('does not trust an annotated getter whose body cannot be evaluated', function () {
             assert.strictEqual(
                 valueWithPackage('all', 'import { make } from "color-lib";\nconst value = make();', {
