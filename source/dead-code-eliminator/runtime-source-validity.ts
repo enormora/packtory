@@ -1,51 +1,24 @@
-import { parse, type ParserPlugin } from '@babel/parser';
-import { ScriptKind, ts, type SourceFile } from 'ts-morph';
-import { match } from 'ts-pattern';
-import { constant } from 'remeda';
+import { parseSync } from 'oxc-parser';
+import { ts, type SourceFile } from 'ts-morph';
 import { createSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-transformation/syntax-analysis.ts';
 
-type RuntimeSourceType = 'commonjs' | 'module';
-
-function sourcePlugins(source: SourceFile): readonly ParserPlugin[] | undefined {
-    const kind = source.getScriptKind();
-    return match<number>(kind)
-        .with(ScriptKind.JSX, function () {
-            return [ 'jsx' ] as const;
-        })
-        .with(ScriptKind.TS, ScriptKind.TSX, function () {
-            const plugins: readonly ParserPlugin[] = [ 'typescript', 'decorators-legacy', 'decoratorAutoAccessors' ];
-            return kind === ScriptKind.TSX ? plugins.concat('jsx') : plugins;
-        })
-        .otherwise(constant(undefined));
-}
-
-function sourceTypes(source: SourceFile): readonly RuntimeSourceType[] {
+function requiresBothSourceModes(source: SourceFile): boolean {
     const filePath = source.getFilePath();
-    if (filePath.endsWith('.cjs') || filePath.endsWith('.cts')) {
-        return [ 'commonjs' ];
-    }
-    if (ts.isExternalModule(source.compilerNode) || filePath.endsWith('.mjs') || filePath.endsWith('.mts')) {
-        return [ 'module' ];
-    }
-    return [ 'module', 'commonjs' ];
-}
-
-function parseRuntimeSource(source: SourceFile): void {
-    const content = source.getFullText();
-    const plugins = sourcePlugins(source);
-    for (const sourceType of sourceTypes(source)) {
-        const parserOptions = plugins === undefined ? { sourceType } : { sourceType, plugins: Array.from(plugins) };
-        parse(content, parserOptions);
-    }
+    return !ts.isExternalModule(source.compilerNode) && !filePath.endsWith('.cjs') && !filePath.endsWith('.cts') &&
+        !filePath.endsWith('.mjs') && !filePath.endsWith('.mts');
 }
 
 function checkRuntimeSource(source: SourceFile): boolean {
-    try {
-        parseRuntimeSource(source);
-        return true;
-    } catch {
-        return false;
-    }
+    const sourceModes = requiresBothSourceModes(source) ? [ 'module', 'commonjs' ] as const : [ undefined ];
+    return sourceModes.every(function (sourceType) {
+        // eslint-disable-next-line node/no-sync -- Oxc recommends synchronous CPU-only parsing: https://oxc.rs/docs/guide/usage/parser
+        return parseSync(source.getFilePath(), source.getFullText(), {
+            sourceType,
+            showSemanticErrors: true
+        })
+            .errors
+            .length === 0;
+    });
 }
 
 const runtimeSourceResults: SyntaxAnalysisResults<boolean> = new WeakMap();

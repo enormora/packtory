@@ -1,4 +1,3 @@
-import SourceEditor from 'magic-string';
 import { diffChars } from 'diff';
 import { buildLineIndex, type LineIndex } from './line-index.ts';
 
@@ -28,11 +27,18 @@ export type SourceTextEdit = {
     readonly content: string;
 };
 
-function retainedTextRanges(originalLength: number, edits: readonly SourceTextEdit[]): readonly PositionAtom[] {
+function validateSourceTextEdit(edit: SourceTextEdit): void {
+    if (![ edit.start, edit.end ].every(Number.isInteger)) {
+        throw new TypeError('Edit index must be an integer');
+    }
+}
+
+export function retainedTextRanges(originalLength: number, edits: readonly SourceTextEdit[]): readonly PositionAtom[] {
     const atoms: PositionAtom[] = [];
     let originalOffset = 0;
     let displacement = 0;
     for (const edit of edits) {
+        validateSourceTextEdit(edit);
         atoms.push({ originalStart: originalOffset, originalEnd: edit.start, newStart: originalOffset + displacement });
         displacement += edit.content.length - (edit.end - edit.start);
         originalOffset = edit.end;
@@ -42,15 +48,13 @@ function retainedTextRanges(originalLength: number, edits: readonly SourceTextEd
 }
 
 export function applySourceTextEdits(originalCode: string, edits: readonly SourceTextEdit[]): TextTransformMap {
-    const source = new SourceEditor(originalCode);
-    for (const edit of edits) {
-        if (edit.start === edit.end) {
-            source.appendLeft(edit.start, edit.content);
-        } else {
-            source.update(edit.start, edit.end, edit.content);
-        }
-    }
-    return { originalCode, transformedCode: source.toString(), atoms: retainedTextRanges(originalCode.length, edits) };
+    const atoms = retainedTextRanges(originalCode.length, edits);
+    const transformedCode = atoms
+        .flatMap(function (atom, index) {
+            return [ originalCode.slice(atom.originalStart, atom.originalEnd), edits[index]?.content ?? '' ];
+        })
+        .join('');
+    return { originalCode, transformedCode, atoms };
 }
 
 export function buildTextTransformMap(originalCode: string, transformedCode: string): TextTransformMap {

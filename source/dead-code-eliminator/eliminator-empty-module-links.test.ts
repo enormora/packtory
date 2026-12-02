@@ -1,8 +1,8 @@
 import assert from 'node:assert';
-import { GenMapping, addSegment, toEncodedMap } from '@jridgewell/gen-mapping';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { suite, test } from 'mocha';
 import { ts } from 'ts-morph';
+import { readSourceMapFixture } from '../test-libraries/source-map-fixtures.ts';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import { moduleEliminationInputs } from '../test-libraries/eliminator-test-support.ts';
 import {
@@ -96,18 +96,15 @@ const cases = [
     }
 ];
 
-function mappedEmptyImportCase(): DeadCodeEliminationCase {
+async function mappedEmptyImportCase(): Promise<DeadCodeEliminationCase> {
     const content =
         'import "./dep.js";export function probe(input){console.log("entry");return input;}\n//# sourceMappingURL=index.js.map';
-    const mapping = new GenMapping({ file: 'index.js' });
-    addSegment(mapping, 0, 0, 'original.ts', 10, 0);
-    addSegment(mapping, 0, content.indexOf('console'), 'original.ts', 10, 5);
     return {
         name: 'empty link source map',
         entry: { bundleName: 'package', targetFilePath: 'index.js', exportName: 'probe' },
         eliminationInputs: moduleEliminationInputs(content, {
             'dep.js': 'export {};',
-            'index.js.map': JSON.stringify(toEncodedMap(mapping))
+            'index.js.map': await readSourceMapFixture('empty-module-link')
         })
     };
 }
@@ -152,7 +149,7 @@ suite('empty module links', function () {
     }
 
     test('recomposes source-map columns after deleting an import on the same line', async function () {
-        const [ result ] = await eliminateDeadCodeAndAssertAllOutputValid(mappedEmptyImportCase());
+        const [ result ] = await eliminateDeadCodeAndAssertAllOutputValid(await mappedEmptyImportCase());
         assertDefined(result);
         const output = result.contents.find(function (resource) {
             return resource.fileDescription.targetFilePath === 'index.js';
