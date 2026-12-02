@@ -43,13 +43,14 @@ test-types:
     tstyche
 
 [private]
-patch-stryker-checker:
+patch-stryker:
     @git apply --reverse --check --quiet patches/stryker-core-9.6.1-checker-transport.patch || git apply patches/stryker-core-9.6.1-checker-transport.patch
     @git apply --reverse --check --quiet patches/stryker-core-9.6.1-checked-incremental-results.patch || git apply patches/stryker-core-9.6.1-checked-incremental-results.patch
     @git apply --reverse --check --quiet patches/stryker-typescript-checker-9.6.1-grouping.patch || git apply patches/stryker-typescript-checker-9.6.1-grouping.patch
     @git apply --reverse --check --quiet patches/stryker-typescript-checker-9.6.1-watch-scheduling.patch || git apply patches/stryker-typescript-checker-9.6.1-watch-scheduling.patch
+    @git apply --reverse --check --quiet patches/stryker-mocha-runner-9.6.1-test-title-matching.patch || git apply patches/stryker-mocha-runner-9.6.1-test-title-matching.patch
 
-test-mutation *ARGS: patch-stryker-checker
+test-mutation *ARGS: patch-stryker
     stryker run {{ARGS}}
     node --experimental-strip-types --enable-source-maps ./source/build-support/mutation-timeout/check-mutation-timeouts.entry-point.ts
 
