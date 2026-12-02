@@ -8,18 +8,18 @@ import type {
 } from '../dead-code-eliminator/evaluation/abstract-value.ts';
 import {
     createJournalRecording,
-    dependenciesHold,
-    replayOperation,
     type DependencySources,
     type JournalOperation,
     type JournalRecording
 } from '../dead-code-eliminator/evaluation/journal-recording.ts';
+import { checksHold, dependencyChecks, replayStepOf } from '../dead-code-eliminator/evaluation/journal-replay.ts';
 import {
     createCollectionRecord,
     createOrdinaryRecord,
     dataSlot
 } from '../dead-code-eliminator/evaluation/object-model.ts';
 import { createStateJournal, type StateJournal } from '../dead-code-eliminator/evaluation/state-journal.ts';
+import { createValueCloning } from '../dead-code-eliminator/evaluation/value-cloning.ts';
 import { createProject } from './typescript-project.ts';
 
 export const preexisting: Allocation = {};
@@ -81,7 +81,7 @@ export function flagsOf(operations: readonly JournalOperation[]): readonly strin
 
 export function holdsIn(journal: StateJournal): (operations: readonly JournalOperation[]) => boolean {
     return function (operations) {
-        return dependenciesHold(operations, trusting(journal));
+        return checksHold(dependencyChecks(operations), trusting(journal));
     };
 }
 
@@ -94,12 +94,16 @@ export function changedJournal(record: AllocatedRecord, collection: AllocatedRec
     return journal;
 }
 
+export function replay(operation: JournalOperation, journal: StateJournal): void {
+    replayStepOf(operation)(journal, createValueCloning(fresh, fresh, []));
+}
+
 export function writtenFirstAfter(between: (record: AllocatedRecord) => JournalOperation): readonly boolean[] {
     const record = createOrdinaryRecord(preexisting, null);
     const journal = createStateJournal();
-    replayOperation({ kind: 'slot-read', record, key: 'value', slot: undefined, dependency: true }, journal);
-    replayOperation(between(record), journal);
-    replayOperation({ kind: 'slot-write', record, key: 'value', slot: dataSlot({ value: 1 }) }, journal);
+    replay({ kind: 'slot-read', record, key: 'value', slot: undefined, dependency: true }, journal);
+    replay(between(record), journal);
+    replay({ kind: 'slot-write', record, key: 'value', slot: dataSlot({ value: 1 }) }, journal);
     return journal.changes().slotAdditions.map(function (addition) {
         return addition.writtenFirst;
     });

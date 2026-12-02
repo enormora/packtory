@@ -31,6 +31,7 @@ export type ValueCloning = {
     readonly value: (value: AbstractValue) => AbstractValue;
     readonly slot: (slot: PropertySlot) => PropertySlot;
     readonly key: (key: EntryKey) => EntryKey;
+    readonly record: (record: AllocatedRecord) => AllocatedRecord;
     readonly identity: (identity: ValueIdentity) => ValueIdentity;
 };
 
@@ -300,6 +301,9 @@ export function createValueCloning(
         },
         key(key) {
             return settled(isRecordKey(key) ? clonedRecord(key, cloning) : key);
+        },
+        record(record) {
+            return settled(clonedRecord(record, cloning));
         },
         identity(identity) {
             return settled(clonedIdentity(identity, cloning));

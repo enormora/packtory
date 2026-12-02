@@ -8,12 +8,14 @@ import {
     fresh,
     recordWithValue,
     recorded,
+    replay,
     writtenFirstAfter,
     type JournalAction
 } from '../../test-libraries/journal-recording-fixtures.ts';
 import type { AllocatedRecord } from './abstract-value.ts';
 import { writableBinding } from './evaluation-context.ts';
-import { clonedOperation, dependenciesHold, replayOperation, type JournalOperation } from './journal-recording.ts';
+import type { JournalOperation } from './journal-recording.ts';
+import { checksHold, clonedOperation, dependencyChecks } from './journal-replay.ts';
 import { createCollectionRecord, createOrdinaryRecord, dataSlot } from './object-model.ts';
 import { createStateJournal } from './state-journal.ts';
 import { createValueCloning, isRecordKey } from './value-cloning.ts';
@@ -159,14 +161,14 @@ suite('journal replay', function () {
 
             assert.deepStrictEqual(
                 operations.map(function (operation) {
-                    return dependenciesHold([ operation ], differing);
+                    return checksHold(dependencyChecks([ operation ]), differing);
                 }),
                 [
                     false,
                     false
                 ]
             );
-            assert.strictEqual(dependenciesHold(operations, agreeing), true);
+            assert.strictEqual(checksHold(dependencyChecks(operations), agreeing), true);
         });
 
         test('ignores writes and the reads that follow them', function () {
@@ -247,7 +249,7 @@ suite('journal replay', function () {
                 { kind: 'trust', allocation: preexisting, trusted: true, dependency: true }
             ];
             for (const operation of operations) {
-                replayOperation(operation, journal);
+                replay(operation, journal);
             }
             const replayed = [
                 journal.ownSlot(record, 'value')?.value,
@@ -257,6 +259,15 @@ suite('journal replay', function () {
 
             assert.deepStrictEqual(replayed, [ { value: 2 }, { value: 3 }, { value: 4 } ]);
             assert.deepStrictEqual(journal.changes().entryAdditions, [ { collection, key: 'key', guard: undefined } ]);
+        });
+
+        test('replays the removal of a collection entry', function () {
+            const collection = createCollectionRecord(preexisting, 'Set');
+            collection.defineEntry('key', { value: 1 });
+            const journal = createStateJournal();
+            replay({ kind: 'entry-write', record: collection, key: 'key', value: undefined }, journal);
+
+            assert.strictEqual(journal.entry(collection, 'key'), undefined);
         });
 
         const orderings: readonly (readonly [string, (record: AllocatedRecord) => JournalOperation, boolean])[] = [

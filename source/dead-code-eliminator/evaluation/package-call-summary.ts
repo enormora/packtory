@@ -1,15 +1,21 @@
+import { zip } from 'remeda';
 import type { AbstractValue, Allocation, Closure, ClosureFunction } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { createIdentityNumbering, fingerprintInputs, type InputFingerprint } from './input-fingerprint.ts';
 import { symbolsCreatedIn } from './intrinsic-call.ts';
 import {
-    clonedOperation,
     createJournalRecording,
-    dependenciesHold,
-    replayOperation,
     type DependencySources,
     type JournalOperation
 } from './journal-recording.ts';
+import {
+    checksHold,
+    clonedOperation,
+    dependencyChecks,
+    replayStepOf,
+    type DependencyCheck,
+    type ReplayStep
+} from './journal-replay.ts';
 import { isPackageSource } from './package-export.ts';
 import { createValueCloning, type ValueIdentity } from './value-cloning.ts';
 
@@ -24,7 +30,8 @@ type Invoke = (context: EvaluationContext) => AbstractValue | undefined;
 type CallSummary = {
     readonly allocation: Allocation;
     readonly inputs: readonly ValueIdentity[];
-    readonly operations: readonly JournalOperation[];
+    readonly checks: readonly DependencyCheck[];
+    readonly steps: readonly ReplayStep[];
     readonly result: AbstractValue | undefined;
     readonly depth: number;
 };
@@ -52,7 +59,7 @@ function dependencySources(context: EvaluationContext): DependencySources {
 
 function appliesAt(summary: CallSummary, context: EvaluationContext): boolean {
     const isReachable = summary.result !== undefined || context.depth >= summary.depth;
-    return isReachable && dependenciesHold(summary.operations, dependencySources(context));
+    return isReachable && checksHold(summary.checks, dependencySources(context));
 }
 
 function createSummaryNode(): SummaryNode {
@@ -130,12 +137,9 @@ function instantiated(
     inputs: readonly ValueIdentity[],
     context: EvaluationContext
 ): AbstractValue | undefined {
-    const correspondences = summary.inputs.map(function (input, index) {
-        return [ input, inputs[index] ?? input ] as const;
-    });
-    const cloning = createValueCloning(summary.allocation, context.allocation, correspondences);
-    for (const operation of summary.operations) {
-        replayOperation(clonedOperation(operation, cloning), context.journal);
+    const cloning = createValueCloning(summary.allocation, context.allocation, zip(summary.inputs, inputs));
+    for (const step of summary.steps) {
+        step(context.journal, cloning);
     }
     return summary.result === undefined ? undefined : cloning.value(summary.result);
 }
@@ -152,8 +156,9 @@ function snapshot(recording: Recording, inputs: readonly ValueIdentity[], contex
     return {
         allocation,
         inputs: inputs.map(cloning.identity),
-        operations: recording.operations.map(function (operation) {
-            return clonedOperation(operation, cloning);
+        checks: dependencyChecks(recording.operations),
+        steps: recording.operations.map(function (operation) {
+            return replayStepOf(clonedOperation(operation, cloning));
         }),
         result: recording.value === undefined ? undefined : cloning.value(recording.value),
         depth: context.depth
