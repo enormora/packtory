@@ -3,7 +3,7 @@ import fileSystem from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL as pathToFileAddress } from 'node:url';
 import { suite, test } from 'mocha';
-import { createFileManager } from '../../source/file-manager/file-manager.ts';
+import { createFileManager } from '../../source/file-manager/node-file-manager.ts';
 import {
     resolveAndLinkAll,
     type PacktoryConfiguration as PublicPacktoryConfiguration,
@@ -23,9 +23,12 @@ const selfPackageNames = [
     'packtory'
 ];
 
+const nodeFileManagerTarget = 'file-manager/node-file-manager.js';
+
 const selfPackageImportTargets = [
     'packages/packtory/packtory.entry-point.js',
     'file-manager/file-manager.js',
+    nodeFileManagerTarget,
     'dead-code-eliminator/imported-expression-origin.js'
 ];
 
@@ -139,7 +142,7 @@ function assertSelfPackageNames(packages: readonly ResolvedPackage[]): void {
 
 function assertFileManagerPermissionExportRemains(packtory: ResolvedPackage): void {
     const permissions = findResource(packtory, 'file-manager/permissions.js');
-    const fileManager = findResource(packtory, 'file-manager/file-manager.js');
+    const fileManager = findResource(packtory, nodeFileManagerTarget);
 
     assert.ok(
         permissions.fileDescription.content.includes('function isExecutableFileMode'),

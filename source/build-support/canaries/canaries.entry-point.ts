@@ -2,7 +2,7 @@ import { execFile as executeFile } from 'node:child_process';
 import fileSystem from 'node:fs';
 import { availableParallelism, tmpdir as temporaryDirectory } from 'node:os';
 import path from 'node:path';
-import { createFileManager } from '../../file-manager/file-manager.ts';
+import { createFileManager } from '../../file-manager/node-file-manager.ts';
 import { argumentValue, runCanaryCommandLineInterface } from './canary-command-line-interface.ts';
 import { inspectCanaryPackages } from './canary-package-inspection.entry-point.ts';
 import { createShellCommandRunner, runSelectedCanary } from './canary-runner.ts';

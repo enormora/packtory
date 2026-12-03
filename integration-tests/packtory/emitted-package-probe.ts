@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import { pathToFileURL as pathToFileAddress } from 'node:url';
 import type { AnalyzedBundle } from '../../source/dead-code-eliminator/analyzed-bundle.ts';
-import { createFileManager } from '../../source/file-manager/file-manager.ts';
+import { createFileManager } from '../../source/file-manager/node-file-manager.ts';
 
 type EmittedPackageFiles = Pick<AnalyzedBundle, 'contents'>;
 type EmittedPackage = { readonly analyzedBundle: EmittedPackageFiles; };
