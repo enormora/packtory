@@ -80,14 +80,14 @@ suite('declaration project sessions', function () {
         const packages = [ { packageName: 'original', packageFiles: files } ];
         for (const project of createProjects('different', files, packages)) {
             assert.ok(
-                project.listDiagnostics().some(function (diagnostic) {
+                project.listDiagnostics(new Set([ 'index.d.ts' ])).some(function (diagnostic) {
                     return diagnostic.code === 2694;
                 })
             );
         }
         for (const project of createProjects('original', files, packages)) {
             assert.ok(
-                project.listDiagnostics().some(function (diagnostic) {
+                project.listDiagnostics(new Set([ 'index.d.ts' ])).some(function (diagnostic) {
                     return diagnostic.code === 2307;
                 })
             );

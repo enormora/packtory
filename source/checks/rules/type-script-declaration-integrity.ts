@@ -130,10 +130,7 @@ export function createDeclarationIntegritySummarizer(
             });
 
             return project
-                .listDiagnostics()
-                .filter(function (diagnostic) {
-                    return checkedPaths.has(diagnostic.declarationPath);
-                })
+                .listDiagnostics(checkedPaths)
                 .map(function (diagnostic) {
                     return formatDeclarationDiagnostic(packageName, project.modeLabel, diagnostic);
                 });
