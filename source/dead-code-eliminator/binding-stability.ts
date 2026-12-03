@@ -13,7 +13,8 @@ import {
     referenceDeclaresBinding,
     referenceMayUseBinding,
     referenceTarget,
-    bindingReferenceTargets
+    bindingReferenceTargets,
+    readBindingReferences
 } from './reference-target.ts';
 
 type ReferenceObserver = (reference: TypeScriptMorphNodeType) => boolean;
@@ -34,14 +35,9 @@ function referencePreservesBinding(reference: ReferenceEntry, name: Identifier):
 }
 
 export function bindingValueIsStable(name: Identifier): boolean {
-    return !hasDynamicScope(name.getSourceFile()) && name
-        .findReferences()
-        .flatMap(function (group) {
-            return group.getReferences();
-        })
-        .every(function (reference) {
-            return referencePreservesBinding(reference, name);
-        });
+    return !hasDynamicScope(name.getSourceFile()) && readBindingReferences(name).every(function (reference) {
+        return referencePreservesBinding(reference, name);
+    });
 }
 
 function bindingReferencesOnlyObserveValue(name: Identifier, observe: ReferenceObserver): boolean {
