@@ -25,16 +25,8 @@ function stripLeadingDotSlash(filePath: string): string {
     return filePath.startsWith('./') ? filePath.slice('./'.length) : filePath;
 }
 
-function exportSpecifier(packageName: string, exportPath: string): string {
-    return exportPath === '.' ? packageName : `${packageName}/${stripLeadingDotSlash(exportPath)}`;
-}
-
 function isPublicExportPath(exportPath: string): boolean {
     return exportPath === '.' || exportPath.startsWith('./');
-}
-
-function isRuntimeImportTarget(target: string): boolean {
-    return isRuntimeCodeTargetPath(normalizeArtifactPath(target));
 }
 
 function runtimeStringTarget(target: unknown): string | undefined {
@@ -42,28 +34,16 @@ function runtimeStringTarget(target: unknown): string | undefined {
         return undefined;
     }
     const normalizedTarget = normalizeArtifactPath(stripLeadingDotSlash(target));
-    return isRuntimeImportTarget(normalizedTarget) ? normalizedTarget : undefined;
-}
-
-function runtimeTargetFromConditionalExport(exportValue: Readonly<Record<string, unknown>>): string | undefined {
-    return runtimeStringTarget(exportValue.import) ?? runtimeStringTarget(exportValue.default);
+    return isRuntimeCodeTargetPath(normalizedTarget) ? normalizedTarget : undefined;
 }
 
 function runtimeTargetFromExportValue(exportValue: unknown): string | undefined {
     if (typeof exportValue === 'string') {
         return runtimeStringTarget(exportValue);
     }
-    return isRecord(exportValue) ? runtimeTargetFromConditionalExport(exportValue) : undefined;
-}
-
-function runtimeExportsFromRootConditions(
-    packageName: string,
-    exportsField: Readonly<Record<string, unknown>>
-): readonly RuntimeExportTarget[] {
-    const rootTarget = runtimeTargetFromExportValue(exportsField);
-    return rootTarget === undefined
-        ? []
-        : [ { specifier: packageName, targetFilePath: normalizeArtifactPath(rootTarget) } ];
+    return isRecord(exportValue)
+        ? runtimeStringTarget(exportValue.import) ?? runtimeStringTarget(exportValue.default)
+        : undefined;
 }
 
 function runtimeExportsFromExportMap(
@@ -79,7 +59,7 @@ function runtimeExportsFromExportMap(
             ? []
             : [
                 {
-                    specifier: exportSpecifier(packageName, exportPath),
+                    specifier: exportPath === '.' ? packageName : `${packageName}/${stripLeadingDotSlash(exportPath)}`,
                     targetFilePath: normalizeArtifactPath(targetFilePath)
                 }
             ];
@@ -90,35 +70,25 @@ export function runtimeExportsFromExportsField(
     packageName: string,
     exportsField: unknown
 ): readonly RuntimeExportTarget[] {
-    if (typeof exportsField === 'string') {
-        const targetFilePath = runtimeStringTarget(exportsField);
-        return targetFilePath === undefined ? [] : [ { specifier: packageName, targetFilePath } ];
+    if (isRecord(exportsField) && Object.keys(exportsField).some(isPublicExportPath)) {
+        return runtimeExportsFromExportMap(packageName, exportsField);
     }
-    if (!isRecord(exportsField)) {
+    const target = runtimeTargetFromExportValue(exportsField);
+    if (target === undefined) {
         return [];
     }
-    return Object.keys(exportsField).some(isPublicExportPath)
-        ? runtimeExportsFromExportMap(packageName, exportsField)
-        : runtimeExportsFromRootConditions(packageName, exportsField);
-}
-
-function executableTargets(
-    executableField: Exclude<ExecutableField, string> | undefined
-): readonly ExecutableTarget[] {
-    if (executableField === undefined) {
-        return [];
-    }
-    return Object.entries(executableField).map(function ([ name, target ]) {
-        return { name, targetFilePath: normalizeArtifactPath(target) };
-    });
+    const targetFilePath = typeof exportsField === 'string' ? target : normalizeArtifactPath(target);
+    return [ { specifier: packageName, targetFilePath } ];
 }
 
 export function executableTargetsFromExecutableField(
     packageName: string,
     executableField: ExecutableField | undefined
 ): readonly ExecutableTarget[] {
-    if (typeof executableField === 'string') {
-        return [ { name: packageName, targetFilePath: normalizeArtifactPath(executableField) } ];
-    }
-    return executableTargets(executableField);
+    const entries = typeof executableField === 'string'
+        ? [ [ packageName, executableField ] ] as const
+        : Object.entries(executableField ?? {});
+    return entries.map(function ([ name, target ]) {
+        return { name, targetFilePath: normalizeArtifactPath(target) };
+    });
 }
