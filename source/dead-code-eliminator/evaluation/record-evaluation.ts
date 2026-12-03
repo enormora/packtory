@@ -8,7 +8,12 @@ import {
     type SpreadAssignment,
     type Node as TypeScriptMorphNodeType
 } from 'ts-morph';
-import { objectMember, staticPropertyName, type ObjectMember } from '../liveness/builder-return.ts';
+import {
+    objectLiteralIsSpreadSafe,
+    objectMember,
+    staticPropertyName,
+    type ObjectMember
+} from '../liveness/builder-return.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { evaluated } from './primitive-value.ts';
 import {
@@ -23,7 +28,6 @@ import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-con
 import { evaluateComputedKey, evaluatePropertyKey } from './property-key-evaluation.ts';
 import { evaluateConstructionEffects } from './construction-evaluation.ts';
 import { nonLocalConstructionIsEffectFree } from './intrinsic-construction.ts';
-import { objectLiteralIsSpreadSafe } from './shareable-constant.ts';
 
 type RecordDataField = {
     readonly type: 'data';
