@@ -58,6 +58,7 @@
         "./dead-code-eliminator/evaluation/object-read-shape.ts",
         "./dead-code-eliminator/evaluation/opaque-call.ts",
         "./dead-code-eliminator/evaluation/operator-evaluation.ts",
+        "./dead-code-eliminator/evaluation/primitive-operators.ts",
         "./dead-code-eliminator/evaluation/primitive-value.ts",
         "./dead-code-eliminator/evaluation/property-key-evaluation.ts",
         "./dead-code-eliminator/evaluation/pure-local-call.ts",

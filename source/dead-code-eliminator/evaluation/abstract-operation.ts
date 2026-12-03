@@ -13,10 +13,10 @@ import {
 } from './abstract-value.ts';
 import {
     bigintOverflowIsNonzeroAndEffectFree,
-    evaluated,
     evaluatePrimitiveBinary,
     evaluatePrimitiveUnary
-} from './primitive-value.ts';
+} from './primitive-operators.ts';
+import { evaluated } from './primitive-value.ts';
 
 function oversizedBigIntResult(
     operator: SyntaxKind,
