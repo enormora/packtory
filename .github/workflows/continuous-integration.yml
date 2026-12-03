@@ -67,8 +67,6 @@ jobs:
             - name: Install dependencies
               run: npm clean-install --ignore-scripts
             - name: Run mutation tests
-              env:
-                  NODE_COMPILE_CACHE: ${{ runner.temp }}/packtory-node-compile-cache
               run: npx just test-mutation
             - name: Save mutation report
               if: always()
