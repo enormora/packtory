@@ -6,7 +6,7 @@ import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluated, numericLiteralValue, type EvaluatedValue } from './primitive-value.ts';
 import { opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { evaluateTemplate } from './template-evaluation.ts';
-import { evaluateComputedKey } from './property-key-evaluation.ts';
+import { evaluateComputedKey } from './property-evaluation.ts';
 
 function isOpaqueValueLiteral(expression: Expression): boolean {
     return TypeScriptMorphNode.isRegularExpressionLiteral(expression) ||

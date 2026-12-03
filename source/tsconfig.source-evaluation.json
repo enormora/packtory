@@ -60,7 +60,7 @@
         "./dead-code-eliminator/evaluation/operator-evaluation.ts",
         "./dead-code-eliminator/evaluation/primitive-operators.ts",
         "./dead-code-eliminator/evaluation/primitive-value.ts",
-        "./dead-code-eliminator/evaluation/property-key-evaluation.ts",
+        "./dead-code-eliminator/evaluation/property-evaluation.ts",
         "./dead-code-eliminator/evaluation/pure-local-call.ts",
         "./dead-code-eliminator/evaluation/record-evaluation.ts",
         "./dead-code-eliminator/evaluation/reference-evaluation.ts",

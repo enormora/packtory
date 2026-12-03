@@ -4,7 +4,7 @@ import { declaredBindingValue } from './declared-binding-read.ts';
 import { bindingReference, type EvaluationContext } from './evaluation-context.ts';
 import { importedMemberValue } from './imported-value.ts';
 import { iterableArrayBindingValue } from './constant-shape.ts';
-import { recordPropertyReference } from './record-evaluation.ts';
+import { recordPropertyReference } from './property-evaluation.ts';
 
 export function evaluateIdentifier(identifier: Identifier, context: EvaluationContext): AbstractValue | undefined {
     return bindingReference(identifier, context)?.value ?? context.readConstant(identifier) ??

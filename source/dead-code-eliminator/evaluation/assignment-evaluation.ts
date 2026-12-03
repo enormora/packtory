@@ -18,7 +18,7 @@ import {
     type ShortCircuitSelection
 } from './abstract-value.ts';
 import { evaluateAbstractBinary } from './value-operators.ts';
-import { recordPropertyReference } from './record-evaluation.ts';
+import { recordPropertyReference } from './property-evaluation.ts';
 
 function compoundAssignmentOperator(operator: SyntaxKind): SyntaxKind | undefined {
     return match<number>(operator)

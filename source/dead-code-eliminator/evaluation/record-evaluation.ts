@@ -11,7 +11,6 @@ import {
 import {
     objectLiteralIsSpreadSafe,
     objectMember,
-    staticPropertyName,
     type ObjectMember
 } from '../liveness/builder-return.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
@@ -21,11 +20,10 @@ import {
     isSpreadSafeObjectResult,
     opaqueResult,
     type AbstractValue,
-    type AllocatedRecord,
-    type EvaluationReference
+    type AllocatedRecord
 } from './abstract-value.ts';
 import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
-import { evaluateComputedKey, evaluatePropertyKey } from './property-key-evaluation.ts';
+import { evaluatePropertyKey, recordPropertyReference } from './property-evaluation.ts';
 import { evaluateConstructionEffects } from './construction-evaluation.ts';
 import { nonLocalConstructionIsEffectFree } from './intrinsic-construction.ts';
 
@@ -167,36 +165,6 @@ function allocateRecord(object: ObjectLiteralExpression, context: EvaluationCont
     return object.getProperties().some(TypeScriptMorphNode.isSpreadAssignment)
         ? spreadObjectShape(object, local)
         : undefined;
-}
-
-function propertyReference(
-    receiver: AbstractValue | undefined,
-    key: string | undefined
-): EvaluationReference | undefined {
-    if (key === undefined || receiver === undefined || !isRecordResult(receiver)) {
-        return undefined;
-    }
-    return receiver.value.propertyReference(key);
-}
-
-export function recordPropertyReference(
-    expression: Expression,
-    context: EvaluationContext
-): EvaluationReference | undefined {
-    if (TypeScriptMorphNode.isPropertyAccessExpression(expression)) {
-        return propertyReference(
-            context.evaluate(expression.getExpression(), context),
-            staticPropertyName(expression.getNameNode())
-        );
-    }
-    if (TypeScriptMorphNode.isElementAccessExpression(expression)) {
-        const key = expression.getArgumentExpressionOrThrow();
-        return propertyReference(
-            context.evaluate(expression.getExpression(), context),
-            evaluateComputedKey(key, context)
-        );
-    }
-    return undefined;
 }
 
 function constructionValue(expression: NewExpression, context: EvaluationContext): AbstractValue | undefined {

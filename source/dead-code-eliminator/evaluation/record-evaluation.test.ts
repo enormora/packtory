@@ -5,7 +5,8 @@ import { createBoundedEvaluationContext } from '../../test-libraries/bounded-eva
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
 import { evaluateExpression } from './expression-evaluation.ts';
-import { evaluateRecordExpression, recordPropertyReference } from './record-evaluation.ts';
+import { evaluateRecordExpression } from './record-evaluation.ts';
+import { recordPropertyReference } from './property-evaluation.ts';
 
 suite('record evaluation limits', function () {
     test('charges each field even when its initializer has an independent proof', function () {
