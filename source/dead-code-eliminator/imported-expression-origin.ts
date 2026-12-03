@@ -1,10 +1,14 @@
 import { Node as TypeScriptMorphNode, SyntaxKind, type Expression, type Identifier, type SourceFile } from 'ts-morph';
-import type { PureImportTrust } from '../configuration/dead-code-elimination-settings.ts';
 import { createSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-transformation/syntax-analysis.ts';
 import { unwrapExpression } from './expression-unwrapping.ts';
 import { referencedSymbol } from './evaluation/global-reference.ts';
 
 type CallResult = { readonly type: 'call-result'; };
+
+export type ImportedBindingOrigin = {
+    readonly from: string;
+    readonly path: readonly string[];
+};
 
 export type ImportedExpressionOrigin = {
     readonly from: string;
@@ -23,7 +27,7 @@ export function callResultOrigin(origin: ImportedExpressionOrigin): ImportedExpr
 
 export type ExpressionPurityChecker = (expression: Expression) => boolean;
 
-function importedOriginForDeclaration(declaration: TypeScriptMorphNode): ImportedExpressionOrigin | undefined {
+function importedOriginForDeclaration(declaration: TypeScriptMorphNode): ImportedBindingOrigin | undefined {
     if (TypeScriptMorphNode.isImportSpecifier(declaration)) {
         return {
             from: declaration.getImportDeclaration().getModuleSpecifierValue(),
@@ -70,7 +74,7 @@ function importedBindingNames(source: SourceFile): ReadonlySet<string | undefine
     return createSyntaxAnalysis(readImportedBindingNames, importedBindingResults)(source);
 }
 
-function importedOriginForIdentifier(identifier: Identifier): ImportedExpressionOrigin | undefined {
+function importedOriginForIdentifier(identifier: Identifier): ImportedBindingOrigin | undefined {
     if (!importedBindingNames(identifier.getSourceFile()).has(identifier.compilerNode.text)) {
         return undefined;
     }
@@ -89,30 +93,6 @@ function importedOriginForIdentifier(identifier: Identifier): ImportedExpression
     return undefined;
 }
 
-function originMatchesTrustedImport(
-    origin: ImportedExpressionOrigin,
-    trustedImport: PureImportTrust
-): boolean {
-    if (trustedImport.from !== origin.from) {
-        return false;
-    }
-    if (trustedImport.imports === undefined) {
-        return true;
-    }
-    return trustedImport.imports.some(function (name) {
-        return name !== trustedImport.from && name === origin.path[0];
-    });
-}
-
-export function originIsTrustedPureImport(
-    origin: ImportedExpressionOrigin | undefined,
-    pureImports: readonly PureImportTrust[]
-): boolean {
-    return origin !== undefined && pureImports.some(function (trustedImport) {
-        return originMatchesTrustedImport(origin, trustedImport);
-    });
-}
-
 function arePureCallArguments(
     callArguments: readonly TypeScriptMorphNode[],
     recurse: ExpressionPurityChecker
@@ -125,12 +105,12 @@ function arePureCallArguments(
     });
 }
 
-export function resolveImportedExpressionPath(expression: Expression): ImportedExpressionOrigin | undefined {
+export function resolveImportedExpressionPath(expression: Expression): ImportedBindingOrigin | undefined {
     const identifier = unwrapExpression(expression).asKind(SyntaxKind.Identifier);
     return identifier === undefined ? undefined : importedOriginForIdentifier(identifier);
 }
 
-export function resolveImportedExpressionPropertyPath(expression: Expression): ImportedExpressionOrigin | undefined {
+export function resolveImportedExpressionPropertyPath(expression: Expression): ImportedBindingOrigin | undefined {
     const unwrapped = unwrapExpression(expression);
     if (TypeScriptMorphNode.isIdentifier(unwrapped)) {
         return resolveImportedExpressionPath(unwrapped);

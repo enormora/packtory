@@ -65,7 +65,7 @@ export function loadBundle<TInput extends EliminationInput>(
     input: TInput,
     trace: DeadCodeEliminationTrace
 ): LoadedBundle<TInput> {
-    const resources = loadResources(createProject, input.bundle.contents, input.deadCodeElimination.pureImports);
+    const resources = loadResources(createProject, input.bundle.contents);
     return prepareBundle(resources, input, trace);
 }
 
@@ -74,7 +74,7 @@ export function loadBundleForSymbolInspection<TInput extends EliminationInput>(
     input: TInput,
     trace: NonNullable<DeadCodeEliminationTrace>
 ): LoadedSymbolInspection<TInput> {
-    const resources = loadResources(createProject, input.bundle.contents, input.deadCodeElimination.pureImports);
+    const resources = loadResources(createProject, input.bundle.contents);
     const locations = locateSymbols(resources);
     return { loaded: prepareBundle(resources, input, trace), locations };
 }

@@ -32,7 +32,7 @@ function memberPath(base: GlobalPath | undefined, key: string | undefined): Glob
     return base.length === 0 && globalObjectNames.has(key) ? base : [ ...base, key ];
 }
 
-function wellKnownSymbolKey(path: GlobalPath | undefined): string | undefined {
+export function wellKnownSymbolKey(path: GlobalPath | undefined): string | undefined {
     if (path === undefined) {
         return undefined;
     }

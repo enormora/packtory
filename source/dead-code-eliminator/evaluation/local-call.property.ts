@@ -23,8 +23,8 @@ suite('bounded evaluation branch soundness', function () {
                 const expected = limit * (limit - 1) / 2;
                 const pure = variableInitializer(loopCall(limit, expected), 'unused');
                 const observable = variableInitializer(loopCall(limit, expected + 1), 'unused');
-                assert.strictEqual(isPureExpression(pure, undefined), true);
-                assert.strictEqual(isPureExpression(observable, undefined), false);
+                assert.strictEqual(isPureExpression(pure), true);
+                assert.strictEqual(isPureExpression(observable), false);
             }),
             { numRuns: 25 }
         );
@@ -39,11 +39,11 @@ suite('bounded evaluation branch soundness', function () {
                 function compute(n) { if (sum(n) !== ${String(expected)}) console.log("effect"); return n; }
                 const unused = compute(${String(limit)});
             `;
-                assert.strictEqual(isPureExpression(variableInitializer(content, 'unused'), undefined), true);
+                assert.strictEqual(isPureExpression(variableInitializer(content, 'unused')), true);
                 const observable = content.replace(`!== ${String(expected)}`, function () {
                     return `!== ${String(expected + 1)}`;
                 });
-                assert.strictEqual(isPureExpression(variableInitializer(observable, 'unused'), undefined), false);
+                assert.strictEqual(isPureExpression(variableInitializer(observable, 'unused')), false);
             }),
             { numRuns: 25 }
         );

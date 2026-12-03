@@ -1,7 +1,6 @@
 import { Node as TypeScriptMorphNode, SyntaxKind, type Expression } from 'ts-morph';
-import { expressionWithWrappers, unwrapExpression } from '../expression-unwrapping.ts';
 import { hasTypeAncestor } from '../../source-transformation/type-ancestors.composition.ts';
-import { expressionIsWriteTarget } from './expression-write.ts';
+import { expressionIsWriteTarget, expressionNeedsReference } from './expression-write.ts';
 
 function parentReadsValue(parent: TypeScriptMorphNode): boolean {
     return [
@@ -53,18 +52,7 @@ function valuePosition(expression: Expression): boolean {
         parentUsesAsValue(parent, expression);
 }
 
-function needsReference(expression: Expression): boolean {
-    const parent = expressionWithWrappers(expression).getParentOrThrow();
-    if (TypeScriptMorphNode.isDeleteExpression(parent)) {
-        return true;
-    }
-    if (TypeScriptMorphNode.isCallExpression(parent) || TypeScriptMorphNode.isNewExpression(parent)) {
-        return unwrapExpression(parent.getExpression()) === expression;
-    }
-    return TypeScriptMorphNode.isTaggedTemplateExpression(parent);
-}
-
 export function expressionIsValueRead(expression: Expression): boolean {
     return !hasTypeAncestor(expression) &&
-        valuePosition(expression) && !expressionIsWriteTarget(expression) && !needsReference(expression);
+        valuePosition(expression) && !expressionIsWriteTarget(expression) && !expressionNeedsReference(expression);
 }

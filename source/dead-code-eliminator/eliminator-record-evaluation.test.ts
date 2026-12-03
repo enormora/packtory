@@ -2,11 +2,11 @@ import { suite, test } from 'mocha';
 import { assertReturnEvaluation, type ReturnEvaluationCase } from '../test-libraries/expression-evaluation-case.ts';
 
 const cases: readonly ReturnEvaluationCase[] = [ {
-    name: 'null prototype retains opaque own functions',
+    name: 'null prototype keeps own functions',
     content:
         'function make(){return {__proto__:null,answer:()=>42}.answer===undefined;}export function probe(){return make();}',
-    discardable: false,
-    result: undefined
+    discardable: true,
+    result: { value: false }
 }, {
     name: 'numeric exponent property',
     content: 'function make(){return {5e-324:42,5:9};}export function probe(){return make()[5e-324];}',
@@ -173,8 +173,8 @@ const cases: readonly ReturnEvaluationCase[] = [ {
 }, {
     name: 'spread construction',
     content: 'function make(record){return {...record};}export function probe(){return make({answer:42}).answer;}',
-    discardable: false,
-    result: undefined
+    discardable: true,
+    result: { value: 42 }
 }, {
     name: 'exported record identity',
     content:

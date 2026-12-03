@@ -26,11 +26,12 @@ const leafCases: readonly OpaqueCase[] = [
         discardable: true,
         result: undefined
     },
-    { content: 'const value = { ...{ get size() { return 1; } } };', discardable: false, result: undefined },
+    { content: 'const value = { ...{ get size() { return 1; } } };', discardable: true, result: undefined },
+    { content: 'const value = { ...{ get size() { return compute(); } } };', discardable: false, result: undefined },
     { content: 'const value = function () {};', discardable: true, result: undefined },
     { content: 'const value = () => 1;', discardable: true, result: undefined },
     { content: 'const value = /x/;', discardable: true, result: undefined },
-    { content: 'const value = typeof (() => 1);', discardable: true, result: undefined },
+    { content: 'const value = typeof (() => 1);', discardable: true, result: evaluated('function') },
     { content: 'const value = !/x/;', discardable: true, result: undefined },
     { content: 'const value = -/x/;', discardable: false, result: undefined },
     { content: 'const value = -(typeof /x/);', discardable: true, result: undefined },
@@ -57,7 +58,9 @@ const conditionCases: readonly OpaqueCase[] = [
     { content: 'const value = (typeof /x/) || 1;', discardable: true, result: undefined },
     { content: 'let other;\nconst value = /x/ && (other = 1);', discardable: false, result: undefined },
     { content: 'function f() { return 1; }\nconst value = /x/ || f();', discardable: false, result: undefined },
-    { content: 'const value = /x/ ? 1 : 2;', discardable: false, result: undefined },
+    { content: 'const value = /x/ ? 1 : 2;', discardable: true, result: undefined },
+    { content: 'const value = /x/ ? compute() : 2;', discardable: false, result: undefined },
+    { content: 'const value = /x/ ? 1 : compute();', discardable: false, result: undefined },
     { content: 'let other = 0;\nconst value = /x/ && other++;', discardable: false, result: undefined },
     { content: 'const other = 0;\nconst value = /x/ && -other;', discardable: true, result: undefined },
     { content: 'const value = /x/ || Symbol("a");', discardable: false, result: undefined },
@@ -74,6 +77,46 @@ const conditionCases: readonly OpaqueCase[] = [
     },
     {
         content: 'function probe() { if (/x/) { return 1; } return 2; }\nconst value = probe();',
+        discardable: true,
+        result: undefined
+    },
+    {
+        content: 'function probe() { if (/x/) {} else { return 1; } return 2; }\nconst value = probe();',
+        discardable: true,
+        result: undefined
+    },
+    {
+        content: 'function probe() { if (/x/) { return 1; } else { return 1; } }\nconst value = probe();',
+        discardable: true,
+        result: evaluated(1)
+    },
+    {
+        content: 'function probe() { let a = 0; if (/x/) { a = 1; return a; } return 2; }\nconst value = probe();',
+        discardable: false,
+        result: undefined
+    },
+    {
+        content: 'function probe() { if (/x/) { return 1; } }\nconst value = probe();',
+        discardable: false,
+        result: undefined
+    },
+    {
+        content: 'function probe() { if (/x/) {} return 1; }\nconst value = probe();',
+        discardable: false,
+        result: undefined
+    },
+    {
+        content: 'function probe() { if (compute()) { return 1; } return 2; }\nconst value = probe();',
+        discardable: false,
+        result: undefined
+    },
+    {
+        content: 'function probe() { if (/x/) { return 1; } compute(); return 2; }\nconst value = probe();',
+        discardable: false,
+        result: undefined
+    },
+    {
+        content: 'function probe() { if (true) if (/x/) return 1; return 2; }\nconst value = probe();',
         discardable: false,
         result: undefined
     },
@@ -107,7 +150,7 @@ suite('opaque evaluation', function () {
                 'input.js',
                 'const value = /x/ || Symbol("a");\nexport {};'
             );
-            establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
+            establishEvaluationEnvironment([ source ], resolveRuntimeModule);
             const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
 
             assert.strictEqual(createSourceEvaluation(source).canDiscard(expression), true);

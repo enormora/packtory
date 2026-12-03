@@ -15,7 +15,7 @@ function integrityOf(...contents: readonly string[]): IntrinsicIntegrity {
     const sources = contents.map(function (content, index) {
         return project.createSourceFile(`/module-${index}.js`, content);
     });
-    establishEvaluationEnvironment(sources, [], resolveRuntimeModule);
+    establishEvaluationEnvironment(sources, resolveRuntimeModule);
     return intrinsicIntegrityOf(sources[0] ?? project.createSourceFile('/empty.js', ''));
 }
 
@@ -26,6 +26,19 @@ suite('intrinsic-integrity', function () {
         assert.strictEqual(integrity.isIntact(symbolConstructor), true);
         assert.strictEqual(integrity.isIntact(arrayIterator), true);
     });
+
+    for (
+        const [ content, expected ] of [
+            [ 'export {};', true ],
+            [ 'Object.prototype.extra = 1;\nexport {};', false ],
+            [ 'Object = replacement;\nexport {};', false ],
+            [ 'Array.prototype.extra = 1;\nexport {};', true ]
+        ] as const
+    ) {
+        test(`decides whether Object.prototype holds only built-in members after ${content}`, function () {
+            assert.strictEqual(integrityOf(content).holdsOnlyBuiltInMembers([ 'Object', 'prototype' ]), expected);
+        });
+    }
 
     suite('detected writes', function () {
         for (
@@ -139,17 +152,27 @@ suite('intrinsic-integrity', function () {
         }
     });
 
+    test('keeps intrinsics intact when a declared global object name receives an unknown write', function () {
+        const project = createProject({
+            withFiles: [ { filePath: '/globals.d.ts', content: 'declare var self: any;' } ]
+        });
+        const source = project.createSourceFile('/module.js', 'self["flag"] = 1;\nexport {};');
+        establishEvaluationEnvironment([ source ], resolveRuntimeModule);
+        assert.strictEqual(intrinsicIntegrityOf(source).isIntact(symbolConstructor), true);
+    });
+
     suite('bundle scope', function () {
         test('treats intrinsics as untrusted when no bundle integrity was established', function () {
             const reader = createProject().createSourceFile('/reader.js', 'export const key = Symbol("x");');
 
             assert.strictEqual(intrinsicIntegrityOf(reader).isIntact(symbolConstructor), false);
+            assert.strictEqual(intrinsicIntegrityOf(reader).holdsOnlyBuiltInMembers([ 'Object', 'prototype' ]), false);
         });
 
         test('keeps the established bundle integrity instead of scanning files added later', function () {
             const project = createProject();
             const reader = project.createSourceFile('/reader.js', 'export const key = Symbol("x");');
-            establishEvaluationEnvironment([ reader ], [], resolveRuntimeModule);
+            establishEvaluationEnvironment([ reader ], resolveRuntimeModule);
             project.createSourceFile('/external.js', 'globalThis.Symbol = replacement; export {};');
 
             assert.strictEqual(intrinsicIntegrityOf(reader).isIntact(symbolConstructor), true);

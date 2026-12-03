@@ -1,5 +1,6 @@
 import {
     Node as TypeScriptMorphNode,
+    SyntaxKind,
     type CallExpression,
     type Expression,
     type PropertyAccessExpression
@@ -8,7 +9,6 @@ import { expressionBindingShapeIsStable } from '../binding-stability.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import {
     callResultOrigin,
-    originIsTrustedPureImport,
     resolveImportedExpressionPath,
     resolveImportedExpressionPropertyPath,
     type ImportedExpressionOrigin
@@ -21,14 +21,8 @@ import {
 import { createRuntimeCallablePurityProof } from '../runtime-call-purity.ts';
 import { importedResult, opaqueResult, originOf, type AbstractValue } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
+import { packageImportValue } from './package-import-value.ts';
 import { evaluationEnvironmentOf, type EvaluationEnvironment } from './evaluation-environment.ts';
-
-function shapeIsStable(expression: Expression, environment: EvaluationEnvironment): boolean {
-    return expressionBindingShapeIsStable(
-        expression,
-        createRuntimeCallablePurityProof(environment.resolveRuntimeModule)
-    );
-}
 
 function exportPurity(
     origin: ImportedExpressionOrigin,
@@ -38,11 +32,37 @@ function exportPurity(
     return exportPurityForOrigin(origin, expression.getSourceFile(), environment.resolveRuntimeModule);
 }
 
+function originIsModuleNamespace(
+    origin: ImportedExpressionOrigin,
+    expression: Expression,
+    environment: EvaluationEnvironment
+): boolean {
+    return origin.path.length === 0 || exportPurity(origin, expression, environment) === 'module-namespace';
+}
+
+function readsModuleNamespaceMember(expression: Expression, environment: EvaluationEnvironment): boolean {
+    const member = unwrapExpression(expression).asKind(SyntaxKind.PropertyAccessExpression);
+    const namespaceOrigin = member === undefined ? undefined : resolveImportedExpressionPath(member.getExpression());
+    return namespaceOrigin !== undefined && originIsModuleNamespace(namespaceOrigin, expression, environment);
+}
+
+function shapeIsStable(expression: Expression, environment: EvaluationEnvironment): boolean {
+    return readsModuleNamespaceMember(expression, environment) || expressionBindingShapeIsStable(
+        expression,
+        createRuntimeCallablePurityProof(environment.resolveRuntimeModule)
+    );
+}
+
 function exportedResult(
     origin: ImportedExpressionOrigin,
     purity: ExportPurity
 ): AbstractValue {
     return importedResult(purity === 'pure-callable' ? 'callable' : 'object', origin);
+}
+
+function unknownImportValue(origin: ImportedExpressionOrigin, identifier: Expression): AbstractValue {
+    const interpreted = origin.path.length > 0 ? packageImportValue(origin, identifier) : undefined;
+    return interpreted ?? opaqueResult('value');
 }
 
 function summarizedImportValue(
@@ -51,7 +71,9 @@ function summarizedImportValue(
     environment: EvaluationEnvironment
 ): AbstractValue {
     const purity = exportPurity(origin, identifier, environment);
-    return purity === 'unknown' ? opaqueResult('value') : exportedResult(origin, purity);
+    return purity === 'unknown'
+        ? unknownImportValue(origin, identifier)
+        : exportedResult(origin, purity);
 }
 
 export function importedBindingValue(identifier: Expression): AbstractValue | undefined {
@@ -59,10 +81,7 @@ export function importedBindingValue(identifier: Expression): AbstractValue | un
     if (origin === undefined) {
         return undefined;
     }
-    const environment = evaluationEnvironmentOf(identifier.getSourceFile());
-    return originIsTrustedPureImport(origin, environment.pureImports)
-        ? importedResult('object', origin)
-        : summarizedImportValue(origin, identifier, environment);
+    return summarizedImportValue(origin, identifier, evaluationEnvironmentOf(identifier.getSourceFile()));
 }
 
 function appendOriginPath(
@@ -100,9 +119,6 @@ export function importedMemberValue(
         return undefined;
     }
     const environment = evaluationEnvironmentOf(expression.getSourceFile());
-    if (originIsTrustedPureImport(origin, environment.pureImports)) {
-        return importedResult('object', origin);
-    }
     const purity = exportPurity(origin, expression, environment);
     if (purity === 'unknown' || !shapeIsStable(expression, environment)) {
         return undefined;
@@ -116,9 +132,6 @@ export function importedCallValue(call: CallExpression, context: EvaluationConte
         return undefined;
     }
     const environment = evaluationEnvironmentOf(call.getSourceFile());
-    if (originIsTrustedPureImport(origin, environment.pureImports)) {
-        return importedResult('object', callResultOrigin(origin));
-    }
     if (
         exportPurity(origin, call, environment) !== 'pure-callable' || !shapeIsStable(call.getExpression(), environment)
     ) {
@@ -136,8 +149,6 @@ export function importedCallIsPure(call: CallExpression): boolean {
     const callee = call.getExpression();
     const origin = resolveImportedExpressionPropertyPath(callee);
     const environment = evaluationEnvironmentOf(call.getSourceFile());
-    if (origin === undefined || originIsTrustedPureImport(origin, environment.pureImports)) {
-        return origin !== undefined;
-    }
-    return exportPurity(origin, call, environment) === 'pure-callable' && shapeIsStable(callee, environment);
+    return origin !== undefined && exportPurity(origin, call, environment) === 'pure-callable' &&
+        shapeIsStable(callee, environment);
 }

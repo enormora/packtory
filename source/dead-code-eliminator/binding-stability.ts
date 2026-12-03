@@ -3,7 +3,8 @@ import {
     type Expression,
     type Identifier,
     type ReferenceEntry,
-    type Node as TypeScriptMorphNodeType
+    type Node as TypeScriptMorphNodeType,
+    type ts
 } from 'ts-morph';
 import { unwrapExpression } from './expression-unwrapping.ts';
 import { hasDynamicScope } from './dynamic-scope.ts';
@@ -33,7 +34,11 @@ function referencePreservesBinding(reference: ReferenceEntry, name: Identifier):
     return node === name || referenceDeclaresBinding(node) || referenceIsModuleBinding(node);
 }
 
-export function bindingValueIsStable(name: Identifier): boolean {
+type StabilityResults = WeakMap<ts.Node, { readonly stable: boolean; }>;
+
+const stabilityResults = new WeakMap<ts.SourceFile, StabilityResults>();
+
+function referencesPreserveBinding(name: Identifier): boolean {
     return !hasDynamicScope(name.getSourceFile()) && name
         .findReferences()
         .flatMap(function (group) {
@@ -42,6 +47,15 @@ export function bindingValueIsStable(name: Identifier): boolean {
         .every(function (reference) {
             return referencePreservesBinding(reference, name);
         });
+}
+
+export function bindingValueIsStable(name: Identifier): boolean {
+    const snapshot = name.getSourceFile().compilerNode;
+    const results = stabilityResults.get(snapshot) ?? new WeakMap<ts.Node, { readonly stable: boolean; }>();
+    stabilityResults.set(snapshot, results);
+    const result = results.get(name.compilerNode) ?? { stable: referencesPreserveBinding(name) };
+    results.set(name.compilerNode, result);
+    return result.stable;
 }
 
 function bindingReferencesOnlyObserveValue(name: Identifier, observe: ReferenceObserver): boolean {
@@ -123,12 +137,20 @@ function referenceCallsValue(reference: TypeScriptMorphNodeType, proveRuntimeCal
         calledMemberIsPure(reference, proveRuntimeCall);
 }
 
+function referenceIsTypeOnly(reference: TypeScriptMorphNodeType): boolean {
+    const parent = reference.getParent();
+    return TypeScriptMorphNode.isQualifiedName(parent)
+        ? referenceIsTypeOnly(parent)
+        : TypeScriptMorphNode.isTypeNode(parent);
+}
+
 function referencePreservesShape(
     reference: TypeScriptMorphNodeType,
     observe: ReferenceObserver,
     proveRuntimeCall: RuntimeCallProof
 ): boolean {
     return referenceDeclaresBinding(reference) || referenceIsModuleBinding(reference) ||
+        referenceIsTypeOnly(reference) ||
         referenceCreatesAlias(reference, observe) || referenceContinuesObservation(reference, observe) ||
         referenceCallsValue(reference, proveRuntimeCall);
 }

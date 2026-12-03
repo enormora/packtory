@@ -87,4 +87,14 @@ suite('builder object shapes', function () {
             );
         });
     });
+
+    suite('array holes', function () {
+        for (const [ content, expected ] of [ [ '[ , 1 ]', true ], [ '[ , compute() ]', false ] ] as const) {
+            test(`checks array elements around holes in ${content}`, function () {
+                const source = createProject().createSourceFile('input.ts', `(${content});`);
+                const array = source.getFirstDescendantByKindOrThrow(SyntaxKind.ArrayLiteralExpression);
+                assert.strictEqual(returnCreationIsPure(array, new Set()), expected);
+            });
+        }
+    });
 });
