@@ -13,7 +13,7 @@ import {
     type PackOptions,
     type SinglePackagePackDependencies
 } from '../packtory/packtory-pack.ts';
-import type { InternalResolveAndLinkFailure } from '../packtory/packtory-resolve.ts';
+import type { InternalResolveAndLinkFailure } from '../packtory/packtory-results.ts';
 import type { ResolvedPackage } from '../packtory/resolved-package.ts';
 import {
     analyzedBundle,
