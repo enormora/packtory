@@ -5,18 +5,19 @@ import { getModuleReferenceLiterals } from '../dependency-scanner/module-referen
 import { extractTopLevelBindings } from '../dead-code-eliminator/reachability/binding-extractor.ts';
 import {
     bindingIdentifier,
-    classifyFileBindings,
     type ClassifiedFileBindings,
     type FileBindings,
     type IndexedFileBindings
 } from '../dead-code-eliminator/reachability/binding-identifier.ts';
+import { classifyFileBindings, createSideEffectClassifier } from '../dead-code-eliminator/side-effect-classifier.ts';
 import { buildReachabilityIndex, type ReachabilityIndex } from '../dead-code-eliminator/reachability/reachability.ts';
 import {
     indexArtifactReferences,
     type ArtifactModuleReference
 } from '../dependency-scanner/artifact-module-reference.ts';
-import { classifySideEffects } from './side-effect-classifier-test-support.ts';
 import { createProject } from './typescript-project.ts';
+
+const classifySideEffects = createSideEffectClassifier();
 
 function localModuleReferences(
     filePath: string,
