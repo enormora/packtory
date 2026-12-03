@@ -11,7 +11,7 @@ import type {
     AnalyzedBundleResource,
     EliminationInput
 } from '../../source/dead-code-eliminator/analyzed-bundle.ts';
-import { createFileManager } from '../../source/file-manager/node-file-manager.ts';
+import { createFileManager, type FileManager } from '../../source/file-manager/node-file-manager.ts';
 import { assertValidDeadCodeEliminationOutput } from '../../source/test-libraries/dead-code-elimination-invariant-assertions.ts';
 import { runDeadCodeEliminationProbe } from '../../source/test-libraries/dead-code-elimination-probe.ts';
 import {
@@ -51,7 +51,7 @@ type WritableBundle = {
         };
     }[];
 };
-type PackageFileManager = Pick<ReturnType<typeof createFileManager>, 'writeFile'>;
+type PackageFileManager = Pick<FileManager, 'writeFile'>;
 type PackageWriter = {
     readonly writeResource: (resource: WritableBundle['contents'][number]) => Promise<void>;
 };

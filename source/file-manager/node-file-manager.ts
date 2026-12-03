@@ -1,7 +1,14 @@
 import fileSystem from 'node:fs';
 import path from 'node:path';
-import type { DirectoryEntry, DirectoryStatus, FileManager, FileOrFolderReadability } from './file-manager.ts';
+import type {
+    DirectoryEntry,
+    DirectoryStatus,
+    FileManager as FileManagerContract,
+    FileOrFolderReadability
+} from './file-manager.ts';
 import { isExecutableFileMode } from './permissions.ts';
+
+export type FileManager = FileManagerContract;
 
 export type FileManagerDependencies = {
     readonly hostFileSystem: typeof fileSystem.promises;
