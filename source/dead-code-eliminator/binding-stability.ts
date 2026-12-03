@@ -14,7 +14,8 @@ import {
     referenceDeclaresBinding,
     referenceMayUseBinding,
     referenceTarget,
-    bindingReferenceTargets
+    bindingReferenceTargets,
+    readBindingReferences
 } from './reference-target.ts';
 
 type ReferenceObserver = (reference: TypeScriptMorphNodeType) => boolean;
@@ -39,14 +40,9 @@ type StabilityResults = WeakMap<ts.Node, { readonly stable: boolean; }>;
 const stabilityResults = new WeakMap<ts.SourceFile, StabilityResults>();
 
 function referencesPreserveBinding(name: Identifier): boolean {
-    return !hasDynamicScope(name.getSourceFile()) && name
-        .findReferences()
-        .flatMap(function (group) {
-            return group.getReferences();
-        })
-        .every(function (reference) {
-            return referencePreservesBinding(reference, name);
-        });
+    return !hasDynamicScope(name.getSourceFile()) && readBindingReferences(name).every(function (reference) {
+        return referencePreservesBinding(reference, name);
+    });
 }
 
 export function bindingValueIsStable(name: Identifier): boolean {

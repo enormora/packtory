@@ -30,7 +30,11 @@ export function localBindingReferences(name: Identifier, declaration: VariableDe
     });
 }
 
-type BindingReferences = WeakMap<ts.FunctionDeclaration | ts.Identifier, readonly TypeScriptMorphNodeType[]>;
+type BindingReferenceAnalysis = {
+    readonly entries: readonly ReferenceEntry[];
+    readonly targets: readonly TypeScriptMorphNodeType[] | undefined;
+};
+type BindingReferences = WeakMap<ts.FunctionDeclaration | ts.Identifier, BindingReferenceAnalysis>;
 const bindingReferences = new WeakMap<ts.Program, BindingReferences>();
 
 function referencesInProgram(program: ts.Program): BindingReferences {
@@ -43,16 +47,37 @@ function referencesInProgram(program: ts.Program): BindingReferences {
     return references;
 }
 
-export function bindingReferenceTargets(binding: FunctionDeclaration | Identifier): readonly TypeScriptMorphNodeType[] {
-    const references = referencesInProgram(binding.getProject().getProgram().compilerObject);
+function readBindingReferenceAnalysis(
+    binding: FunctionDeclaration | Identifier,
+    references: BindingReferences
+): BindingReferenceAnalysis {
     const existing = references.get(binding.compilerNode);
     if (existing !== undefined) {
         return existing;
     }
-    const targets = binding.findReferences().flatMap(function (group) {
-        return group.getReferences().map(referenceTarget);
-    });
-    references.set(binding.compilerNode, targets);
+    const analysis: BindingReferenceAnalysis = {
+        entries: binding.findReferences().flatMap(function (group) {
+            return group.getReferences();
+        }),
+        targets: undefined
+    };
+    references.set(binding.compilerNode, analysis);
+    return analysis;
+}
+
+export function readBindingReferences(binding: Identifier): readonly ReferenceEntry[] {
+    const references = referencesInProgram(binding.getProject().getProgram().compilerObject);
+    return readBindingReferenceAnalysis(binding, references).entries;
+}
+
+export function bindingReferenceTargets(binding: FunctionDeclaration | Identifier): readonly TypeScriptMorphNodeType[] {
+    const references = referencesInProgram(binding.getProject().getProgram().compilerObject);
+    const analysis = readBindingReferenceAnalysis(binding, references);
+    if (analysis.targets !== undefined) {
+        return analysis.targets;
+    }
+    const targets = analysis.entries.map(referenceTarget);
+    references.set(binding.compilerNode, { entries: analysis.entries, targets });
     return targets;
 }
 
