@@ -3,12 +3,11 @@ import { breadthFirstClosure, type ExpandNeighbors } from '../../directed-graph/
 import { bindArtifactModuleReferences } from '../artifact-module-reference-contract.ts';
 import type { ExternalSeeds } from '../cross-bundle/seed-store.ts';
 import { createExportGraph } from '../exports/export-graph.ts';
-import type { SideEffectClassifier } from '../side-effect-classifier.ts';
+import { classifyFileBindings, type SideEffectClassifier } from '../side-effect-classifier.ts';
 import { createReachabilityTrace } from './reachability-trace.ts';
 import {
     buildDeclarationNodeIndex,
     buildNodeByIdentifier,
-    classifyFileBindings,
     type FileBindings
 } from './binding-identifier.ts';
 import { collectIdentifierTargets, survivingDeclarationExports } from './identifier-target-collector.ts';

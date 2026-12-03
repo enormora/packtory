@@ -7,6 +7,7 @@ import { createRuntimeSourceEvaluation, type SourceEvaluation } from './evaluati
 import { evaluationEnvironmentOf } from './evaluation/evaluation-environment.ts';
 import { classifyStatement } from './statement-classifiers.ts';
 import { describeControlFlowStatementKind, pureDeclarationKinds } from './syntax-kind-sets.ts';
+import type { ClassifiedFileBindings, IndexedFileBindings } from './reachability/binding-identifier.ts';
 
 type ClassifiedSideEffect = {
     readonly statement: Statement;
@@ -60,6 +61,20 @@ function createSourceClassification(sourceFile: SourceFile): SourceClassificatio
 }
 
 export type SideEffectClassifier = (sourceFile: Readonly<SourceFile>) => readonly ClassifiedSideEffect[];
+
+export function classifyFileBindings(
+    files: readonly IndexedFileBindings[],
+    classifySideEffects: SideEffectClassifier
+): readonly ClassifiedFileBindings[] {
+    return files.map(function (file) {
+        const effectStatements = new Set(
+            classifySideEffects(file.sourceFile).map(function (effect) {
+                return effect.statement;
+            })
+        );
+        return { ...file, effectStatements };
+    });
+}
 
 export function createSideEffectClassifier(): SideEffectClassifier {
     return function (sourceFile) {

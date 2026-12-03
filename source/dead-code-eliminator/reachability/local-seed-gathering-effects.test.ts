@@ -4,7 +4,8 @@ import { multiFileBindingsFor } from '../../test-libraries/reachability-test-sup
 import { classifySideEffects } from '../../test-libraries/side-effect-classifier-test-support.ts';
 import { createDeadCodeEliminationTraceCollector } from '../../test-libraries/dead-code-elimination-trace-fixtures.ts';
 import { createExportGraph } from '../exports/export-graph.ts';
-import { buildDeclarationNodeIndex, classifyFileBindings } from './binding-identifier.ts';
+import { classifyFileBindings } from '../side-effect-classifier.ts';
+import { buildDeclarationNodeIndex } from './binding-identifier.ts';
 import { gatherLocalSeeds } from './local-seed-gathering.ts';
 
 suite('local retention seeds', function () {
