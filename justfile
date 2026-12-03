@@ -44,7 +44,7 @@ test-types:
 
 test-mutation *ARGS:
     # Avoid the Node 26 crash when serializing large checker messages (https://github.com/nodejs/node/issues/66489).
-    node --no-json-stringify-fast-path ./node_modules/@stryker-mutator/core/bin/stryker.js run {{ARGS}}
+    NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$PWD/target/node-compile-cache}" node --no-json-stringify-fast-path ./node_modules/@stryker-mutator/core/bin/stryker.js run {{ARGS}}
     node --experimental-strip-types --enable-source-maps ./source/build-support/mutation-timeout/check-mutation-timeouts.entry-point.ts
 
 test-mutation-incremental *ARGS:
