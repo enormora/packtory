@@ -1,5 +1,5 @@
 import type { DeadCodeEliminationTrace, RetentionPass } from '../trace.ts';
-import type { ExportGraph } from '../exports/export-graph.ts';
+import type { ExportGraph } from '../exports/module-export-model.ts';
 import type { NeighborDiscovered } from '../../directed-graph/breadth-first-closure.ts';
 
 type ReachabilityTraceContext = {
