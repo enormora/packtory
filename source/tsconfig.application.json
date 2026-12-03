@@ -126,6 +126,12 @@
             "path": "./tsconfig.foundation.json"
         },
         {
+            "path": "./tsconfig.source-evaluation.json"
+        },
+        {
+            "path": "./tsconfig.bundle-analysis.json"
+        },
+        {
             "path": "./tsconfig.compiler-pipeline.json"
         }
     ]

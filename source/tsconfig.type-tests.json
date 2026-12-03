@@ -8,6 +8,8 @@
     },
     "references": [
         { "path": "./tsconfig.foundation.json" },
+        { "path": "./tsconfig.source-evaluation.json" },
+        { "path": "./tsconfig.bundle-analysis.json" },
         { "path": "./tsconfig.compiler-pipeline.json" },
         { "path": "./tsconfig.application.json" },
         { "path": "./tsconfig.unit-tests.json" }
