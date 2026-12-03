@@ -10,9 +10,9 @@
         "module": "Node18"
     },
     "references": [
-        {
-            "path": "./tsconfig.sources.json"
-        }
+        { "path": "./tsconfig.foundation.json" },
+        { "path": "./tsconfig.compiler-pipeline.json" },
+        { "path": "./tsconfig.application.json" }
     ],
     "include": [
         "./**/*.test.ts",
