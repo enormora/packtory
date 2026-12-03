@@ -9,7 +9,7 @@ import {
     createShellCommandRunner,
     runSelectedCanary
 } from '../../../source/build-support/canaries/canary-runner.ts';
-import { createFileManager } from '../../../source/file-manager/node-file-manager.ts';
+import { createFileManager, type FileManager } from '../../../source/file-manager/node-file-manager.ts';
 import { createNativeCanaryInspector, executeNativeCanaryProcess } from './native-runtime.ts';
 
 const runShellCommand = createShellCommandRunner(10_000, executeNativeCanaryProcess);
@@ -77,8 +77,6 @@ async function artifactSettingsForPhase(cwd: string, phase: string): Promise<Con
         configuration: await module.buildConfiguration()
     };
 }
-type FileManager = ReturnType<typeof createFileManager>;
-
 async function writeDownstreamFixture(fileManager: Pick<FileManager, 'writeFile'>, cwd: string): Promise<void> {
     await fileManager.writeFile(path.join(cwd, 'package.json'), '{"type":"module"}');
     await fileManager.writeFile(
