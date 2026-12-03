@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fileSystem from 'node:fs/promises';
-import { createFileManager } from '../source/file-manager/file-manager.ts';
+import { createFileManager } from '../source/file-manager/node-file-manager.ts';
 import { registrySettingsSchema } from '../source/configuration/registry-settings.ts';
 import { parsePerformanceWorkload } from './benchmark-file-codecs.ts';
 import { pipelineCases, createPipelineWorkload } from './pipeline-workload.ts';

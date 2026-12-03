@@ -2,7 +2,7 @@
 
 import fileSystem from 'node:fs';
 import path from 'node:path';
-import { createFileManager } from '../../file-manager/file-manager.ts';
+import { createFileManager } from '../../file-manager/node-file-manager.ts';
 import {
     runGitHubReleaseGate,
     type GitHubReleaseGateRunnerDependencies

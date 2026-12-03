@@ -3,7 +3,8 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
-import { type FileManagerDependencies, createFileManager, type FileManager } from './file-manager.ts';
+import type { FileManager } from './file-manager.ts';
+import { type FileManagerDependencies, createFileManager } from './node-file-manager.ts';
 
 type Overrides = {
     readonly access?: SinonSpy;

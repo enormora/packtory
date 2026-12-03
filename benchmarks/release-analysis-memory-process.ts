@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fileSystem from 'node:fs/promises';
-import { createFileManager } from '../source/file-manager/file-manager.ts';
+import { createFileManager } from '../source/file-manager/node-file-manager.ts';
 import { resolveAndLinkAll } from '../source/packages/packtory/packtory.entry-point.ts';
 import { createTemporaryDirectory, removeDirectory } from './benchmark-filesystem.ts';
 import { createReleaseAnalysisMemoryWorkload, memoryWorkloadEntryCount } from './release-analysis-memory-workload.ts';
