@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { ScannedArtifactReference } from '../dependency-scanner/artifact-module-reference.ts';
-import { getModuleReferenceLiterals } from '../dependency-scanner/source-file-references.ts';
+import { getModuleReferenceLiterals } from '../dependency-scanner/module-reference-literals.ts';
 import { createProject } from './typescript-project.ts';
 
 const codeTargetPattern = /\.(?:cjs|cts|js|jsx|mjs|mts|ts|tsx)$/u;

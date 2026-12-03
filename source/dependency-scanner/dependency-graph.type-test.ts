@@ -9,7 +9,7 @@ import {
     type LocalFile
 } from './dependency-graph.ts';
 import type { DependencyScanner } from './scanner.ts';
-import type { ModuleReference, moduleReferenceKind } from './source-file-references.ts';
+import type { ModuleReference, moduleReferenceKind } from './module-reference.ts';
 
 type GeneratedLocalFile = Extract<LocalFile, { readonly isGeneratedManifest: true; }>;
 type LocalAsset = Extract<ModuleReference, { readonly kind: typeof moduleReferenceKind.localAsset; }>;

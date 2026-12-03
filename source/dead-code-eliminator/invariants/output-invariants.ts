@@ -7,7 +7,7 @@ import {
     type SourceFile,
     type StringLiteral
 } from 'ts-morph';
-import { getModuleReferenceLiterals } from '../../dependency-scanner/source-file-references.ts';
+import { getModuleReferenceLiterals } from '../../dependency-scanner/module-reference-literals.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../analyzed-bundle.ts';
 import type { CreateProject } from '../load-bundle.ts';
 import {
