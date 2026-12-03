@@ -9,12 +9,15 @@ import {
     makeResolvedPackage,
     packEmitterInput,
     validatedConfiguration,
+    validatedWithPackages,
     type PackEmitterInput
 } from '../test-libraries/packtory-pack-test-support.ts';
 import { createProgressBroadcaster } from '../progress/progress-broadcaster.ts';
 import { createVersionManager } from '../version-manager/manager.ts';
 import type { ResolvedPackage } from './resolved-package.ts';
-import { createRunPackValidated } from './packtory-pack.ts';
+import { createRunPackAllValidated, createRunPackValidated } from './packtory-pack.ts';
+
+const packAllOptions = { outputPath: '/out', version: baseOptions.version, vendorDependencies: true };
 
 function basePackage(): ResolvedPackage {
     return {
@@ -30,7 +33,7 @@ function basePackage(): ResolvedPackage {
     };
 }
 
-function consumerPackage(): ResolvedPackage {
+function consumerPackage(content: string): ResolvedPackage {
     const consumer = makeResolvedPackage({
         name: 'consumer',
         bundleDependencyNames: [ 'base' ],
@@ -41,14 +44,21 @@ function consumerPackage(): ResolvedPackage {
         analyzedBundle: analyzedBundle({
             name: 'consumer',
             linkedBundleDependencies: consumer.analyzedBundle.linkedBundleDependencies,
-            contents: [ analyzedBundleResource('/source/index.js', { content: 'import "base/rules.js";' }) ]
+            contents: [ analyzedBundleResource('/source/index.js', { content }) ]
         })
+    };
+}
+
+function resolveWithConsumerSource(content: string): () => Promise<Result<readonly ResolvedPackage[], never>> {
+    const packages = Result.ok([ basePackage(), consumerPackage(content) ]);
+    return async function () {
+        return packages;
     };
 }
 
 async function packPublicModuleFixture(packageName: string, vendorDependencies: boolean): Promise<PackEmitterInput> {
     const { dependencies, fakes } = createDependencies({
-        resolveResult: Result.ok([ basePackage(), consumerPackage() ])
+        resolveResult: Result.ok([ basePackage(), consumerPackage('import "base/rules.js";') ])
     });
     const runPack = createRunPackValidated({
         ...dependencies,
@@ -83,5 +93,55 @@ suite('packtory-pack public modules', function () {
         assert.partialDeepStrictEqual(JSON.parse(manifest?.content ?? '{}'), {
             exports: { './rules.js': { import: './rules.js' } }
         });
+    });
+
+    test('updates public-module exports for each pack-all operation', async function () {
+        const { dependencies, fakes } = createDependencies({});
+        const runPackAll = createRunPackAllValidated({
+            ...dependencies,
+            versionManager: createVersionManager({
+                inspectWorkspace,
+                progressBroadcaster: createProgressBroadcaster().provider
+            })
+        });
+        const configuration = validatedWithPackages([ 'base', 'consumer' ]);
+        const used = await runPackAll(
+            configuration,
+            packAllOptions,
+            resolveWithConsumerSource('import "base/rules.js";')
+        );
+        const unused = await runPackAll(
+            configuration,
+            packAllOptions,
+            resolveWithConsumerSource('export const name = "consumer";')
+        );
+        assert.strictEqual(used.isOk && unused.isOk, true);
+
+        const [
+            first,
+            second
+        ] = fakes
+            .packEmitterPack
+            .args
+            .map(function (call) {
+                return call[0] as PackEmitterInput;
+            })
+            .filter(function (artifact) {
+                return artifact.outputPath === '/out/base';
+            });
+        assert.ok(first !== undefined && second !== undefined);
+        assert.partialDeepStrictEqual(JSON.parse(first.bundle.manifestFile.content), {
+            exports: { './rules.js': { import: './rules.js' } }
+        });
+        assert.strictEqual(
+            Object.hasOwn(
+                (JSON.parse(second.bundle.manifestFile.content) as {
+                    readonly exports: Readonly<Record<string, unknown>>;
+                })
+                    .exports,
+                './rules.js'
+            ),
+            false
+        );
     });
 });
