@@ -2,18 +2,17 @@ import type { Except } from 'type-fest';
 import { breadthFirstClosure, type ExpandNeighbors } from '../../directed-graph/breadth-first-closure.ts';
 import { bindArtifactModuleReferences } from '../artifact-module-reference-contract.ts';
 import type { ExternalSeeds } from '../cross-bundle/seed-store.ts';
-import { createExportGraph, type ExportGraph } from '../exports/export-graph.ts';
+import { createExportGraph } from '../exports/export-graph.ts';
 import type { SideEffectClassifier } from '../side-effect-classifier.ts';
 import { createReachabilityTrace } from './reachability-trace.ts';
 import {
     buildDeclarationNodeIndex,
     buildNodeByIdentifier,
     classifyFileBindings,
-    type DeclarationNodeIndex,
     type FileBindings
 } from './binding-identifier.ts';
 import { collectIdentifierTargets, survivingDeclarationExports } from './identifier-target-collector.ts';
-import { gatherLocalSeeds, type LocalSeedGatheringInput } from './local-seed-gathering.ts';
+import { gatherLocalSeeds, type LocalSeedGatheringInput, type SeedCollectionContext } from './local-seed-gathering.ts';
 
 type ClassifiedReachabilityInput = Except<LocalSeedGatheringInput, 'declarationIndex'>;
 
@@ -33,9 +32,7 @@ type ReachabilityResult = {
 };
 
 const emptyStringSet: ReadonlySet<string> = new Set<string>();
-type BindingGraph = {
-    readonly declarationIndex: DeclarationNodeIndex;
-    readonly exportGraph: ExportGraph;
+type BindingGraph = SeedCollectionContext & {
     readonly expand: ExpandNeighbors<string>;
     readonly bindingTargets: (reachable: ReadonlySet<string>) => ReadonlySet<string>;
 };
