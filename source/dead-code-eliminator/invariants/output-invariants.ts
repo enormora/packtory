@@ -9,7 +9,6 @@ import {
 } from 'ts-morph';
 import { getModuleReferenceLiterals } from '../../dependency-scanner/module-reference-literals.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../analyzed-bundle.ts';
-import type { CreateProject } from '../load-bundle.ts';
 import {
     isCodeTargetPath,
     isDeclarationCodeTargetPath
@@ -474,7 +473,7 @@ function createBundleIndex(issues: IssueRecorder, bundle: BundleForOutputValidat
     };
 }
 
-function checkBundle(issues: IssueRecorder, bundle: BundleForOutputValidation, createProject: CreateProject): void {
+function checkBundle(issues: IssueRecorder, bundle: BundleForOutputValidation, createProject: () => Project): void {
     const index = createBundleIndex(issues, bundle, createProject());
     for (const [ targetPath, resource ] of index.resourcesByTargetPath) {
         const { sourceFile } = resource;
@@ -487,7 +486,7 @@ function checkBundle(issues: IssueRecorder, bundle: BundleForOutputValidation, c
 
 export function collectDeadCodeEliminationOutputIssues(
     bundles: readonly BundleForOutputValidation[],
-    createProject: CreateProject
+    createProject: () => Project
 ): readonly string[] {
     const issues: string[] = [];
     const recorder: IssueRecorder = {
