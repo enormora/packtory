@@ -27,10 +27,9 @@
         "!source/**/*.entry-point.ts",
         "!source/packages/**/*.composition.ts"
     ],
-    "ignorePatterns": ["/target", "/integration-tests"],
+    "ignorePatterns": ["/target"],
     "disableTypeChecks": false,
     "checkers": ["typescript"],
-    "tsconfigFile": "source/tsconfig.mutation.json",
     "thresholds": {
         "high": 100,
         "low": 100,
