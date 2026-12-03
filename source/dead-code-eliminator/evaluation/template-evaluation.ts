@@ -1,7 +1,8 @@
 import { SyntaxKind, type TemplateExpression } from 'ts-morph';
-import { evaluateAbstractBinary, type AbstractValue } from './abstract-value.ts';
+import type { AbstractValue } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
+import { evaluateAbstractBinary } from './value-operators.ts';
 
 function appendText(text: AbstractValue | undefined, addition: AbstractValue | undefined): AbstractValue | undefined {
     return text === undefined || addition === undefined

@@ -12,13 +12,12 @@ import { isAssignmentOperator } from '../assignment-operator.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
 import {
-    evaluateAbstractBinary,
-    evaluateAbstractUnary,
     opaqueResult,
     truthinessOf,
     typeOfResult,
     type AbstractValue
 } from './abstract-value.ts';
+import { evaluateAbstractBinary, evaluateAbstractUnary } from './value-operators.ts';
 import { evaluateAssignment, evaluateUpdate } from './assignment-evaluation.ts';
 import { evaluateLogicalOperands } from './short-circuit-evaluation.ts';
 

@@ -12,12 +12,12 @@ import { unwrapExpression } from '../expression-unwrapping.ts';
 import { bindingReference, type EvaluationContext } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
 import {
-    evaluateAbstractBinary,
     shortCircuitSelection,
     type AbstractValue,
     type EvaluationReference,
     type ShortCircuitSelection
 } from './abstract-value.ts';
+import { evaluateAbstractBinary } from './value-operators.ts';
 import { recordPropertyReference } from './record-evaluation.ts';
 
 function compoundAssignmentOperator(operator: SyntaxKind): SyntaxKind | undefined {

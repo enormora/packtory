@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
-import { evaluatePrimitiveBinary, evaluatePrimitiveUnary } from './primitive-value.ts';
+import { evaluatePrimitiveBinary, evaluatePrimitiveUnary } from './primitive-operators.ts';
 
 suite('primitive values', function () {
     suite('number operator semantics', function () {

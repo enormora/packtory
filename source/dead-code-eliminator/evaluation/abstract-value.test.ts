@@ -3,7 +3,6 @@ import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import {
-    evaluateAbstractBinary,
     isPrimitiveResult,
     isRecordResult,
     opaqueResult,
@@ -11,6 +10,7 @@ import {
     typeOfResult,
     type AbstractValue
 } from './abstract-value.ts';
+import { evaluateAbstractBinary } from './value-operators.ts';
 import { evaluated } from './primitive-value.ts';
 
 function exponentiation(base: bigint, exponent: bigint): AbstractValue | undefined {
