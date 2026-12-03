@@ -1,5 +1,5 @@
 import { packageManifestFilePath } from '../common/package-layout.ts';
-import { moduleReferenceKind, type ModuleReference } from './source-file-references.ts';
+import { moduleReferenceKind, type ModuleReference } from './module-reference.ts';
 
 export type ExternalPackageArtifactModuleReference = {
     readonly type: 'external-package';

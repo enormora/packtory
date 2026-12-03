@@ -1,5 +1,5 @@
 import { isBuiltin } from 'node:module';
-import { getModuleReferenceLiterals } from '../dependency-scanner/source-file-references.ts';
+import { getModuleReferenceLiterals } from '../dependency-scanner/module-reference-literals.ts';
 import { indexArtifactReferences } from '../dependency-scanner/artifact-module-reference.ts';
 import type { FileBindings, IndexedFileBindings } from './reachability/binding-identifier.ts';
 

@@ -4,7 +4,7 @@ import type {
     ExternalDependencies,
     ExternalDependency
 } from '../dependency-scanner/external-dependencies.ts';
-import { getModuleReferenceLiterals } from '../dependency-scanner/source-file-references.ts';
+import { getModuleReferenceLiterals } from '../dependency-scanner/module-reference-literals.ts';
 import type { ArtifactModuleReference } from '../dependency-scanner/artifact-module-reference.ts';
 import type { AnalyzedBundleResource } from './analyzed-bundle.ts';
 import type { LoadedBundle } from './load-bundle.ts';

@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import path from 'node:path';
 import { createSeedStore, type ExternalSeeds } from '../dead-code-eliminator/cross-bundle/seed-store.ts';
-import { getModuleReferenceLiterals } from '../dependency-scanner/source-file-references.ts';
+import { getModuleReferenceLiterals } from '../dependency-scanner/module-reference-literals.ts';
 import { extractTopLevelBindings } from '../dead-code-eliminator/reachability/binding-extractor.ts';
 import {
     bindingIdentifier,
