@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import path from 'node:path';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
+import { runtimeExportsFromExportsField } from '../package-surface/published-artifact-targets.ts';
 import {
     assertRejectsWithMessages,
     bundle,
@@ -12,9 +13,6 @@ import {
     type SmokeGateContext,
     verify
 } from '../test-libraries/published-artifact-smoke-gate-fixtures.ts';
-import {
-    runtimeExportsFromExportsField
-} from './published-artifact-smoke-gate.ts';
 
 function assertNoSmokeProbe(context: SmokeGateContext): void {
     assert.deepStrictEqual([ context.createTemporaryFolder.callCount, context.runImportProbe.callCount ], [ 0, 0 ]);
