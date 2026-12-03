@@ -1,5 +1,5 @@
 import type { EliminationInput } from './analyzed-bundle.ts';
-import type { LoadedResource, LoadedCodeResource } from './load-resource.ts';
+import type { LoadedResource, LoadedCodeResource } from './loaded-resource.ts';
 import { extractTopLevelBindings, type BindingDescriptor } from './reachability/binding-extractor.ts';
 import { bindingIdentifier } from './reachability/binding-identifier.ts';
 import type { DeadCodeEliminationTrace } from './trace.ts';

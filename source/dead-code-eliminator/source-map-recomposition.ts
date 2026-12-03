@@ -1,8 +1,7 @@
 import { hasAtLeast, map } from 'remeda';
 import { toSourceMapTransform, type SourceMapTransformSequence } from '../source-transformation/text-edits.ts';
 import { recomposeSourceMap } from '../source-transformation/source-map.ts';
-import type { AnalyzedBundleResource } from './analyzed-bundle.ts';
-import type { AnalyzedResourceOutput } from './code-file-analyzer.ts';
+import type { AnalyzedBundleResource, AnalyzedResourceOutput } from './analyzed-bundle.ts';
 
 export type ResourceTransforms = Pick<AnalyzedResourceOutput, 'transforms'> & {
     readonly resource: {

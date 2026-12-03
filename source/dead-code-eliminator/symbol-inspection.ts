@@ -7,7 +7,7 @@ import type {
     SymbolRetentionChain,
     SymbolSeedStep
 } from './analyzed-bundle.ts';
-import type { LoadedResource } from './load-resource.ts';
+import type { LoadedResource } from './loaded-resource.ts';
 import { bindingIdentifier } from './reachability/binding-identifier.ts';
 import type { RetentionPass, RetentionSeed, SymbolRetentionTrace } from './trace.ts';
 

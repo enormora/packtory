@@ -1,25 +1,11 @@
 import type { Project } from 'ts-morph';
-import { createSourcePreparation, type SourcePreparation } from '../source-transformation/source-preparation.ts';
+import { createSourcePreparation } from '../source-transformation/source-preparation.ts';
 import { isCodeFile, isDeclarationCodeFile } from '../common/code-files.ts';
-import type { LinkedBundleResource, LinkedDiscoveredResource } from '../linker/linked-bundle.ts';
+import type { LinkedBundleResource } from '../linker/linked-bundle.ts';
+import type { CodeResourceSource, LoadedNonCodeResource, LoadedResource } from './loaded-resource.ts';
 import { establishEvaluationEnvironment } from './evaluation/evaluation-environment-establishment.ts';
 import { createRuntimeModuleResolver } from './runtime-module-resolution.ts';
-import { extractTopLevelBindings, type BindingDescriptor } from './reachability/binding-extractor.ts';
-
-type CodeResourceSource = SourcePreparation & {
-    readonly resource: LinkedDiscoveredResource;
-};
-
-export type LoadedCodeResource = CodeResourceSource & {
-    readonly bindings: readonly BindingDescriptor[];
-};
-
-type LoadedNonCodeResource = {
-    readonly resource: LinkedBundleResource;
-    readonly sourceFile: undefined;
-};
-
-export type LoadedResource = LoadedCodeResource | LoadedNonCodeResource;
+import { extractTopLevelBindings } from './reachability/binding-extractor.ts';
 
 function parseFilePathFor(resource: LinkedBundleResource): string {
     return `/.packtory-artifacts/${resource.fileDescription.targetFilePath}`;

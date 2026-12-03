@@ -89,6 +89,7 @@
         "./dead-code-eliminator/liveness/external-purity-summary.ts",
         "./dead-code-eliminator/liveness/runtime-code.ts",
         "./dead-code-eliminator/load-resource.ts",
+        "./dead-code-eliminator/loaded-resource.ts",
         "./dead-code-eliminator/reachability/binding-extractor.ts",
         "./dead-code-eliminator/reachability/binding-identifier.ts",
         "./dead-code-eliminator/reference-target.ts",

@@ -1,7 +1,11 @@
 import type { TextTransformMap } from '../source-transformation/text-edits.ts';
 import type { SideEffectClassifier } from './side-effect-classifier.ts';
-import { createEmptyFileAnalysis, type AnalyzedBundleResource, type FileAnalysis } from './analyzed-bundle.ts';
-import type { LoadedCodeResource, LoadedResource } from './load-resource.ts';
+import {
+    createEmptyFileAnalysis,
+    type AnalyzedResourceOutput,
+    type FileAnalysis
+} from './analyzed-bundle.ts';
+import type { LoadedCodeResource, LoadedResource } from './loaded-resource.ts';
 import { bindingIdentifier } from './reachability/binding-identifier.ts';
 import type { DeadCodeEliminationTrace } from './trace.ts';
 import { applyRemovalPlan } from './transform/declaration-remover.ts';
@@ -26,11 +30,6 @@ type EnabledTransformations = {
 
 type TransformationContext = AnalysisDetails & EnabledTransformations;
 export type AnalysisContext = AnalysisDetails & (DisabledTransformations | EnabledTransformations);
-
-export type AnalyzedResourceOutput = {
-    readonly resource: AnalyzedBundleResource;
-    readonly transforms: readonly TextTransformMap[];
-};
 
 const noTransforms: readonly [] = [];
 

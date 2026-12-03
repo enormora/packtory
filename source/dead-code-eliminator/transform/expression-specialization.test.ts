@@ -5,8 +5,8 @@ import { bundleResource } from '../../test-libraries/bundle-fixtures.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { classifySideEffects } from '../../test-libraries/side-effect-classifier-test-support.ts';
 import { buildAnalyzedResource } from '../code-file-analyzer.ts';
-import { loadResources, type LoadedCodeResource } from '../load-resource.ts';
-import { bindingIdentifier } from '../reachability/binding-identifier.ts';
+import { loadResources } from '../load-resource.ts';
+import type { LoadedCodeResource } from '../loaded-resource.ts';
 import { prepareLocalRuntimeSource } from './local-source-preparation.ts';
 
 function preparedResource(content: string): LoadedCodeResource {
@@ -30,7 +30,7 @@ suite('prepared source mappings', function () {
         const loaded = preparedResource(content);
         const result = buildAnalyzedResource(loaded, {
             bundleName: 'package',
-            reachable: new Set([ bindingIdentifier('index.js', 'value') ]),
+            reachable: new Set([ 'index.js::value' ]),
             survivingExports: new Map<string, ReadonlySet<string>>(),
             transformationsEnabled: true,
             classifySideEffects,
@@ -53,7 +53,7 @@ suite('prepared source mappings', function () {
         const loaded = preparedResource(content);
         const result = buildAnalyzedResource(loaded, {
             bundleName: 'package',
-            reachable: new Set([ bindingIdentifier('index.js', 'value'), bindingIdentifier('index.js', 'tail') ]),
+            reachable: new Set([ 'index.js::value', 'index.js::tail' ]),
             survivingExports: new Map<string, ReadonlySet<string>>(),
             transformationsEnabled: true,
             classifySideEffects,
