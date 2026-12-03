@@ -16,32 +16,15 @@ function modeHasExecuteBit(mode: number, bit: number): boolean {
     return Math.floor(mode / bit) % bitValueCount !== 0;
 }
 
-function readFileModePermissions(mode: number): PermissionObject | null {
-    if (!Number.isSafeInteger(mode) || mode !== Math.abs(mode % fileModeRange)) {
-        return null;
-    }
-
-    return {
-        user: { execute: modeHasExecuteBit(mode, userExecuteBit) },
-        group: { execute: modeHasExecuteBit(mode, groupExecuteBit) },
-        others: { execute: modeHasExecuteBit(mode, othersExecuteBit) }
-    };
-}
-
-function hasExecutePermission(permission: { readonly execute?: boolean | undefined; } | undefined): boolean {
-    if (permission === undefined) {
-        return false;
-    }
-
-    return permission.execute === true;
+function numericModeIsExecutable(mode: number): boolean {
+    return Number.isSafeInteger(mode) && mode === Math.abs(mode % fileModeRange) &&
+        modeHasExecuteBit(mode, userExecuteBit) && modeHasExecuteBit(mode, groupExecuteBit) &&
+        modeHasExecuteBit(mode, othersExecuteBit);
 }
 
 function areAllPermissionsExecutable(permissions: PermissionObject): boolean {
-    return (
-        hasExecutePermission(permissions.user) &&
-        hasExecutePermission(permissions.group) &&
-        hasExecutePermission(permissions.others)
-    );
+    return permissions.user?.execute === true && permissions.group?.execute === true &&
+        permissions.others?.execute === true;
 }
 
 function getPermissions(mode: number, convertObject: PermissionReader): PermissionObject | null {
@@ -53,12 +36,10 @@ function getPermissions(mode: number, convertObject: PermissionReader): Permissi
 }
 
 export function isExecutableFileMode(mode: number, dependencies: Partial<PermissionDependencies> = {}): boolean {
-    const convertObject = dependencies.convertObject ?? readFileModePermissions;
-    const permissions = getPermissions(mode, convertObject);
-
-    if (permissions === null) {
-        return false;
+    const convertObject = dependencies.convertObject ?? null;
+    if (convertObject === null) {
+        return numericModeIsExecutable(mode);
     }
-
-    return areAllPermissionsExecutable(permissions);
+    const permissions = getPermissions(mode, convertObject);
+    return permissions !== null && areAllPermissionsExecutable(permissions);
 }

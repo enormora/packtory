@@ -2,7 +2,10 @@ import assert from 'node:assert';
 import path from 'node:path';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
-import { runtimeExportsFromExportsField } from '../package-surface/published-artifact-targets.ts';
+import {
+    executableTargetsFromExecutableField,
+    runtimeExportsFromExportsField
+} from '../package-surface/published-artifact-targets.ts';
 import {
     assertRejectsWithMessages,
     bundle,
@@ -216,6 +219,7 @@ suite('published artifact smoke gate', function () {
             });
 
             test('skips invalid export fields', function () {
+                assert.deepStrictEqual(runtimeExportsFromExportsField('package-a', undefined), []);
                 assert.deepStrictEqual(runtimeExportsFromExportsField('package-a', null), []);
             });
         });
@@ -313,6 +317,22 @@ suite('published artifact smoke gate', function () {
                 [ temporaryFolderPath ]
             ]);
         });
+    });
+
+    test('resolves string and conditional root exports with nested package paths', function () {
+        const target = 'package/package/index.js';
+        assert.deepStrictEqual(runtimeExportsFromExportsField('package-a', target), [
+            { specifier: 'package-a', targetFilePath: 'package/index.js' }
+        ]);
+        assert.deepStrictEqual(runtimeExportsFromExportsField('package-a', { import: target }), [
+            { specifier: 'package-a', targetFilePath: 'index.js' }
+        ]);
+    });
+
+    test('uses the package name for a string executable field', function () {
+        assert.deepStrictEqual(executableTargetsFromExecutableField('package-a', './cli.js'), [
+            { name: 'package-a', targetFilePath: 'cli.js' }
+        ]);
     });
 
     test('ignores null and numeric runtime export values', function () {
