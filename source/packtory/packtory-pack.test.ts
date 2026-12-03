@@ -24,7 +24,7 @@ import {
     type PackEmitterInput
 } from '../test-libraries/packtory-pack-test-support.ts';
 import { createRunPackAllValidated, createRunPackValidated } from './packtory-pack.ts';
-import type { InternalResolveAndLinkFailure } from './packtory-resolve.ts';
+import type { InternalResolveAndLinkFailure } from './packtory-results.ts';
 
 async function runVendoredPackage(fixture: CreatedDependencies): ReturnType<ReturnType<typeof createRunPackValidated>> {
     const runPack = createRunPackValidated(fixture.dependencies);

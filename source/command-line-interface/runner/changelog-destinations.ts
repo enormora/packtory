@@ -1,24 +1,16 @@
 import path from 'node:path';
 import type { PullRequestLogConfiguration, PullRequestLogEngine } from '../../changelog/pull-request-log.ts';
 import { safeParse } from '../../common/schema-validation.ts';
-import type { ChangelogOutput, ChangelogSettings } from '../../configuration/changelog-settings.ts';
+import type { ChangelogConfiguration, ChangelogOutput } from '../../configuration/changelog-settings.ts';
 import { configurationWithRegistryAndPackageSourcesSchema } from '../../configuration/packtory-configuration-schema.ts';
 import type { FileManager } from '../../file-manager/file-manager.ts';
 import {
     collectGeneratedAttributionPaths as collectRepositoryAttributionPaths
 } from '../../packtory/generated-attribution-paths.ts';
-import type { GeneratedChangelog } from '../../packtory/packtory-changelog.ts';
+import type { GeneratedChangelog } from '../../packtory/packtory-results.ts';
 import { createPullRequestLogConfiguration } from './changelog-pull-request-log-configuration.ts';
 
-type PackagePathConfiguration = {
-    readonly name: string;
-    readonly sourcesFolder: string;
-};
-
-export type ChangelogConfiguration = {
-    readonly changelog?: ChangelogSettings | undefined;
-    readonly packages: readonly PackagePathConfiguration[];
-};
+type PackagePathConfiguration = ChangelogConfiguration['packages'][number];
 
 type ChangelogDestinationDependencies = {
     readonly fileManager: Pick<FileManager, 'readFile'>;

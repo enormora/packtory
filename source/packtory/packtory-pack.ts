@@ -21,10 +21,10 @@ import {
 } from '../vendor-materializer/vendor-materializer.ts';
 import type { VendorEntry } from '../vendor-materializer/vendor-entry.ts';
 import { resolvedPackagesByName, versionOptionsForResolvedPackage, type ResolvedPackage } from './resolved-package.ts';
-import type { InternalResolveAndLinkFailure } from './packtory-resolve.ts';
 import { preflightBatchOutputs, preflightSingleOutput, type BatchOutputTarget } from './pack-output-preflight.ts';
 import {
     packPackageFailureType,
+    type InternalResolveAndLinkFailure,
     type PackAllSuccess,
     type PackPackageFailure,
     type UnsatisfiedPeerDependency
