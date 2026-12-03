@@ -9,17 +9,9 @@ import {
 } from 'ts-morph';
 import { getModuleReferenceLiterals } from '../../dependency-scanner/module-reference-literals.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../analyzed-bundle.ts';
-import {
-    isCodeTargetPath,
-    isDeclarationCodeTargetPath
-} from '../liveness/runtime-code.ts';
-import {
-    hasDeadCodeEliminationExportedName,
-    type DeadCodeEliminationExportCheckMode
-} from './export-resolution.ts';
+import { isCodeTargetPath, isDeclarationCodeTargetPath, type CodeTargetMode } from '../liveness/runtime-code.ts';
+import { hasDeadCodeEliminationExportedName } from './export-resolution.ts';
 import { candidatesFor, declarationCandidates } from './target-candidates.ts';
-
-type CheckMode = DeadCodeEliminationExportCheckMode;
 
 type IssueRecorder = {
     readonly add: (issue: string) => void;
@@ -53,7 +45,7 @@ type BundleIndex = {
 type ModuleCheck = {
     readonly issues: IssueRecorder;
     readonly index: BundleIndex;
-    readonly mode: CheckMode;
+    readonly mode: CodeTargetMode;
     readonly importerTargetPath: string;
 };
 
@@ -94,7 +86,7 @@ function resolveTargetPath(importerTargetPath: string, specifier: string): strin
     return normalizeTargetPath(path.posix.join(path.posix.dirname(importerTargetPath), specifier));
 }
 
-function isTargetAllowedInMode(mode: CheckMode, targetPath: string): boolean {
+function isTargetAllowedInMode(mode: CodeTargetMode, targetPath: string): boolean {
     return mode === 'declaration' ? isDeclarationCodeTargetPath(targetPath) : !isDeclarationCodeTargetPath(targetPath);
 }
 
@@ -116,7 +108,7 @@ function runtimeDeclarationOnlyCandidates(context: ModuleCheck, specifier: strin
     });
 }
 
-function isNamedExportActive(mode: CheckMode, exportDeclaration: ExportDeclaration): boolean {
+function isNamedExportActive(mode: CodeTargetMode, exportDeclaration: ExportDeclaration): boolean {
     return mode === 'declaration' || !exportDeclaration.isTypeOnly();
 }
 
@@ -187,7 +179,7 @@ function checkImportedExport(
 }
 
 function activeNamedImports(
-    mode: CheckMode,
+    mode: CodeTargetMode,
     declaration: ImportDeclaration
 ): ReturnType<ImportDeclaration['getNamedImports']> {
     return mode === 'declaration'
