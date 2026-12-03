@@ -4,7 +4,8 @@ import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import { classifySideEffects } from '../test-libraries/side-effect-classifier-test-support.ts';
 import { buildAnalyzedResource, type AnalysisContext } from './code-file-analyzer.ts';
-import { loadResources, type LoadedCodeResource, type LoadedResource } from './load-resource.ts';
+import { loadResources } from './load-resource.ts';
+import type { LoadedCodeResource, LoadedResource } from './loaded-resource.ts';
 import { bindingIdentifier } from './reachability/binding-identifier.ts';
 
 function loadedCodeResource(content: string): LoadedCodeResource {
