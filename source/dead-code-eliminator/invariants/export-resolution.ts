@@ -6,8 +6,7 @@ import {
 } from 'ts-morph';
 import { collectVariableDeclarationBindings } from '../variable-declaration-bindings.ts';
 import { isOrdinaryStarExport } from '../exports/module-export-model.ts';
-
-export type DeadCodeEliminationExportCheckMode = 'declaration' | 'runtime';
+import type { CodeTargetMode } from '../liveness/runtime-code.ts';
 
 type DeadCodeEliminationExportTarget = {
     readonly targetPath: string;
@@ -18,14 +17,14 @@ type DeadCodeEliminationExportTarget = {
 type DeadCodeEliminationExportResolver = {
     readonly resolve: (
         importerTargetPath: string,
-        mode: DeadCodeEliminationExportCheckMode,
+        mode: CodeTargetMode,
         specifier: string
     ) => DeadCodeEliminationExportTarget | undefined;
 };
 
 export type DeadCodeEliminationExportSearch = {
     readonly maximumDepth: number;
-    readonly mode: DeadCodeEliminationExportCheckMode;
+    readonly mode: CodeTargetMode;
     readonly targetPath: string;
     readonly exportName: string;
     readonly sourceFile: SourceFile;
@@ -141,7 +140,7 @@ function searchKey(input: DeadCodeEliminationExportSearch): string {
 }
 
 function isNamedExportActive(
-    mode: DeadCodeEliminationExportCheckMode,
+    mode: CodeTargetMode,
     exportDeclaration: ExportDeclaration
 ): boolean {
     return mode === 'declaration' || !exportDeclaration.isTypeOnly();
