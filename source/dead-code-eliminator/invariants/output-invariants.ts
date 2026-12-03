@@ -48,7 +48,6 @@ export type BundleForOutputValidation = Pick<
 type BundleIndex = {
     readonly bundle: BundleForOutputValidation;
     readonly resourcesByTargetPath: ReadonlyMap<string, IndexedResource>;
-    readonly targetPaths: ReadonlySet<string>;
 };
 
 type ModuleCheck = {
@@ -56,15 +55,6 @@ type ModuleCheck = {
     readonly index: BundleIndex;
     readonly mode: CheckMode;
     readonly importerTargetPath: string;
-};
-
-type IndexBuild = {
-    readonly issues: IssueRecorder;
-    readonly bundle: BundleForOutputValidation;
-    readonly project: Project;
-    readonly addTargetPath: (targetFilePath: string) => void;
-    readonly hasTargetPath: (targetPath: string) => boolean;
-    readonly setResource: (targetPath: string, resource: IndexedResource) => void;
 };
 
 type MissingTargetPathCheck = {
@@ -356,7 +346,7 @@ function checkStaticModuleGraph(
 }
 
 function addMissingTargetPathIssue(input: MissingTargetPathCheck): void {
-    if (!input.index.targetPaths.has(input.targetFilePath)) {
+    if (!input.index.resourcesByTargetPath.has(input.targetFilePath)) {
         const source = `${input.index.bundle.name}: ${input.label} ${input.dependencyName}`;
         input.issues.add(`${source} references pruned target file ${input.targetFilePath}`);
     }
@@ -392,7 +382,7 @@ function directDependencyIssue(index: BundleIndex, resource: AnalyzedBundleResou
 function checkDirectDependencies(issues: IssueRecorder, index: BundleIndex, resource: AnalyzedBundleResource): void {
     if (isCodeTargetPath(resource.fileDescription.targetFilePath)) {
         for (const targetFilePath of resource.directDependencies) {
-            if (!targetFilePath.endsWith('.map') && !index.targetPaths.has(targetFilePath)) {
+            if (!targetFilePath.endsWith('.map') && !index.resourcesByTargetPath.has(targetFilePath)) {
                 issues.add(directDependencyIssue(index, resource, targetFilePath));
             }
         }
@@ -420,57 +410,20 @@ function checkMetadata(issues: IssueRecorder, index: BundleIndex): void {
     }
 }
 
-function sourceFileForResource(
-    build: IndexBuild,
-    resource: AnalyzedBundleResource,
-    targetPath: string
-): SourceFile | undefined {
-    return isCodeTargetPath(targetPath)
-        ? build.project.createSourceFile(
-            `/${build.bundle.name}/${targetPath}`,
-            resource.fileDescription.content,
-            { overwrite: true }
-        )
-        : undefined;
-}
-
-function indexResource(build: IndexBuild, resource: AnalyzedBundleResource): void {
-    const targetPath = normalizeTargetPath(resource.fileDescription.targetFilePath);
-    if (build.hasTargetPath(targetPath)) {
-        build.issues.add(`${build.bundle.name}: duplicate emitted target path ${targetPath}`);
-    }
-    build.addTargetPath(targetPath);
-    build.setResource(targetPath, {
-        resource,
-        sourceFile: sourceFileForResource(build, resource, targetPath)
-    });
-}
-
 function createBundleIndex(issues: IssueRecorder, bundle: BundleForOutputValidation, project: Project): BundleIndex {
     const resourcesByTargetPath = new Map<string, IndexedResource>();
-    const targetPaths = new Set<string>();
-    const build: IndexBuild = {
-        issues,
-        bundle,
-        project,
-        addTargetPath(targetFilePath) {
-            targetPaths.add(targetFilePath);
-        },
-        hasTargetPath(targetPath) {
-            return resourcesByTargetPath.has(targetPath);
-        },
-        setResource(targetPath, resource) {
-            resourcesByTargetPath.set(targetPath, resource);
-        }
-    };
     for (const resource of bundle.contents) {
-        indexResource(build, resource);
+        const { targetFilePath, content } = resource.fileDescription;
+        const targetPath = normalizeTargetPath(targetFilePath);
+        if (resourcesByTargetPath.has(targetPath)) {
+            issues.add(`${bundle.name}: duplicate emitted target path ${targetPath}`);
+        }
+        const sourceFile = isCodeTargetPath(targetPath)
+            ? project.createSourceFile(`/${bundle.name}/${targetPath}`, content, { overwrite: true })
+            : undefined;
+        resourcesByTargetPath.set(targetPath, { resource, sourceFile });
     }
-    return {
-        bundle,
-        resourcesByTargetPath,
-        targetPaths
-    };
+    return { bundle, resourcesByTargetPath };
 }
 
 function checkBundle(issues: IssueRecorder, bundle: BundleForOutputValidation, createProject: () => Project): void {
