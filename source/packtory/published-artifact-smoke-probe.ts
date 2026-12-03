@@ -3,6 +3,8 @@ import type { ArtifactsBuilder } from '../artifacts/artifacts-builder.ts';
 import type { FileManager } from '../file-manager/file-manager.ts';
 import type { CreateProject } from '../dead-code-eliminator/load-bundle.ts';
 
+import type { RuntimeExportTarget } from '../package-surface/published-artifact-targets.ts';
+
 type LinkDirectoryType = 'dir' | 'junction';
 
 export type SmokeProbeInput = {
@@ -23,11 +25,6 @@ export type PublishedArtifactSmokeGateDependencies = {
     readonly runImportProbe: (input: SmokeProbeInput) => Promise<void>;
     readonly dependencyLinkType: LinkDirectoryType;
     readonly repositoryFolder: string;
-};
-
-export type RuntimeExportTarget = {
-    readonly specifier: string;
-    readonly targetFilePath: string;
 };
 
 const importProbeTimeoutMilliseconds = 10_000;
