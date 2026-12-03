@@ -7,7 +7,6 @@ import {
 import type { FileDescription } from '../file-manager/file-description.ts';
 import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
 
-import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import {
     executableTargetsFromExecutableField,
     normalizeArtifactPath,
@@ -16,19 +15,9 @@ import {
     type RuntimeExportTarget
 } from '../package-surface/published-artifact-targets.ts';
 import { collectProbeIssues, type PublishedArtifactSmokeGateDependencies } from './published-artifact-smoke-probe.ts';
+import type { PublishedArtifactSmokeGate, PublishedArtifactSmokeGateInput } from './package-publication-options.ts';
 
 const maximumConcurrentArtifactWrites = 16;
-
-type PublishedArtifactSmokeGateInput = {
-    readonly analyzedBundle: AnalyzedBundle;
-    readonly bundle: PublishedPackageWithManifest;
-    readonly extraFiles: readonly FileDescription[];
-    readonly dependencyBundles: readonly PublishedPackageWithManifest[];
-};
-
-export type PublishedArtifactSmokeGate = {
-    readonly verify: (input: PublishedArtifactSmokeGateInput) => Promise<void>;
-};
 
 type SmokeTargets = {
     readonly runtimeExports: readonly RuntimeExportTarget[];

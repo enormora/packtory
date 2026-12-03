@@ -1,13 +1,25 @@
 import type { BundleEmitter } from '../bundle-emitter/emitter.ts';
 import type { AnalyzedBundle as SourceAnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
+import type { FileDescription } from '../file-manager/file-description.ts';
 import type { ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
+import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
 import type {
     SoftwareBillOfMaterialsFileBuilder
 } from '../software-bill-of-materials/software-bill-of-materials-file.ts';
 import type { VersionManager } from '../version-manager/manager.ts';
 import type { VersionedBundleWithManifest as VersionedPackage } from '../version-manager/versioned-bundle.ts';
 import type { BuildAndPublishOptions } from './map-configuration.ts';
-import type { PublishedArtifactSmokeGate } from './published-artifact-smoke-gate.ts';
+
+export type PublishedArtifactSmokeGateInput = {
+    readonly analyzedBundle: AnalyzedBundle;
+    readonly bundle: PublishedPackageWithManifest;
+    readonly extraFiles: readonly FileDescription[];
+    readonly dependencyBundles: readonly PublishedPackageWithManifest[];
+};
+
+export type PublishedArtifactSmokeGate = {
+    readonly verify: (input: PublishedArtifactSmokeGateInput) => Promise<void>;
+};
 
 export type PublishDependencies = {
     readonly bundleEmitter: BundleEmitter;
