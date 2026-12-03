@@ -1,6 +1,6 @@
-import { convert } from 'unix-permissions';
+import { convert, type PermissionObject } from 'unix-permissions';
 
-type PermissionReader = (mode: number) => ReturnType<typeof convert.object>;
+type PermissionReader = (mode: number) => PermissionObject;
 
 type PermissionDependencies = {
     readonly convertObject: PermissionReader;
@@ -14,7 +14,7 @@ function hasExecutePermission(permission: { readonly execute?: boolean | undefin
     return permission.execute === true;
 }
 
-function areAllPermissionsExecutable(permissions: ReturnType<typeof convert.object>): boolean {
+function areAllPermissionsExecutable(permissions: PermissionObject): boolean {
     return (
         hasExecutePermission(permissions.user) &&
         hasExecutePermission(permissions.group) &&
@@ -22,7 +22,7 @@ function areAllPermissionsExecutable(permissions: ReturnType<typeof convert.obje
     );
 }
 
-function getPermissions(mode: number, convertObject: PermissionReader): ReturnType<typeof convert.object> | null {
+function getPermissions(mode: number, convertObject: PermissionReader): PermissionObject | null {
     try {
         return convertObject(mode);
     } catch {
