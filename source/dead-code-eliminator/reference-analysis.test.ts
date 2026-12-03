@@ -34,25 +34,31 @@ function observeReferenceQueries(name: Identifier): ReferenceQueries {
 
 suite('binding reference analysis', function () {
     test('queries unchanged programs once and observes edits in other sources', function () {
-        const project = createProject();
-        const source = project.createSourceFile('/source/provider.js', 'export const value=1;');
-        const consumer = project.createSourceFile('/source/index.js', 'import {value} from "./provider.js";value;');
+        const source = createProject({
+            withFiles: [
+                { filePath: '/source/provider.js', content: 'export const value=1;' },
+                { filePath: '/source/index.js', content: 'import {value} from "./provider.js";value;' }
+            ]
+        })
+            .getSourceFileOrThrow('/source/provider.js');
         const observed = observeReferenceQueries(
             source
                 .getVariableDeclarationOrThrow('value')
                 .getNameNode()
                 .asKindOrThrow(SyntaxKind.Identifier)
         );
-        for (let iteration = 0; iteration < 64; iteration += 1) {
-            assert.deepStrictEqual(
-                bindingReferenceTargets(observed.name).map(function (reference) {
-                    return reference.getText();
-                }),
-                [ 'value', 'value', 'value' ]
-            );
+        const targets = bindingReferenceTargets(observed.name);
+        assert.deepStrictEqual(
+            targets.map(function (reference) {
+                return reference.getText();
+            }),
+            [ 'value', 'value', 'value' ]
+        );
+        for (let iteration = 1; iteration < 64; iteration += 1) {
+            assert.strictEqual(bindingReferenceTargets(observed.name), targets);
         }
         assert.strictEqual(observed.queries(), 1);
-        consumer.replaceWithText('export {};');
+        source.getProject().getSourceFileOrThrow('/source/index.js').replaceWithText('export {};');
         assert.deepStrictEqual(bindingReferenceTargets(observed.name), [
             source
                 .getVariableDeclarationOrThrow('value')
