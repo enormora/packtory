@@ -7,7 +7,9 @@
         "types": ["node"]
     },
     "references": [
-        { "path": "./tsconfig.sources.json" },
+        { "path": "./tsconfig.foundation.json" },
+        { "path": "./tsconfig.compiler-pipeline.json" },
+        { "path": "./tsconfig.application.json" },
         { "path": "./tsconfig.unit-tests.json" }
     ],
     "include": ["./**/*.type-test.ts"]
