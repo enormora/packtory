@@ -92,13 +92,13 @@ function isTargetAllowedInMode(mode: CodeTargetMode, targetPath: string): boolea
 
 function resolveLocalTarget(context: ModuleCheck, specifier: string): ResolvedTarget | undefined {
     const targetPath = resolveTargetPath(context.importerTargetPath, specifier);
-    return candidatesFor(context.mode, targetPath)
-        .flatMap(function (candidate): readonly ResolvedTarget[] {
-            const resource = context.index.resourcesByTargetPath.get(candidate);
-            return resource !== undefined && isTargetAllowedInMode(context.mode, candidate)
-                ? [ { targetPath: candidate, resource } ]
-                : [];
-        })[0];
+    for (const candidate of candidatesFor(context.mode, targetPath)) {
+        const resource = context.index.resourcesByTargetPath.get(candidate);
+        if (resource !== undefined && isTargetAllowedInMode(context.mode, candidate)) {
+            return { targetPath: candidate, resource };
+        }
+    }
+    return undefined;
 }
 
 function runtimeDeclarationOnlyCandidates(context: ModuleCheck, specifier: string): readonly string[] {
