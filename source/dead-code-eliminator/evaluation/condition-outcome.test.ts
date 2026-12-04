@@ -51,7 +51,7 @@ suite('condition outcome proofs', function () {
         test(`proves outcomes independently of effects in ${content}`, function () {
             const expression = variableInitializer(`const result=${content};export{};`, 'result');
             const evaluation = createSourceEvaluation(expression.getSourceFile());
-            assert.deepStrictEqual(conditionOutcome(expression, evaluation, 0), { truthy, nullish });
+            assert.deepStrictEqual(conditionOutcome(expression, evaluation.knownValue, 0), { truthy, nullish });
         });
     }
 
@@ -78,7 +78,7 @@ suite('condition outcome proofs', function () {
 
     test('consumes depth while following an outcome dependency', function () {
         const expression = variableInitializer('const result=!void missing();', 'result');
-        const outcome = conditionOutcome(expression, createSourceEvaluation(expression.getSourceFile()), 31);
+        const outcome = conditionOutcome(expression, createSourceEvaluation(expression.getSourceFile()).knownValue, 31);
         assert.deepStrictEqual(outcome, {
             truthy: undefined,
             nullish: false
@@ -88,7 +88,11 @@ suite('condition outcome proofs', function () {
     for (const [ depth, truthy, nullish ] of [ [ 31, false, true ], [ 32, undefined, undefined ] ] as const) {
         test(`bounds outcome evaluation at depth ${String(depth)}`, function () {
             const expression = variableInitializer('const result=void missing();', 'result');
-            const outcome = conditionOutcome(expression, createSourceEvaluation(expression.getSourceFile()), depth);
+            const outcome = conditionOutcome(
+                expression,
+                createSourceEvaluation(expression.getSourceFile()).knownValue,
+                depth
+            );
             assert.deepStrictEqual(
                 outcome,
                 {

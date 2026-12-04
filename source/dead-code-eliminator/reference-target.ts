@@ -123,6 +123,12 @@ function isBindingDeclaration(
         TypeScriptMorphNode.isNamespaceImport(node);
 }
 
+export function referenceIsModuleBinding(reference: TypeScriptMorphNodeType): boolean {
+    const parent = reference.getParent();
+    return TypeScriptMorphNode.isImportSpecifier(parent) || TypeScriptMorphNode.isExportSpecifier(parent) ||
+        TypeScriptMorphNode.isImportClause(parent);
+}
+
 export function referenceDeclaresBinding(reference: TypeScriptMorphNodeType): boolean {
     const parent = reference.getParent();
     return isBindingDeclaration(parent) && parent.getNameNode()?.getStart() === reference.getStart();

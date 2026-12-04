@@ -17,7 +17,7 @@ import { takeWhile } from 'remeda';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import { bindingValueIsStable } from '../binding-stability.ts';
-import { declarationOf } from './evaluation-context.ts';
+import { declarationOf } from './global-reference.ts';
 
 export function localFunction(node: TypeScriptMorphNode | undefined): LocalFunction | undefined {
     if (

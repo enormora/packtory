@@ -1,8 +1,8 @@
 import { Node as TypeScriptMorphNode, type Expression, type SourceFile } from 'ts-morph';
 import { match } from 'ts-pattern';
 import { constant, hasProp } from 'remeda';
-import { constantStatement } from '../evaluation/constant-binding.ts';
-import { declarationOf } from '../evaluation/evaluation-context.ts';
+import { constantStatement } from '../evaluation/lexical-binding.ts';
+import { declarationOf } from '../evaluation/global-reference.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import type { BindingDescriptor } from '../reachability/binding-extractor.ts';
 import { collectBindingDependencies } from './binding-dependencies.ts';

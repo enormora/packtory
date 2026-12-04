@@ -1,7 +1,8 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { createEvaluationBudget, declarationOf } from './evaluation-context.ts';
+import { createEvaluationBudget } from './evaluation-context.ts';
+import { declarationOf } from './global-reference.ts';
 
 suite('evaluation context', function () {
     test('allows the configured number of steps and remains exhausted afterwards', function () {

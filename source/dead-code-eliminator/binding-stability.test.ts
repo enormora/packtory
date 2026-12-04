@@ -3,11 +3,8 @@ import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
-import {
-    bindingHasOnlyUses,
-    bindingShapeIsStable,
-    expressionBindingShapeIsStable
-} from './binding-stability.ts';
+import { bindingHasOnlyUses } from './binding-stability.ts';
+import { bindingShapeIsStable, expressionBindingShapeIsStable } from './binding-shape-stability.ts';
 
 suite('binding stability', function () {
     suite('declaration proofs', function () {

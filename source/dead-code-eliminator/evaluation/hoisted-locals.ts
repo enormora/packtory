@@ -1,6 +1,7 @@
 import { Node as TypeScriptMorphNode, VariableDeclarationKind, type VariableDeclaration } from 'ts-morph';
 import type { LocalFunction } from './call-target.ts';
-import { declarationOf, type EvaluationContext, writableBinding } from './evaluation-context.ts';
+import { type EvaluationContext, writableBinding } from './evaluation-context.ts';
+import { declarationOf } from './global-reference.ts';
 import { evaluated } from './primitive-value.ts';
 
 function hoistedDeclarations(target: LocalFunction): readonly VariableDeclaration[] {

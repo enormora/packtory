@@ -4,7 +4,7 @@ import { SyntaxKind } from 'ts-morph';
 import { createExportModuleFixture } from '../test-libraries/export-module-fixture.ts';
 import { expressionWithSchemaPackage } from './pure-expression-test-support.ts';
 import { resolveRuntimeModule } from './runtime-module-resolution.ts';
-import { createRuntimeCallablePurityProof } from './runtime-call-purity.ts';
+import { createRuntimeCallablePurityProof } from './liveness/external-purity-summary.ts';
 
 const cases: readonly (readonly [string, string, boolean])[] = [
     [

@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { Project, SourceFile } from 'ts-morph';
-import type { ImportedExpressionOrigin } from '../imported-expression-origin.ts';
+import type { ImportedExpressionOrigin } from '../imported-expression-path.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import {

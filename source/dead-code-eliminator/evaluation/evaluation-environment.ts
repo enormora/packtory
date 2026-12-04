@@ -2,8 +2,9 @@ import { constant } from 'remeda';
 import type { Expression, Project, SourceFile } from 'ts-morph';
 import type { PureImportTrust } from '../../configuration/dead-code-elimination-settings.ts';
 import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
-import type { GlobalPath } from './global-path.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
+
+export type GlobalPath = readonly (string | undefined)[];
 
 export type IntrinsicIntegrity = {
     readonly isIntact: (path: GlobalPath) => boolean;

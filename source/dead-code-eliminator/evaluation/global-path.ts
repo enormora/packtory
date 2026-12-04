@@ -1,5 +1,3 @@
-import { constant } from 'remeda';
-import { match } from 'ts-pattern';
 import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
@@ -10,11 +8,10 @@ import {
     type PropertyAccessExpression
 } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { constantInitializer } from './constant-binding.ts';
+import { constantInitializer } from './lexical-binding.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
+import type { GlobalPath } from './evaluation-environment.ts';
 import { bindingDeclarationsOf, resolvesToGlobal } from './global-reference.ts';
-
-export type GlobalPath = readonly (string | undefined)[];
 
 export type PropertyKeyEvaluator = (expression: Expression) => string | undefined;
 
@@ -44,16 +41,15 @@ function propertyKeyAt(expression: Expression, depth: number, resolution: PathRe
     return wellKnownSymbolKey(resolution.resolvePath(expression, depth)) ?? resolution.evaluateKey(expression);
 }
 
-function aliasInitializer(identifier: Identifier): Expression | undefined {
-    const [ declaration ] = bindingDeclarationsOf(identifier);
-    return TypeScriptMorphNode.isVariableDeclaration(declaration) ? constantInitializer(declaration) : undefined;
-}
-
 function identifierPath(expression: Identifier, depth: number, resolution: PathResolution): GlobalPath | undefined {
-    if (resolvesToGlobal(expression)) {
+    const declarations = bindingDeclarationsOf(expression);
+    if (resolvesToGlobal(expression, declarations)) {
         return memberPath([], expression.getText());
     }
-    const initializer = aliasInitializer(expression);
+    const [ declaration ] = declarations;
+    const initializer = TypeScriptMorphNode.isVariableDeclaration(declaration)
+        ? constantInitializer(declaration)
+        : undefined;
     return initializer === undefined ? undefined : resolution.resolvePath(initializer, depth);
 }
 
@@ -87,20 +83,18 @@ function sequenceResultPath(
 }
 
 function resolvePath(expression: Expression, depth: number, resolution: PathResolution): GlobalPath | undefined {
-    return match(expression)
-        .when(TypeScriptMorphNode.isIdentifier, function (identifier) {
-            return identifierPath(identifier, depth, resolution);
-        })
-        .when(TypeScriptMorphNode.isPropertyAccessExpression, function (access) {
-            return propertyAccessPath(access, depth, resolution);
-        })
-        .when(TypeScriptMorphNode.isElementAccessExpression, function (access) {
-            return elementAccessPath(access, depth, resolution);
-        })
-        .when(TypeScriptMorphNode.isBinaryExpression, function (binary) {
-            return sequenceResultPath(binary, depth, resolution);
-        })
-        .otherwise(constant(undefined));
+    if (TypeScriptMorphNode.isIdentifier(expression)) {
+        return identifierPath(expression, depth, resolution);
+    }
+    if (TypeScriptMorphNode.isPropertyAccessExpression(expression)) {
+        return propertyAccessPath(expression, depth, resolution);
+    }
+    if (TypeScriptMorphNode.isElementAccessExpression(expression)) {
+        return elementAccessPath(expression, depth, resolution);
+    }
+    return TypeScriptMorphNode.isBinaryExpression(expression)
+        ? sequenceResultPath(expression, depth, resolution)
+        : undefined;
 }
 
 function createPathResolution(evaluateKey: PropertyKeyEvaluator): PathResolution {

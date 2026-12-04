@@ -6,9 +6,9 @@ import {
     arePureCallArguments,
     originIsTrustedPureImport,
     resolveImportedExpressionPath,
-    resolveImportedExpressionPropertyPath,
-    type ImportedExpressionOrigin
+    resolveImportedExpressionPropertyPath
 } from './imported-expression-origin.ts';
+import type { ImportedExpressionOrigin } from './imported-expression-path.ts';
 
 suite('imported-expression-origin', function () {
     suite('import path resolution', function () {

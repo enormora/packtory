@@ -10,12 +10,8 @@ import type { ModuleExportModel } from '../exports/module-export-model.ts';
 import { createRuntimeSourceEvaluation, createSourceEvaluations } from './constant-evaluation.ts';
 import { createModuleBindingEvaluator, type ModuleBindingEvaluator } from './module-binding-evaluation.ts';
 import { createModuleInitialization, createModuleCompletionOrder } from './module-initialization.ts';
-import { exportedModuleValue, type ModuleValue } from './module-export-value.ts';
+import { exportedModuleValue, type ModuleConstants, type ModuleValue } from './module-export-value.ts';
 
-type ModuleConstants = {
-    readonly initialized: boolean;
-    readonly exports: ReadonlyMap<string, ModuleValue>;
-};
 export type ModuleConstantSnapshot = {
     readonly modules: ReadonlyMap<SourceFile, ModuleConstants>;
     readonly resolveModule: RuntimeModuleResolver;

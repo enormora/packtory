@@ -3,7 +3,8 @@ import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { constantDominatesRead, constantValueFor, createConstantBindingValues } from './constant-binding.ts';
+import { constantValueFor, createConstantBindingValues } from './constant-binding.ts';
+import { constantDominatesRead } from './lexical-binding.ts';
 import { evaluated } from './primitive-value.ts';
 
 suite('constant-binding', function () {

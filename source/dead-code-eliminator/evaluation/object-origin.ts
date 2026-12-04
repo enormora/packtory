@@ -7,8 +7,8 @@ import {
 } from 'ts-morph';
 import { bindingHasOnlyUses } from '../binding-stability.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { constantDominatesRead, constantStatement } from './constant-binding.ts';
-import { declarationOf } from './evaluation-context.ts';
+import { constantDominatesRead, constantStatement } from './lexical-binding.ts';
+import { declarationOf } from './global-reference.ts';
 
 export type ObjectOrigin = {
     readonly object: ObjectLiteralExpression;

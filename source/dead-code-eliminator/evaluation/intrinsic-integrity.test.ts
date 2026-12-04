@@ -4,8 +4,7 @@ import { createProject } from '../../test-libraries/typescript-project.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
-import { intrinsicIntegrityOf, type IntrinsicIntegrity } from './evaluation-environment.ts';
-import type { GlobalPath } from './global-path.ts';
+import { intrinsicIntegrityOf, type GlobalPath, type IntrinsicIntegrity } from './evaluation-environment.ts';
 
 const symbolConstructor: GlobalPath = [ 'Symbol' ];
 const arrayIterator: GlobalPath = [ 'Array', 'prototype', '@@iterator' ];

@@ -4,21 +4,20 @@ import {
     type Expression,
     type PropertyAccessExpression
 } from 'ts-morph';
-import { expressionBindingShapeIsStable } from '../binding-stability.ts';
+import { expressionBindingShapeIsStable } from '../binding-shape-stability.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import {
-    callResultOrigin,
     originIsTrustedPureImport,
     resolveImportedExpressionPath,
-    resolveImportedExpressionPropertyPath,
-    type ImportedExpressionOrigin
+    resolveImportedExpressionPropertyPath
 } from '../imported-expression-origin.ts';
+import { callResultOrigin, type ImportedExpressionOrigin } from '../imported-expression-path.ts';
 import {
+    createRuntimeCallablePurityProof,
     exportHasPureObjectReturnForOrigin,
     exportPurityForOrigin,
     type ExportPurity
 } from '../liveness/external-purity-summary.ts';
-import { createRuntimeCallablePurityProof } from '../runtime-call-purity.ts';
 import { importedResult, opaqueResult, originOf, type AbstractValue } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluationEnvironmentOf, type EvaluationEnvironment } from './evaluation-environment.ts';

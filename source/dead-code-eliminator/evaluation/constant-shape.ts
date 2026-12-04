@@ -9,7 +9,7 @@ import { expressionWithWrappers, unwrapExpression } from '../expression-unwrappi
 import { bindingReferenceTargets, referenceAliasName, referenceDeclaresBinding } from '../reference-target.ts';
 import { expressionIsWriteTarget } from '../transform/expression-write.ts';
 import { opaqueResult, type AbstractValue } from './abstract-value.ts';
-import { constantDominatesRead } from './constant-binding.ts';
+import { constantDominatesRead } from './lexical-binding.ts';
 import { globalPathOf } from './global-path.ts';
 import { importedCallIsPure } from './imported-value.ts';
 import { bindingDeclarationsOf } from './global-reference.ts';

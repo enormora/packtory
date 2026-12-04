@@ -1,16 +1,11 @@
 import { Node as TypeScriptMorphNode, type Expression } from 'ts-morph';
 import { hasProp } from 'remeda';
 import { collectBindingDependencies } from './exports/binding-dependencies.ts';
-import { constantStatement } from './evaluation/constant-binding.ts';
+import { constantStatement } from './evaluation/lexical-binding.ts';
 import { unwrapExpression } from './expression-unwrapping.ts';
-import { declarationOf } from './evaluation/evaluation-context.ts';
-import {
-    callResultPath,
-    resolveImportedExpressionPropertyPath,
-    type ImportedExpressionOrigin
-} from './imported-expression-origin.ts';
-import { exportPurityForOrigin } from './liveness/external-purity-summary.ts';
-import type { RuntimeModuleResolver } from './runtime-module-resolution.ts';
+import { declarationOf } from './evaluation/global-reference.ts';
+import { resolveImportedExpressionPropertyPath } from './imported-expression-origin.ts';
+import { callResultPath, type ImportedExpressionOrigin } from './imported-expression-path.ts';
 
 type TargetOriginStep = {
     readonly expression: Expression;
@@ -26,7 +21,6 @@ function aliasInitializer(expression: Expression): Expression | undefined {
         ? undefined
         : declaration.getInitializer();
 }
-
 function inheritedTargetStep(expression: Expression): TargetOriginStep | undefined {
     const initializer = aliasInitializer(expression);
     if (initializer !== undefined) {
@@ -40,7 +34,7 @@ function inheritedTargetStep(expression: Expression): TargetOriginStep | undefin
         : undefined;
 }
 
-function callTargetOrigin(expression: Expression): ImportedExpressionOrigin | undefined {
+export function resolveRuntimeCallOrigin(expression: Expression): ImportedExpressionOrigin | undefined {
     const suffix = Array.of<ImportedExpressionOrigin['path']>();
     const leaves = collectBindingDependencies<Expression | ImportedExpressionOrigin>(unwrapExpression(expression), {
         get(node) {
@@ -64,14 +58,4 @@ function callTargetOrigin(expression: Expression): ImportedExpressionOrigin | un
     return origin === undefined
         ? undefined
         : { from: origin.from, path: [ ...origin.path, ...suffix.toReversed().flat() ] };
-}
-
-export function createRuntimeCallablePurityProof(
-    resolveModule: RuntimeModuleResolver
-): (expression: Expression) => boolean {
-    return function (expression) {
-        const origin = callTargetOrigin(expression);
-        return origin !== undefined &&
-            exportPurityForOrigin(origin, expression.getSourceFile(), resolveModule) === 'pure-callable';
-    };
 }

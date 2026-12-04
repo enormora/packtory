@@ -2,27 +2,23 @@ import {
     Node as TypeScriptMorphNode,
     type ElementAccessExpression,
     type PropertyAccessExpression,
-    type Expression,
-    type SourceFile
+    type Expression
 } from 'ts-morph';
 import { callObservesReceiver } from '../receiver-call.ts';
-import { constantStatement } from '../evaluation/constant-binding.ts';
-import type { PrimitiveEvaluator } from '../evaluation/constant-evaluation.ts';
-import { declarationOf } from '../evaluation/evaluation-context.ts';
-import type { EvaluatedValue } from '../evaluation/primitive-value.ts';
+import { constantStatement } from '../evaluation/lexical-binding.ts';
+import { declarationOf } from '../evaluation/global-reference.ts';
+import type { EvaluatedValue, PrimitiveEvaluator } from '../evaluation/primitive-value.ts';
 import { expressionWithWrappers } from '../expression-unwrapping.ts';
 import {
     allNamespaceProperties,
     namespaceMemberDemand,
     mergeNamespaceDemand,
     noNamespaceProperties,
-    type NamespaceDemand
+    type NamespaceDemand,
+    type NamespaceDemandQueries
 } from './namespace-demand.ts';
 
-export type NamespaceExpressionContext = {
-    readonly binding: (declaration: TypeScriptMorphNode) => NamespaceDemand;
-    readonly expression: (expression: TypeScriptMorphNode) => NamespaceDemand;
-    readonly exported: (source: SourceFile, name: string) => NamespaceDemand;
+export type NamespaceExpressionContext = NamespaceDemandQueries & {
     readonly primitive: PrimitiveEvaluator;
     readonly receiverDemand: (receiver: Expression, name: string) => NamespaceDemand;
 };

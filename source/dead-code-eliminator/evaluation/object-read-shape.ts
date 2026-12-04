@@ -12,8 +12,7 @@ import {
 import { isDefined } from 'remeda';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { returnCreationIsPure, staticPropertyName } from '../liveness/builder-return.ts';
-import type { PrimitiveEvaluator } from './constant-evaluation.ts';
-import type { PrimitiveValue } from './primitive-value.ts';
+import type { PrimitiveEvaluator, PrimitiveValue } from './primitive-value.ts';
 
 type KnownPropertyValue = { readonly type: 'value'; readonly value: PrimitiveValue; };
 type UnknownPropertyValue = { readonly type: 'unknown'; };

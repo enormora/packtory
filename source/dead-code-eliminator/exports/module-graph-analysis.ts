@@ -4,7 +4,8 @@ import { observeReachableBindings } from '../reachability/binding-observation.ts
 import { readModuleExportModel, type ModuleExportModel } from './module-export-model.ts';
 import { createModuleExportIndex, type ModuleExportIndex } from './module-export-index.ts';
 import type { ExportTargetResolver } from './module-export-resolver.ts';
-import { createNamespaceDemandAnalysis, type NamespaceDemandAnalysis } from './namespace-demand-analysis.ts';
+import { createNamespaceDemandAnalysis } from './namespace-demand-analysis.ts';
+import type { NamespaceDemandAnalysis } from './namespace-demand.ts';
 import { createNamespaceReceiverDemand } from './namespace-receiver-demand.ts';
 
 export type ExportGraphInput = {

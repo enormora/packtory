@@ -14,9 +14,9 @@ import { isAssignmentOperator } from '../assignment-operator.ts';
 import { createSyntaxAnalysis, type SyntaxAnalysisResults } from '../../source-transformation/syntax-analysis.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { globalPathOf, globalPropertyKeyOf, type GlobalPath } from './global-path.ts';
+import { globalPathOf, globalPropertyKeyOf } from './global-path.ts';
 import { createRuntimeSourceEvaluation, type SourceEvaluation } from './constant-evaluation.ts';
-import type { IntrinsicIntegrity } from './evaluation-environment.ts';
+import type { GlobalPath, IntrinsicIntegrity } from './evaluation-environment.ts';
 
 type CallArguments = readonly TypeScriptMorphNodeType[];
 type WrittenPaths = Iterable<GlobalPath>;

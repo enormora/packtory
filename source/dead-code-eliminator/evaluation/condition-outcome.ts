@@ -1,9 +1,8 @@
 import { Node as TypeScriptMorphNode, SyntaxKind, type BinaryExpression, type Expression } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { shortCircuitOperators } from '../syntax-kind-sets.ts';
-import type { SourceEvaluation } from './constant-evaluation.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
-import { knownConditionOf } from './abstract-value.ts';
+import { knownConditionOf, type AbstractValue } from './abstract-value.ts';
 
 type ConditionFacts<TTruthy, TNullish> = {
     readonly truthy: TTruthy;
@@ -20,6 +19,7 @@ type Conditions = {
 };
 
 export type ConditionOutcome = Conditions[keyof Conditions];
+type ConditionValue = (expression: Expression) => AbstractValue | undefined;
 
 const outcomes: Conditions = {
     unknown: { truthy: undefined, nullish: undefined },
@@ -119,18 +119,18 @@ function syntaxOutcome(
 
 export function conditionOutcome(
     expression: Expression,
-    evaluation: SourceEvaluation,
+    knownValue: ConditionValue,
     depth: number
 ): ConditionOutcome {
     if (depth >= maximumEvaluationDepth) {
         return outcomes.unknown;
     }
-    const value = evaluation.knownValue(expression);
+    const value = knownValue(expression);
     const condition = value === undefined ? undefined : knownConditionOf(value);
     if (condition !== undefined) {
         return outcomes[condition];
     }
     return syntaxOutcome(unwrapExpression(expression), function (operand) {
-        return conditionOutcome(operand, evaluation, depth + 1);
+        return conditionOutcome(operand, knownValue, depth + 1);
     });
 }

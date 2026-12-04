@@ -1,6 +1,6 @@
 import { isTruthy } from 'remeda';
 import { SyntaxKind } from 'ts-morph';
-import type { ImportedExpressionOrigin } from '../imported-expression-origin.ts';
+import type { ImportedExpressionOrigin } from '../imported-expression-path.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
 
 export type AllocatedRecord = {

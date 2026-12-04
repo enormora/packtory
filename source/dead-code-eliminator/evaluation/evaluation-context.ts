@@ -12,6 +12,7 @@ import type {
     ReadonlyEvaluationReference,
     WritableEvaluationReference
 } from './abstract-value.ts';
+import { declarationOf } from './global-reference.ts';
 
 export const maximumEvaluationDepth = 32;
 
@@ -72,17 +73,6 @@ export type EvaluationContext = {
     readonly execute: (statement: Statement, context: EvaluationContext) => Completion | undefined;
     readonly call: (call: CallExpression, context: EvaluationContext) => AbstractValue | undefined;
 };
-
-export function declarationOf(node: TypeScriptMorphNodeType): TypeScriptMorphNodeType | undefined {
-    const parent = node.getParent();
-    const symbol = TypeScriptMorphNode.isShorthandPropertyAssignment(parent)
-        ? parent.getValueSymbol()
-        : node.getSymbol();
-    const declarations = (symbol?.getDeclarations() ?? []).filter(function isBindingDeclaration(declaration) {
-        return !TypeScriptMorphNode.isExpression(declaration);
-    });
-    return declarations.length === 1 ? declarations[0] : undefined;
-}
 
 export function bindingReference(expression: Expression, context: EvaluationContext): EvaluationReference | undefined {
     return TypeScriptMorphNode.isIdentifier(expression)
