@@ -67,7 +67,7 @@ jobs:
             - name: Install dependencies
               run: npm clean-install --ignore-scripts
             - name: Run mutation tests
-              run: npx just test-mutation
+              run: node .github/scripts/sample-mutation-workers.mjs npx just test-mutation
             - name: Save mutation report
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
