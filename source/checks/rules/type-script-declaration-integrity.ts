@@ -12,7 +12,7 @@ import { reachableDeclarationPaths } from './type-script-declaration-reachabilit
 import { declarationRootsFromManifest } from './type-script-declaration-roots.ts';
 
 export type DeclarationMode = 'all' | 'exports-graph';
-export type TypeScriptValidationScope = DeclarationMode | 'javascript';
+type TypeScriptValidationScope = DeclarationMode | 'javascript';
 
 export type DeclarationIntegritySummarizer = (
     packageName: string,

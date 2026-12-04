@@ -4,7 +4,7 @@ import { fake, type SinonSpy } from 'sinon';
 import { checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
 import {
     createDeclarationIntegritySummarizer,
-    type TypeScriptValidationScope
+    type DeclarationIntegritySummarizer
 } from './type-script-declaration-integrity.ts';
 import type { DeclarationDiagnostic, DeclarationProject } from './type-script-declaration-project.ts';
 
@@ -48,7 +48,7 @@ type SummarizeOptions = {
     readonly manifestContent: string;
     readonly files: Readonly<Record<string, string>>;
     readonly projects: readonly DeclarationProject[];
-    readonly declarationMode: TypeScriptValidationScope;
+    readonly declarationMode: Parameters<DeclarationIntegritySummarizer>[2];
 };
 
 function summarize(options: SummarizeOptions): readonly string[] {
