@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { oneLine } from 'common-tags';
 import {
+    Node as TypeScriptMorphNode,
     SyntaxKind,
     ts,
     type CallExpression,
@@ -34,22 +35,59 @@ function collectImportMetadataResolveLiteral(
     return literal;
 }
 
-function collectCallExpressions(source: Readonly<ts.SourceFile>): readonly Readonly<ts.CallExpression>[] {
+type ReferenceCandidates = {
+    readonly calls: readonly Readonly<ts.CallExpression>[];
+    readonly hasImportType: boolean;
+};
+
+function collectReferenceCandidates(source: Readonly<ts.SourceFile>): ReferenceCandidates {
     const calls: ts.CallExpression[] = [];
+    let hasImportType = false;
     function visit(node: Readonly<ts.Node>): void {
         if (ts.isCallExpression(node)) {
             calls.push(node);
         }
+        hasImportType = hasImportType || ts.isImportTypeNode(node);
         ts.forEachChild(node, visit);
     }
     ts.forEachChild(source, visit);
-    return calls;
+    return { calls, hasImportType };
+}
+
+function collectStaticReferences(sourceFile: Readonly<SourceFile>): readonly StringLiteral[] | undefined {
+    const statements = sourceFile.getStatements();
+    if (
+        statements.some(function (statement) {
+            return TypeScriptMorphNode.isImportEqualsDeclaration(statement) ||
+                TypeScriptMorphNode.isModuleDeclaration(statement);
+        })
+    ) {
+        return undefined;
+    }
+    return statements.flatMap(function (statement) {
+        if (
+            !TypeScriptMorphNode.isImportDeclaration(statement) &&
+            !TypeScriptMorphNode.isExportDeclaration(statement)
+        ) {
+            return [];
+        }
+        const specifier = statement.getFirstChildByKind(SyntaxKind.StringLiteral);
+        return specifier === undefined || specifier.getLiteralValue() === '' ? [] : [ specifier ];
+    });
+}
+
+function isDynamicModuleCall(call: Readonly<ts.CallExpression>): boolean {
+    const callee = call.expression;
+    return callee.kind === SyntaxKind.ImportKeyword || ts.isIdentifier(callee) && callee.text === 'require';
 }
 
 export function getModuleReferenceLiterals(sourceFile: Readonly<SourceFile>): readonly StringLiteral[] {
-    const imports = sourceFile.getImportStringLiterals();
     const source = sourceFile.compilerNode;
-    const calls = collectCallExpressions(source);
+    const { calls, hasImportType } = collectReferenceCandidates(source);
+    const directReferences = hasImportType || calls.some(isDynamicModuleCall) || source.text.includes('/**')
+        ? undefined
+        : collectStaticReferences(sourceFile);
+    const imports = directReferences ?? sourceFile.getImportStringLiterals();
     function resolveCallExpression(call: Readonly<ts.CallExpression>): CallExpression {
         const node = sourceFile.getDescendantAtStartWithWidth(call.getStart(source), call.getWidth(source));
         assert.ok(node !== undefined);

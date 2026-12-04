@@ -12,7 +12,6 @@ import {
     type ObjectLiteralElementLike,
     type ObjectLiteralExpression,
     type ParameterDeclaration,
-    type PropertyAccessExpression,
     type StringLiteral,
     type Symbol as TypeScriptMorphSymbol
 } from 'ts-morph';
@@ -69,13 +68,16 @@ function hasEnclosingFunctionParameter(identifier: Readonly<Identifier>): boolea
     });
 }
 
-function parameterForIdentifier(identifier: Readonly<Identifier>): ParameterDeclaration | undefined {
-    return hasEnclosingFunctionParameter(identifier)
+function parameterForIdentifier(identifier: Readonly<Identifier> | undefined): ParameterDeclaration | undefined {
+    return identifier !== undefined && hasEnclosingFunctionParameter(identifier)
         ? symbolDeclarations(identifier.getSymbol()).find(TypeScriptMorphNode.isParameterDeclaration)
         : undefined;
 }
 
-function functionParameterTarget(parameter: ParameterDeclaration): FunctionParameterTarget | undefined {
+function functionParameterTarget(parameter: ParameterDeclaration | undefined): FunctionParameterTarget | undefined {
+    if (parameter === undefined) {
+        return undefined;
+    }
     const parent = parameter.getParent();
     if (!TypeScriptMorphNode.isFunctionDeclaration(parent)) {
         return undefined;
@@ -87,74 +89,33 @@ function functionParameterTarget(parameter: ParameterDeclaration): FunctionParam
     };
 }
 
-function isStringLiteralArgument(argument: StringLiteralArgument | undefined): argument is StringLiteralArgument {
-    return argument !== undefined;
-}
-
 function stringLiteralArguments(callExpression: Readonly<CallExpression>): readonly StringLiteralArgument[] {
-    return callExpression
-        .getArguments()
-        .map(function (argument, argumentIndex): StringLiteralArgument | undefined {
-            const literal = argument.asKind(SyntaxKind.StringLiteral);
-            return literal === undefined ? undefined : { argumentIndex, literal };
-        })
-        .filter(isStringLiteralArgument);
-}
-
-function collectParameterInjectedImportCalls(
-    callee: Readonly<Identifier>,
-    literalArguments: readonly StringLiteralArgument[]
-): readonly InjectedImportCall[] {
-    const parameter = parameterForIdentifier(callee);
-    const target = parameter === undefined ? undefined : functionParameterTarget(parameter);
-    if (target === undefined) {
-        return [];
+    const literals: StringLiteralArgument[] = [];
+    for (const [ argumentIndex, literal ] of callExpression.getArguments().entries()) {
+        if (TypeScriptMorphNode.isStringLiteral(literal)) {
+            literals.push({ argumentIndex, literal });
+        }
     }
-
-    return literalArguments.map(function (literalArgument) {
-        return {
-            kind: 'parameter',
-            functionDeclaration: target.functionDeclaration,
-            parameterIndex: target.parameterIndex,
-            importArgumentIndex: literalArgument.argumentIndex,
-            literal: literalArgument.literal
-        };
-    });
-}
-
-function collectPropertyInjectedImportCalls(
-    callee: Readonly<PropertyAccessExpression>,
-    literalArguments: readonly StringLiteralArgument[]
-): readonly InjectedImportCall[] {
-    const containerIdentifier = callee.getExpression().asKind(SyntaxKind.Identifier);
-    const parameter = containerIdentifier === undefined
-        ? undefined
-        : parameterForIdentifier(containerIdentifier);
-    const target = parameter === undefined ? undefined : functionParameterTarget(parameter);
-    if (target === undefined) {
-        return [];
-    }
-
-    return literalArguments.map(function (literalArgument) {
-        return {
-            kind: 'property',
-            parameterIndex: target.parameterIndex,
-            functionDeclaration: target.functionDeclaration,
-            importArgumentIndex: literalArgument.argumentIndex,
-            literal: literalArgument.literal,
-            propertyName: callee.getName()
-        };
-    });
+    return literals;
 }
 
 function collectInjectedImportCalls(callExpression: Readonly<CallExpression>): readonly InjectedImportCall[] {
     const callee = callExpression.getExpression();
-    if (TypeScriptMorphNode.isIdentifier(callee)) {
-        return collectParameterInjectedImportCalls(callee, stringLiteralArguments(callExpression));
+    const property = TypeScriptMorphNode.isPropertyAccessExpression(callee) ? callee : undefined;
+    const identifier = TypeScriptMorphNode.isIdentifier(callee)
+        ? callee
+        : property?.getExpression().asKind(SyntaxKind.Identifier);
+    const target = functionParameterTarget(parameterForIdentifier(identifier));
+    if (target === undefined) {
+        return [];
     }
-    return TypeScriptMorphNode.isPropertyAccessExpression(callee)
-        ? collectPropertyInjectedImportCalls(callee, stringLiteralArguments(callExpression))
-        : [];
+
+    const access: ParameterInjectedImport | PropertyInjectedImport = property === undefined
+        ? { kind: 'parameter' }
+        : { kind: 'property', propertyName: property.getName() };
+    return stringLiteralArguments(callExpression).map(function ({ argumentIndex, literal }) {
+        return { ...target, ...access, importArgumentIndex: argumentIndex, literal };
+    });
 }
 
 function callTargetsFunctionDeclaration(
@@ -259,19 +220,6 @@ function functionReturnsImportedArgument(importingFunction: ImportingFunction, i
     });
 }
 
-function expressionImportsArgument(
-    expression: TypeScriptMorphNodeType | undefined,
-    importArgumentIndex: number
-): boolean {
-    if (expression === undefined) {
-        return false;
-    }
-
-    return importingFunctionsForValue(expression).some(function (importingFunction) {
-        return functionReturnsImportedArgument(importingFunction, importArgumentIndex);
-    });
-}
-
 function functionListImportsArgument(
     importingFunctions: readonly ImportingFunction[],
     importArgumentIndex: number
@@ -283,6 +231,14 @@ function functionListImportsArgument(
     }
 
     return false;
+}
+
+function expressionImportsArgument(
+    expression: TypeScriptMorphNodeType | undefined,
+    importArgumentIndex: number
+): boolean {
+    return expression !== undefined &&
+        functionListImportsArgument(importingFunctionsForValue(expression), importArgumentIndex);
 }
 
 function shorthandPropertyImportsArgument(
