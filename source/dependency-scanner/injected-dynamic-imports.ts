@@ -1,6 +1,7 @@
 import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
+    ts,
     type ArrowFunction,
     type CallExpression,
     type FunctionDeclaration,
@@ -40,6 +41,7 @@ type StringLiteralArgument = {
     readonly argumentIndex: number;
     readonly literal: StringLiteral;
 };
+type ResolveCallExpression = (call: Readonly<ts.CallExpression>) => CallExpression;
 
 function symbolDeclarations(symbol: TypeScriptMorphSymbol | undefined): readonly TypeScriptMorphNodeType[] {
     if (symbol === undefined) {
@@ -146,16 +148,12 @@ function collectPropertyInjectedImportCalls(
 }
 
 function collectInjectedImportCalls(callExpression: Readonly<CallExpression>): readonly InjectedImportCall[] {
-    const literalArguments = stringLiteralArguments(callExpression);
-    if (literalArguments.length === 0) {
-        return [];
-    }
     const callee = callExpression.getExpression();
     if (TypeScriptMorphNode.isIdentifier(callee)) {
-        return collectParameterInjectedImportCalls(callee, literalArguments);
+        return collectParameterInjectedImportCalls(callee, stringLiteralArguments(callExpression));
     }
     return TypeScriptMorphNode.isPropertyAccessExpression(callee)
-        ? collectPropertyInjectedImportCalls(callee, literalArguments)
+        ? collectPropertyInjectedImportCalls(callee, stringLiteralArguments(callExpression))
         : [];
 }
 
@@ -354,10 +352,17 @@ function projectHasImportingCallSite(input: Readonly<InjectedImportCall>): boole
     });
 }
 
-export function getInjectedDynamicImportLiterals(calls: readonly CallExpression[]): readonly StringLiteral[] {
+export function getInjectedDynamicImportLiterals(
+    calls: readonly Readonly<ts.CallExpression>[],
+    resolveCallExpression: ResolveCallExpression
+): readonly StringLiteral[] {
     const literals: StringLiteral[] = [];
-    for (const callExpression of calls) {
-        for (const importCall of collectInjectedImportCalls(callExpression)) {
+    const candidates = calls.filter(function (call) {
+        return call.arguments.some(ts.isStringLiteral);
+    });
+    for (const call of candidates) {
+        const importCalls = collectInjectedImportCalls(resolveCallExpression(call));
+        for (const importCall of importCalls) {
             if (projectHasImportingCallSite(importCall)) {
                 literals.push(importCall.literal);
             }
