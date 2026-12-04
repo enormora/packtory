@@ -47,7 +47,7 @@ suite('primitive values', function () {
                 [ undefined, -1 ]
             ] as const
         ) {
-            test(`preserves integer coercion for the complement of ${String(value)}`, function () {
+            test(`preserves integer coercion for the complement of ${String(value)} (${typeof value})`, function () {
                 assert.deepStrictEqual(evaluatePrimitiveUnary(SyntaxKind.TildeToken, value), { value: expected });
             });
         }
@@ -154,27 +154,45 @@ suite('primitive values', function () {
 
     suite('primitive operation boundaries', function () {
         for (
-            const [ operator, left, right, expected ] of [
-                [ SyntaxKind.PlusToken, 'a', 1, { value: 'a1' } ],
-                [ SyntaxKind.PlusToken, 1, 'a', { value: '1a' } ],
-                [ SyntaxKind.PlusToken, 'value=', true, { value: 'value=true' } ],
-                [ SyntaxKind.PlusToken, 'value=', null, { value: 'value=null' } ],
-                [ SyntaxKind.PlusToken, undefined, ' value', { value: 'undefined value' } ],
-                [ SyntaxKind.PlusToken, 'x', -0, { value: 'x0' } ],
-                [ SyntaxKind.PlusToken, 'x', Number.NaN, { value: 'xNaN' } ],
-                [ SyntaxKind.PlusToken, 21n, 'x', { value: '21x' } ],
-                [ SyntaxKind.PlusToken, 'x', 21n, { value: 'x21' } ],
-                [ SyntaxKind.PlusToken, 'x', 2n ** 4096n, undefined ],
-                [ SyntaxKind.PlusToken, 2n ** 4096n, 'x', undefined ],
-                [ SyntaxKind.PlusToken, 'x', Symbol('key'), undefined ],
-                [ SyntaxKind.MinusToken, 'a', 'b', { value: Number.NaN } ],
-                [ SyntaxKind.QuestionToken, 1, 2, undefined ],
-                [ SyntaxKind.PlusToken, 'a'.repeat(4095), 'b', { value: `${'a'.repeat(4095)}b` } ],
-                [ SyntaxKind.PlusToken, 'a'.repeat(4096), 'b', undefined ]
+            const [ name, operator, left, right, expected ] of [
+                [ 'appends a number to a string', SyntaxKind.PlusToken, 'a', 1, { value: 'a1' } ],
+                [ 'prepends a number to a string', SyntaxKind.PlusToken, 1, 'a', { value: '1a' } ],
+                [ 'appends a boolean to a string', SyntaxKind.PlusToken, 'value=', true, { value: 'value=true' } ],
+                [ 'appends null to a string', SyntaxKind.PlusToken, 'value=', null, { value: 'value=null' } ],
+                [
+                    'prepends undefined to a string',
+                    SyntaxKind.PlusToken,
+                    undefined,
+                    ' value',
+                    { value: 'undefined value' }
+                ],
+                [ 'appends negative zero as zero', SyntaxKind.PlusToken, 'x', -0, { value: 'x0' } ],
+                [ 'appends NaN to a string', SyntaxKind.PlusToken, 'x', Number.NaN, { value: 'xNaN' } ],
+                [ 'prepends a bigint to a string', SyntaxKind.PlusToken, 21n, 'x', { value: '21x' } ],
+                [ 'appends a bigint to a string', SyntaxKind.PlusToken, 'x', 21n, { value: 'x21' } ],
+                [ 'rejects appending an oversized bigint', SyntaxKind.PlusToken, 'x', 2n ** 4096n, undefined ],
+                [ 'rejects prepending an oversized bigint', SyntaxKind.PlusToken, 2n ** 4096n, 'x', undefined ],
+                [ 'rejects appending a symbol', SyntaxKind.PlusToken, 'x', Symbol('key'), undefined ],
+                [ 'produces NaN when subtracting nonnumeric strings', SyntaxKind.MinusToken, 'a', 'b', {
+                    value: Number.NaN
+                } ],
+                [ 'rejects an unsupported binary operator', SyntaxKind.QuestionToken, 1, 2, undefined ],
+                [
+                    'accepts concatenation up to the string length limit',
+                    SyntaxKind.PlusToken,
+                    'a'.repeat(4095),
+                    'b',
+                    { value: `${'a'.repeat(4095)}b` }
+                ],
+                [
+                    'rejects concatenation above the string length limit',
+                    SyntaxKind.PlusToken,
+                    'a'.repeat(4096),
+                    'b',
+                    undefined
+                ]
             ] as const
         ) {
-            const name = `bounds ${SyntaxKind[operator]} for ${typeof left}/${typeof right}` +
-                ` of length ${String(left).length}`;
             test(name, function () {
                 assert.deepStrictEqual(evaluatePrimitiveBinary(operator, left, right), expected);
             });
