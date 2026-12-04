@@ -139,16 +139,18 @@ suite('dead code elimination export resolution', function () {
         ]);
     });
 
-    test('detects default function and class exports independently', function () {
+    test('distinguishes default declarations from CommonJS export assignments', function () {
         assert.deepStrictEqual([
             hasExport('export default function defaultFunction() {}\n', 'default'),
             hasExport('export default function defaultFunction() {}\n', ''),
             hasExport('export default class DefaultClass {}\n', 'default'),
-            hasExport('export default class DefaultClass {}\n', '')
+            hasExport('export default class DefaultClass {}\n', ''),
+            hasExport('const value = 1;\nexport = value;\n', 'default', 'declaration')
         ], [
             true,
             false,
             true,
+            false,
             false
         ]);
     });
