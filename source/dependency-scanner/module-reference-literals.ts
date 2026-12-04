@@ -1,8 +1,8 @@
 import { oneLine } from 'common-tags';
 import {
     SyntaxKind,
+    ts,
     type CallExpression,
-    type PropertyAccessExpression,
     type SourceFile,
     type StringLiteral
 } from 'ts-morph';
@@ -15,46 +15,39 @@ function invalidImportMetadataResolveUsage(sourceFile: Readonly<SourceFile>): Er
     );
 }
 
-function isImportMetadataResolveCallee(callee: Readonly<PropertyAccessExpression>): boolean {
-    const metadataProperty = callee.getExpression().asKind(SyntaxKind.MetaProperty);
-    return metadataProperty?.getKeywordToken() === SyntaxKind.ImportKeyword &&
-        callee.getNameNode().getText() === 'resolve';
+function isImportMetadataResolveCall(call: Readonly<CallExpression>): boolean {
+    const callee = call.compilerNode.expression;
+    return ts.isPropertyAccessExpression(callee) && ts.isMetaProperty(callee.expression) &&
+        callee.expression.keywordToken === SyntaxKind.ImportKeyword && callee.name.getText() === 'resolve';
 }
 
 function collectImportMetadataResolveLiteral(
     callExpression: Readonly<CallExpression>,
     sourceFile: Readonly<SourceFile>
-): StringLiteral | undefined {
-    const callee = callExpression.getExpression().asKind(SyntaxKind.PropertyAccessExpression);
-    if (callee === undefined || !isImportMetadataResolveCallee(callee)) {
-        return undefined;
-    }
+): StringLiteral {
     const [ first, second ] = callExpression.getArguments();
-    if (first === undefined || second !== undefined) {
-        throw invalidImportMetadataResolveUsage(sourceFile);
-    }
-    const literal = first.asKind(SyntaxKind.StringLiteral);
-    if (literal === undefined) {
+    const literal = first?.asKind(SyntaxKind.StringLiteral);
+    if (literal === undefined || second !== undefined) {
         throw invalidImportMetadataResolveUsage(sourceFile);
     }
     return literal;
 }
 
-function getImportMetadataResolveLiterals(sourceFile: Readonly<SourceFile>): readonly StringLiteral[] {
-    const literals: StringLiteral[] = [];
-    for (const callExpression of sourceFile.getDescendantsOfKind(SyntaxKind.CallExpression)) {
-        const literal = collectImportMetadataResolveLiteral(callExpression, sourceFile);
-        if (literal !== undefined) {
-            literals.push(literal);
-        }
-    }
-    return literals;
+function getImportMetadataResolveLiterals(
+    sourceFile: Readonly<SourceFile>,
+    calls: readonly CallExpression[]
+): readonly StringLiteral[] {
+    return calls.filter(isImportMetadataResolveCall).map(function (call) {
+        return collectImportMetadataResolveLiteral(call, sourceFile);
+    });
 }
 
 export function getModuleReferenceLiterals(sourceFile: Readonly<SourceFile>): readonly StringLiteral[] {
+    const imports = sourceFile.getImportStringLiterals();
+    const calls = sourceFile.getDescendantsOfKind(SyntaxKind.CallExpression);
     return [
-        ...sourceFile.getImportStringLiterals(),
-        ...getImportMetadataResolveLiterals(sourceFile),
-        ...getInjectedDynamicImportLiterals(sourceFile)
+        ...imports,
+        ...getImportMetadataResolveLiterals(sourceFile, calls),
+        ...getInjectedDynamicImportLiterals(calls)
     ];
 }
