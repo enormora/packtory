@@ -12,7 +12,6 @@ import type { CompilerInputValidator } from '../../dependency-scanner/compiler-i
 import { createFileSystemAdapters } from '../../dependency-scanner/typescript-file-host.ts';
 import {
     createDeclarationProjectFactory,
-    createJavaScriptProjectFactory,
     type DeclarationProjectDependencies
 } from './type-script-declaration-project.ts';
 import {
@@ -41,16 +40,15 @@ function createValidationContext(
     checkJs: boolean
 ): ValidationContext {
     const observation = observeCompilerInputs(dependencies.fileSystemHost);
-    const createProjects = checkJs ? createJavaScriptProjectFactory : createDeclarationProjectFactory;
     return {
         fingerprint,
         observation,
         summarize: createDeclarationIntegritySummarizer({
-            createDeclarationProjects: createProjects({
+            createDeclarationProjects: createDeclarationProjectFactory({
                 ...dependencies,
                 fileSystemHost: createFileSystemAdapters({ fileSystemHost: observation.fileSystemHost })
                     .fileSystemHostWithoutFilter
-            })
+            }, checkJs)
         })
     };
 }

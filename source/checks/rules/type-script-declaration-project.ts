@@ -85,7 +85,6 @@ type DeclarationCompilerMode = {
     readonly label: string;
     readonly module: ModuleKind;
     readonly moduleResolution: ModuleResolutionKind;
-    readonly checkJs: boolean;
 };
 
 type SharedDeclarationProject = {
@@ -93,23 +92,6 @@ type SharedDeclarationProject = {
     readonly modeLabel: string;
     readonly diagnosticsOf: (filePath: string) => readonly DeclarationDiagnostic[];
 };
-
-function declarationCompilerModes(): readonly DeclarationCompilerMode[] {
-    return [
-        {
-            label: 'node16-esm',
-            module: ModuleKind.Node16,
-            moduleResolution: ModuleResolutionKind.Node16,
-            checkJs: false
-        },
-        {
-            label: 'bundler',
-            module: ModuleKind.ESNext,
-            moduleResolution: ModuleResolutionKind.Bundler,
-            checkJs: false
-        }
-    ];
-}
 
 function isPackageExportKey(key: string): boolean {
     return key === '.' || key.startsWith('./');
@@ -289,11 +271,17 @@ function generatedPackageFiles(packageName: string, packageFiles: readonly Packa
         });
 }
 
-function createProjectFactory(
+export function createDeclarationProjectFactory(
     dependencies: DeclarationProjectDependencies,
-    compilerModes: readonly DeclarationCompilerMode[]
+    checkJs: boolean
 ): DeclarationProjectsFactory {
     const { createProject, fileSystemHost, packageResolutionBaseFolder } = dependencies;
+    const compilerModes: readonly DeclarationCompilerMode[] = checkJs
+        ? [ { label: 'JavaScript', module: ModuleKind.NodeNext, moduleResolution: ModuleResolutionKind.NodeNext } ]
+        : [
+            { label: 'node16-esm', module: ModuleKind.Node16, moduleResolution: ModuleResolutionKind.Node16 },
+            { label: 'bundler', module: ModuleKind.ESNext, moduleResolution: ModuleResolutionKind.Bundler }
+        ];
 
     function addPackageFiles(
         project: DeclarationCompiler,
@@ -329,8 +317,9 @@ function createProjectFactory(
                 noEmit: true,
                 resolveJsonModule: true,
                 skipLibCheck: false,
-                strict: !compilerMode.checkJs,
-                ...compilerMode.checkJs ? { allowJs: true, checkJs: true } : {},
+                strict: !checkJs,
+                allowJs: checkJs,
+                checkJs,
                 target: ScriptTarget.ESNext
             }
         });
@@ -396,21 +385,4 @@ function createProjectFactory(
             );
         });
     };
-}
-
-export function createDeclarationProjectFactory(
-    dependencies: DeclarationProjectDependencies
-): DeclarationProjectsFactory {
-    return createProjectFactory(dependencies, declarationCompilerModes());
-}
-
-export function createJavaScriptProjectFactory(
-    dependencies: DeclarationProjectDependencies
-): DeclarationProjectsFactory {
-    return createProjectFactory(dependencies, [ {
-        label: 'JavaScript',
-        module: ModuleKind.NodeNext,
-        moduleResolution: ModuleResolutionKind.NodeNext,
-        checkJs: true
-    } ]);
 }

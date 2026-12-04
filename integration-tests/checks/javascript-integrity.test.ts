@@ -4,7 +4,7 @@ import { RealFileSystemHost } from '@ts-morph/common';
 import { Project } from 'ts-morph';
 import { createDeclarationIntegritySummarizer } from '../../source/checks/rules/type-script-declaration-integrity.ts';
 import {
-    createJavaScriptProjectFactory,
+    createDeclarationProjectFactory,
     type DeclarationProjectDependencies
 } from '../../source/checks/rules/type-script-declaration-project.ts';
 import { createFileSystemAdapters } from '../../source/dependency-scanner/typescript-file-host.ts';
@@ -30,7 +30,7 @@ suite('JavaScript integrity against the real TypeScript compiler', function () {
         });
         const packages = new Map([ [ name, packed ] ]);
         const summarizeJavaScript = createDeclarationIntegritySummarizer({
-            createDeclarationProjects: createJavaScriptProjectFactory(projectDependencies)
+            createDeclarationProjects: createDeclarationProjectFactory(projectDependencies, true)
         });
 
         assert.deepStrictEqual(summarizeJavaScript(name, packed, 'javascript', packages), [
