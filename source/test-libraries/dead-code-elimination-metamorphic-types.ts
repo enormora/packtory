@@ -11,6 +11,7 @@ export const deadCodeEliminationMetamorphicTransformKinds = [
     'intermediate-reexport',
     'local-binding-rename',
     'pure-side-effect-import',
+    'standalone-comments',
     'top-level-unused-reorder',
     'unused-modules',
     'unused-runtime-surface'
