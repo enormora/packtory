@@ -12,7 +12,6 @@ import {
     type ObjectLiteralExpression,
     type ParameterDeclaration,
     type PropertyAccessExpression,
-    type SourceFile,
     type StringLiteral,
     type Symbol as TypeScriptMorphSymbol
 } from 'ts-morph';
@@ -355,9 +354,9 @@ function projectHasImportingCallSite(input: Readonly<InjectedImportCall>): boole
     });
 }
 
-export function getInjectedDynamicImportLiterals(sourceFile: Readonly<SourceFile>): readonly StringLiteral[] {
+export function getInjectedDynamicImportLiterals(calls: readonly CallExpression[]): readonly StringLiteral[] {
     const literals: StringLiteral[] = [];
-    for (const callExpression of sourceFile.getDescendantsOfKind(SyntaxKind.CallExpression)) {
+    for (const callExpression of calls) {
         for (const importCall of collectInjectedImportCalls(callExpression)) {
             if (projectHasImportingCallSite(importCall)) {
                 literals.push(importCall.literal);

@@ -1,7 +1,12 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { SyntaxKind, type SourceFile, type StringLiteral } from 'ts-morph';
 import { createObservedProject, createProject } from '../test-libraries/typescript-project.ts';
 import { getInjectedDynamicImportLiterals } from './injected-dynamic-imports.ts';
+
+function injectedImportsFrom(source: SourceFile): readonly StringLiteral[] {
+    return getInjectedDynamicImportLiterals(source.getDescendantsOfKind(SyntaxKind.CallExpression));
+}
 
 suite('injected import analysis work', function () {
     test('finds each literal passed through the same injected loader', function () {
@@ -15,7 +20,7 @@ suite('injected import analysis work', function () {
                 .join('\n')
         );
         assert.deepStrictEqual(
-            getInjectedDynamicImportLiterals(source).map(function (literal) {
+            injectedImportsFrom(source).map(function (literal) {
                 return literal.getLiteralText();
             }),
             [ './first.js', './second.js' ]
@@ -32,16 +37,16 @@ suite('injected import analysis work', function () {
             '/project/main.js',
             'import {invoke} from "./loader.js";invoke(value=>value);'
         );
-        assert.deepStrictEqual(getInjectedDynamicImportLiterals(source), []);
+        assert.deepStrictEqual(injectedImportsFrom(source), []);
         caller.replaceWithText('import {invoke} from "./loader.js";invoke(path=>import(path));');
         assert.deepStrictEqual(
-            getInjectedDynamicImportLiterals(source).map(function (literal) {
+            injectedImportsFrom(source).map(function (literal) {
                 return literal.getLiteralText();
             }),
             [ './module.js' ]
         );
         caller.replaceWithText('import {invoke} from "./loader.js";invoke(value=>value);');
-        assert.deepStrictEqual(getInjectedDynamicImportLiterals(source), []);
+        assert.deepStrictEqual(injectedImportsFrom(source), []);
     });
 
     test('finds injected imports in anonymous default functions', function () {
@@ -52,7 +57,7 @@ suite('injected import analysis work', function () {
         );
         project.createSourceFile('/project/main.js', 'import invoke from "./loader.js";invoke(path=>import(path));');
         assert.deepStrictEqual(
-            getInjectedDynamicImportLiterals(source).map(function (literal) {
+            injectedImportsFrom(source).map(function (literal) {
                 return literal.getLiteralText();
             }),
             [ './module.js' ]
@@ -70,7 +75,7 @@ suite('injected import analysis work', function () {
         );
 
         assert.deepStrictEqual(
-            getInjectedDynamicImportLiterals(source).map(function (literal) {
+            injectedImportsFrom(source).map(function (literal) {
                 return literal.getLiteralText();
             }),
             [ './module.js' ]
@@ -87,7 +92,7 @@ suite('injected import analysis work', function () {
                 .join('\n')
         );
 
-        assert.deepStrictEqual(getInjectedDynamicImportLiterals(source), []);
+        assert.deepStrictEqual(injectedImportsFrom(source), []);
     });
 
     for (
@@ -108,7 +113,7 @@ suite('injected import analysis work', function () {
             ]);
             const source = project.createSourceFile('/project/index.js', content);
 
-            assert.deepStrictEqual(getInjectedDynamicImportLiterals(source), []);
+            assert.deepStrictEqual(injectedImportsFrom(source), []);
             assertUnread(dependencyPath);
         });
     }
