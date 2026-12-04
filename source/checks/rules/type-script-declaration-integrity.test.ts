@@ -4,7 +4,7 @@ import { fake, type SinonSpy } from 'sinon';
 import { checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
 import {
     createDeclarationIntegritySummarizer,
-    type DeclarationMode
+    type TypeScriptValidationScope
 } from './type-script-declaration-integrity.ts';
 import type { DeclarationDiagnostic, DeclarationProject } from './type-script-declaration-project.ts';
 
@@ -48,7 +48,7 @@ type SummarizeOptions = {
     readonly manifestContent: string;
     readonly files: Readonly<Record<string, string>>;
     readonly projects: readonly DeclarationProject[];
-    readonly declarationMode: DeclarationMode;
+    readonly declarationMode: TypeScriptValidationScope;
 };
 
 function summarize(options: SummarizeOptions): readonly string[] {
@@ -179,6 +179,29 @@ suite('type-script-declaration-integrity', function () {
         });
 
         assert.deepStrictEqual(issues, []);
+    });
+
+    test('reports JavaScript diagnostics only for files shipped by this package', function () {
+        const issues = summarize({
+            manifestContent: '{"types":"./index.d.ts"}',
+            files: { ...brokenIndexFiles, 'run.cjs': 'require("./index.js");', 'private.mjs': 'export {};' },
+            projects: [
+                projectWith('JavaScript', [
+                    diagnostic('run.cjs'),
+                    diagnostic('private.mjs'),
+                    diagnostic('index.d.ts'),
+                    diagnostic('../dependency/index.js')
+                ])
+            ],
+            declarationMode: 'javascript'
+        });
+
+        assert.deepStrictEqual(issues, [
+            'Package "package" failed TypeScript integrity in JavaScript: run.cjs:1 TS2305: ' +
+            "Module '\"./internal.js\"' has no exported member 'Missing'.",
+            'Package "package" failed TypeScript integrity in JavaScript: private.mjs:1 TS2305: ' +
+            "Module '\"./internal.js\"' has no exported member 'Missing'."
+        ]);
     });
 
     test('checks every packaged declaration in the "all" mode', function () {

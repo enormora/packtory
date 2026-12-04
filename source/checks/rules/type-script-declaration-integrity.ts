@@ -1,21 +1,23 @@
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
 import { isDeclarationPath } from './type-script-declaration-paths.ts';
-import type {
-    DeclarationDiagnostic,
-    DeclarationProject,
-    DeclarationProjectsFactory,
-    PackageFile,
-    ResolutionPackageFiles
+import {
+    isJavaScriptPath,
+    type DeclarationDiagnostic,
+    type DeclarationProject,
+    type DeclarationProjectsFactory,
+    type PackageFile,
+    type ResolutionPackageFiles
 } from './type-script-declaration-project.ts';
 import { reachableDeclarationPaths } from './type-script-declaration-reachability.ts';
 import { declarationRootsFromManifest } from './type-script-declaration-roots.ts';
 
 export type DeclarationMode = 'all' | 'exports-graph';
+export type TypeScriptValidationScope = DeclarationMode | 'javascript';
 
 export type DeclarationIntegritySummarizer = (
     packageName: string,
     publishedPackage: Readonly<PublishedPackageWithManifest>,
-    declarationMode: DeclarationMode,
+    declarationMode: TypeScriptValidationScope,
     resolutionPackages: ReadonlyMap<string, PublishedPackageWithManifest>
 ) => readonly string[];
 
@@ -27,7 +29,7 @@ type CheckedDeclarationPathInput = {
     readonly project: DeclarationProject;
     readonly declarationPaths: ReadonlySet<string>;
     readonly rootPaths: ReadonlySet<string>;
-    readonly declarationMode: DeclarationMode;
+    readonly declarationMode: TypeScriptValidationScope;
 };
 
 function collectPackageFiles(publishedPackage: Readonly<PublishedPackageWithManifest>): readonly PackageFile[] {
@@ -45,13 +47,16 @@ function collectPackageFiles(publishedPackage: Readonly<PublishedPackageWithMani
     ];
 }
 
-function collectDeclarationPaths(packageFiles: readonly PackageFile[]): ReadonlySet<string> {
+function collectCheckedPaths(
+    packageFiles: readonly PackageFile[],
+    declarationMode: TypeScriptValidationScope
+): ReadonlySet<string> {
     return new Set(
         packageFiles
             .map(function (packageFile) {
                 return packageFile.filePath;
             })
-            .filter(isDeclarationPath)
+            .filter(declarationMode === 'javascript' ? isJavaScriptPath : isDeclarationPath)
     );
 }
 
@@ -73,7 +78,10 @@ function collectResolutionPackageFiles(
 function checkedDeclarationPaths(input: CheckedDeclarationPathInput): ReadonlySet<string> {
     const { project, declarationPaths, rootPaths, declarationMode } = input;
     const { publicEntrypointPaths } = project;
-    if (declarationMode === 'all') {
+    if (declarationMode === 'javascript') {
+        return declarationPaths;
+    }
+    if (declarationMode !== 'exports-graph') {
         return new Set([ ...declarationPaths, ...publicEntrypointPaths ]);
     }
 
@@ -118,7 +126,7 @@ export function createDeclarationIntegritySummarizer(
             collectResolutionPackageFiles(resolutionPackages, packageFilesFor);
         resolutionFiles.set(resolutionPackages, resolutionPackageFiles);
         const packageFiles = packageFilesFor(publishedPackage);
-        const declarationPaths = collectDeclarationPaths(packageFiles);
+        const declarationPaths = collectCheckedPaths(packageFiles, declarationMode);
         const rootPaths = declarationRootsFromManifest(publishedPackage.manifestFile.content);
 
         return createDeclarationProjects(packageName, packageFiles, resolutionPackageFiles).flatMap(function (project) {
