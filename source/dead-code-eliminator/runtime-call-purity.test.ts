@@ -64,7 +64,7 @@ suite('runtime callable purity proofs', function () {
     });
 
     for (const [ content, dependency, expected ] of cases) {
-        test(`resolves the runtime target in ${content}`, function () {
+        test(`${expected ? 'proves' : 'rejects'} runtime call purity in ${content}`, function () {
             const expression = expressionWithSchemaPackage(content, dependency).asKindOrThrow(
                 SyntaxKind.CallExpression
             );

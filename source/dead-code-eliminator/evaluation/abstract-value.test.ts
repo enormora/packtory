@@ -37,18 +37,18 @@ suite('abstract values', function () {
 
     suite('short-circuit selection', function () {
         for (
-            const [ operator, value, expected ] of [
-                [ SyntaxKind.QuestionQuestionToken, evaluated(undefined), 'right' ],
-                [ SyntaxKind.QuestionQuestionToken, evaluated(null), 'right' ],
-                [ SyntaxKind.QuestionQuestionToken, evaluated(0), 'left' ],
-                [ SyntaxKind.QuestionQuestionToken, opaqueResult('value'), 'either' ],
-                [ SyntaxKind.QuestionQuestionToken, opaqueResult('array'), 'left' ],
-                [ SyntaxKind.AmpersandAmpersandToken, opaqueResult('primitive'), 'either' ],
-                [ SyntaxKind.BarBarToken, opaqueResult('array'), 'left' ],
-                [ SyntaxKind.QuestionToken, evaluated(0), undefined ]
+            const [ operator, leftDescription, value, expected ] of [
+                [ SyntaxKind.QuestionQuestionToken, 'undefined', evaluated(undefined), 'right' ],
+                [ SyntaxKind.QuestionQuestionToken, 'null', evaluated(null), 'right' ],
+                [ SyntaxKind.QuestionQuestionToken, 'zero', evaluated(0), 'left' ],
+                [ SyntaxKind.QuestionQuestionToken, 'an unknown value', opaqueResult('value'), 'either' ],
+                [ SyntaxKind.QuestionQuestionToken, 'an opaque array', opaqueResult('array'), 'left' ],
+                [ SyntaxKind.AmpersandAmpersandToken, 'an opaque primitive', opaqueResult('primitive'), 'either' ],
+                [ SyntaxKind.BarBarToken, 'an opaque array', opaqueResult('array'), 'left' ],
+                [ SyntaxKind.QuestionToken, 'zero', evaluated(0), undefined ]
             ] as const
         ) {
-            test(`selects the ${String(expected)} operand for ${SyntaxKind[operator]}`, function () {
+            test(`selects ${String(expected)} for ${SyntaxKind[operator]} with ${leftDescription}`, function () {
                 assert.strictEqual(shortCircuitSelection(operator, value), expected);
             });
         }
