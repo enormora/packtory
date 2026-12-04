@@ -25,9 +25,14 @@ function assertTagsFetchedBeforeReference(commandCalls: readonly CommandCall[]):
 
 type CanaryCommand = { readonly buildCommand: string; } | { readonly publishCommand: string; };
 
-function manifestContent(canaryCommand: CanaryCommand, verificationCommands: readonly string[]): string {
+function manifestContent(
+    canaryCommand: CanaryCommand,
+    verificationCommands: readonly string[],
+    candidatePackageCommand: string | null
+): string {
     return JSON.stringify([
         {
+            candidatePackageCommand,
             failureMode: 'non-blocking',
             installCommand: 'npm clean-install --ignore-scripts',
             name: 'sample',
@@ -54,7 +59,7 @@ function createRunnerDependencies(
     const commandCalls: CommandCall[] = [];
     const removedFolders: string[] = [];
     const fileManager = createFakeFileManager({
-        simulatedReadFileResponses: [ { value: manifestContent(canaryCommand, verificationCommands) } ]
+        simulatedReadFileResponses: [ { value: manifestContent(canaryCommand, verificationCommands, null) } ]
     });
     const [ canaryBuildCommand ] = Object.values<string>(canaryCommand);
     return {
@@ -117,41 +122,56 @@ suite('canary-runner', function () {
         );
     });
 
-    test('fails a packed candidate smoke test even when the baseline cannot pack', async function () {
-        const dependencies = createRunnerDependencies({ buildCommand: 'compile' }, new Set(), []);
-        const candidateFolder = '/workspace/packtory-canary-sample-candidate-clone';
-        const smokeCommand = 'verify packed candidate';
-
-        await assert.rejects(runSelectedCanary('canaries.json', 'sample', {
-            ...dependencies,
-            fileManager: {
-                ...dependencies.fileManager,
-                async readFile() {
-                    return manifestContent({ buildCommand: 'compile' }, [])
-                        .replace('"name":"sample"', '"name":"sample","candidatePackageCommand":"verify packed candidate"');
-                }
-            },
-            async runCommand(command, cwd) {
-                const result = await dependencies.runCommand(command, cwd);
-                if (command.startsWith('packtory pack --all ') && cloneMode(cwd) === 'baseline') {
-                    throw new Error('baseline cannot pack');
-                }
-                if (command === smokeCommand) {
-                    throw new Error('candidate is broken');
-                }
-                return result;
-            }
-        }), /candidate is broken/u);
-
-        const smokeIndex = commandIndex(dependencies.commandCalls, candidateFolder + '/packtory-canary-packages', smokeCommand);
-        const packIndex = dependencies.commandCalls.findIndex(function ({ command, cwd }) {
-            return cwd === candidateFolder && command.startsWith('packtory pack --all ');
-        });
-        assert.ok(packIndex >= 0);
-        assert.ok(smokeIndex > packIndex);
-    });
-
     suite('verification commands', function () {
+        for (const smokeFails of [ false, true ]) {
+            test(`checks the packed candidate when the baseline fails (smoke failure: ${String(smokeFails)})`, async function () {
+                const dependencies = createRunnerDependencies({ buildCommand: 'compile' }, new Set(), []);
+                const candidateFolder = '/workspace/packtory-canary-sample-candidate-clone';
+                const smokeCommand = 'verify packed candidate';
+                const run = runSelectedCanary('canaries.json', 'sample', {
+                    ...dependencies,
+                    fileManager: {
+                        ...dependencies.fileManager,
+                        async readFile() {
+                            return manifestContent({ buildCommand: 'compile' }, [], smokeCommand);
+                        }
+                    },
+                    async runCommand(command, cwd) {
+                        const result = await dependencies.runCommand(command, cwd);
+                        if (command.startsWith('packtory pack --all ') && cloneMode(cwd) === 'baseline') {
+                            throw new Error('baseline cannot pack');
+                        }
+                        if (command === smokeCommand && smokeFails) {
+                            throw new Error('candidate is broken');
+                        }
+                        return result;
+                    }
+                });
+
+                if (smokeFails) {
+                    await assert.rejects(run, /candidate is broken/u);
+                } else {
+                    assert.deepStrictEqual(
+                        (await run).issues.map(function ({ kind }) {
+                            return kind;
+                        }),
+                        [ 'baseline-rot', 'warning' ]
+                    );
+                }
+
+                const smokeIndex = commandIndex(
+                    dependencies.commandCalls,
+                    `${candidateFolder}/packtory-canary-packages`,
+                    smokeCommand
+                );
+                const packIndex = dependencies.commandCalls.findIndex(function ({ command, cwd }) {
+                    return cwd === candidateFolder && command.startsWith('packtory pack --all ');
+                });
+                assert.ok(packIndex !== -1);
+                assert.ok(smokeIndex > packIndex);
+            });
+        }
+
         test('packs a verified variant while the other variant is still verifying', async function () {
             const dependencies = createRunnerDependencies({ buildCommand: 'compile' }, new Set(), [
                 'verify-first',

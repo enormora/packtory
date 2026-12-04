@@ -45,7 +45,7 @@ function checkDeclarations(
     );
 }
 
-suite('declaration integrity against the real TypeScript compiler', function () {
+suite('JavaScript integrity against the real TypeScript compiler', function () {
     test('checks JavaScript bodies and private JavaScript files independently of declarations', function () {
         const name = 'broken-runtime';
         const packed = publishedPackage(name, manifest(name, { types: './index.d.ts' }), {
@@ -66,7 +66,9 @@ suite('declaration integrity against the real TypeScript compiler', function () 
             "Cannot find name 'missingValue'."
         ]);
     });
+});
 
+suite('declaration integrity against the real TypeScript compiler', function () {
     test('reports a missing export of a checked declaration for both compiler modes', function () {
         const issues = checkDeclarations(
             'missing-export',
