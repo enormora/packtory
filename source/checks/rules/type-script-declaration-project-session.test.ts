@@ -35,7 +35,7 @@ function validationFixture(): ValidationFixture {
         },
         fileSystemHost: new InMemoryFileSystemHost(),
         packageResolutionBaseFolder: '/repo'
-    });
+    }, false);
     return {
         createProjects,
         summarize: createDeclarationIntegritySummarizer({ createDeclarationProjects: createProjects }),
