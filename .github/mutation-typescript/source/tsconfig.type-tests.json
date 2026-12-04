@@ -1,0 +1,29 @@
+{
+    "extends": [
+        "../../../source/tsconfig.type-tests.json",
+        "../tsconfig.compiler-options.json"
+    ],
+    "references": [
+        {
+            "path": "./tsconfig.foundation.json"
+        },
+        {
+            "path": "./tsconfig.github-clients.json"
+        },
+        {
+            "path": "./tsconfig.source-evaluation.json"
+        },
+        {
+            "path": "./tsconfig.bundle-analysis.json"
+        },
+        {
+            "path": "./tsconfig.compiler-pipeline.json"
+        },
+        {
+            "path": "./tsconfig.application.json"
+        },
+        {
+            "path": "./tsconfig.unit-tests.json"
+        }
+    ]
+}

@@ -1,0 +1,14 @@
+{
+    "extends": [
+        "../../../source/tsconfig.bundle-analysis.json",
+        "../tsconfig.compiler-options.json"
+    ],
+    "references": [
+        {
+            "path": "./tsconfig.foundation.json"
+        },
+        {
+            "path": "./tsconfig.source-evaluation.json"
+        }
+    ]
+}
