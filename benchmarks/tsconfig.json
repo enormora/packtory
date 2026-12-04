@@ -7,6 +7,7 @@
     },
     "references": [
         { "path": "../source/tsconfig.foundation.json" },
+        { "path": "../source/tsconfig.github-clients.json" },
         { "path": "../source/tsconfig.source-evaluation.json" },
         { "path": "../source/tsconfig.bundle-analysis.json" },
         { "path": "../source/tsconfig.compiler-pipeline.json" },
