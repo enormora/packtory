@@ -123,11 +123,12 @@ suite('canary-runner', function () {
     });
 
     suite('verification commands', function () {
+        const candidateFolder = '/workspace/packtory-canary-sample-candidate-clone';
+        const smokeCommand = 'verify packed candidate';
         for (const smokeFails of [ false, true ]) {
-            test(`checks the packed candidate when the baseline fails (smoke failure: ${String(smokeFails)})`, async function () {
+            const outcome = smokeFails ? 'fails' : 'passes';
+            test(`candidate smoke test ${outcome} with a broken baseline`, async function () {
                 const dependencies = createRunnerDependencies({ buildCommand: 'compile' }, new Set(), []);
-                const candidateFolder = '/workspace/packtory-canary-sample-candidate-clone';
-                const smokeCommand = 'verify packed candidate';
                 const run = runSelectedCanary('canaries.json', 'sample', {
                     ...dependencies,
                     fileManager: {
@@ -151,8 +152,9 @@ suite('canary-runner', function () {
                 if (smokeFails) {
                     await assert.rejects(run, /candidate is broken/u);
                 } else {
+                    const result = await run;
                     assert.deepStrictEqual(
-                        (await run).issues.map(function ({ kind }) {
+                        result.issues.map(function ({ kind }) {
                             return kind;
                         }),
                         [ 'baseline-rot', 'warning' ]
@@ -167,7 +169,7 @@ suite('canary-runner', function () {
                 const packIndex = dependencies.commandCalls.findIndex(function ({ command, cwd }) {
                     return cwd === candidateFolder && command.startsWith('packtory pack --all ');
                 });
-                assert.ok(packIndex !== -1);
+                assert.notStrictEqual(packIndex, -1);
                 assert.ok(smokeIndex > packIndex);
             });
         }
