@@ -173,9 +173,12 @@ suite('declaration-removal', function () {
 
         processStatements(source, removalPlan(new Set([ 'keep' ])));
 
-        assert.deepStrictEqual(source.getStatementsWithComments().map(function (statement) {
-            return statement.getText();
-        }), [ '/* module header */', 'function keep() {}', '// between dead declarations' ]);
+        assert.deepStrictEqual(
+            source.getStatementsWithComments().map(function (statement) {
+                return statement.getText();
+            }),
+            [ '/* module header */', 'function keep() {}', '// between dead declarations' ]
+        );
     });
 
     test('processStatements drops only the non-surviving declarators inside a variable statement', function () {

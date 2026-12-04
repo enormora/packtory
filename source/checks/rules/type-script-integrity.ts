@@ -102,34 +102,39 @@ export function createTypeScriptIntegrityRule(
         ];
     }
 
-    async function run(input: RunInput): Promise<readonly string[]> {
-        const globalConfiguration = input.settings?.typeScriptIntegrity;
-        if (globalConfiguration?.enabled !== true) {
-            return [];
-        }
-
-        const publishedPackages = new Map(Array.from(input.packages, function ([ name, { publishedPackage } ]) {
+    async function validatePackages(
+        packages: RunInput['packages'],
+        configuration: GlobalConfiguration
+    ): Promise<readonly string[]> {
+        const publishedPackages = new Map(Array.from(packages, function ([ name, { publishedPackage } ]) {
             return [ name, publishedPackage ] as const;
         }));
         const issues: string[] = [];
-        for (const entry of input.packages.values()) {
-            if (globalConfiguration.checkJs === true) {
-                issues.push(...await summarizeDeclarationIntegrity(
-                    entry.bundle.name,
-                    entry.publishedPackage,
-                    'javascript',
-                    publishedPackages
-                ));
+        for (const entry of packages.values()) {
+            if (configuration.checkJs === true) {
+                issues.push(
+                    ...await summarizeDeclarationIntegrity(
+                        entry.bundle.name,
+                        entry.publishedPackage,
+                        'javascript',
+                        publishedPackages
+                    )
+                );
             }
             issues.push(
                 ...await runForPackage(
                     entry,
                     publishedPackages,
-                    globalConfiguration.declarations ?? defaultDeclarationMode
+                    configuration.declarations ?? defaultDeclarationMode
                 )
             );
         }
         return issues;
+    }
+
+    async function run(input: RunInput): Promise<readonly string[]> {
+        const configuration = input.settings?.typeScriptIntegrity;
+        return configuration?.enabled === true ? validatePackages(input.packages, configuration) : [];
     }
 
     return {

@@ -330,7 +330,7 @@ function createProjectFactory(
                 resolveJsonModule: true,
                 skipLibCheck: false,
                 strict: !compilerMode.checkJs,
-                ...(compilerMode.checkJs ? { allowJs: true, checkJs: true } : {}),
+                ...compilerMode.checkJs ? { allowJs: true, checkJs: true } : {},
                 target: ScriptTarget.ESNext
             }
         });
