@@ -186,12 +186,18 @@ suite('type-script-declaration-integrity', function () {
             manifestContent: '{"types":"./index.d.ts"}',
             files: { ...brokenIndexFiles, 'run.cjs': 'require("./index.js");', 'private.mjs': 'export {};' },
             projects: [
-                projectWith('JavaScript', [
-                    diagnostic('run.cjs'),
-                    diagnostic('private.mjs'),
-                    diagnostic('index.d.ts'),
-                    diagnostic('../dependency/index.js')
-                ])
+                fakeProject({
+                    modeLabel: 'JavaScript',
+                    diagnostics: [
+                        diagnostic('run.cjs'),
+                        diagnostic('private.mjs'),
+                        diagnostic('index.d.ts'),
+                        diagnostic('../dependency/index.js'),
+                        diagnostic('.packtory-consumer-entrypoints.ts')
+                    ],
+                    specifiers: {},
+                    publicEntrypointPaths: [ '.packtory-consumer-entrypoints.ts' ]
+                })
             ],
             declarationMode: 'javascript'
         });
