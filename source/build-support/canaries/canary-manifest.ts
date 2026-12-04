@@ -4,6 +4,7 @@ import type { FileManager } from '../../file-manager/file-manager.ts';
 
 const commandSchema = z.string().check(z.minLength(1));
 const canaryFields = z.strictObject({
+    candidatePackageCommand: z._default(z.nullable(commandSchema), null),
     failureMode: z.literal('non-blocking'),
     installCommand: commandSchema,
     name: z.string().check(z.minLength(1)),

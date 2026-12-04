@@ -99,7 +99,7 @@ jobs:
     canaries:
         runs-on: ubuntu-latest
         name: Canary ${{ matrix.canary }}
-        continue-on-error: true
+        continue-on-error: ${{ matrix.canary != 'objectory' }}
         outputs:
             packtory: ${{ matrix.canary == 'packtory' && (steps.canary.outputs.pack_benchmark || steps.changes.outputs.benchmark_skip) || '' }}
             objectory: ${{ matrix.canary == 'objectory' && (steps.canary.outputs.pack_benchmark || steps.changes.outputs.benchmark_skip) || '' }}
