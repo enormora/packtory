@@ -3,10 +3,8 @@ import { suite, test } from 'mocha';
 import { InMemoryFileSystemHost, Project } from 'ts-morph';
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
 import { checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
-import {
-    createDeclarationIntegritySummarizer,
-    type DeclarationIntegritySummarizer
-} from './type-script-declaration-integrity.ts';
+import { createDeclarationIntegritySummarizer } from './type-script-declaration-integrity.ts';
+import type { DeclarationIntegritySummarizer } from './type-script-integrity.ts';
 import { createDeclarationProjectFactory, type DeclarationProjectsFactory } from './type-script-declaration-project.ts';
 
 type ValidationFixture = {

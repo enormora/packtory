@@ -1,8 +1,11 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { ResolutionKind } from '@arethetypeswrong/core';
-import type { PackageResolutionReport, ResolutionProblemReport } from './type-script-package-resolution.ts';
-import { summarizeResolutionReport } from './type-script-resolution-summary.ts';
+import {
+    summarizeResolutionReport,
+    type PackageResolutionReport,
+    type ResolutionProblemReport
+} from './type-script-resolution-summary.ts';
 
 const checkedResolutionKinds: readonly ResolutionKind[] = [ 'node16-esm', 'bundler' ];
 

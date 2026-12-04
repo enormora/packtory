@@ -1,6 +1,5 @@
 import {
     createNodeEngineCompatibilityRule,
-    nodeEngineCompatibilitySchemas,
     type NodeEngineCompatibilityDependencies,
     type NodeEngineCompatibilityRule
 } from './node-engine-compatibility.ts';
@@ -13,24 +12,10 @@ import { noUnusedBundleDependenciesRule } from './no-unused-bundle-dependencies.
 import { requiredFilesRule } from './required-files.ts';
 import {
     createTypeScriptIntegrityRule,
-    typeScriptIntegritySchemas,
     type TypeScriptIntegrityDependencies,
     type TypeScriptIntegrityRule
 } from './type-script-integrity.ts';
 import { uniqueTargetPathsRule } from './unique-target-paths.ts';
-
-export const checkRuleSchemas = {
-    typeScriptIntegrity: typeScriptIntegritySchemas,
-    noDuplicatedFiles: noDuplicatedFilesRule,
-    requiredFiles: requiredFilesRule,
-    maximumBundleSize: maximumBundleSizeRule,
-    noUnusedBundleDependencies: noUnusedBundleDependenciesRule,
-    noDevelopmentDependencyImports: noDevelopmentDependencyImportsRule,
-    uniqueTargetPaths: uniqueTargetPathsRule,
-    noSideEffects: noSideEffectsRule,
-    noUnexposedExecutables: noUnexposedExecutablesRule,
-    nodeEngineCompatibility: nodeEngineCompatibilitySchemas
-};
 
 export type CheckRuleDependencies = NodeEngineCompatibilityDependencies & TypeScriptIntegrityDependencies;
 

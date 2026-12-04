@@ -21,6 +21,7 @@
         "./checks/rules/no-unused-bundle-dependencies.ts",
         "./checks/rules/node-engine-compatibility.ts",
         "./checks/rules/registry.ts",
+        "./checks/rules/rule-schemas.ts",
         "./checks/rules/required-files.ts",
         "./checks/rules/type-script-declaration-integrity.ts",
         "./checks/rules/type-script-integrity.ts",

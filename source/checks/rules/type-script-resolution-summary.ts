@@ -1,5 +1,23 @@
 import type { ProblemKind, ResolutionKind } from '@arethetypeswrong/core';
-import type { PackageResolutionReport, ResolutionProblemReport } from './type-script-package-resolution.ts';
+
+export type ResolutionProblemReport = {
+    readonly kind: ProblemKind;
+    readonly shortDescription: string;
+    readonly affectedResolutionKinds: readonly ResolutionKind[];
+    readonly affectedEntrypoints: readonly string[];
+};
+
+type AnalyzedResolutionReport = {
+    readonly kind: 'analyzed';
+    readonly entrypoints: readonly string[];
+    readonly problems: readonly ResolutionProblemReport[];
+};
+
+type MissingDeclarationsReport = {
+    readonly kind: 'missing-declarations';
+};
+
+export type PackageResolutionReport = AnalyzedResolutionReport | MissingDeclarationsReport;
 
 type ProblemGroup = {
     readonly shortDescription: string;

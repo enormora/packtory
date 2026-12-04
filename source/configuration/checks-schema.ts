@@ -1,5 +1,5 @@
 import { z } from 'zod/mini';
-import { checkRuleSchemas } from '../checks/rules/registry.ts';
+import { checkRuleSchemas } from '../checks/rules/rule-schemas.ts';
 
 export const checksSchema = z.readonly(
     z.strictObject({

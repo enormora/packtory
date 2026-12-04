@@ -1,43 +1,36 @@
 import type { ResolutionKind } from '@arethetypeswrong/core';
-import { z } from 'zod/mini';
+import type { z } from 'zod/mini';
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
 import type { BoundExplicitSurface } from '../../package-surface/manifest-surface.ts';
 import type { PublishedCheckPackage, PublishedCheckRuleDefinition, PublishedRuleRunInput } from '../rule.ts';
-import type { DeclarationIntegritySummarizer, DeclarationMode } from './type-script-declaration-integrity.ts';
-import type { PackageResolutionAnalyzer } from './type-script-package-resolution.ts';
-import { summarizeResolutionReport } from './type-script-resolution-summary.ts';
+import { typeScriptIntegritySchemas, type DeclarationMode } from './rule-schemas.ts';
+import { summarizeResolutionReport, type PackageResolutionReport } from './type-script-resolution-summary.ts';
 
-const ruleName = 'typeScriptIntegrity';
+export type PackageResolutionAnalyzer = (
+    publishedPackage: Readonly<PublishedPackageWithManifest>,
+    resolutionKinds: readonly ResolutionKind[]
+) => Promise<PackageResolutionReport>;
+
+export type DeclarationResolutionPackages = ReadonlyMap<string, PublishedPackageWithManifest>;
+export type DeclarationIntegritySummarizer = (
+    packageName: string,
+    publishedPackage: Readonly<PublishedPackageWithManifest>,
+    declarationMode: DeclarationMode,
+    resolutionPackages: DeclarationResolutionPackages
+) => readonly string[];
+
 const checkedResolutionKinds: readonly ResolutionKind[] = [ 'node16-esm', 'bundler' ];
-const declarationModeValues: readonly [DeclarationMode, ...DeclarationMode[]] = [ 'all', 'exports-graph' ];
 const defaultDeclarationMode: DeclarationMode = 'all';
 
-const globalSchema = z.strictObject({
-    enabled: z.boolean(),
-    declarations: z.optional(z.enum(declarationModeValues))
-});
-
-const perPackageSchema = z.strictObject({});
-
-type GlobalConfiguration = Readonly<z.infer<typeof globalSchema>>;
-type PerPackageConfiguration = Readonly<z.infer<typeof perPackageSchema>>;
-type RunInput = PublishedRuleRunInput<typeof ruleName, GlobalConfiguration>;
+type GlobalConfiguration = Readonly<z.infer<typeof typeScriptIntegritySchemas.globalSchema>>;
+type PerPackageConfiguration = Readonly<z.infer<typeof typeScriptIntegritySchemas.perPackageSchema>>;
+type RunInput = PublishedRuleRunInput<typeof typeScriptIntegritySchemas.name, GlobalConfiguration>;
 
 export type TypeScriptIntegrityRule = PublishedCheckRuleDefinition<
-    typeof ruleName,
+    typeof typeScriptIntegritySchemas.name,
     GlobalConfiguration,
     PerPackageConfiguration
 >;
-
-export const typeScriptIntegritySchemas: Pick<
-    TypeScriptIntegrityRule,
-    'globalSchema' | 'name' | 'perPackageSchema' | 'requiresPublishedPackages'
-> = {
-    name: ruleName,
-    globalSchema,
-    perPackageSchema,
-    requiresPublishedPackages: true
-};
 
 export type TypeScriptIntegrityDependencies = {
     readonly analyzePackageResolution: PackageResolutionAnalyzer;
