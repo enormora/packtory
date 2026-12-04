@@ -272,7 +272,13 @@ async function runPreparedCanaryClone(
 ): Promise<PacktoryRunResult> {
     const verificationFailure = await verifyCanaryClone(dependencies, canary, clone);
     const packagingFailure = await packCanaryClone(dependencies, clone, verificationFailure);
-    return await inspectCanaryClone(dependencies, clone, packagingFailure);
+    const candidateCommand = clone.mode === 'candidate' ? canary.candidatePackageCommand : null;
+    const smokeFailure = packagingFailure === undefined && candidateCommand !== null
+        ? await captureCanaryFailure(async function () {
+            await dependencies.runCommand(candidateCommand, path.dirname(clone.nodeModulesFolder));
+        })
+        : undefined;
+    return await inspectCanaryClone(dependencies, clone, packagingFailure ?? smokeFailure);
 }
 
 function compareRuns(
@@ -332,6 +338,9 @@ async function compareCanaryClones(
         runPreparedCanaryClone(dependencies, canary, baselineClone),
         runPreparedCanaryClone(dependencies, canary, candidateClone)
     ]);
+    if (candidate.failed && canary.candidatePackageCommand !== null) {
+        throw new Error(candidate.error);
+    }
     const failureContext = hasPublishCommand(canary)
         ? `while running "${canary.publishCommand}"`
         : 'during package verification';

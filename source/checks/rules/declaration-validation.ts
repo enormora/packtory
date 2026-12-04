@@ -34,7 +34,11 @@ export type DeclarationValidation = (
     ...parameters: Parameters<DeclarationIntegritySummarizer>
 ) => Promise<readonly string[]>;
 
-function createValidationContext(dependencies: ValidationDependencies, fingerprint: string): ValidationContext {
+function createValidationContext(
+    dependencies: ValidationDependencies,
+    fingerprint: string,
+    checkJs: boolean
+): ValidationContext {
     const observation = observeCompilerInputs(dependencies.fileSystemHost);
     return {
         fingerprint,
@@ -44,15 +48,21 @@ function createValidationContext(dependencies: ValidationDependencies, fingerpri
                 ...dependencies,
                 fileSystemHost: createFileSystemAdapters({ fileSystemHost: observation.fileSystemHost })
                     .fileSystemHostWithoutFilter
-            })
+            }, checkJs)
         })
     };
 }
 
 export function createDeclarationValidation(dependencies: ValidationDependencies): DeclarationValidation {
-    const contexts = new WeakMap<ResolutionPackages, ValidationContext>();
+    const declarationContexts = new WeakMap<ResolutionPackages, ValidationContext>();
+    const javaScriptContexts = new WeakMap<ResolutionPackages, ValidationContext>();
     const identities = createPackageAnalysisIdentity();
-    async function contextFor(packages: ResolutionPackages, fingerprint: string): Promise<ValidationContext> {
+    async function contextFor(
+        packages: ResolutionPackages,
+        fingerprint: string,
+        checkJs: boolean
+    ): Promise<ValidationContext> {
+        const contexts = checkJs ? javaScriptContexts : declarationContexts;
         const existing = contexts.get(packages);
         if (existing?.fingerprint === fingerprint) {
             const inputs = existing.observation.snapshot();
@@ -60,7 +70,7 @@ export function createDeclarationValidation(dependencies: ValidationDependencies
                 return existing;
             }
         }
-        const context = createValidationContext(dependencies, fingerprint);
+        const context = createValidationContext(dependencies, fingerprint, checkJs);
         contexts.set(packages, context);
         return context;
     }
@@ -89,7 +99,7 @@ export function createDeclarationValidation(dependencies: ValidationDependencies
         if (cached !== null && await dependencies.inputValidator.isCurrent(cached.inputs)) {
             return cached.issues;
         }
-        const context = await contextFor(resolutionPackages, fingerprint);
+        const context = await contextFor(resolutionPackages, fingerprint, declarationMode === 'javascript');
         const issues = context.summarize(packageName, publishedPackage, declarationMode, resolutionPackages);
         await recordValidation(key, context, issues);
         return issues;

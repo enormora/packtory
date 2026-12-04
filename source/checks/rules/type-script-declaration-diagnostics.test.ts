@@ -68,7 +68,7 @@ function projectWithDiagnostics(
         },
         fileSystemHost: new InMemoryFileSystemHost(),
         packageResolutionBaseFolder: '/workspace'
-    });
+    }, false);
     return createProjects('package', [], [])[0] ?? assert.fail('Expected a declaration project');
 }
 

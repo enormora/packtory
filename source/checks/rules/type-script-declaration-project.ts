@@ -92,21 +92,6 @@ type SharedDeclarationProject = {
     readonly diagnostics: () => readonly DeclarationDiagnostic[];
 };
 
-function declarationCompilerModes(): readonly DeclarationCompilerMode[] {
-    return [
-        {
-            label: 'node16-esm',
-            module: ModuleKind.Node16,
-            moduleResolution: ModuleResolutionKind.Node16
-        },
-        {
-            label: 'bundler',
-            module: ModuleKind.ESNext,
-            moduleResolution: ModuleResolutionKind.Bundler
-        }
-    ];
-}
-
 function isPackageExportKey(key: string): boolean {
     return key === '.' || key.startsWith('./');
 }
@@ -166,7 +151,7 @@ function publicEntrypointSource(packageName: string, packageFiles: readonly Pack
     return importSource(specifiers);
 }
 
-function isJavaScriptPath(filePath: string): boolean {
+export function isJavaScriptPath(filePath: string): boolean {
     return /\.(?:cjs|js|mjs)$/u.test(filePath);
 }
 
@@ -286,9 +271,16 @@ function generatedPackageFiles(packageName: string, packageFiles: readonly Packa
 }
 
 export function createDeclarationProjectFactory(
-    dependencies: DeclarationProjectDependencies
+    dependencies: DeclarationProjectDependencies,
+    checkJs: boolean
 ): DeclarationProjectsFactory {
     const { createProject, fileSystemHost, packageResolutionBaseFolder } = dependencies;
+    const compilerModes: readonly DeclarationCompilerMode[] = checkJs
+        ? [ { label: 'JavaScript', module: ModuleKind.NodeNext, moduleResolution: ModuleResolutionKind.NodeNext } ]
+        : [
+            { label: 'node16-esm', module: ModuleKind.Node16, moduleResolution: ModuleResolutionKind.Node16 },
+            { label: 'bundler', module: ModuleKind.ESNext, moduleResolution: ModuleResolutionKind.Bundler }
+        ];
 
     function addPackageFiles(
         project: DeclarationCompiler,
@@ -324,7 +316,9 @@ export function createDeclarationProjectFactory(
                 noEmit: true,
                 resolveJsonModule: true,
                 skipLibCheck: false,
-                strict: true,
+                strict: !checkJs,
+                allowJs: checkJs,
+                checkJs,
                 target: ScriptTarget.ESNext
             }
         });
@@ -367,7 +361,7 @@ export function createDeclarationProjectFactory(
             return candidate.packageName === packageName && candidate.packageFiles === packageFiles;
         });
         const projects = (shared ? sessions.get(resolutionPackages) : undefined) ??
-            declarationCompilerModes().map(function (compilerMode) {
+            compilerModes.map(function (compilerMode) {
                 const packages = uniqueBy(
                     [ { packageName, packageFiles }, ...resolutionPackages ],
                     function (candidate) {

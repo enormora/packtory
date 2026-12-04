@@ -79,7 +79,7 @@ function declarationProjectsFor(
         createProject: project.createProject,
         fileSystemHost: project.fileSystemHost,
         packageResolutionBaseFolder: '/workspace'
-    })('package', packageFiles, resolutionPackages);
+    }, false)('package', packageFiles, resolutionPackages);
 }
 
 function firstProject(projects: readonly DeclarationProject[]): DeclarationProject {
@@ -125,6 +125,28 @@ function assertConsumerSources(
 }
 
 suite('type-script-declaration-project', function () {
+    test('checks emitted JavaScript with Node resolution and non-strict inference', function () {
+        const fixture = createProjectFixture();
+        const projects = createDeclarationProjectFactory({
+            createProject: fixture.createProject,
+            fileSystemHost: fixture.fileSystemHost,
+            packageResolutionBaseFolder: '/workspace'
+        }, true)('package', [], []);
+
+        assert.strictEqual(firstProject(projects).modeLabel, 'JavaScript');
+        assert.deepStrictEqual(fixture.createProjectCalls.firstCall.args[0].compilerOptions, {
+            module: ModuleKind.NodeNext,
+            moduleResolution: ModuleResolutionKind.NodeNext,
+            noEmit: true,
+            resolveJsonModule: true,
+            skipLibCheck: false,
+            strict: false,
+            allowJs: true,
+            checkJs: true,
+            target: ScriptTarget.ESNext
+        });
+    });
+
     test('creates one project per checked compiler mode', function () {
         const TypeScriptMorphProject = createProjectFixture();
 
