@@ -181,7 +181,7 @@ suite('source-file-references', function () {
         test('returns array with the resolved source file using import equals syntax', function () {
             expectMainResolvesToFoo(
                 [
-                    { filePath: 'main.ts', content: 'import foo = require("./foo");' },
+                    { filePath: 'main.ts', content: 'import foo = require("./foo"); export { foo };' },
                     { filePath: 'foo.ts', content: 'export const foo = "";' }
                 ],
                 { module: ModuleKind.CommonJS }
