@@ -11,6 +11,7 @@
     },
     {
         "buildCommand": "npx just compile",
+        "candidatePackageCommand": "node --input-type=module -e 'import assert from \"node:assert/strict\"; import { createFactory } from \"@enormora/objectory\"; const child = createFactory(() => ({ value: 1 })); const parent = createFactory(() => ({ child })); assert.deepEqual(parent.build({ child: { value: 2 } }), { child: { value: 2 } });'",
         "failureMode": "non-blocking",
         "installCommand": "npm clean-install --ignore-scripts",
         "name": "objectory",

@@ -117,6 +117,40 @@ suite('canary-runner', function () {
         );
     });
 
+    test('fails a packed candidate smoke test even when the baseline cannot pack', async function () {
+        const dependencies = createRunnerDependencies({ buildCommand: 'compile' }, new Set(), []);
+        const candidateFolder = '/workspace/packtory-canary-sample-candidate-clone';
+        const smokeCommand = 'verify packed candidate';
+
+        await assert.rejects(runSelectedCanary('canaries.json', 'sample', {
+            ...dependencies,
+            fileManager: {
+                ...dependencies.fileManager,
+                async readFile() {
+                    return manifestContent({ buildCommand: 'compile' }, [])
+                        .replace('"name":"sample"', '"name":"sample","candidatePackageCommand":"verify packed candidate"');
+                }
+            },
+            async runCommand(command, cwd) {
+                const result = await dependencies.runCommand(command, cwd);
+                if (command.startsWith('packtory pack --all ') && cloneMode(cwd) === 'baseline') {
+                    throw new Error('baseline cannot pack');
+                }
+                if (command === smokeCommand) {
+                    throw new Error('candidate is broken');
+                }
+                return result;
+            }
+        }), /candidate is broken/u);
+
+        const smokeIndex = commandIndex(dependencies.commandCalls, candidateFolder + '/packtory-canary-packages', smokeCommand);
+        const packIndex = dependencies.commandCalls.findIndex(function ({ command, cwd }) {
+            return cwd === candidateFolder && command.startsWith('packtory pack --all ');
+        });
+        assert.ok(packIndex >= 0);
+        assert.ok(smokeIndex > packIndex);
+    });
+
     suite('verification commands', function () {
         test('packs a verified variant while the other variant is still verifying', async function () {
             const dependencies = createRunnerDependencies({ buildCommand: 'compile' }, new Set(), [
