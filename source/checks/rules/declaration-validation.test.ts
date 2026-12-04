@@ -119,6 +119,25 @@ suite('reusable declaration validation', function () {
         });
     });
 
+    test('checks runtime bodies in a separate compiler project and reuses their diagnostics', async function () {
+        await withValidation(async function (fixture) {
+            const published = checkPublishedPackage('example', manifest, {
+                'index.d.ts': 'export declare function build(): unknown;',
+                'index.js': 'exports.build = function (options) { return missingBinding(options); };'
+            });
+            const packages = new Map([ [ 'example', published ] ]);
+            const expected = [
+                'Package "example" failed TypeScript integrity in JavaScript: index.js:1 TS2304: ' +
+                "Cannot find name 'missingBinding'."
+            ];
+
+            assert.deepStrictEqual(await fixture.validate('example', published, 'all', packages), []);
+            assert.deepStrictEqual(await fixture.validate('example', published, 'javascript', packages), expected);
+            assert.deepStrictEqual(await fixture.create()('example', published, 'javascript', packages), expected);
+            assert.strictEqual(fixture.workspace.projectCount(), 3);
+        });
+    });
+
     test('preserves the distinction between all declarations and the exports graph', async function () {
         await withValidation(async function (fixture) {
             const published = checkPublishedPackage('example', manifest, {

@@ -12,6 +12,7 @@ import {
 import { assertDeepSubset } from '../../test-libraries/deep-subset-assertion.ts';
 import {
     createDeclarationProjectFactory,
+    createJavaScriptProjectFactory,
     type DeclarationProject,
     type DeclarationProjectDependencies,
     type PackageFile,
@@ -125,6 +126,28 @@ function assertConsumerSources(
 }
 
 suite('type-script-declaration-project', function () {
+    test('checks emitted JavaScript with Node resolution and non-strict inference', function () {
+        const fixture = createProjectFixture();
+        const projects = createJavaScriptProjectFactory({
+            createProject: fixture.createProject,
+            fileSystemHost: fixture.fileSystemHost,
+            packageResolutionBaseFolder: '/workspace'
+        })('package', [], []);
+
+        assert.strictEqual(firstProject(projects).modeLabel, 'JavaScript');
+        assert.deepStrictEqual(fixture.createProjectCalls.firstCall.args[0].compilerOptions, {
+            module: ModuleKind.NodeNext,
+            moduleResolution: ModuleResolutionKind.NodeNext,
+            noEmit: true,
+            resolveJsonModule: true,
+            skipLibCheck: false,
+            strict: false,
+            allowJs: true,
+            checkJs: true,
+            target: ScriptTarget.ESNext
+        });
+    });
+
     test('creates one project per checked compiler mode', function () {
         const TypeScriptMorphProject = createProjectFixture();
 

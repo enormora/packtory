@@ -85,6 +85,7 @@ type DeclarationCompilerMode = {
     readonly label: string;
     readonly module: ModuleKind;
     readonly moduleResolution: ModuleResolutionKind;
+    readonly checkJs: boolean;
 };
 
 type SharedDeclarationProject = {
@@ -98,12 +99,14 @@ function declarationCompilerModes(): readonly DeclarationCompilerMode[] {
         {
             label: 'node16-esm',
             module: ModuleKind.Node16,
-            moduleResolution: ModuleResolutionKind.Node16
+            moduleResolution: ModuleResolutionKind.Node16,
+            checkJs: false
         },
         {
             label: 'bundler',
             module: ModuleKind.ESNext,
-            moduleResolution: ModuleResolutionKind.Bundler
+            moduleResolution: ModuleResolutionKind.Bundler,
+            checkJs: false
         }
     ];
 }
@@ -167,7 +170,7 @@ function publicEntrypointSource(packageName: string, packageFiles: readonly Pack
     return importSource(specifiers);
 }
 
-function isJavaScriptPath(filePath: string): boolean {
+export function isJavaScriptPath(filePath: string): boolean {
     return /\.(?:cjs|js|mjs)$/u.test(filePath);
 }
 
@@ -286,8 +289,9 @@ function generatedPackageFiles(packageName: string, packageFiles: readonly Packa
         });
 }
 
-export function createDeclarationProjectFactory(
-    dependencies: DeclarationProjectDependencies
+function createProjectFactory(
+    dependencies: DeclarationProjectDependencies,
+    compilerModes: readonly DeclarationCompilerMode[]
 ): DeclarationProjectsFactory {
     const { createProject, fileSystemHost, packageResolutionBaseFolder } = dependencies;
 
@@ -325,7 +329,8 @@ export function createDeclarationProjectFactory(
                 noEmit: true,
                 resolveJsonModule: true,
                 skipLibCheck: false,
-                strict: true,
+                strict: !compilerMode.checkJs,
+                ...(compilerMode.checkJs ? { allowJs: true, checkJs: true } : {}),
                 target: ScriptTarget.ESNext
             }
         });
@@ -369,7 +374,7 @@ export function createDeclarationProjectFactory(
             return candidate.packageName === packageName && candidate.packageFiles === packageFiles;
         });
         const projects = (shared ? sessions.get(resolutionPackages) : undefined) ??
-            declarationCompilerModes().map(function (compilerMode) {
+            compilerModes.map(function (compilerMode) {
                 const packages = uniqueBy(
                     [ { packageName, packageFiles }, ...resolutionPackages ],
                     function (candidate) {
@@ -391,4 +396,21 @@ export function createDeclarationProjectFactory(
             );
         });
     };
+}
+
+export function createDeclarationProjectFactory(
+    dependencies: DeclarationProjectDependencies
+): DeclarationProjectsFactory {
+    return createProjectFactory(dependencies, declarationCompilerModes());
+}
+
+export function createJavaScriptProjectFactory(
+    dependencies: DeclarationProjectDependencies
+): DeclarationProjectsFactory {
+    return createProjectFactory(dependencies, [ {
+        label: 'JavaScript',
+        module: ModuleKind.NodeNext,
+        moduleResolution: ModuleResolutionKind.NodeNext,
+        checkJs: true
+    } ]);
 }

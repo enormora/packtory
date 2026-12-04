@@ -446,9 +446,10 @@ Change the dependency or explicitly adjust the published support range. The chec
 
 Checks the emitted package contents and generated `package.json`, before publish, as a TypeScript consumer would read them. This checks the exact public package surface packtory would ship, not the source tree.
 
-- **Top-level:** `enabled: boolean`, `declarations?: 'all' | 'exports-graph'`.
+- **Top-level:** `enabled: boolean`, `declarations?: 'all' | 'exports-graph'`, `checkJs?: boolean`.
 - **Per-package:** `{}`.
 - If `declarations` is omitted, packtory checks every packaged declaration file. Use `exports-graph` to check only declaration files reachable from package export declarations.
+- Set `checkJs: true` to check every packaged JavaScript file with TypeScript, including private modules and executable files. JavaScript uses TypeScript's non-strict Node.js settings. Declaration checks stay strict.
 - Untyped bin-only packages do not need TypeScript declarations. Typed bin-only packages run declaration integrity checks without runtime package-resolution analysis.
 
 ### `noDuplicatedFiles`

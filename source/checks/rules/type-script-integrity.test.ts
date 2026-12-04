@@ -39,6 +39,7 @@ function ruleFor(overrides: RuleOverrides = {}): TypeScriptIntegrityRule {
 type Settings = {
     readonly typeScriptIntegrity: {
         readonly enabled: boolean;
+        readonly checkJs?: boolean;
         readonly declarations?: 'all' | 'exports-graph';
     };
 };
@@ -354,6 +355,21 @@ suite('type-script-integrity', function () {
         assert.deepStrictEqual(summarizeDeclarationIntegrity.args, [
             [ 'package', publishedPackages.get('package'), 'all', publishedPackages ]
         ]);
+    });
+
+    test('reports JavaScript diagnostics when checkJs is enabled', async function () {
+        const issues = await runRule({
+            rule: ruleFor({
+                summarizeDeclarationIntegrity(_name, _package, scope) {
+                    return scope === 'javascript' ? [ 'missing runtime binding' ] : [];
+                }
+            }),
+            settings: { typeScriptIntegrity: { enabled: true, checkJs: true } },
+            publishedPackages: publishedPackagesFor('package'),
+            bundleNames: [ 'package' ]
+        });
+
+        assert.deepStrictEqual(issues, [ 'missing runtime binding' ]);
     });
 
     test('checks the configured declarations mode', async function () {
