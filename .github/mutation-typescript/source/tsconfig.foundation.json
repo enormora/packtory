@@ -1,0 +1,6 @@
+{
+    "extends": [
+        "../../../source/tsconfig.foundation.json",
+        "../tsconfig.compiler-options.json"
+    ]
+}

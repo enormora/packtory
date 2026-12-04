@@ -1,0 +1,11 @@
+{
+    "extends": [
+        "../../../source/tsconfig.source-evaluation.json",
+        "../tsconfig.compiler-options.json"
+    ],
+    "references": [
+        {
+            "path": "./tsconfig.foundation.json"
+        }
+    ]
+}

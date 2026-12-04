@@ -761,3 +761,5 @@ These examples demonstrate how `packtory` adapts to different project structures
 ## Development
 
 Use Node.js 26 to install development dependencies and run linting. Consumer engine requirements remain `^24.15.0 || ^26.0.0`, with compile, test, and publish dry-run checks on both supported runtimes.
+
+Run the full mutation suite with `npx just test-mutation`. When changing TypeScript project references, update the matching references under `.github/mutation-typescript/`.
