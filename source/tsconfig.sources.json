@@ -5,6 +5,9 @@
             "path": "./tsconfig.foundation.json"
         },
         {
+            "path": "./tsconfig.github-clients.json"
+        },
+        {
             "path": "./tsconfig.source-evaluation.json"
         },
         {
