@@ -88,8 +88,8 @@ function namedTypeOrVariableExportNames(statement: Statement): readonly string[]
 }
 
 function statementExportNames(statement: Statement): readonly string[] {
-    if (TypeScriptMorphNode.isExportAssignment(statement)) {
-        return statement.isExportEquals() ? [] : [ 'default' ];
+    if (TypeScriptMorphNode.isExportAssignment(statement) && !statement.isExportEquals()) {
+        return [ 'default' ];
     }
     if (TypeScriptMorphNode.isFunctionDeclaration(statement) || TypeScriptMorphNode.isClassDeclaration(statement)) {
         return statement.isDefaultExport() ? [ 'default' ] : exportedDeclarationName(statement);
