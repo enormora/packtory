@@ -8,7 +8,7 @@ import {
     createDependencies,
     makeResolvedPackage,
     packEmitterInput,
-    validatedConfiguration,
+    validatePackFixtureConfiguration,
     validatedWithPackages,
     type PackEmitterInput
 } from '../test-libraries/packtory-pack-test-support.ts';
@@ -68,7 +68,7 @@ async function packPublicModuleFixture(packageName: string, vendorDependencies: 
         })
     });
     const result = await runPack(
-        validatedConfiguration,
+        validatePackFixtureConfiguration(),
         { ...baseOptions, packageName, vendorDependencies },
         fakes.resolveAndLinkAll
     );
