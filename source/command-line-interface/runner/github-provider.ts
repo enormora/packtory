@@ -1,5 +1,6 @@
 import { Octokit } from '@octokit/core';
 import { paginateRest as paginateRequests } from '@octokit/plugin-paginate-rest';
+import { restEndpointMethods as endpointMethods } from '@octokit/plugin-rest-endpoint-methods';
 import { isDefined } from 'remeda';
 import { toGitHubRequest } from '../../common/github-request.ts';
 
@@ -26,7 +27,7 @@ export type GitHubCommit = {
 };
 
 type GitHubProviderConstructor = ReturnType<
-    typeof Octokit.plugin<typeof Octokit, [typeof paginateRequests]>
+    typeof Octokit.plugin<typeof Octokit, [typeof endpointMethods, typeof paginateRequests]>
 >;
 
 export type GitHubProvider = InstanceType<GitHubProviderConstructor>;
@@ -56,7 +57,7 @@ type GitHubProviderSettings = {
     readonly headers: Readonly<Record<string, string>>;
 };
 export function createGitHubProvider(settings: GitHubProviderSettings): GitHubProvider {
-    const Provider = Octokit.plugin(paginateRequests);
+    const Provider = Octokit.plugin(endpointMethods, paginateRequests);
     return new Provider(
         toGitHubRequest({
             baseAddress: settings.baseAddress,

@@ -1,11 +1,10 @@
-import { isMatching } from 'ts-pattern';
+import { match } from 'ts-pattern';
 
 export type ExportOrigin<Module> = { readonly module: Module; readonly name: string | undefined; };
 
 type ForwardedExport<Module> = { readonly module: Module; readonly name: string; };
 type OriginExport<Module> = { readonly kind: 'origin'; readonly origin: ExportOrigin<Module>; };
 export type ExportEntry<Module> = ForwardedExport<Module> | OriginExport<Module> | null;
-type DeferredExportEntry<Module> = ForwardedExport<Module> | null;
 
 export type ModuleExports<Module> = {
     readonly closed: boolean;
@@ -21,6 +20,7 @@ type AmbiguousOrigins = { readonly kind: 'ambiguous'; };
 type KnownOrigins<Module> = AmbiguousOrigins | NoOrigins | UniqueExport<Module>;
 
 type ExportQuery<Module> = {
+    readonly module: Module;
     readonly name: string;
     readonly origins: KnownOrigins<Module>;
     readonly recordOrigins: (origins: KnownOrigins<Module>) => void;
@@ -33,13 +33,13 @@ export type ExportResolver<Module> = {
 const noOrigins = { kind: 'none' } as const;
 const ambiguousOrigins = { kind: 'ambiguous' } as const;
 const unknownOrigins = { kind: 'unknown' } as const;
-const isOriginExport = isMatching({ kind: 'origin' });
 type ExportFact<Module> = KnownOrigins<Module> | typeof unknownOrigins;
 type UnknownExportQueries<Module> = Pick<Set<ExportQuery<Module>>, 'add'> & ReadonlySet<ExportQuery<Module>>;
 
-function createExportQuery<Module>(name: string): ExportQuery<Module> {
+function createExportQuery<Module>(module: Module, name: string): ExportQuery<Module> {
     let origins: KnownOrigins<Module> = noOrigins;
     return {
+        module,
         name,
         get origins() {
             return origins;
@@ -65,14 +65,17 @@ function mergeOrigins<Module>(left: KnownOrigins<Module>, right: KnownOrigins<Mo
 }
 
 function resolutionOf<Module>(origins: KnownOrigins<Module>, unknown: boolean): ExportResolution<Module> {
+    if (origins.kind === 'ambiguous') {
+        return ambiguousOrigins;
+    }
     if (unknown) {
-        return origins.kind === 'ambiguous' ? ambiguousOrigins : unknownOrigins;
+        return { kind: 'unknown' };
     }
     return origins.kind === 'none' ? { kind: 'missing' } : origins;
 }
 
 function exportFactRecipients<Module>(
-    queries: Iterable<ExportQuery<Module>>,
+    queries: ReadonlySet<ExportQuery<Module>>,
     unknown: ReadonlySet<ExportQuery<Module>>
 ): Map<ExportFact<Module>, Set<ExportQuery<Module>>> {
     const facts = new Map<ExportFact<Module>, Set<ExportQuery<Module>>>();
@@ -88,7 +91,7 @@ function exportFactRecipients<Module>(
 }
 
 function propagateExportFacts<Module>(
-    queries: Iterable<ExportQuery<Module>>,
+    queries: ReadonlySet<ExportQuery<Module>>,
     dependents: ReadonlyMap<ExportQuery<Module>, ReadonlySet<ExportQuery<Module>>>,
     unknown: UnknownExportQueries<Module>
 ): void {
@@ -111,23 +114,14 @@ export function createExportResolver<Module>(
 ): ExportResolver<Module> {
     const state = {
         queries: new Map<Module, Map<string, ExportQuery<Module>>>(),
-        pending: new Map<ExportQuery<Module>, {
-            readonly definition: ModuleExports<Module> | undefined;
-            readonly entry: DeferredExportEntry<Module> | undefined;
-        }>(),
+        pending: new Set<ExportQuery<Module>>(),
         unknown: new Set<ExportQuery<Module>>(),
         dependents: new Map<ExportQuery<Module>, Set<ExportQuery<Module>>>()
     };
 
     function scheduleQuery(module: Module, name: string): ExportQuery<Module> {
-        const query = createExportQuery<Module>(name);
-        const definition = modules.get(module);
-        const entry = definition?.entries.get(name);
-        if (isOriginExport(entry)) {
-            query.recordOrigins({ kind: 'unique', origin: entry.origin });
-        } else {
-            state.pending.set(query, { definition, entry });
-        }
+        const query = createExportQuery(module, name);
+        state.pending.add(query);
         return query;
     }
 
@@ -150,12 +144,17 @@ export function createExportResolver<Module>(
         state.dependents.set(dependency, dependents);
     }
 
-    function applyEntry(query: ExportQuery<Module>, entry: DeferredExportEntry<Module>): void {
-        if (entry === null) {
-            state.unknown.add(query);
-        } else {
-            follow(query, entry.module, entry.name);
-        }
+    function applyEntry(query: ExportQuery<Module>, entry: ExportEntry<Module>): void {
+        match(entry)
+            .with(null, function () {
+                state.unknown.add(query);
+            })
+            .with({ kind: 'origin' }, function (value) {
+                query.recordOrigins({ kind: 'unique', origin: value.origin });
+            })
+            .otherwise(function (value) {
+                follow(query, value.module, value.name);
+            });
     }
 
     function inheritStars(query: ExportQuery<Module>, module: ModuleExports<Module>): void {
@@ -170,15 +169,13 @@ export function createExportResolver<Module>(
         }
     }
 
-    function expand(
-        query: ExportQuery<Module>,
-        module: ModuleExports<Module> | undefined,
-        entry: DeferredExportEntry<Module> | undefined
-    ): void {
+    function expand(query: ExportQuery<Module>): void {
+        const module = modules.get(query.module);
         if (module === undefined) {
             state.unknown.add(query);
             return;
         }
+        const entry = module.entries.get(query.name);
         if (entry !== undefined) {
             applyEntry(query, entry);
             return;
@@ -189,10 +186,10 @@ export function createExportResolver<Module>(
     return {
         resolve(module, name) {
             const query = queryFor(module, name);
-            for (const [ current, { definition, entry } ] of state.pending) {
-                expand(current, definition, entry);
+            for (const current of state.pending) {
+                expand(current);
             }
-            propagateExportFacts(state.pending.keys(), state.dependents, state.unknown);
+            propagateExportFacts(state.pending, state.dependents, state.unknown);
             state.pending.clear();
             return resolutionOf(query.origins, state.unknown.has(query));
         }

@@ -185,19 +185,11 @@ function identifierSymbol(identifier: Identifier): SymbolReference | undefined {
         : identifier.getSymbol();
 }
 
-function indexForIdentifier(identifier: Identifier, index: IdentifierTargetIndex): IdentifierTargetIndex {
-    return index.exportGraph === undefined || !hasTypeAncestor(identifier)
-        ? index
-        : { ...index, exportGraph: undefined };
-}
-
 function identifierTargets(identifier: Identifier, declarationIndex: IdentifierTargetIndex): readonly string[] {
     const symbol = identifierSymbol(identifier);
-    if (symbol === undefined) {
-        return [];
-    }
-    const index = indexForIdentifier(identifier, declarationIndex);
-    return [
+    const runtimeReference = !hasTypeAncestor(identifier);
+    const index = runtimeReference ? declarationIndex : { ...declarationIndex, exportGraph: undefined };
+    return symbol === undefined ? [] : [
         ...symbolTargets(symbol, index),
         ...index.exportGraph?.owns(identifier.getSourceFile()) === true || observesNamespace(identifier)
             ? namespaceExportTargets(symbol, index)

@@ -1,4 +1,5 @@
 import { Octokit } from '@octokit/core';
+import { restEndpointMethods } from '@octokit/plugin-rest-endpoint-methods';
 import { toGitHubRequest } from '../../common/github-request.ts';
 import {
     createGitHubJavaScriptObjectNotationRequestHeaders,
@@ -63,7 +64,8 @@ function readCreatedTagHash(response: unknown): string {
 
 export function createGitHubReleaseClient(dependencies: GitHubReleaseClientDependencies): GitHubReleaseClient {
     const requestHeaders = createGitHubJavaScriptObjectNotationRequestHeaders(dependencies.token, 'packtory');
-    const octokit = new Octokit({
+    const ReleaseProvider = Octokit.plugin(restEndpointMethods);
+    const octokit = new ReleaseProvider({
         request: {
             fetch: dependencies.fetch
         }
@@ -74,8 +76,7 @@ export function createGitHubReleaseClient(dependencies: GitHubReleaseClientDepen
             return reference.object.sha;
         }
         const response = await resolveGitHubResponse(
-            octokit.request(
-                'GET /repos/{owner}/{repo}/git/tags/{tag_sha}',
+            octokit.rest.git.getTag(
                 toGitHubRequest({
                     headers: requestHeaders,
                     owner: dependencies.owner,
@@ -89,8 +90,7 @@ export function createGitHubReleaseClient(dependencies: GitHubReleaseClientDepen
 
     async function readTagReference(tagName: string): Promise<RawGitReference | undefined> {
         const response = await resolveOptionalGitHubResponse(
-            octokit.request(
-                'GET /repos/{owner}/{repo}/git/ref/{ref}',
+            octokit.rest.git.getRef(
                 toGitHubRequest({
                     headers: requestHeaders,
                     owner: dependencies.owner,
@@ -106,8 +106,7 @@ export function createGitHubReleaseClient(dependencies: GitHubReleaseClientDepen
     return {
         async createReleaseIfMissing(request) {
             const existing = await resolveOptionalGitHubResponse(
-                octokit.request(
-                    'GET /repos/{owner}/{repo}/releases/tags/{tag}',
+                octokit.rest.repos.getReleaseByTag(
                     toGitHubRequest({
                         headers: requestHeaders,
                         owner: dependencies.owner,
@@ -121,8 +120,7 @@ export function createGitHubReleaseClient(dependencies: GitHubReleaseClientDepen
                 return 'existing';
             }
             const created = await resolveOptionalGitHubResponse(
-                octokit.request(
-                    'POST /repos/{owner}/{repo}/releases',
+                octokit.rest.repos.createRelease(
                     toGitHubRequest({
                         headers: requestHeaders,
                         owner: dependencies.owner,
@@ -147,8 +145,7 @@ export function createGitHubReleaseClient(dependencies: GitHubReleaseClientDepen
                 return 'existing';
             }
             const tag = await resolveGitHubResponse(
-                octokit.request(
-                    'POST /repos/{owner}/{repo}/git/tags',
+                octokit.rest.git.createTag(
                     toGitHubRequest({
                         headers: requestHeaders,
                         owner: dependencies.owner,
@@ -160,8 +157,7 @@ export function createGitHubReleaseClient(dependencies: GitHubReleaseClientDepen
                     })
                 )
             );
-            const referenceRequest = octokit.request(
-                'POST /repos/{owner}/{repo}/git/refs',
+            const referenceRequest = octokit.rest.git.createRef(
                 toGitHubRequest({
                     headers: requestHeaders,
                     owner: dependencies.owner,
