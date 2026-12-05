@@ -4,7 +4,7 @@ import { suite, test } from 'mocha';
 import { ModuleKind, ModuleResolutionKind, Project, ScriptTarget, type SourceFile } from 'ts-morph';
 import { createExpressionPurityChecker } from '../../source/dead-code-eliminator/expression-purity.ts';
 import { establishEvaluationEnvironment } from '../../source/dead-code-eliminator/evaluation/evaluation-environment-establishment.ts';
-import { createSideEffectClassifier } from '../../source/dead-code-eliminator/side-effect-classifier.ts';
+import { classifySideEffects } from '../../source/dead-code-eliminator/side-effect-classifier.ts';
 import { resolveRuntimeModule } from '../../source/dead-code-eliminator/runtime-module-resolution.ts';
 
 function sourceFileWithInstalledPackages(content: string): SourceFile {
@@ -66,7 +66,7 @@ suite('Zod purity integration', function () {
     ) {
         test(`classifies Zod mini fluent builder calls as pure without trust settings: ${statement}`, function () {
             const sourceFile = sourceFileWithInstalledPackages(`import { z } from "zod/mini";\n${statement}`);
-            assert.deepStrictEqual(createSideEffectClassifier()(sourceFile), []);
+            assert.deepStrictEqual(classifySideEffects(sourceFile), []);
         });
     }
 
@@ -79,7 +79,7 @@ suite('Zod purity integration', function () {
     ) {
         test(`keeps Zod configuration as a side effect: ${statement}`, function () {
             const sourceFile = sourceFileWithInstalledPackages(`import { z } from "zod/mini";\n${statement}`);
-            assert.notDeepStrictEqual(createSideEffectClassifier()(sourceFile), []);
+            assert.notDeepStrictEqual(classifySideEffects(sourceFile), []);
         });
     }
 });

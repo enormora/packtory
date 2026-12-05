@@ -1,9 +1,8 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { classifySideEffects } from '../../test-libraries/side-effect-classifier-test-support.ts';
 import { fileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
 import { createExportGraph } from '../exports/export-graph.ts';
-import { classifyFileBindings } from '../side-effect-classifier.ts';
+import { classifyFileBindings, classifySideEffects } from '../side-effect-classifier.ts';
 import { buildDeclarationNodeIndex } from './binding-identifier.ts';
 import { gatherLocalSeeds } from './local-seed-gathering.ts';
 

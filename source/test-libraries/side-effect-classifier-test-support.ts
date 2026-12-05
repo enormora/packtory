@@ -3,8 +3,6 @@ import { resolveRuntimeModule } from '../dead-code-eliminator/runtime-module-res
 import { establishEvaluationEnvironment } from '../dead-code-eliminator/evaluation/evaluation-environment-establishment.ts';
 import { createProject } from './typescript-project.ts';
 
-export { classifySideEffects };
-
 export function classify(content: string): readonly { readonly line: number; readonly kind: string; }[] {
     const project = createProject({ withFiles: [ { filePath: 'index.ts', content } ] });
     establishEvaluationEnvironment(project.getSourceFiles(), resolveRuntimeModule);
