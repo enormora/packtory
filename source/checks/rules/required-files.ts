@@ -1,25 +1,14 @@
 import { unique } from 'remeda';
-import { z } from 'zod/mini';
+import type { z } from 'zod/mini';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
-import { nonEmptyStringSchema } from '../../configuration/base-validations.ts';
-import type { CheckRuleDefinition, RuleRunInput } from '../rule.ts';
+import type { RuleRunInput } from '../rule.ts';
+import type { checkRuleSchemas } from './rule-schemas.ts';
 
-const ruleName = 'requiredFiles';
-
-const fileListSchema = z.readonly(z.array(nonEmptyStringSchema));
-
-const globalSchema = z.strictObject({
-    enabled: z.boolean(),
-    files: z.optional(fileListSchema)
-});
-
-const perPackageSchema = z.strictObject({
-    files: z.optional(fileListSchema)
-});
-
-type GlobalConfiguration = Readonly<z.infer<typeof globalSchema>>;
-type PerPackageConfiguration = Readonly<z.infer<typeof perPackageSchema>>;
-type RunInput = RuleRunInput<typeof ruleName, GlobalConfiguration, PerPackageConfiguration>;
+type RuleSchemas = typeof checkRuleSchemas['requiredFiles'];
+type RuleName = RuleSchemas['name'];
+type GlobalConfiguration = Readonly<z.infer<RuleSchemas['globalSchema']>>;
+type PerPackageConfiguration = Readonly<z.infer<RuleSchemas['perPackageSchema']>>;
+type RunInput = RuleRunInput<RuleName, GlobalConfiguration, PerPackageConfiguration>;
 
 function effectiveRequiredFiles(
     globalConfiguration: GlobalConfiguration,
@@ -39,7 +28,7 @@ function findMissingFiles(bundle: AnalyzedBundle, requiredFiles: readonly string
     });
 }
 
-async function run(input: RunInput): Promise<readonly string[]> {
+export async function checkRequiredFiles(input: RunInput): Promise<readonly string[]> {
     const globalConfiguration = input.settings?.requiredFiles;
     if (globalConfiguration?.enabled !== true) {
         return [];
@@ -55,10 +44,3 @@ async function run(input: RunInput): Promise<readonly string[]> {
         });
     });
 }
-
-export const requiredFilesRule: CheckRuleDefinition<typeof ruleName, GlobalConfiguration, PerPackageConfiguration> = {
-    name: ruleName,
-    globalSchema,
-    perPackageSchema,
-    run
-};

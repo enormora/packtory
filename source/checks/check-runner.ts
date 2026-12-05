@@ -14,7 +14,7 @@ type CheckEnablement = Readonly<
 
 export function checksRequirePublishedPackages(settings: CheckEnablement | undefined): boolean {
     return Object.values(checkRuleSchemas).some(function (rule) {
-        return rule.requiresPublishedPackages === true && settings?.[rule.name]?.enabled === true;
+        return Object.hasOwn(rule, 'requiresPublishedPackages') && settings?.[rule.name]?.enabled === true;
     });
 }
 

@@ -4,18 +4,13 @@ import {
     explicitExecutableTargetPaths,
     type PublishedPackageWithManifest
 } from '../../published-package/published-package.ts';
-import {
-    emptyPerPackageSchema,
-    enabledOnlyGlobalSchema,
-    type PublishedCheckRuleDefinition,
-    type PublishedRuleRunInput
-} from '../rule.ts';
+import type { PublishedRuleRunInput } from '../rule.ts';
+import type { checkRuleSchemas } from './rule-schemas.ts';
 
-const ruleName = 'noUnexposedExecutables';
-
-type GlobalConfiguration = Readonly<z.infer<typeof enabledOnlyGlobalSchema>>;
-type PerPackageConfiguration = Readonly<z.infer<typeof emptyPerPackageSchema>>;
-type RunInput = PublishedRuleRunInput<typeof ruleName, GlobalConfiguration>;
+type RuleSchemas = typeof checkRuleSchemas['noUnexposedExecutables'];
+type RuleName = RuleSchemas['name'];
+type GlobalConfiguration = Readonly<z.infer<RuleSchemas['globalSchema']>>;
+type RunInput = PublishedRuleRunInput<RuleName, GlobalConfiguration>;
 
 function reportExecutable(bundleName: string, resource: AnalyzedBundleResource): string {
     const { inputFilePath, targetFilePath } = resource.fileDescription;
@@ -37,7 +32,7 @@ function findUnexposedExecutables(
     });
 }
 
-async function run(input: RunInput): Promise<readonly string[]> {
+export async function checkUnexposedExecutables(input: RunInput): Promise<readonly string[]> {
     const globalConfiguration = input.settings?.noUnexposedExecutables;
     if (globalConfiguration?.enabled !== true) {
         return [];
@@ -47,15 +42,3 @@ async function run(input: RunInput): Promise<readonly string[]> {
         return findUnexposedExecutables(bundle, publishedPackage);
     });
 }
-
-export const noUnexposedExecutablesRule: PublishedCheckRuleDefinition<
-    typeof ruleName,
-    GlobalConfiguration,
-    PerPackageConfiguration
-> = {
-    name: ruleName,
-    requiresPublishedPackages: true,
-    globalSchema: enabledOnlyGlobalSchema,
-    perPackageSchema: emptyPerPackageSchema,
-    run
-};

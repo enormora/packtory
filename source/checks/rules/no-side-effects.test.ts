@@ -6,21 +6,10 @@ import { safeParse } from '../../common/schema-validation.ts';
 import type { PackageChecksSettings } from '../../configuration/configuration.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../../dead-code-eliminator/analyzed-bundle.ts';
 import { analyzedBundle, analyzedBundleResource } from '../../test-libraries/bundle-fixtures.ts';
-import type { RuleRunInput } from '../rule.ts';
-import { noSideEffectsRule } from './no-side-effects.ts';
+import { checkSideEffects, type NoSideEffectsRunInput } from './no-side-effects.ts';
+import { checkRuleSchemas } from './rule-schemas.ts';
 
-type NoSideEffectsGlobalConfiguration = {
-    readonly allowList: readonly string[];
-    readonly enabled: boolean;
-};
-type NoSideEffectsPerPackageConfiguration = {
-    readonly allowList?: readonly string[] | undefined;
-};
-type NoSideEffectsRunInput = RuleRunInput<
-    'noSideEffects',
-    NoSideEffectsGlobalConfiguration,
-    NoSideEffectsPerPackageConfiguration
->;
+const noSideEffectsSchemas = checkRuleSchemas.noSideEffects;
 
 type SideEffectStatement = {
     readonly line: number;
@@ -56,7 +45,7 @@ async function runWithInitializationSideEffect(
     settings: Readonly<NoSideEffectsRunInput['settings']>,
     perPackageSettings: ReadonlyMap<string, PackageChecksSettings>
 ): Promise<readonly string[]> {
-    return await noSideEffectsRule.run({
+    return await checkSideEffects({
         bundles: [
             bundleWithImpureResources('a', [
                 impureResource('/init.ts', [ { line: 1, kind: 'expression statement' } ])
@@ -70,14 +59,14 @@ async function runWithInitializationSideEffect(
 suite('no-side-effects', function () {
     suite('disabled and basic reports', function () {
         test('rule definition exposes name, schemas and a run function', function () {
-            assert.strictEqual(noSideEffectsRule.name, 'noSideEffects');
-            assert.strictEqual(typeof noSideEffectsRule.run, 'function');
-            assertDefined(noSideEffectsRule.globalSchema);
-            assertDefined(noSideEffectsRule.perPackageSchema);
+            assert.strictEqual(noSideEffectsSchemas.name, 'noSideEffects');
+            assert.strictEqual(typeof checkSideEffects, 'function');
+            assertDefined(noSideEffectsSchemas.globalSchema);
+            assertDefined(noSideEffectsSchemas.perPackageSchema);
         });
 
         test('returns no issues when settings are missing entirely', async function () {
-            const result = await noSideEffectsRule.run({
+            const result = await checkSideEffects({
                 bundles: [
                     bundleWithImpureResources('a', [
                         impureResource('/a.ts', [ { line: 1, kind: 'expression statement' } ])
@@ -91,7 +80,7 @@ suite('no-side-effects', function () {
         });
 
         test('returns no issues when the rule is disabled at the top level', async function () {
-            const result = await noSideEffectsRule.run({
+            const result = await checkSideEffects({
                 bundles: [
                     bundleWithImpureResources('a', [
                         impureResource('/a.ts', [ { line: 1, kind: 'expression statement' } ])
@@ -105,7 +94,7 @@ suite('no-side-effects', function () {
         });
 
         test('returns no issues when no resource has side effects', async function () {
-            const result = await noSideEffectsRule.run({
+            const result = await checkSideEffects({
                 bundles: [ bundleWithImpureResources('a', [ analyzedBundleResource('/a.ts') ]) ],
                 settings: { noSideEffects: { enabled: true, allowList: [] } },
                 ...emptyCheckContext()
@@ -115,7 +104,7 @@ suite('no-side-effects', function () {
         });
 
         test('reports a resource with side effects, including line numbers and statement kinds', async function () {
-            const result = await noSideEffectsRule.run({
+            const result = await checkSideEffects({
                 bundles: [
                     bundleWithImpureResources('a', [
                         impureResource('/init.ts', [
@@ -162,7 +151,7 @@ suite('no-side-effects', function () {
 
     suite('bundle iteration', function () {
         test('iterates resources independently and reports only the impure ones', async function () {
-            const result = await noSideEffectsRule.run({
+            const result = await checkSideEffects({
                 bundles: [
                     bundleWithImpureResources('a', [
                         analyzedBundleResource('/pure.ts'),
@@ -179,7 +168,7 @@ suite('no-side-effects', function () {
         });
 
         test('iterates bundles independently', async function () {
-            const result = await noSideEffectsRule.run({
+            const result = await checkSideEffects({
                 bundles: [
                     bundleWithImpureResources('a', [
                         impureResource('/a.ts', [ { line: 1, kind: 'expression statement' } ])
@@ -206,7 +195,7 @@ suite('no-side-effects', function () {
         });
 
         test('per-package allowList only suppresses for the listed package', async function () {
-            const result = await noSideEffectsRule.run({
+            const result = await checkSideEffects({
                 bundles: [
                     bundleWithImpureResources('a', [
                         impureResource('/shared.ts', [ { line: 1, kind: 'expression statement' } ])
@@ -247,7 +236,7 @@ suite('no-side-effects', function () {
         });
 
         test('reports a global entry for a file without side effects', async function () {
-            const result = await noSideEffectsRule.run({
+            const result = await checkSideEffects({
                 bundles: [ bundleWithImpureResources('a', [ analyzedBundleResource('/pure.ts') ]) ],
                 settings: { noSideEffects: { enabled: true, allowList: [ '/pure.ts' ] } },
                 ...emptyCheckContext()
@@ -259,7 +248,7 @@ suite('no-side-effects', function () {
         });
 
         test('accepts a global entry that matches a file with side effects in any bundle', async function () {
-            const result = await noSideEffectsRule.run({
+            const result = await checkSideEffects({
                 bundles: [
                     bundleWithImpureResources('a', [ analyzedBundleResource('/shared.ts') ]),
                     bundleWithImpureResources('b', [
@@ -274,7 +263,7 @@ suite('no-side-effects', function () {
         });
 
         test('reports a per-package entry whose file has side effects only in another package', async function () {
-            const result = await noSideEffectsRule.run({
+            const result = await checkSideEffects({
                 bundles: [
                     bundleWithImpureResources('a', [ analyzedBundleResource('/shared.ts') ]),
                     bundleWithImpureResources('b', [
@@ -320,7 +309,7 @@ suite('no-side-effects', function () {
         });
 
         test('reports only side effects when the rule has no global allowList', async function () {
-            const result = await noSideEffectsRule.run({
+            const result = await checkSideEffects({
                 bundles: [
                     bundleWithImpureResources('a', [
                         impureResource('/init.ts', [ { line: 1, kind: 'expression statement' } ])
@@ -346,22 +335,22 @@ suite('no-side-effects', function () {
 
     suite('schemas', function () {
         test('global schema accepts a configuration with enabled and an allowList', function () {
-            const result = safeParse(noSideEffectsRule.globalSchema, { enabled: true, allowList: [ '/init.ts' ] });
+            const result = safeParse(noSideEffectsSchemas.globalSchema, { enabled: true, allowList: [ '/init.ts' ] });
             assert.strictEqual(result.success, true);
         });
 
         test('global schema rejects a configuration without the enabled flag', function () {
-            const result = safeParse(noSideEffectsRule.globalSchema, { allowList: [ '/init.ts' ] });
+            const result = safeParse(noSideEffectsSchemas.globalSchema, { allowList: [ '/init.ts' ] });
             assert.strictEqual(result.success, false);
         });
 
         test('per-package schema accepts a configuration with an allowList', function () {
-            const result = safeParse(noSideEffectsRule.perPackageSchema, { allowList: [ '/init.ts' ] });
+            const result = safeParse(noSideEffectsSchemas.perPackageSchema, { allowList: [ '/init.ts' ] });
             assert.strictEqual(result.success, true);
         });
 
         test('per-package schema rejects unknown keys', function () {
-            const result = safeParse(noSideEffectsRule.perPackageSchema, { unknown: 1 });
+            const result = safeParse(noSideEffectsSchemas.perPackageSchema, { unknown: 1 });
             assert.strictEqual(result.success, false);
         });
     });

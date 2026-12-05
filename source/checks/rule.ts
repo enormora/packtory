@@ -1,21 +1,6 @@
-import { z, type ZodMiniType } from 'zod/mini';
-import { nonEmptyStringSchema } from '../configuration/base-validations.ts';
+import type { ZodMiniType } from 'zod/mini';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
-
-export const enabledOnlyGlobalSchema = z.strictObject({ enabled: z.boolean() });
-export const emptyPerPackageSchema = z.strictObject({});
-
-const pathAllowListShape = {
-    allowList: z.optional(z.readonly(z.array(nonEmptyStringSchema)))
-};
-
-export const pathAllowListGlobalSchema = z.strictObject({
-    enabled: z.boolean(),
-    ...pathAllowListShape
-});
-
-export const pathAllowListPerPackageSchema = z.strictObject(pathAllowListShape);
 
 type RuleGlobalConfiguration = {
     readonly enabled: boolean;
@@ -45,14 +30,6 @@ export type RuleRunInput<TName extends string, TGlobal extends RuleGlobalConfigu
         Readonly<Partial<Readonly<Record<TName, TPerPackage | undefined>>>> | undefined
     >;
     readonly packageConfigurations?: Readonly<Record<string, RulePackageConfiguration>>;
-};
-
-export type CheckRuleDefinition<TName extends string, TGlobal extends RuleGlobalConfiguration, TPerPackage> = {
-    readonly name: TName;
-    readonly globalSchema: ZodMiniType<TGlobal>;
-    readonly perPackageSchema: ZodMiniType<TPerPackage>;
-    readonly requiresPublishedPackages?: never;
-    readonly run: (input: RuleRunInput<TName, TGlobal, TPerPackage>) => Promise<readonly string[]>;
 };
 
 export type PublishedCheckPackage = {

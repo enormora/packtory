@@ -1,28 +1,12 @@
 import type { z } from 'zod/mini';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
-import {
-    type CheckRuleDefinition,
-    emptyPerPackageSchema,
-    enabledOnlyGlobalSchema,
-    type RulePackageConfiguration,
-    type RuleRunInput
-} from '../rule.ts';
+import type { RulePackageConfiguration, RuleRunInput } from '../rule.ts';
+import type { checkRuleSchemas } from './rule-schemas.ts';
 
-function ruleName(): 'noDevelopmentDependencyImports' {
-    return 'noDevelopmentDependencyImports';
-}
-
-function globalSchema(): typeof enabledOnlyGlobalSchema {
-    return enabledOnlyGlobalSchema;
-}
-
-function perPackageSchema(): typeof emptyPerPackageSchema {
-    return emptyPerPackageSchema;
-}
-
-type RuleName = ReturnType<typeof ruleName>;
-type GlobalConfiguration = Readonly<z.infer<ReturnType<typeof globalSchema>>>;
-type PerPackageConfiguration = Readonly<z.infer<ReturnType<typeof perPackageSchema>>>;
+type RuleSchemas = typeof checkRuleSchemas['noDevelopmentDependencyImports'];
+type RuleName = RuleSchemas['name'];
+type GlobalConfiguration = Readonly<z.infer<RuleSchemas['globalSchema']>>;
+type PerPackageConfiguration = Readonly<z.infer<RuleSchemas['perPackageSchema']>>;
 type RunInput = RuleRunInput<RuleName, GlobalConfiguration, PerPackageConfiguration>;
 
 function findLeakedDevelopmentDependencies(
@@ -50,7 +34,7 @@ function findLeakedDevelopmentDependencies(
         });
 }
 
-async function run(input: RunInput): Promise<readonly string[]> {
+export async function checkDevelopmentDependencyImports(input: RunInput): Promise<readonly string[]> {
     const globalConfiguration = input.settings?.noDevelopmentDependencyImports;
     if (globalConfiguration?.enabled !== true) {
         return [];
@@ -60,20 +44,3 @@ async function run(input: RunInput): Promise<readonly string[]> {
         return findLeakedDevelopmentDependencies(bundle, input.packageConfigurations?.[bundle.name]);
     });
 }
-
-export const noDevelopmentDependencyImportsRule: CheckRuleDefinition<
-    RuleName,
-    GlobalConfiguration,
-    PerPackageConfiguration
-> = {
-    get name() {
-        return ruleName();
-    },
-    get globalSchema() {
-        return globalSchema();
-    },
-    get perPackageSchema() {
-        return perPackageSchema();
-    },
-    run
-};

@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fakeCheckRuleDependencies } from '../../test-libraries/check-fixtures.ts';
 import { createAllRules, type AllCheckRules } from './registry.ts';
+import { checkRuleSchemas } from './rule-schemas.ts';
 
 function allRules(): AllCheckRules {
     return createAllRules(fakeCheckRuleDependencies());
@@ -44,6 +45,12 @@ suite('registry', function () {
             assert.strictEqual(typeof rule.run, 'function', `run should be a function for ${rule.name}`);
             assert.strictEqual(typeof rule.globalSchema.safeParse, 'function');
             assert.strictEqual(typeof rule.perPackageSchema.safeParse, 'function');
+            const configuration = checkRuleSchemas[rule.name];
+            const sharesSchema = {
+                global: rule.globalSchema === configuration.globalSchema,
+                perPackage: rule.perPackageSchema === configuration.perPackageSchema
+            };
+            assert.deepStrictEqual(sharesSchema, { global: true, perPackage: true }, rule.name);
         }
     });
 });

@@ -3,7 +3,10 @@ import { suite, test } from 'mocha';
 import { emptyCheckContext } from '../../test-libraries/check-fixtures.ts';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
 import { analyzedBundle, analyzedBundleResource } from '../../test-libraries/bundle-fixtures.ts';
-import { uniqueTargetPathsRule } from './unique-target-paths.ts';
+import { checkUniqueTargetPaths } from './unique-target-paths.ts';
+import { checkRuleSchemas } from './rule-schemas.ts';
+
+const uniqueTargetPathsSchemas = checkRuleSchemas.uniqueTargetPaths;
 
 function bundleWithMappings(name: string, mappings: readonly (readonly [string, string])[]): AnalyzedBundle {
     return analyzedBundle({
@@ -18,12 +21,12 @@ const enabled = { uniqueTargetPaths: { enabled: true } };
 
 suite('unique-target-paths', function () {
     test('rule definition exposes name, schemas and a run function', function () {
-        assert.strictEqual(uniqueTargetPathsRule.name, 'uniqueTargetPaths');
-        assert.strictEqual(typeof uniqueTargetPathsRule.run, 'function');
+        assert.strictEqual(uniqueTargetPathsSchemas.name, 'uniqueTargetPaths');
+        assert.strictEqual(typeof checkUniqueTargetPaths, 'function');
     });
 
     test('returns no issues when settings are missing', async function () {
-        const result = await uniqueTargetPathsRule.run({
+        const result = await checkUniqueTargetPaths({
             bundles: [
                 bundleWithMappings('a', [
                     [ '/source/a.js', 'collide.js' ],
@@ -38,7 +41,7 @@ suite('unique-target-paths', function () {
     });
 
     test('returns no issues when the rule is disabled', async function () {
-        const result = await uniqueTargetPathsRule.run({
+        const result = await checkUniqueTargetPaths({
             bundles: [
                 bundleWithMappings('a', [
                     [ '/source/a.js', 'collide.js' ],
@@ -53,7 +56,7 @@ suite('unique-target-paths', function () {
     });
 
     test('returns no issues when every targetFilePath is unique', async function () {
-        const result = await uniqueTargetPathsRule.run({
+        const result = await checkUniqueTargetPaths({
             bundles: [
                 bundleWithMappings('a', [
                     [ '/source/a.js', 'a.js' ],
@@ -68,7 +71,7 @@ suite('unique-target-paths', function () {
     });
 
     test('reports a collision and lists the colliding source paths sorted', async function () {
-        const result = await uniqueTargetPathsRule.run({
+        const result = await checkUniqueTargetPaths({
             bundles: [
                 bundleWithMappings('a', [
                     [ '/source/b.js', 'collide.js' ],
@@ -85,7 +88,7 @@ suite('unique-target-paths', function () {
     });
 
     test('reports collisions independently per bundle', async function () {
-        const result = await uniqueTargetPathsRule.run({
+        const result = await checkUniqueTargetPaths({
             bundles: [
                 bundleWithMappings('a', [
                     [ '/a-source/x.js', 'shared.js' ],
@@ -106,7 +109,7 @@ suite('unique-target-paths', function () {
     });
 
     test('reports each colliding target path of a bundle', async function () {
-        const result = await uniqueTargetPathsRule.run({
+        const result = await checkUniqueTargetPaths({
             bundles: [
                 bundleWithMappings('a', [
                     [ '/source/x1.js', 'one.js' ],

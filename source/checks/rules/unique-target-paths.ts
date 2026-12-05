@@ -1,18 +1,14 @@
 import { groupBy } from 'remeda';
 import type { z } from 'zod/mini';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
-import {
-    emptyPerPackageSchema,
-    enabledOnlyGlobalSchema,
-    type CheckRuleDefinition,
-    type RuleRunInput
-} from '../rule.ts';
+import type { RuleRunInput } from '../rule.ts';
+import type { checkRuleSchemas } from './rule-schemas.ts';
 
-const ruleName = 'uniqueTargetPaths';
-
-type GlobalConfiguration = Readonly<z.infer<typeof enabledOnlyGlobalSchema>>;
-type PerPackageConfiguration = Readonly<z.infer<typeof emptyPerPackageSchema>>;
-type RunInput = RuleRunInput<typeof ruleName, GlobalConfiguration, PerPackageConfiguration>;
+type RuleSchemas = typeof checkRuleSchemas['uniqueTargetPaths'];
+type RuleName = RuleSchemas['name'];
+type GlobalConfiguration = Readonly<z.infer<RuleSchemas['globalSchema']>>;
+type PerPackageConfiguration = Readonly<z.infer<RuleSchemas['perPackageSchema']>>;
+type RunInput = RuleRunInput<RuleName, GlobalConfiguration, PerPackageConfiguration>;
 
 function findCollidingTargetPaths(bundle: AnalyzedBundle): readonly string[] {
     const sourcesByTarget = groupBy(bundle.contents, function (resource) {
@@ -34,7 +30,7 @@ function findCollidingTargetPaths(bundle: AnalyzedBundle): readonly string[] {
     });
 }
 
-async function run(input: RunInput): Promise<readonly string[]> {
+export async function checkUniqueTargetPaths(input: RunInput): Promise<readonly string[]> {
     const globalConfiguration = input.settings?.uniqueTargetPaths;
     if (globalConfiguration?.enabled !== true) {
         return [];
@@ -42,11 +38,3 @@ async function run(input: RunInput): Promise<readonly string[]> {
 
     return input.bundles.flatMap(findCollidingTargetPaths);
 }
-
-export const uniqueTargetPathsRule: CheckRuleDefinition<typeof ruleName, GlobalConfiguration, PerPackageConfiguration> =
-    {
-        name: ruleName,
-        globalSchema: enabledOnlyGlobalSchema,
-        perPackageSchema: emptyPerPackageSchema,
-        run
-    };
