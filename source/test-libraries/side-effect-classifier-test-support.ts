@@ -4,8 +4,6 @@ import { resolveRuntimeModule } from '../dead-code-eliminator/runtime-module-res
 import { establishEvaluationEnvironment } from '../dead-code-eliminator/evaluation/evaluation-environment-establishment.ts';
 import { createProject } from './typescript-project.ts';
 
-export { classifySideEffects };
-
 export function classify(
     content: string,
     settings?: DeadCodeEliminationSettings

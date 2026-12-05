@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
-import { classifySideEffects } from '../test-libraries/side-effect-classifier-test-support.ts';
+import { classifySideEffects } from './side-effect-classifier.ts';
 import { buildAnalyzedResource, type AnalysisContext } from './code-file-analyzer.ts';
 import { loadResources } from './load-resource.ts';
 import type { LoadedCodeResource, LoadedResource } from './loaded-resource.ts';
