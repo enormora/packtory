@@ -1,23 +1,16 @@
 {
-    "files": [],
-    "references": [
-        {
-            "path": "./tsconfig.foundation.json"
-        },
-        {
-            "path": "./tsconfig.github-clients.json"
-        },
-        {
-            "path": "./tsconfig.source-evaluation.json"
-        },
-        {
-            "path": "./tsconfig.bundle-analysis.json"
-        },
-        {
-            "path": "./tsconfig.compiler-pipeline.json"
-        },
-        {
-            "path": "./tsconfig.application.json"
-        }
+    "extends": "../tsconfig.base.json",
+    "compilerOptions": {
+        "tsBuildInfoFile": "../target/buildcache/sources.tsbuildinfo",
+        "rootDir": "..",
+        "types": ["node"]
+    },
+    "include": ["./**/*.ts"],
+    "exclude": [
+        "./**/*.test.ts",
+        "./**/*.property.ts",
+        "./**/*.type-test.ts",
+        "./**/*test-support.ts",
+        "./test-libraries/**/*.ts"
     ]
 }
