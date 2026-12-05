@@ -14,11 +14,7 @@
     "dryRunTimeoutMinutes": 15,
     "incrementalFile": "target/stryker-incremental.json",
     "mochaOptions": {
-        "config": "mocha.config.unit-tests.json",
-        "spec": [
-            "./source/**/!(eliminator-*|dead-code-elimination-semantic).test.ts",
-            "./source/**/{eliminator-*,dead-code-elimination-semantic}.test.ts"
-        ]
+        "config": "mocha.config.unit-tests.json"
     },
     "testRunnerNodeArgs": ["--experimental-strip-types", "--enable-source-maps"],
     "mutate": [
