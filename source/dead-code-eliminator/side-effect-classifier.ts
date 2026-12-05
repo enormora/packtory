@@ -60,15 +60,15 @@ function createSourceClassification(sourceFile: SourceFile): SourceClassificatio
     };
 }
 
-export type SideEffectClassifier = (sourceFile: Readonly<SourceFile>) => readonly ClassifiedSideEffect[];
+export type SideEffectClassifier = typeof classifySideEffects;
 
 export function classifyFileBindings(
     files: readonly IndexedFileBindings[],
-    classifySideEffects: SideEffectClassifier
+    classifyEffects: SideEffectClassifier
 ): readonly ClassifiedFileBindings[] {
     return files.map(function (file) {
         const effectStatements = new Set(
-            classifySideEffects(file.sourceFile).map(function (effect) {
+            classifyEffects(file.sourceFile).map(function (effect) {
                 return effect.statement;
             })
         );
@@ -76,12 +76,10 @@ export function classifyFileBindings(
     });
 }
 
-export function createSideEffectClassifier(): SideEffectClassifier {
-    return function (sourceFile) {
-        const classification = createSourceClassification(sourceFile.getSourceFile());
-        return sourceFile.getStatements().flatMap(function (statement) {
-            const kind = classifyTopLevelStatement(statement, classification);
-            return kind === undefined ? [] : { statement, kind };
-        });
-    };
+export function classifySideEffects(sourceFile: Readonly<SourceFile>): readonly ClassifiedSideEffect[] {
+    const classification = createSourceClassification(sourceFile.getSourceFile());
+    return sourceFile.getStatements().flatMap(function (statement) {
+        const kind = classifyTopLevelStatement(statement, classification);
+        return kind === undefined ? [] : { statement, kind };
+    });
 }

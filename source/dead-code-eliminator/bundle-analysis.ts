@@ -6,6 +6,7 @@ import type { LoadedBundle } from './load-bundle.ts';
 import { pruneContents } from './liveness/resource-retention.ts';
 import { buildMapPathTransformIndex, recomposePairedSourceMaps } from './source-map-recomposition.ts';
 import { removeEmptyModuleLinks } from './transform/empty-module-links.ts';
+import { classifySideEffects } from './side-effect-classifier.ts';
 import { computeSideEffectsField } from './side-effects-field.ts';
 import type { DeadCodeEliminationTrace } from './trace.ts';
 
@@ -26,7 +27,7 @@ function analysisContextFor(
 ): AnalysisContext {
     const details = {
         bundleName: loaded.input.bundle.name,
-        classifySideEffects: loaded.classifySideEffects,
+        classifySideEffects,
         trace
     };
     const reachable = loaded.reachability.resolveWith(externalSeeds);

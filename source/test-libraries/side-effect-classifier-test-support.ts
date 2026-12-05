@@ -1,13 +1,10 @@
 import type { DeadCodeEliminationSettings } from '../configuration/dead-code-elimination-settings.ts';
-import {
-    createSideEffectClassifier,
-    type SideEffectClassifier
-} from '../dead-code-eliminator/side-effect-classifier.ts';
+import { classifySideEffects } from '../dead-code-eliminator/side-effect-classifier.ts';
 import { resolveRuntimeModule } from '../dead-code-eliminator/runtime-module-resolution.ts';
 import { establishEvaluationEnvironment } from '../dead-code-eliminator/evaluation/evaluation-environment-establishment.ts';
 import { createProject } from './typescript-project.ts';
 
-export const classifySideEffects: SideEffectClassifier = createSideEffectClassifier();
+export { classifySideEffects };
 
 export function classify(
     content: string,
