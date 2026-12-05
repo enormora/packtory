@@ -1,12 +1,9 @@
-import {
-    createSideEffectClassifier,
-    type SideEffectClassifier
-} from '../dead-code-eliminator/side-effect-classifier.ts';
+import { classifySideEffects } from '../dead-code-eliminator/side-effect-classifier.ts';
 import { resolveRuntimeModule } from '../dead-code-eliminator/runtime-module-resolution.ts';
 import { establishEvaluationEnvironment } from '../dead-code-eliminator/evaluation/evaluation-environment-establishment.ts';
 import { createProject } from './typescript-project.ts';
 
-export const classifySideEffects: SideEffectClassifier = createSideEffectClassifier();
+export { classifySideEffects };
 
 export function classify(content: string): readonly { readonly line: number; readonly kind: string; }[] {
     const project = createProject({ withFiles: [ { filePath: 'index.ts', content } ] });

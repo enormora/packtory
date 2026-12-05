@@ -9,15 +9,13 @@ import {
     type FileBindings,
     type IndexedFileBindings
 } from '../dead-code-eliminator/reachability/binding-identifier.ts';
-import { classifyFileBindings, createSideEffectClassifier } from '../dead-code-eliminator/side-effect-classifier.ts';
+import { classifyFileBindings, classifySideEffects } from '../dead-code-eliminator/side-effect-classifier.ts';
 import { buildReachabilityIndex, type ReachabilityIndex } from '../dead-code-eliminator/reachability/reachability.ts';
 import {
     indexArtifactReferences,
     type ArtifactModuleReference
 } from '../dependency-scanner/artifact-module-reference.ts';
 import { createProject } from './typescript-project.ts';
-
-const classifySideEffects = createSideEffectClassifier();
 
 function localModuleReferences(
     filePath: string,

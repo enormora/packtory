@@ -1,5 +1,5 @@
 import type { Project } from 'ts-morph';
-import { createSideEffectClassifier, type SideEffectClassifier } from './side-effect-classifier.ts';
+import { classifySideEffects } from './side-effect-classifier.ts';
 import type { EliminationInput } from './analyzed-bundle.ts';
 import { buildFileBindings, type LoadedResource } from './loaded-resource.ts';
 import type { FileBindings } from './reachability/binding-identifier.ts';
@@ -12,7 +12,6 @@ import { locateSymbols, type SymbolLocation } from './symbol-inspection.ts';
 export type CreateProject = () => Project;
 
 export type LoadedBundle<TInput extends EliminationInput = EliminationInput> = {
-    readonly classifySideEffects: SideEffectClassifier;
     readonly input: TInput;
     readonly loaded: readonly LoadedResource[];
     readonly fileBindings: readonly FileBindings[];
@@ -31,7 +30,6 @@ function prepareBundle<TInput extends EliminationInput>(
 ): LoadedBundle<TInput> {
     const loaded = prepareLoadedResources(resources, input, trace);
     const fileBindings = buildFileBindings(loaded);
-    const classifySideEffects = createSideEffectClassifier();
     const reachability = buildReachabilityIndex({
         bundleName: input.bundle.name,
         files: fileBindings,
@@ -39,7 +37,7 @@ function prepareBundle<TInput extends EliminationInput>(
         classifySideEffects,
         trace
     });
-    return { input, loaded, fileBindings, reachability, classifySideEffects };
+    return { input, loaded, fileBindings, reachability };
 }
 
 export function loadBundle<TInput extends EliminationInput>(
