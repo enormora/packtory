@@ -53,6 +53,6 @@ function valuePosition(expression: Expression): boolean {
 }
 
 export function expressionIsValueRead(expression: Expression): boolean {
-    return !hasTypeAncestor(expression) &&
-        valuePosition(expression) && !expressionIsWriteTarget(expression) && !expressionNeedsReference(expression);
+    return valuePosition(expression) &&
+        !expressionIsWriteTarget(expression) && !expressionNeedsReference(expression) && !hasTypeAncestor(expression);
 }
