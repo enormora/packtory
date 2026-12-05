@@ -3,7 +3,7 @@ import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Result } from 'true-myth';
 import { configurationError } from '../../packtory/operation-failures.ts';
-import type { Packtory } from '../../packtory/packtory.ts';
+import type { Packtory } from '../../packtory/packtory-results.ts';
 import { createFakeFileManager } from '../../test-libraries/fake-file-manager.ts';
 import {
     createConfigurationLoaderStub,

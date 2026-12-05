@@ -3,7 +3,7 @@ import { binary, flag, oneOf, option, optional as optionalType, positional, runS
 import { defineCommand, defineCommandGroup } from '../command-definition.ts';
 import type { PullRequestLogEngine, PullRequestLogEngineOptions } from '../../changelog/pull-request-log.ts';
 import type { FileManager } from '../../file-manager/file-manager.ts';
-import type { Packtory } from '../../packtory/packtory.ts';
+import type { Packtory } from '../../packtory/packtory-results.ts';
 import type { ProgressBroadcastConsumer } from '../../progress/progress-broadcaster.ts';
 import type { ConfigurationLoader } from '../configuration-loader.ts';
 import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';

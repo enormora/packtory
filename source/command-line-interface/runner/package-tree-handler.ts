@@ -1,6 +1,10 @@
 import { configurationErrorType, partialFailureType } from '../../packtory/operation-failures.ts';
-import { checksErrorType, packPackageFailureType, type PackageTreeFailure } from '../../packtory/packtory-results.ts';
-import type { Packtory } from '../../packtory/packtory.ts';
+import {
+    checksErrorType,
+    packPackageFailureType,
+    type PackageTreeFailure,
+    type Packtory
+} from '../../packtory/packtory-results.ts';
 import { renderTerminalPackageTree } from '../../report/terminal-renderer/terminal-package-tree-renderer.ts';
 import type { ConfigurationLoader } from '../configuration-loader.ts';
 import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';

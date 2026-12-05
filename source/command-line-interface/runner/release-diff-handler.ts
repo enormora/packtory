@@ -1,5 +1,5 @@
 import { validateConfiguration } from '../../configuration/validation.ts';
-import type { Packtory } from '../../packtory/packtory.ts';
+import type { Packtory } from '../../packtory/packtory-results.ts';
 import { buildReleaseDiffDocument, type ReleaseDiffDocument } from '../../report/release-diff/release-diff-document.ts';
 import {
     renderFailureOnlyTerminalReleaseDiff,
