@@ -2,10 +2,8 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
-import {
-    createDeclarationIntegritySummarizer,
-    type DeclarationMode
-} from './type-script-declaration-integrity.ts';
+import { createDeclarationIntegritySummarizer } from './type-script-declaration-integrity.ts';
+import type { DeclarationMode } from './rule-schemas.ts';
 import type { DeclarationDiagnostic, DeclarationProject } from './type-script-declaration-project.ts';
 
 type FakeProjectParts = {
@@ -22,8 +20,10 @@ function fakeProject(parts: FakeProjectParts): DeclarationProject {
         moduleSpecifiersOf(declarationPath) {
             return parts.specifiers[declarationPath] ?? [];
         },
-        listDiagnostics() {
-            return parts.diagnostics;
+        listDiagnostics(declarationPaths) {
+            return parts.diagnostics.filter(function (item) {
+                return declarationPaths.has(item.declarationPath);
+            });
         }
     };
 }

@@ -1,16 +1,16 @@
 import { Node as TypeScriptMorphNode, SyntaxKind, type Identifier, type SourceFile } from 'ts-morph';
 import { bindingHasOnlyUses } from '../binding-stability.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
-import { constantStatement } from '../evaluation/constant-binding.ts';
+import { constantStatement } from '../evaluation/lexical-binding.ts';
 import {
     allNamespaceProperties,
     mergeNamespaceDemand,
     noNamespaceProperties,
-    type NamespaceDemand
+    type NamespaceDemand,
+    type NamespaceDemandQueries
 } from './namespace-demand.ts';
-import type { NamespaceExpressionContext } from './namespace-expression-demand.ts';
 
-export type NamespaceBindingContext = Pick<NamespaceExpressionContext, 'binding' | 'exported' | 'expression'> & {
+export type NamespaceBindingContext = NamespaceDemandQueries & {
     readonly analyzedFiles: ReadonlySet<SourceFile>;
     readonly references: (name: Identifier) => readonly (TypeScriptMorphNode | undefined)[];
     readonly isObserved: (reference: TypeScriptMorphNode) => boolean;

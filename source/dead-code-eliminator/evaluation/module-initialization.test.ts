@@ -1,9 +1,21 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import type { SourceFile, VariableDeclaration } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
-import { moduleDependenciesInitialize, moduleInitializesBinding } from './module-initialization.ts';
+import { createModuleInitialization } from './module-initialization.ts';
+import { createRuntimeSourceEvaluation, createSourceEvaluations } from './constant-evaluation.ts';
+
+function moduleDependenciesInitialize(source: SourceFile, resolveModule: RuntimeModuleResolver): boolean {
+    return createModuleInitialization(resolveModule, createSourceEvaluations(createRuntimeSourceEvaluation))
+        .dependenciesInitialize(source);
+}
+
+function moduleInitializesBinding(declaration: VariableDeclaration, resolveModule: RuntimeModuleResolver): boolean {
+    return createModuleInitialization(resolveModule, createSourceEvaluations(createRuntimeSourceEvaluation))
+        .initializesBinding(declaration);
+}
 
 type InitializationCase = {
     readonly name: string;

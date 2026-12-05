@@ -12,8 +12,8 @@ import { bindingValueIsStable } from '../binding-stability.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { collectBindingDependencies } from '../exports/binding-dependencies.ts';
-import { constantDominatesRead } from './constant-binding.ts';
-import { declarationOf } from './evaluation-context.ts';
+import { constantDominatesRead } from './lexical-binding.ts';
+import { declarationOf } from './global-reference.ts';
 import { createCallTargetResolver } from './call-target.ts';
 import { functionConstructionIsPure } from './empty-constructor.ts';
 

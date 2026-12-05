@@ -69,7 +69,7 @@ function constantBranchSource(statement: IfStatement, evaluate: SourceEvaluation
         return empty;
     }
     const expression = statement.getExpression();
-    const condition = conditionOutcome(expression, evaluate, 0).truthy;
+    const condition = conditionOutcome(expression, evaluate.knownValue, 0).truthy;
     if (
         condition === undefined ||
         [ statement.getThenStatement(), statement.getElseStatement() ].some(hasHoistedDeclarations)
@@ -93,7 +93,7 @@ function conditionalSource(
     expression: ConditionalExpression,
     evaluate: SourceEvaluation
 ): readonly SourcePart[] | undefined {
-    const condition = conditionOutcome(expression.getCondition(), evaluate, 0).truthy;
+    const condition = conditionOutcome(expression.getCondition(), evaluate.knownValue, 0).truthy;
     if (condition === undefined) {
         return undefined;
     }
@@ -113,7 +113,7 @@ function shortCircuitSource(
         return undefined;
     }
     const left = expression.getLeft();
-    const selected = selectsLeft(operator, conditionOutcome(left, evaluate, 0));
+    const selected = selectsLeft(operator, conditionOutcome(left, evaluate.knownValue, 0));
     if (selected === undefined) {
         return undefined;
     }
@@ -127,7 +127,7 @@ function emptyDoSource(node: TypeScriptMorphNodeType, evaluate: SourceEvaluation
         return undefined;
     }
     const expression = node.getExpression();
-    return evaluate.canDiscard(expression) && conditionOutcome(expression, evaluate, 0).truthy === false
+    return evaluate.canDiscard(expression) && conditionOutcome(expression, evaluate.knownValue, 0).truthy === false
         ? [ ';' ]
         : undefined;
 }

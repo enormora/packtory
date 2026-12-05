@@ -11,6 +11,10 @@ type ConstantModuleValue = { readonly kind: 'constant'; readonly value: Evaluate
 type NamespaceModuleValue = { readonly kind: 'namespace'; readonly source: SourceFile; };
 type CallableModuleValue = { readonly kind: 'callable'; readonly source: SourceFile; readonly name: string; };
 export type ModuleValue = CallableModuleValue | ConstantModuleValue | NamespaceModuleValue;
+export type ModuleConstants = {
+    readonly initialized: boolean;
+    readonly exports: ReadonlyMap<string, ModuleValue>;
+};
 
 function bindingModuleValue(
     binding: BindingDescriptor | undefined,

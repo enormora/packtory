@@ -7,9 +7,9 @@ import { unwrapExpression } from '../expression-unwrapping.ts';
 import { isOpaqueArrayResult, isPrimitiveResult, isRecordResult, type AbstractValue } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { annotatedConstructionIsEffectFree } from './annotated-construction.ts';
-import { globalPathOf, type GlobalPath } from './global-path.ts';
-import { intrinsicIntegrityOf, type IntrinsicIntegrity } from './evaluation-environment.ts';
-import { evaluateComputedKey } from './property-key-evaluation.ts';
+import { globalPathOf } from './global-path.ts';
+import { intrinsicIntegrityOf, type GlobalPath, type IntrinsicIntegrity } from './evaluation-environment.ts';
+import { evaluateComputedKey } from './property-evaluation.ts';
 
 type ConstructionArgument = {
     readonly expression: TypeScriptMorphNodeType;

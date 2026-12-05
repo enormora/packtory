@@ -6,7 +6,7 @@ import path from 'node:path';
 import { pathToFileURL as pathToFileAddress } from 'node:url';
 import { suite, test } from 'mocha';
 import { writeCanaryConfigurationOverlay } from '../../../source/build-support/canaries/canary-configuration-overlay.ts';
-import { createFileManager } from '../../../source/file-manager/file-manager.ts';
+import { createFileManager } from '../../../source/file-manager/node-file-manager.ts';
 
 type OverlayFixture = {
     readonly originalSource: string;

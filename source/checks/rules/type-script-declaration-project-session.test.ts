@@ -3,10 +3,8 @@ import { suite, test } from 'mocha';
 import { InMemoryFileSystemHost, Project } from 'ts-morph';
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
 import { checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
-import {
-    createDeclarationIntegritySummarizer,
-    type DeclarationIntegritySummarizer
-} from './type-script-declaration-integrity.ts';
+import { createDeclarationIntegritySummarizer } from './type-script-declaration-integrity.ts';
+import type { DeclarationIntegritySummarizer } from './type-script-integrity.ts';
 import { createDeclarationProjectFactory, type DeclarationProjectsFactory } from './type-script-declaration-project.ts';
 
 type ValidationFixture = {
@@ -80,14 +78,14 @@ suite('declaration project sessions', function () {
         const packages = [ { packageName: 'original', packageFiles: files } ];
         for (const project of createProjects('different', files, packages)) {
             assert.ok(
-                project.listDiagnostics().some(function (diagnostic) {
+                project.listDiagnostics(new Set([ 'index.d.ts' ])).some(function (diagnostic) {
                     return diagnostic.code === 2694;
                 })
             );
         }
         for (const project of createProjects('original', files, packages)) {
             assert.ok(
-                project.listDiagnostics().some(function (diagnostic) {
+                project.listDiagnostics(new Set([ 'index.d.ts' ])).some(function (diagnostic) {
                     return diagnostic.code === 2307;
                 })
             );

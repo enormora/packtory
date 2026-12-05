@@ -6,7 +6,7 @@ import {
     type VariableDeclaration
 } from 'ts-morph';
 import { bindingHasOnlyUses } from '../binding-stability.ts';
-import { constantStatement } from '../evaluation/constant-binding.ts';
+import { constantStatement } from '../evaluation/lexical-binding.ts';
 import { expressionWithWrappers, unwrapExpression } from '../expression-unwrapping.ts';
 import { callObservesReceiver } from '../receiver-call.ts';
 import { numericLiteralValue } from '../evaluation/primitive-value.ts';

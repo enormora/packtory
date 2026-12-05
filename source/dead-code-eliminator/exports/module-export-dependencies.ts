@@ -6,7 +6,7 @@ import { dynamicImportSpecifier } from '../dynamic-import-specifier.ts';
 import type { ModuleExportModel } from './module-export-model.ts';
 import type { ExportTargetResolver } from './module-export-resolver.ts';
 import type { ModuleGraphTargets } from './module-evaluation-dependencies.ts';
-import type { NamespaceDemandAnalysis } from './namespace-demand-analysis.ts';
+import type { NamespaceDemandAnalysis } from './namespace-demand.ts';
 
 export type ModuleExportLinks = Pick<ModuleGraphTargets, 'binding' | 'exported'> & {
     readonly resolveModule: ExportTargetResolver;

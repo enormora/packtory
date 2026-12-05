@@ -5,14 +5,14 @@ import {
     type SourceFile
 } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { createConstantBindingValues, localReadHasNoEffects, type KnownConstants } from './constant-binding.ts';
+import { createConstantBindingValues, type KnownConstants } from './constant-binding.ts';
+import { localReadHasNoEffects } from './lexical-binding.ts';
 import { createBoundedEvaluator } from './local-call.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
 import { primitiveResult, type AbstractValue } from './abstract-value.ts';
 import { createRuntimeBoundedEvaluator } from './runtime-evaluation.ts';
 import { shareableConstantValue } from './shareable-constant.ts';
 
-export type PrimitiveEvaluator = (expression: Expression) => EvaluatedValue | undefined;
 export type SourceEvaluation = {
     readonly knownValue: (expression: TypeScriptMorphNode) => AbstractValue | undefined;
     readonly primitiveValue: (node: TypeScriptMorphNode) => EvaluatedValue | undefined;

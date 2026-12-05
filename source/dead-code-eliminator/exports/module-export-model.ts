@@ -3,6 +3,7 @@ import { constant } from 'remeda';
 import {
     Node as TypeScriptMorphNode,
     ts,
+    type CallExpression,
     type ClassDeclaration,
     type ExportDeclaration,
     type FunctionDeclaration,
@@ -28,6 +29,19 @@ export type ModuleExportModel = {
     readonly entries: ReadonlyMap<string, ModuleExportEntry>;
     readonly stars: readonly StarExport[];
     readonly closed: boolean;
+};
+
+export type ExportGraph = {
+    readonly nodes: ReadonlyMap<string, () => readonly string[]>;
+    readonly owns: (source: SourceFile) => boolean;
+    readonly roots: () => readonly string[];
+    readonly externalTargets: (seed: string) => readonly string[];
+    readonly bindingDependencies: (identifier: string) => readonly string[];
+    readonly importedTargets: (declaration: TypeScriptMorphNode) => readonly string[] | undefined;
+    readonly namespaceBindingTargets: (declaration: TypeScriptMorphNode) => readonly string[];
+    readonly declarationTargets: (declaration: ExportDeclaration) => readonly string[] | undefined;
+    readonly dynamicTargets: (call: CallExpression) => readonly string[] | undefined;
+    readonly survivingExports: (reachable: ReadonlySet<string>) => ReadonlyMap<string, ReadonlySet<string>>;
 };
 
 type NamedExport = readonly [string, ModuleExportEntry];

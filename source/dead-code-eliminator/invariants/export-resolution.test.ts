@@ -1,10 +1,8 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { ModuleKind, ModuleResolutionKind, Project, ScriptTarget, type SourceFile } from 'ts-morph';
-import {
-    hasDeadCodeEliminationExportedName,
-    type DeadCodeEliminationExportCheckMode
-} from './export-resolution.ts';
+import type { CodeTargetMode } from '../liveness/runtime-code.ts';
+import { hasDeadCodeEliminationExportedName } from './export-resolution.ts';
 
 type SourceByPath = ReadonlyMap<string, SourceFile | undefined>;
 
@@ -41,7 +39,7 @@ function sourceFiles(files: Readonly<Record<string, string | undefined>>): Sourc
 function hasExport(
     content: string,
     exportName: string,
-    mode: DeadCodeEliminationExportCheckMode = 'runtime'
+    mode: CodeTargetMode = 'runtime'
 ): boolean {
     return hasDeadCodeEliminationExportedName({
         maximumDepth: 2,
@@ -60,7 +58,7 @@ function hasExport(
 function hasExportThroughGraph(
     files: SourceByPath,
     exportName: string,
-    mode: DeadCodeEliminationExportCheckMode = 'runtime'
+    mode: CodeTargetMode = 'runtime'
 ): boolean {
     const indexSourceFile = files.get('index.js');
     if (indexSourceFile === undefined) {
@@ -141,16 +139,18 @@ suite('dead code elimination export resolution', function () {
         ]);
     });
 
-    test('detects default function and class exports independently', function () {
+    test('distinguishes default declarations from CommonJS export assignments', function () {
         assert.deepStrictEqual([
             hasExport('export default function defaultFunction() {}\n', 'default'),
             hasExport('export default function defaultFunction() {}\n', ''),
             hasExport('export default class DefaultClass {}\n', 'default'),
-            hasExport('export default class DefaultClass {}\n', '')
+            hasExport('export default class DefaultClass {}\n', ''),
+            hasExport('const value = 1;\nexport = value;\n', 'default', 'declaration')
         ], [
             true,
             false,
             true,
+            false,
             false
         ]);
     });
@@ -366,7 +366,7 @@ suite('dead code elimination export resolution', function () {
             resolver: {
                 resolve(
                     _importerTargetPath: string,
-                    _resolverMode: DeadCodeEliminationExportCheckMode,
+                    _resolverMode: CodeTargetMode,
                     specifier: string
                 ) {
                     const targetPath = specifier.replace(/^\.\//u, '');

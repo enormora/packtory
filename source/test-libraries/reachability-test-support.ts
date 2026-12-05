@@ -1,21 +1,20 @@
 import assert from 'node:assert';
 import path from 'node:path';
 import { createSeedStore, type ExternalSeeds } from '../dead-code-eliminator/cross-bundle/seed-store.ts';
-import { getModuleReferenceLiterals } from '../dependency-scanner/source-file-references.ts';
+import { getModuleReferenceLiterals } from '../dependency-scanner/module-reference-literals.ts';
 import { extractTopLevelBindings } from '../dead-code-eliminator/reachability/binding-extractor.ts';
 import {
     bindingIdentifier,
-    classifyFileBindings,
     type ClassifiedFileBindings,
     type FileBindings,
     type IndexedFileBindings
 } from '../dead-code-eliminator/reachability/binding-identifier.ts';
+import { classifyFileBindings, classifySideEffects } from '../dead-code-eliminator/side-effect-classifier.ts';
 import { buildReachabilityIndex, type ReachabilityIndex } from '../dead-code-eliminator/reachability/reachability.ts';
 import {
     indexArtifactReferences,
     type ArtifactModuleReference
 } from '../dependency-scanner/artifact-module-reference.ts';
-import { classifySideEffects } from './side-effect-classifier-test-support.ts';
 import { createProject } from './typescript-project.ts';
 
 function localModuleReferences(

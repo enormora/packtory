@@ -8,9 +8,9 @@ import {
 } from 'ts-morph';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { resolveImportedExpressionPropertyPath } from '../imported-expression-origin.ts';
-import { constantInitializer } from './constant-binding.ts';
-import { createRuntimeSourceEvaluation } from './constant-evaluation.ts';
-import { moduleDependenciesInitialize, moduleInitializesBinding } from './module-initialization.ts';
+import { constantInitializer } from './lexical-binding.ts';
+import { createRuntimeSourceEvaluation, createSourceEvaluations } from './constant-evaluation.ts';
+import { createModuleInitialization } from './module-initialization.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
 
 type ConstantExport = ExportAssignment | VariableDeclaration;
@@ -89,18 +89,18 @@ export function evaluateImportedConstant(
     resolveModule: RuntimeModuleResolver
 ): EvaluatedValue | undefined {
     const exported = importedConstantExport(expression, resolveModule);
-    if (exported === undefined) {
+    const binding = exported === undefined ? undefined : constantBinding(exported);
+    if (binding === undefined) {
         return undefined;
     }
-    const binding = constantBinding(exported);
-    if (binding === undefined || !moduleInitializesBinding(binding.declaration, resolveModule)) {
-        return undefined;
-    }
+    const evaluateSource = createSourceEvaluations(createRuntimeSourceEvaluation);
+    const initialization = createModuleInitialization(resolveModule, evaluateSource);
+    const hasDeferredAccess = expression.getFirstAncestor(TypeScriptMorphNode.isFunctionLikeDeclaration) !== undefined;
     if (
-        expression.getFirstAncestor(TypeScriptMorphNode.isFunctionLikeDeclaration) !== undefined &&
-        !moduleDependenciesInitialize(expression.getSourceFile(), resolveModule)
+        !initialization.initializesBinding(binding.declaration) ||
+        hasDeferredAccess && !initialization.dependenciesInitialize(expression.getSourceFile())
     ) {
         return undefined;
     }
-    return createRuntimeSourceEvaluation(binding.expression.getSourceFile()).primitiveValue(binding.expression);
+    return evaluateSource(binding.expression.getSourceFile()).primitiveValue(binding.expression);
 }

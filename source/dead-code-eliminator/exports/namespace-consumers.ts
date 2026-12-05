@@ -2,17 +2,12 @@ import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
     type CallExpression,
-    type ExportDeclaration,
-    type ImportDeclaration,
     type SourceFile
 } from 'ts-morph';
 import { dynamicImportSpecifier } from '../dynamic-import-specifier.ts';
 import type { ExportTargetResolver } from './module-export-resolver.ts';
+import type { NamespaceConsumer } from './namespace-demand.ts';
 
-type ImportConsumer = { readonly type: 'import'; readonly declaration: ImportDeclaration; };
-type ExportConsumer = { readonly type: 'export'; readonly declaration: ExportDeclaration; };
-type DynamicConsumer = { readonly type: 'dynamic'; readonly call: CallExpression; };
-export type NamespaceConsumer = DynamicConsumer | ExportConsumer | ImportConsumer;
 export type NamespaceConsumers = {
     readonly consumers: ReadonlyMap<SourceFile, readonly NamespaceConsumer[]>;
     readonly unknownDynamic: boolean;

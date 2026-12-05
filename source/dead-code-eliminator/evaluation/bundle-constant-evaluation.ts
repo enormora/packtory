@@ -1,21 +1,17 @@
 import { Node as TypeScriptMorphNode, type Expression, type SourceFile } from 'ts-morph';
-import type { ImportedExpressionOrigin } from '../imported-expression-origin.ts';
+import type { ImportedExpressionOrigin } from '../imported-expression-path.ts';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { evaluateImportedConstant } from './imported-constant.ts';
-import {
-    createSourceEvaluation,
-    createSourceEvaluations,
-    type PrimitiveEvaluator,
-    type SourceEvaluation
-} from './constant-evaluation.ts';
+import { createSourceEvaluation, createSourceEvaluations, type SourceEvaluation } from './constant-evaluation.ts';
 import { createInitializedImportOrigin } from './initialized-import-origin.ts';
 import { createFunctionEvaluation, type FunctionEvaluation } from './function-evaluation.ts';
 import { evaluateImportedCall } from './imported-call-evaluation.ts';
-import type { ModuleConstantSnapshot } from './module-constant-snapshot.ts';
-import type { ModuleValue } from './module-export-value.ts';
+import type { ModuleConstants, ModuleValue } from './module-export-value.ts';
+import type { PrimitiveEvaluator } from './primitive-value.ts';
 
-type BundleConstantSnapshot = Pick<ModuleConstantSnapshot, 'resolveModule'> & {
-    readonly modules: Pick<ModuleConstantSnapshot['modules'], 'get' | 'has'>;
+type BundleConstantSnapshot = {
+    readonly resolveModule: RuntimeModuleResolver;
+    readonly modules: Pick<ReadonlyMap<SourceFile, ModuleConstants>, 'get' | 'has'>;
 };
 
 function namespaceMember(

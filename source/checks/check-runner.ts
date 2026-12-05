@@ -5,7 +5,8 @@ import type {
 } from '../configuration/configuration.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { PublishedCheckPackage } from './rule.ts';
-import { checkRuleSchemas, type AllCheckRules } from './rules/registry.ts';
+import type { AllCheckRules } from './rules/registry.ts';
+import { checkRuleSchemas } from './rules/rule-schemas.ts';
 
 type CheckEnablement = Readonly<
     Partial<Record<keyof typeof checkRuleSchemas, { readonly enabled: boolean; } | undefined>>

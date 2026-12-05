@@ -1,6 +1,6 @@
 import { Node as TypeScriptMorphNode, SyntaxKind, type Identifier } from 'ts-morph';
 import { bindingValueIsStable } from '../binding-stability.ts';
-import { constantStatement } from './constant-binding.ts';
+import { constantStatement } from './lexical-binding.ts';
 import { localFunction, type LocalFunction } from './call-target.ts';
 import { functionIsSynchronous } from './callee-evaluation.ts';
 

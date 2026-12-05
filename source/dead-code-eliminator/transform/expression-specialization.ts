@@ -6,8 +6,8 @@ import {
 } from 'ts-morph';
 import type { SourceTextEdit } from '../../source-transformation/text-edits.ts';
 import type { SourcePreparation } from '../../source-transformation/source-preparation.ts';
-import { createRuntimeSourceEvaluation, type PrimitiveEvaluator } from '../evaluation/constant-evaluation.ts';
-import type { EvaluatedValue } from '../evaluation/primitive-value.ts';
+import { createRuntimeSourceEvaluation } from '../evaluation/constant-evaluation.ts';
+import type { PrimitiveEvaluator } from '../evaluation/primitive-value.ts';
 import { createPureCallResolver, type PureCallResolver } from '../evaluation/pure-local-call.ts';
 import { createFunctionSpecialization } from './function-specialization.ts';
 import { expressionIsWriteTarget } from './expression-write.ts';
@@ -16,7 +16,7 @@ import { sourceReplacement } from './source-replacement.ts';
 
 function editForExpression(
     expression: Expression,
-    evaluate: (expression: Expression) => EvaluatedValue | undefined
+    evaluate: PrimitiveEvaluator
 ): SourceTextEdit | undefined {
     const result = evaluate(expression);
     if (result === undefined) {

@@ -5,14 +5,13 @@ import {
     type Identifier,
     type PropertyAccessExpression
 } from 'ts-morph';
-import {
-    resolveImportedExpressionPropertyPath,
-    type ImportedExpressionOrigin
-} from '../imported-expression-origin.ts';
+import { resolveImportedExpressionPropertyPath } from '../imported-expression-origin.ts';
+import type { ImportedExpressionOrigin } from '../imported-expression-path.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { constantDominatesRead } from './constant-binding.ts';
-import { declarationOf, maximumEvaluationDepth } from './evaluation-context.ts';
-import type { PrimitiveEvaluator } from './constant-evaluation.ts';
+import { constantDominatesRead } from './lexical-binding.ts';
+import { maximumEvaluationDepth } from './evaluation-context.ts';
+import { declarationOf } from './global-reference.ts';
+import type { PrimitiveEvaluator } from './primitive-value.ts';
 
 type FollowOrigin = (expression: Expression, depth: number) => ImportedExpressionOrigin | undefined;
 

@@ -1,6 +1,6 @@
 import { Node as TypeScriptMorphNode, type Identifier, type Node as TypeScriptMorphNodeType } from 'ts-morph';
 import { opaqueResult, type AbstractValue } from './abstract-value.ts';
-import { localReadHasNoEffects } from './constant-binding.ts';
+import { localReadHasNoEffects } from './lexical-binding.ts';
 import { bindingDeclarationsOf } from './global-reference.ts';
 import { importedBindingValue } from './imported-value.ts';
 

@@ -3,7 +3,6 @@ import {
     SyntaxKind,
     type CallExpression,
     type ElementAccessExpression,
-    type Expression,
     type Node as TypeScriptMorphNodeType,
     type NonNullExpression,
     type PropertyAccessExpression
@@ -11,10 +10,9 @@ import {
 import type { SourceTextEdit } from '../../source-transformation/text-edits.ts';
 import type { SourcePreparation } from '../../source-transformation/source-preparation.ts';
 import { createRuntimeSourceEvaluation } from '../evaluation/constant-evaluation.ts';
-import type { EvaluatedValue } from '../evaluation/primitive-value.ts';
+import type { EvaluatedValue, PrimitiveEvaluator } from '../evaluation/primitive-value.ts';
 
 type OptionalChain = CallExpression | ElementAccessExpression | NonNullExpression | PropertyAccessExpression;
-type PrimitiveEvaluator = (expression: Expression) => EvaluatedValue | undefined;
 
 function optionalChain(node: TypeScriptMorphNodeType): OptionalChain | undefined {
     return node.asKind(SyntaxKind.CallExpression) ?? node.asKind(SyntaxKind.ElementAccessExpression) ??

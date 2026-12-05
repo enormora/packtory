@@ -2,11 +2,9 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { RealFileSystemHost } from '@ts-morph/common';
 import { Project } from 'ts-morph';
-import {
-    createDeclarationIntegritySummarizer,
-    type DeclarationMode
-} from '../../source/checks/rules/type-script-declaration-integrity.ts';
+import { createDeclarationIntegritySummarizer } from '../../source/checks/rules/type-script-declaration-integrity.ts';
 import { createDeclarationProjectFactory } from '../../source/checks/rules/type-script-declaration-project.ts';
+import type { DeclarationMode } from '../../source/checks/rules/rule-schemas.ts';
 import { createFileSystemAdapters } from '../../source/dependency-scanner/typescript-file-host.ts';
 import { checkPublishedPackage as publishedPackage } from '../../source/test-libraries/check-fixtures.ts';
 import { manifest } from './published-package-fixtures.ts';

@@ -16,7 +16,7 @@ import type { ExecutableField } from '../../package-surface/package-shape.ts';
 import {
     executableTargetsFromExecutableField,
     runtimeExportsFromExportsField
-} from '../../packtory/published-artifact-smoke-gate.ts';
+} from '../../package-surface/published-artifact-targets.ts';
 import { typedExportSpecifiers } from './package-type-surface.ts';
 
 export type PackageFolder = {

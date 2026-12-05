@@ -18,18 +18,18 @@ import {
     packEmitterOutputPaths,
     runVendorAndExpectExtraFiles,
     sortedFilePaths,
-    validatedConfiguration,
+    validatePackFixtureConfiguration,
     type CreatedDependencies,
     validatedWithPackages,
     type PackEmitterInput
 } from '../test-libraries/packtory-pack-test-support.ts';
 import { createRunPackAllValidated, createRunPackValidated } from './packtory-pack.ts';
-import type { InternalResolveAndLinkFailure } from './packtory-resolve.ts';
+import type { InternalResolveAndLinkFailure } from './packtory-results.ts';
 
 async function runVendoredPackage(fixture: CreatedDependencies): ReturnType<ReturnType<typeof createRunPackValidated>> {
     const runPack = createRunPackValidated(fixture.dependencies);
     return runPack(
-        validatedConfiguration,
+        validatePackFixtureConfiguration(),
         { ...baseOptions, vendorDependencies: true },
         fixture.fakes.resolveAndLinkAll
     );
@@ -69,7 +69,7 @@ suite('packtory-pack', function () {
             const { dependencies, fakes } = createDependencies({ resolveResult: Result.err(resolveFailure) });
             const runPack = createRunPackValidated(dependencies);
 
-            const result = await runPack(validatedConfiguration, baseOptions, fakes.resolveAndLinkAll);
+            const result = await runPack(validatePackFixtureConfiguration(), baseOptions, fakes.resolveAndLinkAll);
 
             const error = expectError(result);
             assert.deepStrictEqual(error, resolveFailure);
@@ -81,7 +81,7 @@ suite('packtory-pack', function () {
             });
             const runPack = createRunPackValidated(dependencies);
 
-            const result = await runPack(validatedConfiguration, baseOptions, fakes.resolveAndLinkAll);
+            const result = await runPack(validatePackFixtureConfiguration(), baseOptions, fakes.resolveAndLinkAll);
 
             assert.deepStrictEqual(expectError(result), { type: 'package-not-found', packageName: 'package-a' });
         });
@@ -92,7 +92,7 @@ suite('packtory-pack', function () {
             });
             const runPack = createRunPackValidated(dependencies);
 
-            const result = await runPack(validatedConfiguration, baseOptions, fakes.resolveAndLinkAll);
+            const result = await runPack(validatePackFixtureConfiguration(), baseOptions, fakes.resolveAndLinkAll);
 
             assert.deepStrictEqual(expectError(result), {
                 type: 'bundle-dependencies-unsupported',
@@ -109,7 +109,7 @@ suite('packtory-pack', function () {
             });
             const runPack = createRunPackValidated(dependencies);
 
-            const result = await runPack(validatedConfiguration, baseOptions, fakes.resolveAndLinkAll);
+            const result = await runPack(validatePackFixtureConfiguration(), baseOptions, fakes.resolveAndLinkAll);
 
             assert.deepStrictEqual(result.isOk ? result.value : 'errored', undefined);
             assert.deepStrictEqual(fakes.versionManagerAddVersion.firstCall.args[0], {
@@ -137,7 +137,7 @@ suite('packtory-pack', function () {
             const runPack = createRunPackValidated(dependencies);
 
             const result = await runPack(
-                validatedConfiguration,
+                validatePackFixtureConfiguration(),
                 { ...baseOptions, format: 'folder', outputPath: '/out/package-a' },
                 fakes.resolveAndLinkAll
             );
@@ -155,7 +155,7 @@ suite('packtory-pack', function () {
             const runPack = createRunPackValidated(dependencies);
 
             const result = await runPack(
-                validatedConfiguration,
+                validatePackFixtureConfiguration(),
                 { ...baseOptions, format: 'zip', outputPath: '/out/package-a.zip' },
                 fakes.resolveAndLinkAll
             );
@@ -233,7 +233,7 @@ suite('packtory-pack', function () {
             const runPackAll = createRunPackAllValidated(dependencies);
 
             const result = await runPackAll(
-                validatedConfiguration,
+                validatePackFixtureConfiguration(),
                 batchFolderOptions,
                 fakes.resolveAndLinkAll
             );
@@ -381,7 +381,11 @@ suite('packtory-pack', function () {
         test('deduplicates bundle dependencies that are reachable through multiple paths in the closure', async function () {
             const { runPack, resolveAndLinkAll, packEmitterPack } = createDeduplicatedBundleClosureScenario();
 
-            await runPack(validatedConfiguration, { ...baseOptions, vendorDependencies: true }, resolveAndLinkAll);
+            await runPack(
+                validatePackFixtureConfiguration(),
+                { ...baseOptions, vendorDependencies: true },
+                resolveAndLinkAll
+            );
 
             const emitOptions = packEmitterPack.firstCall.args[0] as {
                 readonly extraFiles: readonly { readonly filePath: string; }[];

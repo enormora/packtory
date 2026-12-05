@@ -259,11 +259,11 @@ suite('source-file-references import.meta and package assets', function () {
             });
         });
 
-        test('collects references from regular imports and import.meta.resolve() calls in the same file', function () {
+        test('collects references from regular imports and chained import.meta.resolve() calls', function () {
             expectImportMetadataResolveReferences({
                 mainContent: [
                     'import { foo } from "./foo";',
-                    'const url = import.meta.resolve("./bar");',
+                    'const url = import.meta.resolve("./bar").trim();',
                     'void foo;'
                 ]
                     .join('\n'),

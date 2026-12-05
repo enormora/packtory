@@ -15,8 +15,10 @@ import {
 } from 'ts-morph';
 import { constant } from 'remeda';
 import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
-import { bindingShapeIsStable, bindingValueIsStable } from '../binding-stability.ts';
-import { callResultPath, type ImportedExpressionOrigin } from '../imported-expression-origin.ts';
+import { resolveRuntimeCallOrigin } from '../runtime-call-origin.ts';
+import { bindingShapeIsStable } from '../binding-shape-stability.ts';
+import { bindingValueIsStable } from '../binding-stability.ts';
+import { callResultPath, type ImportedExpressionOrigin } from '../imported-expression-path.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import {
     builderCallIsPure,
@@ -449,4 +451,14 @@ export function exportHasPureObjectReturnForOrigin(
     const requestedPath = callResultPath(origin.path);
     return buildExternalPuritySummary(sourceFile, requestedPath).exports.get(JSON.stringify(requestedPath))?.purity ===
         'pure-object';
+}
+
+export function createRuntimeCallablePurityProof(
+    resolveModule: RuntimeModuleResolver
+): (expression: Expression) => boolean {
+    return function (expression) {
+        const origin = resolveRuntimeCallOrigin(expression);
+        return origin !== undefined &&
+            exportPurityForOrigin(origin, expression.getSourceFile(), resolveModule) === 'pure-callable';
+    };
 }

@@ -1,5 +1,5 @@
 import type { SourcePreparation } from '../../source-transformation/source-preparation.ts';
-import type { PrimitiveEvaluator } from '../evaluation/constant-evaluation.ts';
+import type { PrimitiveEvaluator } from '../evaluation/primitive-value.ts';
 import type { ExpressionPurityChecker } from '../imported-expression-origin.ts';
 import { runtimeSourceIsValid } from '../runtime-source-validity.ts';
 import { specializeImportedValues } from './imported-value-specialization.ts';

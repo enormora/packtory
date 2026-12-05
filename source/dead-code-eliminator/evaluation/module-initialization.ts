@@ -1,4 +1,3 @@
-import { constant } from 'remeda';
 import {
     Node as TypeScriptMorphNode,
     VariableDeclarationKind,
@@ -12,11 +11,6 @@ import {
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { returnCreationIsPure } from '../liveness/builder-return.ts';
 import { pureDeclarationKinds } from '../syntax-kind-sets.ts';
-import {
-    createRuntimeSourceEvaluation,
-    createSourceEvaluations,
-    type SourceEvaluation
-} from './constant-evaluation.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
 import { runtimeImportBindings } from './runtime-import-bindings.ts';
 
@@ -59,6 +53,7 @@ function initializedImports(source: SourceFile): ReadonlySet<TypeScriptMorphNode
     return bindings;
 }
 
+type SourceEvaluation = { readonly canDiscard: InitializationProof; };
 type SourceEvaluator = (source: SourceFile) => SourceEvaluation;
 
 function initializationBoundary(sourceFile: SourceFile, evaluateSource: SourceEvaluator): number {
@@ -80,25 +75,14 @@ function initializationBoundary(sourceFile: SourceFile, evaluateSource: SourceEv
 }
 
 function initializationDependencies(sourceFile: SourceFile): readonly string[] {
-    return [
-        ...sourceFile
-            .getImportDeclarations()
-            .filter(function (declaration) {
-                return !declaration.isTypeOnly();
-            })
-            .map(function (declaration) {
-                return declaration.getModuleSpecifierValue();
-            }),
-        ...sourceFile
-            .getExportDeclarations()
-            .filter(function (declaration) {
-                return !declaration.isTypeOnly();
-            })
-            .flatMap(function (declaration) {
-                const specifier = declaration.getModuleSpecifierValue();
-                return specifier ?? [];
-            })
-    ];
+    const specifiers: string[] = [];
+    for (const declaration of [ ...sourceFile.getImportDeclarations(), ...sourceFile.getExportDeclarations() ]) {
+        const specifier = declaration.isTypeOnly() ? undefined : declaration.getModuleSpecifierValue();
+        if (specifier !== undefined) {
+            specifiers.push(specifier);
+        }
+    }
+    return specifiers;
 }
 
 type InitializationGraph = {
@@ -107,37 +91,33 @@ type InitializationGraph = {
     readonly prefixIsSafe: (source: SourceFile, limit: number) => boolean;
 };
 
-type ModuleInitializationProof = (sourceFile: SourceFile, limit: number) => boolean;
-
 function initializationReaches(
     root: SourceFile,
     initializedThrough: number,
     graph: InitializationGraph
 ): boolean {
     const completed = new Set<SourceFile>();
-    const initializes = Array.from({ length: maximumEvaluationDepth }).reduce<ModuleInitializationProof>(
-        function (initializesDependency) {
-            return function (sourceFile, limit) {
-                if (completed.has(sourceFile)) {
-                    return true;
-                }
-                const initialized = graph.dependenciesOf(sourceFile).every(function (specifier) {
-                    if (specifier.startsWith('node:')) {
-                        return true;
-                    }
-                    const dependency = graph.resolveModule(specifier, sourceFile);
-                    return dependency !== undefined && initializesDependency(dependency, dependency.getEnd());
-                }) && graph.prefixIsSafe(sourceFile, limit);
-                if (!initialized) {
-                    return false;
-                }
-                completed.add(sourceFile);
+    function initializes(sourceFile: SourceFile, limit: number, remainingDepth: number): boolean {
+        if (remainingDepth === 0) {
+            return false;
+        }
+        if (completed.has(sourceFile)) {
+            return true;
+        }
+        const initialized = graph.dependenciesOf(sourceFile).every(function (specifier) {
+            if (specifier.startsWith('node:')) {
                 return true;
-            };
-        },
-        constant(false)
-    );
-    return initializes(root, initializedThrough);
+            }
+            const dependency = graph.resolveModule(specifier, sourceFile);
+            return dependency !== undefined && initializes(dependency, dependency.getEnd(), remainingDepth - 1);
+        }) && graph.prefixIsSafe(sourceFile, limit);
+        if (!initialized) {
+            return false;
+        }
+        completed.add(sourceFile);
+        return true;
+    }
+    return initializes(root, initializedThrough, maximumEvaluationDepth);
 }
 
 type ModuleInitialization = {
@@ -176,19 +156,6 @@ export function createModuleInitialization(
             return initializationReaches(source, source.getStart(), graph);
         }
     };
-}
-
-export function moduleInitializesBinding(
-    declaration: ExportAssignment | VariableDeclaration,
-    resolveModule: RuntimeModuleResolver
-): boolean {
-    return createModuleInitialization(resolveModule, createSourceEvaluations(createRuntimeSourceEvaluation))
-        .initializesBinding(declaration);
-}
-
-export function moduleDependenciesInitialize(sourceFile: SourceFile, resolveModule: RuntimeModuleResolver): boolean {
-    return createModuleInitialization(resolveModule, createSourceEvaluations(createRuntimeSourceEvaluation))
-        .dependenciesInitialize(sourceFile);
 }
 
 export function createModuleCompletionOrder(

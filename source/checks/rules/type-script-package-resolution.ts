@@ -13,29 +13,8 @@ import { createPackageAnalysisIdentity } from '../package-analysis-identity.ts';
 import { installedPackageFilePath } from '../../common/package-layout.ts';
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
 
-export type ResolutionProblemReport = {
-    readonly kind: ProblemKind;
-    readonly shortDescription: string;
-    readonly affectedResolutionKinds: readonly ResolutionKind[];
-    readonly affectedEntrypoints: readonly string[];
-};
-
-type AnalyzedResolutionReport = {
-    readonly kind: 'analyzed';
-    readonly entrypoints: readonly string[];
-    readonly problems: readonly ResolutionProblemReport[];
-};
-
-type MissingDeclarationsReport = {
-    readonly kind: 'missing-declarations';
-};
-
-export type PackageResolutionReport = AnalyzedResolutionReport | MissingDeclarationsReport;
-
-export type PackageResolutionAnalyzer = (
-    publishedPackage: Readonly<PublishedPackageWithManifest>,
-    resolutionKinds: readonly ResolutionKind[]
-) => Promise<PackageResolutionReport>;
+import type { PackageResolutionAnalyzer } from './type-script-integrity.ts';
+import type { PackageResolutionReport, ResolutionProblemReport } from './type-script-resolution-summary.ts';
 
 export type PackageResolutionDependencies = {
     readonly storage: AnalysisStorage;

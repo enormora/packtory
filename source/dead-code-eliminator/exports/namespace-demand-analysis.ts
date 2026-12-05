@@ -16,16 +16,13 @@ import {
     mergeNamespaceDemand,
     namespaceProperties,
     noNamespaceProperties,
-    type NamespaceDemand
+    type NamespaceDemand,
+    type NamespaceDemandAnalysis
 } from './namespace-demand.ts';
 
 type ExportDemandKey = { readonly source: SourceFile; readonly name: string; };
 export type NamespaceDemandPolicy = Pick<NamespaceExpressionContext, 'receiverDemand'> & {
     readonly isObserved: NamespaceBindingContext['isObserved'];
-};
-export type NamespaceDemandAnalysis = {
-    readonly properties: (declaration: TypeScriptMorphNode) => ReadonlySet<string> | undefined;
-    readonly exportProperties: (source: SourceFile, name: string) => ReadonlySet<string> | undefined;
 };
 
 export function createNamespaceDemandAnalysis(

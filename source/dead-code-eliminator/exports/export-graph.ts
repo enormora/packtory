@@ -1,4 +1,3 @@
-import type { Node as TypeScriptMorphNode, CallExpression, ExportDeclaration, SourceFile } from 'ts-morph';
 import { bindingIdentifier } from '../reachability/binding-identifier.ts';
 import { bindingValueIsStable } from '../binding-stability.ts';
 import { createModuleGraphAnalysis, type ExportGraphInput } from './module-graph-analysis.ts';
@@ -6,19 +5,7 @@ import { resolveImportedExport } from './module-export-resolver.ts';
 import { dynamicImportDependencies } from './module-export-dependencies.ts';
 import { createExportGraphModules, type GraphModule } from './export-graph-modules.ts';
 import { collectBindingDependencies } from './binding-dependencies.ts';
-
-export type ExportGraph = {
-    readonly nodes: ReadonlyMap<string, () => readonly string[]>;
-    readonly owns: (source: SourceFile) => boolean;
-    readonly roots: () => readonly string[];
-    readonly externalTargets: (seed: string) => readonly string[];
-    readonly bindingDependencies: (identifier: string) => readonly string[];
-    readonly importedTargets: (declaration: TypeScriptMorphNode) => readonly string[] | undefined;
-    readonly namespaceBindingTargets: (declaration: TypeScriptMorphNode) => readonly string[];
-    readonly declarationTargets: (declaration: ExportDeclaration) => readonly string[] | undefined;
-    readonly dynamicTargets: (call: CallExpression) => readonly string[] | undefined;
-    readonly survivingExports: (reachable: ReadonlySet<string>) => ReadonlyMap<string, ReadonlySet<string>>;
-};
+import type { ExportGraph } from './module-export-model.ts';
 
 export function createExportGraph(input: ExportGraphInput): ExportGraph {
     const analysis = createModuleGraphAnalysis(input, bindingValueIsStable);

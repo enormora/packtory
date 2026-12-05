@@ -4,7 +4,7 @@ import {
     type ObjectBindingPattern,
     type VariableDeclaration
 } from 'ts-morph';
-import { evaluatePropertyKey } from './property-key-evaluation.ts';
+import { evaluatePropertyKey } from './property-evaluation.ts';
 import { isRecordResult, type AbstractValue, type EvaluationReference } from './abstract-value.ts';
 import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
 

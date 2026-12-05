@@ -9,16 +9,13 @@ import {
     type ResolvedPackageSchedule
 } from './stages/package-analysis-stage.ts';
 import { resolvePackages, type PackageResolutionDependencies } from './stages/package-resolution-stage.ts';
-import { resolvePartialFailure, type PartialErrorResult } from './packtory-results.ts';
+import { resolvePartialFailure, type InternalResolveAndLinkFailure } from './packtory-results.ts';
 import { buildChecksResult, type CheckEvaluationDependencies } from './resolved-package-checks.ts';
 import {
     publicResolvedPackages,
-    type CheckError,
     type PublicResolvedPackage,
     type ResolvedPackageForBuild
 } from './resolved-package.ts';
-
-export type InternalResolveAndLinkFailure = CheckError | PartialErrorResult;
 
 type ResolveDependencies = PackageAnalysisDependencies & PackageResolutionDependencies;
 type AnalysisInputDependencies = { readonly withAnalysisInputs: AnalysisInputScope; };

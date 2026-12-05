@@ -1,8 +1,31 @@
+import type {
+    CallExpression,
+    ExportDeclaration,
+    ImportDeclaration,
+    Node as TypeScriptMorphNode,
+    SourceFile
+} from 'ts-morph';
 import { createWorklist } from '../../common/worklist.ts';
 
 export const allNamespaceProperties = Symbol('allNamespaceProperties');
 export type NamespaceDemand = ReadonlyMap<string, NamespaceDemand> | typeof allNamespaceProperties;
 export const noNamespaceProperties: ReadonlyMap<string, NamespaceDemand> = new Map();
+
+export type NamespaceDemandQueries = {
+    readonly binding: (declaration: TypeScriptMorphNode) => NamespaceDemand;
+    readonly expression: (expression: TypeScriptMorphNode) => NamespaceDemand;
+    readonly exported: (source: SourceFile, name: string) => NamespaceDemand;
+};
+
+export type NamespaceDemandAnalysis = {
+    readonly properties: (declaration: TypeScriptMorphNode) => ReadonlySet<string> | undefined;
+    readonly exportProperties: (source: SourceFile, name: string) => ReadonlySet<string> | undefined;
+};
+
+type ImportConsumer = { readonly type: 'import'; readonly declaration: ImportDeclaration; };
+type ExportConsumer = { readonly type: 'export'; readonly declaration: ExportDeclaration; };
+type DynamicConsumer = { readonly type: 'dynamic'; readonly call: CallExpression; };
+export type NamespaceConsumer = DynamicConsumer | ExportConsumer | ImportConsumer;
 
 type PropertyDemands = ReadonlyMap<string, NamespaceDemand>;
 type DemandCompletion = (demand: NamespaceDemand) => void;

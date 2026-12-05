@@ -6,7 +6,7 @@ import {
     type ElementAccessExpression
 } from 'ts-morph';
 import type { SourcePreparation } from '../../source-transformation/source-preparation.ts';
-import type { PrimitiveEvaluator } from '../evaluation/constant-evaluation.ts';
+import type { PrimitiveEvaluator } from '../evaluation/primitive-value.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import { expressionIsValueRead } from './expression-read.ts';
 import { primitiveSource } from './primitive-source.ts';

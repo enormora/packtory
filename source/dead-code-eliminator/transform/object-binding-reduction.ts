@@ -9,10 +9,9 @@ import {
     type VariableStatement
 } from 'ts-morph';
 import type { SourcePreparation } from '../../source-transformation/source-preparation.ts';
-import type { SourceTextEdit } from '../../source-transformation/text-edits.ts';
 import { bindingHasOnlyUses } from '../binding-stability.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
-import { createRuntimeSourceEvaluation, type PrimitiveEvaluator } from '../evaluation/constant-evaluation.ts';
+import { createRuntimeSourceEvaluation } from '../evaluation/constant-evaluation.ts';
 import { unescapedObjectOrigin, type ObjectOrigin } from '../evaluation/object-origin.ts';
 import {
     objectReadShape,
@@ -20,6 +19,7 @@ import {
     type ObjectReadShape,
     type PureObjectPropertyRead
 } from '../evaluation/object-read-shape.ts';
+import type { PrimitiveEvaluator } from '../evaluation/primitive-value.ts';
 import { returnCreationIsPure, staticPropertyName } from '../liveness/builder-return.ts';
 import { sourceReplacement, type SourcePart } from './source-replacement.ts';
 
@@ -104,7 +104,7 @@ export function reduceObjectBindings(preparation: SourcePreparation): void {
     const evaluate = createRuntimeSourceEvaluation(sourceFile).primitiveValue;
     let previousEnd = 0;
     const edits = sourceFile.getDescendantsOfKind(SyntaxKind.VariableStatement).flatMap(
-        function (statement): readonly SourceTextEdit[] {
+        function (statement) {
             if (statement.getStart() < previousEnd) {
                 return [];
             }
