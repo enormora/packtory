@@ -31,20 +31,40 @@ export const pureDeclarationKinds: ReadonlySet<SyntaxKind> = createSyntaxKindSet
     SyntaxKind.EmptyStatement
 );
 
-const controlFlowStatementNames: Readonly<Partial<Record<SyntaxKind, string>>> = {
-    [SyntaxKind.IfStatement]: 'if statement',
-    [SyntaxKind.ForStatement]: 'for statement',
-    [SyntaxKind.ForInStatement]: 'for-in statement',
-    [SyntaxKind.ForOfStatement]: 'for-of statement',
-    [SyntaxKind.WhileStatement]: 'while statement',
-    [SyntaxKind.DoStatement]: 'do-while statement',
-    [SyntaxKind.SwitchStatement]: 'switch statement',
-    [SyntaxKind.TryStatement]: 'try statement',
-    [SyntaxKind.ThrowStatement]: 'throw statement',
-    [SyntaxKind.LabeledStatement]: 'labeled statement',
-    [SyntaxKind.Block]: 'block statement'
-};
+function describeLoopStatementKind(kind: SyntaxKind): string | undefined {
+    if (kind === SyntaxKind.ForStatement) {
+        return 'for statement';
+    }
+    if (kind === SyntaxKind.ForInStatement) {
+        return 'for-in statement';
+    }
+    if (kind === SyntaxKind.ForOfStatement) {
+        return 'for-of statement';
+    }
+    if (kind === SyntaxKind.WhileStatement) {
+        return 'while statement';
+    }
+    return kind === SyntaxKind.DoStatement ? 'do-while statement' : undefined;
+}
+
+function describeStructuredStatementKind(kind: SyntaxKind): string | undefined {
+    if (kind === SyntaxKind.IfStatement) {
+        return 'if statement';
+    }
+    if (kind === SyntaxKind.SwitchStatement) {
+        return 'switch statement';
+    }
+    if (kind === SyntaxKind.TryStatement) {
+        return 'try statement';
+    }
+    if (kind === SyntaxKind.LabeledStatement) {
+        return 'labeled statement';
+    }
+    return kind === SyntaxKind.Block ? 'block statement' : undefined;
+}
 
 export function describeControlFlowStatementKind(kind: SyntaxKind): string | undefined {
-    return controlFlowStatementNames[kind];
+    return kind === SyntaxKind.ThrowStatement
+        ? 'throw statement'
+        : describeStructuredStatementKind(kind) ?? describeLoopStatementKind(kind);
 }
