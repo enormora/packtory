@@ -15,9 +15,14 @@ const workMetricsSchema: z.ZodMiniType<WorkMetrics> = z.object({
     repeatedEliminationFraction: z.number(),
     repeatedIntegrityFraction: z.number()
 });
+const commandLineWorkSchema = z.object({
+    packingMilliseconds: z.number().check(z.gte(0)),
+    totalMilliseconds: z.number().check(z.gt(0))
+});
+
 const measurementSchema = z.object({
     durationMilliseconds: z.number().check(z.gte(0)),
-    workMilliseconds: z.number().check(z.gte(0)),
+    commandLineWork: z.nullable(commandLineWorkSchema),
     metrics: workMetricsSchema
 });
 export type PipelineProcessMeasurement = Readonly<z.infer<typeof measurementSchema>>;

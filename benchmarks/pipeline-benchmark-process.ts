@@ -40,6 +40,6 @@ const started = performance.now();
 const commandLine = scenario.commandLine ? await executeCommandLinePipeline(execution) : undefined;
 const metrics = commandLine?.metrics ?? await executePipeline(execution);
 const durationMilliseconds = performance.now() - started;
-const workMilliseconds = commandLine?.workMilliseconds ?? durationMilliseconds;
+const commandLineWork = commandLine?.work ?? null;
 await verifyPipelineExecution(fileManager, execution);
-process.stdout.write(`${JSON.stringify({ durationMilliseconds, workMilliseconds, metrics })}\n`);
+process.stdout.write(`${JSON.stringify({ durationMilliseconds, commandLineWork, metrics })}\n`);

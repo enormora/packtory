@@ -76,11 +76,8 @@ export async function runPackingAndPublishingBenchmark(
         medianMilliseconds: representative.durationMilliseconds,
         sampleCount: samples.length,
         metrics: representative.metrics,
-        workMilliseconds: calculatePercentile(
-            samples.map(function (sample) {
-                return sample.workMilliseconds;
-            }),
-            medianPercentile
-        )
+        commandLineWork: samples.flatMap(function ({ commandLineWork }) {
+            return commandLineWork === null ? [] : [ commandLineWork ];
+        })
     };
 }

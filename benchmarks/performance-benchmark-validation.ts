@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import type { PerformanceMeasurement, PerformanceThresholds } from './performance-benchmark-types.ts';
+import type { CommandLineWork, PerformanceMeasurement, PerformanceThresholds } from './performance-benchmark-types.ts';
 import type { BenchmarkCheck } from './benchmark-checks.ts';
+import { calculatePercentile } from './benchmark-percentiles.ts';
+
+type CommandLineGrowth = { readonly work: CommandLineWork; readonly ratio: number; };
 
 type Budget = readonly [name: string, actual: number, maximum: number];
 type ScalingBudget = {
@@ -14,6 +17,7 @@ export type PerformanceValidation = {
     readonly checkScaling: () => Promise<void>;
 };
 const diagnosticDecimalPlaces = 2;
+const medianPercentile = 0.5;
 
 function workBudgets(
     measurement: PerformanceMeasurement,
@@ -137,14 +141,23 @@ function scalingBudgets(thresholds: PerformanceThresholds): readonly ScalingBudg
     ];
 }
 
-function commandLineWorkGrowth(
-    pack: PerformanceMeasurement,
-    sequence: PerformanceMeasurement
-): number {
-    const packingWork = pack.workMilliseconds;
-    const sequenceWork = sequence.workMilliseconds;
-    assert.ok(packingWork > 0 && sequenceWork > 0, 'CLI CPU work must be measured');
-    return sequenceWork / packingWork;
+function medianCommandLineGrowth(sequence: PerformanceMeasurement): CommandLineGrowth {
+    assert.equal(sequence.commandLineWork.length, sequence.sampleCount, 'Missing CLI CPU work sample');
+    const ratios = sequence.commandLineWork.map(function (work) {
+        assert.ok(work.packingMilliseconds > 0, 'CLI packing CPU work must be measured');
+        return { work, ratio: work.totalMilliseconds / work.packingMilliseconds };
+    });
+    const growth = calculatePercentile(
+        ratios.map(function ({ ratio }) {
+            return ratio;
+        }),
+        medianPercentile
+    );
+    const median = ratios.find(function ({ ratio }) {
+        return ratio === growth;
+    });
+    assert.ok(median !== undefined, 'Missing median CLI sequence sample');
+    return median;
 }
 
 async function checkCommandLineSequence(
@@ -154,16 +167,16 @@ async function checkCommandLineSequence(
     writeLine: (message: string) => void
 ): Promise<void> {
     await check('timing/command-line-sequence', async function () {
-        const pack = measurements.get('pipeline/command-line-pack');
         const sequence = measurements.get('pipeline/command-line-sequence');
-        if (pack === undefined || sequence === undefined) {
+        if (sequence === undefined) {
             writeLine('SKIP timing/command-line-sequence: a required measurement failed');
             return;
         }
-        const growth = commandLineWorkGrowth(pack, sequence);
+        const { work, ratio: growth } = medianCommandLineGrowth(sequence);
         writeLine([
             `- timing/command-line-sequence: ${growth.toFixed(diagnosticDecimalPlaces)}x`,
-            `(budget ${maximum}x), command CPU work ${sequence.workMilliseconds.toFixed(1)}ms`
+            `(budget ${maximum}x), command CPU work ${work.totalMilliseconds.toFixed(1)}ms`,
+            `including ${work.packingMilliseconds.toFixed(1)}ms for pack`
         ]
             .join(' '));
         assert.ok(growth <= maximum, `CLI analysis sequence grew ${growth.toFixed(diagnosticDecimalPlaces)}x`);

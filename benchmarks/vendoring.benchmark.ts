@@ -82,6 +82,6 @@ export async function runVendoringBenchmark(
         kind: 'vendoring',
         ...measurement,
         metrics,
-        workMilliseconds: measurement.medianMilliseconds
+        commandLineWork: []
     };
 }
