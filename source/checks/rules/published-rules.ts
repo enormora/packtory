@@ -13,7 +13,7 @@ import {
 
 export type PublishedCheckRuleDependencies = NodeEngineCompatibilityDependencies & TypeScriptIntegrityDependencies;
 
-type PublishedRules = {
+export type PublishedRules = {
     readonly typeScriptIntegrity: TypeScriptIntegrityRule;
     readonly noUnexposedExecutables: typeof checkRuleSchemas['noUnexposedExecutables'] & {
         readonly run: typeof checkUnexposedExecutables;

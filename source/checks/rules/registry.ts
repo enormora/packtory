@@ -6,7 +6,7 @@ import { checkUnusedBundleDependencies } from './no-unused-bundle-dependencies.t
 import { checkRequiredFiles } from './required-files.ts';
 import { checkUniqueTargetPaths } from './unique-target-paths.ts';
 import { checkRuleSchemas } from './rule-schemas.ts';
-import { createPublishedRules, type PublishedCheckRuleDependencies } from './published-rules.ts';
+import { createPublishedRules, type PublishedCheckRuleDependencies, type PublishedRules } from './published-rules.ts';
 
 export type CheckRuleDependencies = PublishedCheckRuleDependencies;
 
@@ -15,7 +15,6 @@ type BundleRule<Name extends keyof CheckSchemaRegistry, Run> = CheckSchemaRegist
     readonly requiresPublishedPackages?: never;
     readonly run: Run;
 };
-type PublishedRules = ReturnType<typeof createPublishedRules>;
 
 export type AllCheckRules = readonly [
     PublishedRules['typeScriptIntegrity'],
