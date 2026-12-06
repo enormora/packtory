@@ -47,12 +47,10 @@ function referencesInProgram(program: ts.Program): BindingReferences {
     return references;
 }
 
-function readBindingReferenceAnalysis(binding: FunctionDeclaration | Identifier): BindingReferenceAnalysis {
-    const references = referencesInProgram(binding.getProject().getProgram().compilerObject);
-    const existing = references.get(binding.compilerNode);
-    if (existing !== undefined) {
-        return existing;
-    }
+function cacheBindingReferenceAnalysis(
+    binding: FunctionDeclaration | Identifier,
+    references: BindingReferences
+): BindingReferenceAnalysis {
     const entries = binding.findReferences().flatMap(function (group) {
         return group.getReferences();
     });
@@ -66,6 +64,11 @@ function readBindingReferenceAnalysis(binding: FunctionDeclaration | Identifier)
     };
     references.set(binding.compilerNode, analysis);
     return analysis;
+}
+
+function readBindingReferenceAnalysis(binding: FunctionDeclaration | Identifier): BindingReferenceAnalysis {
+    const references = referencesInProgram(binding.getProject().getProgram().compilerObject);
+    return references.get(binding.compilerNode) ?? cacheBindingReferenceAnalysis(binding, references);
 }
 
 export function readBindingReferences(binding: Identifier): readonly ReferenceEntry[] {
