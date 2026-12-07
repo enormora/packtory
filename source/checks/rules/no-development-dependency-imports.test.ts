@@ -4,7 +4,10 @@ import { emptyCheckContext } from '../../test-libraries/check-fixtures.ts';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
 import type { ExternalDependency } from '../../dependency-scanner/external-dependencies.ts';
 import { analyzedBundle, externalDependencyAtPaths } from '../../test-libraries/bundle-fixtures.ts';
-import { noDevelopmentDependencyImportsRule } from './no-development-dependency-imports.ts';
+import { checkDevelopmentDependencyImports } from './no-development-dependency-imports.ts';
+import { checkRuleSchemas } from './rule-schemas.ts';
+
+const noDevelopmentDependencyImportsSchemas = checkRuleSchemas.noDevelopmentDependencyImports;
 
 function bundleWithExternals(name: string, externals: readonly string[]): AnalyzedBundle {
     return analyzedBundle({
@@ -22,12 +25,12 @@ const enabled = { noDevelopmentDependencyImports: { enabled: true } };
 suite('no-dev-dependency-imports', function () {
     suite('disabled and missing package data', function () {
         test('rule definition exposes name, schemas and a run function', function () {
-            assert.strictEqual(noDevelopmentDependencyImportsRule.name, 'noDevelopmentDependencyImports');
-            assert.strictEqual(typeof noDevelopmentDependencyImportsRule.run, 'function');
+            assert.strictEqual(noDevelopmentDependencyImportsSchemas.name, 'noDevelopmentDependencyImports');
+            assert.strictEqual(typeof checkDevelopmentDependencyImports, 'function');
         });
 
         test('returns no issues when settings are missing', async function () {
-            const result = await noDevelopmentDependencyImportsRule.run({
+            const result = await checkDevelopmentDependencyImports({
                 bundles: [ bundleWithExternals('a', [ 'leaked' ]) ],
                 settings: undefined,
                 ...emptyCheckContext(),
@@ -38,7 +41,7 @@ suite('no-dev-dependency-imports', function () {
         });
 
         test('returns no issues when the rule is disabled', async function () {
-            const result = await noDevelopmentDependencyImportsRule.run({
+            const result = await checkDevelopmentDependencyImports({
                 bundles: [ bundleWithExternals('a', [ 'leaked' ]) ],
                 settings: { noDevelopmentDependencyImports: { enabled: false } },
                 ...emptyCheckContext(),
@@ -49,7 +52,7 @@ suite('no-dev-dependency-imports', function () {
         });
 
         test('returns no issues when packageConfigurations is omitted entirely', async function () {
-            const result = await noDevelopmentDependencyImportsRule.run({
+            const result = await checkDevelopmentDependencyImports({
                 bundles: [ bundleWithExternals('a', [ 'leaked' ]) ],
                 settings: enabled,
                 ...emptyCheckContext()
@@ -59,7 +62,7 @@ suite('no-dev-dependency-imports', function () {
         });
 
         test('returns no issues when packageConfigurations has no entry for the bundle', async function () {
-            const result = await noDevelopmentDependencyImportsRule.run({
+            const result = await checkDevelopmentDependencyImports({
                 bundles: [ bundleWithExternals('a', [ 'leaked' ]) ],
                 settings: enabled,
                 ...emptyCheckContext(),
@@ -70,7 +73,7 @@ suite('no-dev-dependency-imports', function () {
         });
 
         test('returns no issues when the package has no main package.json', async function () {
-            const result = await noDevelopmentDependencyImportsRule.run({
+            const result = await checkDevelopmentDependencyImports({
                 bundles: [ bundleWithExternals('a', [ 'leaked' ]) ],
                 settings: enabled,
                 ...emptyCheckContext(),
@@ -83,7 +86,7 @@ suite('no-dev-dependency-imports', function () {
 
     suite('dependency classification', function () {
         test('reports an external dependency that is only declared in devDependencies', async function () {
-            const result = await noDevelopmentDependencyImportsRule.run({
+            const result = await checkDevelopmentDependencyImports({
                 bundles: [ bundleWithExternals('a', [ 'leaked' ]) ],
                 settings: enabled,
                 ...emptyCheckContext(),
@@ -96,7 +99,7 @@ suite('no-dev-dependency-imports', function () {
         });
 
         test('does not report when the dependency is also declared in dependencies', async function () {
-            const result = await noDevelopmentDependencyImportsRule.run({
+            const result = await checkDevelopmentDependencyImports({
                 bundles: [ bundleWithExternals('a', [ 'shared' ]) ],
                 settings: enabled,
                 ...emptyCheckContext(),
@@ -114,7 +117,7 @@ suite('no-dev-dependency-imports', function () {
         });
 
         test('does not report when the dependency is declared in peerDependencies', async function () {
-            const result = await noDevelopmentDependencyImportsRule.run({
+            const result = await checkDevelopmentDependencyImports({
                 bundles: [ bundleWithExternals('a', [ 'peer' ]) ],
                 settings: enabled,
                 ...emptyCheckContext(),
@@ -132,7 +135,7 @@ suite('no-dev-dependency-imports', function () {
         });
 
         test('does not report when the dependency is not in any list', async function () {
-            const result = await noDevelopmentDependencyImportsRule.run({
+            const result = await checkDevelopmentDependencyImports({
                 bundles: [ bundleWithExternals('a', [ 'unknown' ]) ],
                 settings: enabled,
                 ...emptyCheckContext(),
@@ -143,7 +146,7 @@ suite('no-dev-dependency-imports', function () {
         });
 
         test('reports independently per bundle', async function () {
-            const result = await noDevelopmentDependencyImportsRule.run({
+            const result = await checkDevelopmentDependencyImports({
                 bundles: [ bundleWithExternals('a', [ 'leak-a' ]), bundleWithExternals('b', [ 'fine' ]) ],
                 settings: enabled,
                 ...emptyCheckContext(),

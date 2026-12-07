@@ -14,7 +14,10 @@ suite('side-effect-classifier trusted calls', function () {
                 'new WeakSet()',
                 'new TextEncoder()',
                 'new TextDecoder()',
-                'new globalThis["Set"]()'
+                'new TextDecoder(undefined)',
+                'new TextEncoder(undefined)',
+                'new globalThis["Set"]()',
+                'new globalThis["Set"]([ 1 ])'
             ]
         ) {
             test(`treats a built-in construction with safe arguments as pure: ${construction}`, function () {
@@ -57,7 +60,7 @@ suite('side-effect-classifier trusted calls', function () {
 
     suite('side-effect-classifier built-in constructions', function () {
         test('treats a built-in Set construction as pure without constructor trust settings', function () {
-            assert.deepStrictEqual(classify('const x = new Set([1, 2, 3]);', { enabled: true }), []);
+            assert.deepStrictEqual(classify('const x = new Set([1, 2, 3]);'), []);
         });
 
         for (
@@ -67,6 +70,7 @@ suite('side-effect-classifier trusted calls', function () {
                 'new Map([ 1 ])',
                 'new WeakSet([ {} ])',
                 'new TextDecoder("latin1")',
+                'new TextDecoder(null)',
                 'new Date()'
             ]
         ) {
@@ -124,132 +128,14 @@ suite('side-effect-classifier trusted calls', function () {
         });
     });
 
-    suite('side-effect-classifier trusted imports', function () {
+    suite('side-effect-classifier calls', function () {
         test('treats a const with a call expression as impure', function () {
             assert.deepStrictEqual(classify('const x = compute();'), [ { line: 1, kind: 'variable initializer' } ]);
         });
 
-        test('treats a const with a trusted imported call as pure', function () {
+        test('treats a const with an imported call as impure when dead code elimination is enabled', function () {
             assert.deepStrictEqual(
-                classify('import { bold } from "formatting-library"; const x = bold("hi");', {
-                    enabled: true,
-                    pureImports: [ { from: 'formatting-library', imports: [ 'bold' ] } ]
-                }),
-                []
-            );
-        });
-
-        test('preserves argument iteration even when the callee is trusted', function () {
-            assert.deepStrictEqual(
-                classify(
-                    'import { bold } from "formatting-library"; const x = (((bold as typeof bold))!)(...[\'hi\']);',
-                    {
-                        enabled: true,
-                        pureImports: [ { from: 'formatting-library', imports: [ 'bold' ] } ]
-                    }
-                ),
-                [ { line: 1, kind: 'variable initializer' } ]
-            );
-        });
-
-        test('treats a const with a trusted namespace import call as pure', function () {
-            assert.deepStrictEqual(
-                classify('import * as colors from "formatting-library"; const x = colors.green("hi");', {
-                    enabled: true,
-                    pureImports: [ { from: 'formatting-library' } ]
-                }),
-                []
-            );
-        });
-
-        test('treats a const with a trusted namespace import call as pure when the allow-list names the accessed member', function () {
-            assert.deepStrictEqual(
-                classify('import * as colors from "formatting-library"; const x = colors.green("hi");', {
-                    enabled: true,
-                    pureImports: [ { from: 'formatting-library', imports: [ 'green' ] } ]
-                }),
-                []
-            );
-        });
-
-        test('treats a namespace import call chain as impure when only a later accessed member is trusted', function () {
-            assert.deepStrictEqual(
-                classify('import * as colors from "formatting-library"; const x = colors.bold.green("hi");', {
-                    enabled: true,
-                    pureImports: [ { from: 'formatting-library', imports: [ 'green' ] } ]
-                }),
-                [ { line: 1, kind: 'variable initializer' } ]
-            );
-        });
-    });
-
-    suite('side-effect-classifier untrusted imports', function () {
-        test('treats a const with a trusted default import call as pure', function () {
-            assert.deepStrictEqual(
-                classify('import format from "trusted-formatter"; const x = format("hi");', {
-                    enabled: true,
-                    pureImports: [ { from: 'trusted-formatter', imports: [ 'default' ] } ]
-                }),
-                []
-            );
-        });
-
-        test('treats a const with a named import as impure when only default imports are trusted', function () {
-            assert.deepStrictEqual(
-                classify('import { bold } from "formatting-library"; const x = bold("hi");', {
-                    enabled: true,
-                    pureImports: [ { from: 'formatting-library', imports: [ 'default' ] } ]
-                }),
-                [ { line: 1, kind: 'variable initializer' } ]
-            );
-        });
-
-        test('treats a const with a trusted imported call as pure when a later trust rule matches', function () {
-            assert.deepStrictEqual(
-                classify('import { bold } from "formatting-library"; const x = bold("hi");', {
-                    enabled: true,
-                    pureImports: [ { from: 'trusted-formatter' }, { from: 'formatting-library', imports: [ 'bold' ] } ]
-                }),
-                []
-            );
-        });
-
-        test('treats a const with a trusted namespace builder call chain as pure', function () {
-            assert.deepStrictEqual(
-                classify(
-                    'import { builder } from "builder-library"; const x = builder.create().configure(builder.option(1));',
-                    {
-                        enabled: true,
-                        pureImports: [ { from: 'builder-library' } ]
-                    }
-                ),
-                []
-            );
-        });
-
-        test('treats an untrusted imported call as impure', function () {
-            assert.deepStrictEqual(
-                classify('import { bold } from "formatting-library"; const x = bold("hi");', {
-                    enabled: true,
-                    pureImports: [ { from: 'formatting-library', imports: [ 'green' ] } ]
-                }),
-                [ { line: 1, kind: 'variable initializer' } ]
-            );
-        });
-
-        test('treats a namespace import call as impure when the module is not trusted', function () {
-            assert.deepStrictEqual(
-                classify('import * as colors from "formatting-library"; const x = colors.green("hi");', {
-                    enabled: true,
-                    pureImports: [ { from: 'trusted-formatter' } ]
-                }),
-                [ { line: 1, kind: 'variable initializer' } ]
-            );
-        });
-
-        test('treats a const with an imported call as impure when no pure import settings are configured', function () {
-            assert.deepStrictEqual(
-                classify('import { bold } from "formatting-library"; const x = bold("hi");', { enabled: true }),
+                classify('import { bold } from "formatting-library"; const x = bold("hi");'),
                 [ { line: 1, kind: 'variable initializer' } ]
             );
         });
@@ -262,16 +148,6 @@ suite('side-effect-classifier trusted calls', function () {
     });
 
     suite('side-effect-classifier constructors and properties', function () {
-        test('treats a trusted imported call with an impure argument as impure', function () {
-            assert.deepStrictEqual(
-                classify('import { bold } from "formatting-library"; const x = bold(compute());', {
-                    enabled: true,
-                    pureImports: [ { from: 'formatting-library', imports: [ 'bold' ] } ]
-                }),
-                [ { line: 1, kind: 'variable initializer' } ]
-            );
-        });
-
         test('treats a call through an untrusted property base as impure', function () {
             assert.deepStrictEqual(
                 classify('declare const obj: { format(value: string): string }; const x = obj.format("hi");'),
@@ -281,20 +157,7 @@ suite('side-effect-classifier trusted calls', function () {
 
         test('treats a call through an unsupported imported element access as impure', function () {
             assert.deepStrictEqual(
-                classify('import * as colors from "formatting-library"; const x = colors["green"]("hi");', {
-                    enabled: true,
-                    pureImports: [ { from: 'formatting-library' } ]
-                }),
-                [ { line: 1, kind: 'variable initializer' } ]
-            );
-        });
-
-        test('treats a const with a default import as impure when only namespace members are trusted', function () {
-            assert.deepStrictEqual(
-                classify('import format from "trusted-formatter"; const x = format("hi");', {
-                    enabled: true,
-                    pureImports: [ { from: 'trusted-formatter', imports: [ 'green' ] } ]
-                }),
+                classify('import * as colors from "formatting-library"; const x = colors["green"]("hi");'),
                 [ { line: 1, kind: 'variable initializer' } ]
             );
         });

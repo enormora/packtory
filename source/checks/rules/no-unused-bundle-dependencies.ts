@@ -1,19 +1,14 @@
 import type { z } from 'zod/mini';
 import { bundledDependencyGroups } from '../../common/bundled-dependency-groups.ts';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
-import {
-    emptyPerPackageSchema,
-    enabledOnlyGlobalSchema,
-    type CheckRuleDefinition,
-    type RulePackageConfiguration,
-    type RuleRunInput
-} from '../rule.ts';
+import type { RulePackageConfiguration, RuleRunInput } from '../rule.ts';
+import type { checkRuleSchemas } from './rule-schemas.ts';
 
-const ruleName = 'noUnusedBundleDependencies';
-
-type GlobalConfiguration = Readonly<z.infer<typeof enabledOnlyGlobalSchema>>;
-type PerPackageConfiguration = Readonly<z.infer<typeof emptyPerPackageSchema>>;
-type RunInput = RuleRunInput<typeof ruleName, GlobalConfiguration, PerPackageConfiguration>;
+type RuleSchemas = typeof checkRuleSchemas['noUnusedBundleDependencies'];
+type RuleName = RuleSchemas['name'];
+type GlobalConfiguration = Readonly<z.infer<RuleSchemas['globalSchema']>>;
+type PerPackageConfiguration = Readonly<z.infer<RuleSchemas['perPackageSchema']>>;
+type RunInput = RuleRunInput<RuleName, GlobalConfiguration, PerPackageConfiguration>;
 function checkBundle(
     bundle: AnalyzedBundle,
     packageConfiguration: RulePackageConfiguration | undefined
@@ -34,7 +29,7 @@ function checkBundle(
     return issues;
 }
 
-async function run(input: RunInput): Promise<readonly string[]> {
+export async function checkUnusedBundleDependencies(input: RunInput): Promise<readonly string[]> {
     const globalConfiguration = input.settings?.noUnusedBundleDependencies;
     if (globalConfiguration?.enabled !== true) {
         return [];
@@ -44,14 +39,3 @@ async function run(input: RunInput): Promise<readonly string[]> {
         return checkBundle(bundle, input.packageConfigurations?.[bundle.name]);
     });
 }
-
-export const noUnusedBundleDependenciesRule: CheckRuleDefinition<
-    typeof ruleName,
-    GlobalConfiguration,
-    PerPackageConfiguration
-> = {
-    name: ruleName,
-    globalSchema: enabledOnlyGlobalSchema,
-    perPackageSchema: emptyPerPackageSchema,
-    run
-};

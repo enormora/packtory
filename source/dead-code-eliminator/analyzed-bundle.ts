@@ -1,7 +1,7 @@
 import type { Except } from 'type-fest';
-import type { PureImportTrust } from '../configuration/dead-code-elimination-settings.ts';
 import type { NonEmptyDependencyGenerations } from '../directed-graph/graph.ts';
 import type { LinkedBundle, LinkedBundleResource } from '../linker/linked-bundle.ts';
+import type { TextTransformMap } from '../source-transformation/text-edits.ts';
 import type { CrossBundleSeedReason, LocalSeedReason } from './trace.ts';
 
 type SideEffectStatement = {
@@ -19,6 +19,11 @@ export type AnalyzedBundleResource = LinkedBundleResource & {
     readonly analysis: FileAnalysis;
 };
 
+export type AnalyzedResourceOutput = {
+    readonly resource: AnalyzedBundleResource;
+    readonly transforms: readonly TextTransformMap[];
+};
+
 export type AnalyzedBundle = Except<LinkedBundle, 'contents'> & {
     readonly contents: readonly AnalyzedBundleResource[];
     readonly sideEffectsField: readonly string[] | false | undefined;
@@ -29,7 +34,6 @@ export type EliminationInput = {
     readonly entryPointFilePaths: ReadonlySet<string>;
     readonly deadCodeElimination: {
         readonly enabled: boolean;
-        readonly pureImports: readonly PureImportTrust[];
     };
 };
 

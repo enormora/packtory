@@ -111,6 +111,6 @@ export async function runCompilerAnalysisBenchmark(
         kind: 'analysis',
         ...measurement,
         metrics,
-        workMilliseconds: measurement.medianMilliseconds
+        commandLineWork: []
     };
 }

@@ -1,5 +1,4 @@
-import type { ReleaseAnalysis } from '../packages/packtory/packtory.entry-point.ts';
-import { releaseAnalysisClassification } from '../packtory/packtory-results.ts';
+import { releaseAnalysisClassification, type ReleaseAnalysis } from '../packtory/packtory-results.ts';
 import { releaseGateDecision, type GitHubReleaseGateDecision } from './release-gate.ts';
 
 type OpenGitHubReleaseGateDecision = GitHubReleaseGateDecision & { readonly shouldPublish: true; };

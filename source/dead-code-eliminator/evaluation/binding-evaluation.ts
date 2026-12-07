@@ -5,7 +5,14 @@ import {
     type VariableDeclaration
 } from 'ts-morph';
 import { evaluatePropertyKey } from './property-key-evaluation.ts';
-import { isRecordResult, type AbstractValue, type EvaluationReference } from './abstract-value.ts';
+import {
+    distributedResult,
+    isRecordResult,
+    type AbstractValue,
+    type Allocation,
+    type BindingCell
+} from './abstract-value.ts';
+import { readProperty } from './object-model.ts';
 import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
 
 type LocalBinding = BindingElement | VariableDeclaration;
@@ -17,7 +24,11 @@ function bindingValue(
     context: EvaluationContext
 ): AbstractValue | undefined {
     const fallback = element.getInitializer();
-    return fallback !== undefined && value.value === undefined ? context.evaluate(fallback, context) : value;
+    return distributedResult(value, function (alternative) {
+        return fallback !== undefined && alternative.value === undefined
+            ? context.evaluate(fallback, context)
+            : alternative;
+    });
 }
 
 function bindingKey(element: BindingElement, context: EvaluationContext): string | undefined {
@@ -40,7 +51,7 @@ function initializeObjectBinding(
             return false;
         }
         const key = bindingKey(element, local);
-        const property = key === undefined ? undefined : value.value.propertyReference(key)?.value;
+        const property = key === undefined ? undefined : readProperty(value, key, element, local);
         const selected = property === undefined ? undefined : bindingValue(element, property, local);
         return selected !== undefined && initialize(element, selected, local);
     });
@@ -49,7 +60,7 @@ function initializeObjectBinding(
 export function initializeLocalBinding(
     declaration: LocalBinding,
     value: AbstractValue,
-    createReference: (value: AbstractValue) => EvaluationReference,
+    createReference: (value: AbstractValue, allocation: Allocation) => BindingCell,
     context: EvaluationContext
 ): boolean {
     if (context.depth >= maximumEvaluationDepth || !context.consume()) {
@@ -57,7 +68,7 @@ export function initializeLocalBinding(
     }
     const name = declaration.getNameNode();
     if (TypeScriptMorphNode.isIdentifier(name)) {
-        context.locals.set(declaration, createReference(value));
+        context.locals.set(declaration, createReference(value, context.allocation));
         return true;
     }
     return TypeScriptMorphNode.isObjectBindingPattern(name) &&

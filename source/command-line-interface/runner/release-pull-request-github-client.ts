@@ -18,18 +18,10 @@ import {
     type CreateCommitOnBranchInput
 } from './release-pull-request-branch-commit.ts';
 import {
-    cancelActiveDispatchedWorkflowRuns,
-    deleteActionRequiredPullRequestRuns
-} from './release-pull-request-workflow-run-cancellation.ts';
-import {
-    findWorkflowRunIdentifierInRuns,
-    observedWorkflowRunIdentifiers,
-    selectReleaseWorkflow,
-    workflowMatchesIdentifier,
-    type ReleaseWorkflow,
-    type ReleaseWorkflowRun,
-    type WorkflowRunLookupResult
-} from './release-pull-request-workflow-runs.ts';
+    createReleasePullRequestWorkflowClient,
+    type ReleasePullRequestWorkflowClient,
+    type RequestContext
+} from './release-pull-request-workflow-client.ts';
 
 export type PullRequestDetails = {
     readonly author: string;
@@ -55,18 +47,6 @@ type PullRequestHeadDetails = {
     readonly title: string;
 };
 
-type WorkflowJobResult = {
-    readonly conclusion: string | undefined;
-    readonly name: string;
-    readonly address: string | undefined;
-};
-
-type WorkflowRunResult = {
-    readonly conclusion: string | undefined;
-    readonly databaseIdentifier: number;
-    readonly jobs: readonly WorkflowJobResult[];
-    readonly address: string | undefined;
-};
 type CloseOpenReleasePullRequestsInput = {
     readonly baseBranch: string;
     readonly releaseBranch: string;
@@ -91,47 +71,21 @@ type CreateStatusInput = {
     readonly state: 'error' | 'failure' | 'pending' | 'success';
     readonly targetAddress: string | undefined;
 };
-type CancelActiveDispatchedWorkflowRunsInput = {
-    readonly branch: string;
-    readonly workflowFile: string;
-};
-type DeleteActionRequiredPullRequestRunsInput = {
-    readonly branch: string;
-    readonly headHash: string;
-};
-type DispatchWorkflowInput = {
-    readonly reference: string;
-    readonly workflowFile: string;
-};
-type FindDispatchedWorkflowRunInput = {
-    readonly branch: string;
-    readonly headHash: string;
-    readonly workflowFile: string;
-};
 type ReleasePullRequestUpdateInput = {
     readonly body: string;
     readonly title: string;
 };
 export type ReleasePullRequestGitHubClient = {
-    readonly cancelActiveDispatchedWorkflowRuns: (
-        input: CancelActiveDispatchedWorkflowRunsInput
-    ) => Promise<readonly number[]>;
     readonly closeOpenReleasePullRequests: (input: CloseOpenReleasePullRequestsInput) => Promise<void>;
     readonly createCommitOnBranch: (input: CreateCommitOnBranchInput) => Promise<string>;
     readonly createOrUpdateReleasePullRequest: (input: CreateOrUpdateReleasePullRequestInput) => Promise<number>;
     readonly createStatus: (input: CreateStatusInput) => Promise<void>;
-    readonly deleteActionRequiredPullRequestRuns: (
-        input: DeleteActionRequiredPullRequestRunsInput
-    ) => Promise<readonly number[]>;
     readonly deleteBranch: (branch: string) => Promise<void>;
-    readonly dispatchWorkflow: (input: DispatchWorkflowInput) => Promise<void>;
-    readonly findDispatchedWorkflowRun: (input: FindDispatchedWorkflowRunInput) => Promise<WorkflowRunLookupResult>;
     readonly getBranchHeadHash: (branch: string) => Promise<string>;
     readonly getPullRequest: (pullRequestNumber: number) => Promise<PullRequestDetails>;
     readonly getPullRequestHead: (pullRequestNumber: number) => Promise<PullRequestHeadDetails>;
     readonly listCommitPullRequests: (commitHash: string) => Promise<readonly PullRequestDetails[]>;
-    readonly readWorkflowRunResult: (runIdentifier: number) => Promise<WorkflowRunResult>;
-};
+} & ReleasePullRequestWorkflowClient;
 
 type GitHubClientContext = {
     readonly applicationProgrammingInterfaceBaseAddress: string;
@@ -141,29 +95,13 @@ type GitHubClientContext = {
     readonly token: string | undefined;
 };
 
-type RawWorkflowRun = ReleaseWorkflowRun & {
-    readonly conclusion: string | null;
-    readonly html_url?: string | null | undefined;
-    readonly status: string | null;
-};
-type RawWorkflowJob = {
-    readonly conclusion: string | null;
-    readonly html_url?: string | null | undefined;
-    readonly name: string;
-};
-
-type RequestContext = {
-    readonly headers: Readonly<Record<string, string>>;
-    readonly owner: string;
-    readonly repository: string;
-};
-
 export function createReleasePullRequestGitHubClient(context: GitHubClientContext): ReleasePullRequestGitHubClient {
     const requestContext: RequestContext = {
         headers: createGitHubJavaScriptObjectNotationRequestHeaders(context.token, 'packtory-release-pull-request'),
         owner: context.owner,
         repository: context.repository
     };
+    const repositoryRequest = toGitHubRequest(requestContext);
     const octokit = createGitHubProvider({
         baseAddress: context.applicationProgrammingInterfaceBaseAddress,
         fetch: context.fetch,
@@ -172,16 +110,16 @@ export function createReleasePullRequestGitHubClient(context: GitHubClientContex
     const commitClient = createReleasePullRequestCommitClient({
         git: {
             async createReference(input) {
-                return octokit.rest.git.createRef(toGitHubRequest(input));
+                return octokit.request('POST /repos/{owner}/{repo}/git/refs', toGitHubRequest(input));
             },
             async deleteReference(input) {
-                return octokit.rest.git.deleteRef(toGitHubRequest(input));
+                return octokit.request('DELETE /repos/{owner}/{repo}/git/refs/{ref}', toGitHubRequest(input));
             },
             async getReference(input) {
-                return octokit.rest.git.getRef(toGitHubRequest(input));
+                return octokit.request('GET /repos/{owner}/{repo}/git/ref/{ref}', toGitHubRequest(input));
             },
             async updateReference(input) {
-                return octokit.rest.git.updateRef(toGitHubRequest(input));
+                return octokit.request('PATCH /repos/{owner}/{repo}/git/refs/{ref}', toGitHubRequest(input));
             }
         },
         async graphql(query, parameters) {
@@ -196,12 +134,12 @@ export function createReleasePullRequestGitHubClient(context: GitHubClientContex
     async function readPullRequestFiles(pullRequestNumber: number): Promise<readonly string[]> {
         const files = await resolveGitHubResponse(
             octokit.paginate(
-                octokit.rest.pulls.listFiles,
-                toGitHubRequest({
-                    ...requestContext,
+                'GET /repos/{owner}/{repo}/pulls/{pull_number}/files',
+                {
+                    ...repositoryRequest,
                     pull_number: pullRequestNumber,
                     per_page: 100
-                })
+                }
             )
         );
         return files.map(function (file) {
@@ -211,10 +149,13 @@ export function createReleasePullRequestGitHubClient(context: GitHubClientContex
 
     async function readCommit(commitHash: string): Promise<GitHubCommit> {
         const response = await resolveGitHubResponse(
-            octokit.rest.repos.getCommit(toGitHubRequest({
-                ...requestContext,
-                reference: commitHash
-            }))
+            octokit.request(
+                'GET /repos/{owner}/{repo}/commits/{ref}',
+                {
+                    ...repositoryRequest,
+                    ref: commitHash
+                }
+            )
         );
         return response.data;
     }
@@ -238,13 +179,16 @@ export function createReleasePullRequestGitHubClient(context: GitHubClientContex
 
     async function createReleasePullRequest(input: CreateReleasePullRequestInput): Promise<number> {
         const response = await resolveGitHubResponse(
-            octokit.rest.pulls.create(toGitHubRequest({
-                ...requestContext,
-                base: input.baseBranch,
-                body: input.body,
-                head: input.releaseBranch,
-                title: input.title
-            }))
+            octokit.request(
+                'POST /repos/{owner}/{repo}/pulls',
+                {
+                    ...repositoryRequest,
+                    base: input.baseBranch,
+                    body: input.body,
+                    head: input.releaseBranch,
+                    title: input.title
+                }
+            )
         );
         return response.data.number;
     }
@@ -254,64 +198,42 @@ export function createReleasePullRequestGitHubClient(context: GitHubClientContex
         pullRequestNumber: number
     ): Promise<number> {
         const response = await resolveGitHubResponse(
-            octokit.rest.pulls.update(toGitHubRequest({
-                ...requestContext,
-                body: input.body,
-                pull_number: pullRequestNumber,
-                title: input.title
-            }))
+            octokit.request(
+                'PATCH /repos/{owner}/{repo}/pulls/{pull_number}',
+                {
+                    ...repositoryRequest,
+                    body: input.body,
+                    pull_number: pullRequestNumber,
+                    title: input.title
+                }
+            )
         );
         return response.data.number;
     }
 
-    async function resolveRawWorkflow(identifier: string): Promise<ReleaseWorkflow> {
-        const response = await resolveGitHubResponse(
-            octokit.rest.actions.listRepoWorkflows(toGitHubRequest({
-                ...requestContext,
-                per_page: 100
-            }))
-        );
-        const workflows = response.data.workflows.map(function (workflow): ReleaseWorkflow {
-            return { identifier: workflow.id, name: workflow.name, path: workflow.path };
-        });
-        const matches = workflows.filter(function (workflow) {
-            return workflowMatchesIdentifier(workflow, identifier);
-        });
-        return selectReleaseWorkflow(identifier, matches);
-    }
-
     return {
-        async cancelActiveDispatchedWorkflowRuns(input) {
-            const workflow = await resolveRawWorkflow(input.workflowFile);
-            return cancelActiveDispatchedWorkflowRuns({
-                branch: input.branch,
-                async cancelWorkflowRun(request) {
-                    return octokit.rest.actions.cancelWorkflowRun(toGitHubRequest(request));
-                },
-                async listWorkflowRuns(request) {
-                    return octokit.rest.actions.listWorkflowRuns(toGitHubRequest(request));
-                },
-                requestContext,
-                workflow
-            });
-        },
-
         async closeOpenReleasePullRequests(input) {
             const pullRequests = await resolveGitHubResponse(
-                octokit.rest.pulls.list(toGitHubRequest({
-                    ...requestContext,
-                    base: input.baseBranch,
-                    head: `${context.owner}:${input.releaseBranch}`,
-                    state: 'open'
-                }))
+                octokit.request(
+                    'GET /repos/{owner}/{repo}/pulls',
+                    {
+                        ...repositoryRequest,
+                        base: input.baseBranch,
+                        head: `${context.owner}:${input.releaseBranch}`,
+                        state: 'open'
+                    }
+                )
             );
             for (const pullRequest of pullRequests.data) {
                 await resolveGitHubResponse(
-                    octokit.rest.pulls.update(toGitHubRequest({
-                        ...requestContext,
-                        pull_number: pullRequest.number,
-                        state: 'closed'
-                    }))
+                    octokit.request(
+                        'PATCH /repos/{owner}/{repo}/pulls/{pull_number}',
+                        {
+                            ...repositoryRequest,
+                            pull_number: pullRequest.number,
+                            state: 'closed'
+                        }
+                    )
                 );
             }
         },
@@ -322,12 +244,15 @@ export function createReleasePullRequestGitHubClient(context: GitHubClientContex
 
         async createOrUpdateReleasePullRequest(input) {
             const existingPullRequests = await resolveGitHubResponse(
-                octokit.rest.pulls.list(toGitHubRequest({
-                    ...requestContext,
-                    base: input.baseBranch,
-                    head: `${context.owner}:${input.releaseBranch}`,
-                    state: 'open'
-                }))
+                octokit.request(
+                    'GET /repos/{owner}/{repo}/pulls',
+                    {
+                        ...repositoryRequest,
+                        base: input.baseBranch,
+                        head: `${context.owner}:${input.releaseBranch}`,
+                        state: 'open'
+                    }
+                )
             );
             const existingPullRequest = existingPullRequests.data[0];
             const pullRequestNumber = existingPullRequest === undefined
@@ -335,129 +260,82 @@ export function createReleasePullRequestGitHubClient(context: GitHubClientContex
                 : await updateReleasePullRequest(input, existingPullRequest.number);
 
             await resolveGitHubResponse(
-                octokit.rest.issues.setLabels(toGitHubRequest({
-                    ...requestContext,
-                    issue_number: pullRequestNumber,
-                    labels: [ input.label ]
-                }))
+                octokit.request(
+                    'PUT /repos/{owner}/{repo}/issues/{issue_number}/labels',
+                    {
+                        ...repositoryRequest,
+                        issue_number: pullRequestNumber,
+                        labels: [ input.label ]
+                    }
+                )
             );
             return pullRequestNumber;
         },
 
         async createStatus(input) {
             await resolveGitHubResponse(
-                octokit.rest.repos.createCommitStatus(toGitHubRequest({
-                    ...requestContext,
-                    context: input.context,
-                    description: input.description,
-                    hash: input.commitHash,
-                    state: input.state,
-                    target_url: input.targetAddress ?? null
-                }))
+                octokit.request(
+                    'POST /repos/{owner}/{repo}/statuses/{sha}',
+                    {
+                        ...repositoryRequest,
+                        context: input.context,
+                        description: input.description,
+                        sha: input.commitHash,
+                        state: input.state,
+                        target_url: input.targetAddress ?? null
+                    }
+                )
             );
-        },
-
-        async deleteActionRequiredPullRequestRuns(input) {
-            return deleteActionRequiredPullRequestRuns({
-                branch: input.branch,
-                async deleteWorkflowRun(request) {
-                    return octokit.rest.actions.deleteWorkflowRun(toGitHubRequest(request));
-                },
-                headHash: input.headHash,
-                async listWorkflowRunsForRepository(request) {
-                    return octokit.rest.actions.listWorkflowRunsForRepo(toGitHubRequest(request));
-                },
-                requestContext
-            });
         },
 
         async deleteBranch(branch) {
             await resolveGitHubResponseUnless(
-                octokit.rest.git.deleteRef(toGitHubRequest({
-                    ...requestContext,
-                    reference: `heads/${branch}`
-                })),
+                octokit.request(
+                    'DELETE /repos/{owner}/{repo}/git/refs/{ref}',
+                    {
+                        ...repositoryRequest,
+                        ref: `heads/${branch}`
+                    }
+                ),
                 isMissingGitHubReferenceError
             );
         },
 
-        async dispatchWorkflow(input) {
-            const workflow = await resolveRawWorkflow(input.workflowFile);
-            await resolveGitHubResponse(
-                octokit.rest.actions.createWorkflowDispatch(toGitHubRequest({
-                    ...requestContext,
-                    reference: input.reference,
-                    workflow_id: workflow.identifier
-                }))
-            );
-        },
-
-        async findDispatchedWorkflowRun(input) {
-            const workflow = await resolveRawWorkflow(input.workflowFile);
-            const workflowResponse = await resolveGitHubResponse(
-                octokit.rest.actions.listWorkflowRuns(toGitHubRequest({
-                    ...requestContext,
-                    branch: input.branch,
-                    event: 'workflow_dispatch',
-                    workflow_id: workflow.identifier,
-                    per_page: 100
-                }))
-            );
-            const workflowRuns = workflowResponse.data.workflow_runs as readonly RawWorkflowRun[];
-            const workflowRunIdentifier = findWorkflowRunIdentifierInRuns(workflowRuns, workflow, input.headHash);
-            if (workflowRunIdentifier !== undefined) {
-                return {
-                    event: 'workflow_dispatch',
-                    observedRunIdentifiers: observedWorkflowRunIdentifiers(workflowRuns),
-                    runIdentifier: workflowRunIdentifier
-                };
-            }
-
-            const repositoryResponse = await resolveGitHubResponse(
-                octokit.rest.actions.listWorkflowRunsForRepo(toGitHubRequest({
-                    ...requestContext,
-                    branch: input.branch,
-                    event: 'workflow_dispatch',
-                    per_page: 100
-                }))
-            );
-            const repositoryRuns = repositoryResponse.data.workflow_runs as readonly RawWorkflowRun[];
-            return {
-                event: 'workflow_dispatch',
-                observedRunIdentifiers: [
-                    ...observedWorkflowRunIdentifiers(workflowRuns),
-                    ...observedWorkflowRunIdentifiers(repositoryRuns)
-                ],
-                runIdentifier: findWorkflowRunIdentifierInRuns(repositoryRuns, workflow, input.headHash)
-            };
-        },
-
         async getBranchHeadHash(branch) {
             const response = await resolveGitHubResponse(
-                octokit.rest.repos.getBranch(toGitHubRequest({
-                    ...requestContext,
-                    branch
-                }))
+                octokit.request(
+                    'GET /repos/{owner}/{repo}/branches/{branch}',
+                    {
+                        ...repositoryRequest,
+                        branch
+                    }
+                )
             );
             return response.data.commit.sha;
         },
 
         async getPullRequest(pullRequestNumber) {
             const response = await resolveGitHubResponse(
-                octokit.rest.pulls.get(toGitHubRequest({
-                    ...requestContext,
-                    pull_number: pullRequestNumber
-                }))
+                octokit.request(
+                    'GET /repos/{owner}/{repo}/pulls/{pull_number}',
+                    {
+                        ...repositoryRequest,
+                        pull_number: pullRequestNumber
+                    }
+                )
             );
             return toPullRequestDetails(response.data);
         },
 
         async getPullRequestHead(pullRequestNumber) {
             const response = await resolveGitHubResponse(
-                octokit.rest.pulls.get(toGitHubRequest({
-                    ...requestContext,
-                    pull_number: pullRequestNumber
-                }))
+                octokit.request(
+                    'GET /repos/{owner}/{repo}/pulls/{pull_number}',
+                    {
+                        ...repositoryRequest,
+                        pull_number: pullRequestNumber
+                    }
+                )
             );
             const pullRequest = response.data;
             const commit = await readCommit(pullRequest.head.sha);
@@ -477,44 +355,17 @@ export function createReleasePullRequestGitHubClient(context: GitHubClientContex
         async listCommitPullRequests(commitHash) {
             const pullRequests = await resolveGitHubResponse(
                 octokit.paginate(
-                    octokit.rest.repos.listPullRequestsAssociatedWithCommit,
-                    toGitHubRequest({
-                        ...requestContext,
+                    'GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls',
+                    {
+                        ...repositoryRequest,
                         commit_sha: commitHash,
                         per_page: 100
-                    })
+                    }
                 )
             );
             return Promise.all(pullRequests.map(toPullRequestDetails));
         },
 
-        async readWorkflowRunResult(runIdentifier) {
-            const workflowResponse = resolveGitHubResponse(
-                octokit.rest.actions.getWorkflowRun(toGitHubRequest({ ...requestContext, run_id: runIdentifier }))
-            );
-            const jobsResponse = resolveGitHubResponse(
-                octokit.rest.actions.listJobsForWorkflowRun(toGitHubRequest({
-                    ...requestContext,
-                    run_id: runIdentifier,
-                    per_page: 100
-                }))
-            );
-            const [ runResponse, jobResponse ] = await Promise.all([
-                workflowResponse,
-                jobsResponse
-            ]);
-            return {
-                conclusion: runResponse.data.conclusion ?? undefined,
-                databaseIdentifier: runIdentifier,
-                jobs: jobResponse.data.jobs.map(function (job: RawWorkflowJob) {
-                    return {
-                        conclusion: job.conclusion ?? undefined,
-                        name: job.name,
-                        address: job.html_url ?? undefined
-                    };
-                }),
-                address: runResponse.data.html_url
-            };
-        }
+        ...createReleasePullRequestWorkflowClient(octokit, requestContext)
     };
 }

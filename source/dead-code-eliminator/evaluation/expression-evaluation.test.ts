@@ -31,8 +31,8 @@ suite('bounded expression evaluation', function () {
         test(`respects a reference evaluation budget of ${fuel}`, function () {
             const source = createProject().createSourceFile('input.ts', 'let value=1;value++;');
             const expression = source.getFirstDescendantByKindOrThrow(SyntaxKind.PostfixUnaryExpression);
-            const reference = writableBinding({ value: 1 });
             const context = createBoundedEvaluationContext(0, fuel);
+            const reference = writableBinding({ value: 1 }, context.allocation);
             context.locals.set(source.getVariableDeclarationOrThrow('value'), reference);
             assert.deepStrictEqual(evaluateExpression(expression, context), result);
             assert.deepStrictEqual(reference.value, { value });
@@ -42,8 +42,8 @@ suite('bounded expression evaluation', function () {
     test('preserves a binding when the assigned value cannot be evaluated', function () {
         const source = createProject().createSourceFile('input.ts', 'let value=1;value=missing;');
         const expression = source.getFirstDescendantByKindOrThrow(SyntaxKind.BinaryExpression);
-        const reference = writableBinding({ value: 1 });
         const context = createBoundedEvaluationContext(0, 100);
+        const reference = writableBinding({ value: 1 }, context.allocation);
         context.locals.set(source.getVariableDeclarationOrThrow('value'), reference);
         assert.strictEqual(evaluateExpression(expression, context), undefined);
         assert.deepStrictEqual(reference.value, { value: 1 });
@@ -56,7 +56,7 @@ suite('bounded expression evaluation', function () {
             const context = createBoundedEvaluationContext(0, 100);
             context.locals.set(
                 source.getVariableDeclarationOrThrow('value'),
-                writableBinding({ value: 1 })
+                writableBinding({ value: 1 }, context.allocation)
             );
             assert.strictEqual(
                 evaluateExpression(expression, {
@@ -77,7 +77,7 @@ suite('bounded expression evaluation', function () {
             const context = createBoundedEvaluationContext(0, 100);
             context.locals.set(
                 source.getVariableDeclarationOrThrow('value'),
-                writableBinding({ value: 1 })
+                writableBinding({ value: 1 }, context.allocation)
             );
             const operands: string[] = [];
             assert.strictEqual(
@@ -113,7 +113,7 @@ suite('bounded expression evaluation', function () {
         test('does not update a reference after exhausting its lookup budget', function () {
             const source = createProject().createSourceFile('input.ts', 'let value=1;++value;');
             const context = createBoundedEvaluationContext(0, 1);
-            const reference = writableBinding({ value: 1 });
+            const reference = writableBinding({ value: 1 }, context.allocation);
             context.locals.set(source.getVariableDeclarationOrThrow('value'), reference);
             assert.strictEqual(
                 evaluateExpression(source.getFirstDescendantByKindOrThrow(SyntaxKind.PrefixUnaryExpression), context),

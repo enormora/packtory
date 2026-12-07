@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { Maybe } from 'true-myth';
 import { createDependencyGraph, type DependencyGraph } from '../dependency-scanner/dependency-graph.ts';
-import { moduleReferenceKind } from '../dependency-scanner/source-file-references.ts';
+import { moduleReferenceKind } from '../dependency-scanner/module-reference.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import { combineAllBundleFiles, createBundleFileLocations } from './content.ts';
 

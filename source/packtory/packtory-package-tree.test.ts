@@ -6,7 +6,7 @@ import { versionedBundleWithManifest } from '../test-libraries/bundle-fixtures.t
 import { createTestProgressBroadcaster } from '../test-libraries/result-helpers.ts';
 import {
     makeResolvedPackage,
-    validatedConfiguration
+    validatePackFixtureConfiguration
 } from '../test-libraries/packtory-pack-test-support.ts';
 import { createInspectPackageTreeValidated } from './packtory-package-tree.ts';
 import type { PackageTreeFailure, PackageTreeResult, ResolveAndLinkFailure } from './packtory-results.ts';
@@ -38,7 +38,7 @@ function createTreeFixture(): TreeFixture {
 }
 
 async function inspectWith(fixture: TreeFixture, resolveAndLinkAll: SinonSpy): Promise<PackageTreeResult> {
-    return fixture.runTree(validatedConfiguration, 'package-a', resolveAndLinkAll);
+    return fixture.runTree(validatePackFixtureConfiguration(), 'package-a', resolveAndLinkAll);
 }
 
 suite('packtory-package-tree', function () {

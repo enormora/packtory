@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fileSystem from 'node:fs/promises';
-import { createFileManager } from '../source/file-manager/file-manager.ts';
+import { createFileManager } from '../source/file-manager/node-file-manager.ts';
 import { registrySettingsSchema } from '../source/configuration/registry-settings.ts';
 import { parsePerformanceWorkload } from './benchmark-file-codecs.ts';
 import { pipelineCases, createPipelineWorkload } from './pipeline-workload.ts';
@@ -40,6 +40,6 @@ const started = performance.now();
 const commandLine = scenario.commandLine ? await executeCommandLinePipeline(execution) : undefined;
 const metrics = commandLine?.metrics ?? await executePipeline(execution);
 const durationMilliseconds = performance.now() - started;
-const workMilliseconds = commandLine?.workMilliseconds ?? durationMilliseconds;
+const commandLineWork = commandLine?.work ?? null;
 await verifyPipelineExecution(fileManager, execution);
-process.stdout.write(`${JSON.stringify({ durationMilliseconds, workMilliseconds, metrics })}\n`);
+process.stdout.write(`${JSON.stringify({ durationMilliseconds, commandLineWork, metrics })}\n`);

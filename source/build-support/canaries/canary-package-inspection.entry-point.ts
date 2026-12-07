@@ -4,7 +4,7 @@ import { parentPort, Worker as WorkerThread, workerData } from 'node:worker_thre
 import { Project } from 'ts-morph';
 import { z } from 'zod';
 import { errorMessage } from '../../common/error-normalization.ts';
-import { createFileManager } from '../../file-manager/file-manager.ts';
+import { createFileManager } from '../../file-manager/node-file-manager.ts';
 import {
     createNodeImportProbe,
     inspectPackageFolders,

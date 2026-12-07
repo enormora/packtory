@@ -10,10 +10,10 @@ import {
 } from '../../test-libraries/package-resolution-fixtures.ts';
 import {
     createPackageResolutionAnalyzer,
-    type PackageResolutionAnalyzer,
-    type PackageResolutionDependencies,
-    type PackageResolutionReport
+    type PackageResolutionDependencies
 } from './type-script-package-resolution.ts';
+import type { PackageResolutionAnalyzer } from './type-script-integrity.ts';
+import type { PackageResolutionReport } from './type-script-resolution-summary.ts';
 
 type CheckPackage = PackageResolutionDependencies['checkPackage'];
 type Overrides = {

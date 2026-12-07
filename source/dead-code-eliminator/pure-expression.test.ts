@@ -1,7 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { SyntaxKind, type Expression } from 'ts-morph';
-import type { DeadCodeEliminationSettings } from '../configuration/dead-code-elimination-settings.ts';
 import { firstVariableInitializerExpression } from '../test-libraries/first-variable-initializer-expression.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import { isPureExpression } from '../test-libraries/expression-purity-test-support.ts';
@@ -47,7 +46,7 @@ suite('pure-expression', function () {
     ) {
         test(`classifies non-coercive expression ${expression}`, function () {
             assert.strictEqual(
-                isPureExpression(firstVariableInitializerExpression(`const value = ${expression};`), undefined),
+                isPureExpression(firstVariableInitializerExpression(`const value = ${expression};`)),
                 expected
             );
         });
@@ -58,31 +57,31 @@ suite('pure-expression', function () {
             'const source={get value(){effect();return 1;}};const a={...source,extra:1};',
             'a'
         );
-        assert.strictEqual(isPureExpression(expression, undefined), false);
+        assert.strictEqual(isPureExpression(expression), false);
     });
 
     suite('literal and array purity', function () {
         test('isPureExpression returns true for a primitive literal', function () {
-            assert.strictEqual(isPureExpression(firstVariableInitializerExpression('const a = 1;'), undefined), true);
+            assert.strictEqual(isPureExpression(firstVariableInitializerExpression('const a = 1;')), true);
         });
 
         test('isPureExpression returns true for a function expression', function () {
             assert.strictEqual(
-                isPureExpression(firstVariableInitializerExpression('const a = function () {};'), undefined),
+                isPureExpression(firstVariableInitializerExpression('const a = function () {};')),
                 true
             );
         });
 
         test('isPureExpression returns true for an array literal of pure elements', function () {
             assert.strictEqual(
-                isPureExpression(firstVariableInitializerExpression('const a = [1, "x", true];'), undefined),
+                isPureExpression(firstVariableInitializerExpression('const a = [1, "x", true];')),
                 true
             );
         });
 
         test('isPureExpression returns false for an array literal containing a non-pure call', function () {
             assert.strictEqual(
-                isPureExpression(firstVariableInitializerExpression('const a = [Math.random()];'), undefined),
+                isPureExpression(firstVariableInitializerExpression('const a = [Math.random()];')),
                 false
             );
         });
@@ -92,8 +91,7 @@ suite('pure-expression', function () {
         test('isPureExpression returns true for an object literal of pure assignments', function () {
             assert.strictEqual(
                 isPureExpression(
-                    firstVariableInitializerExpression('const a = { x: 1, get y() { return 2; } };'),
-                    undefined
+                    firstVariableInitializerExpression('const a = { x: 1, get y() { return 2; } };')
                 ),
                 true
             );
@@ -101,7 +99,7 @@ suite('pure-expression', function () {
 
         test('isPureExpression returns false for an object literal with an impure computed property name', function () {
             assert.strictEqual(
-                isPureExpression(firstVariableInitializerExpression('const a = { [compute()]: 1 };'), undefined),
+                isPureExpression(firstVariableInitializerExpression('const a = { [compute()]: 1 };')),
                 false
             );
         });
@@ -109,8 +107,7 @@ suite('pure-expression', function () {
         test('isPureExpression returns false for an object literal with an impure computed method name', function () {
             assert.strictEqual(
                 isPureExpression(
-                    firstVariableInitializerExpression('const a = { [compute()]() { return 1; } };'),
-                    undefined
+                    firstVariableInitializerExpression('const a = { [compute()]() { return 1; } };')
                 ),
                 false
             );
@@ -121,8 +118,7 @@ suite('pure-expression', function () {
                 isPureExpression(
                     firstVariableInitializerExpression(
                         'const a = { get [compute()]() { return 1; }, set value(input) {} };'
-                    ),
-                    undefined
+                    )
                 ),
                 false
             );
@@ -130,7 +126,7 @@ suite('pure-expression', function () {
 
         test('isPureExpression returns true for an object literal with a local pure computed name', function () {
             assert.strictEqual(
-                isPureExpression(variableInitializer('const key = "value";\nconst a = { [key]: 1 };', 'a'), undefined),
+                isPureExpression(variableInitializer('const key = "value";\nconst a = { [key]: 1 };', 'a')),
                 true
             );
         });
@@ -138,8 +134,7 @@ suite('pure-expression', function () {
         test('isPureExpression returns true for an object literal with a pure spread value', function () {
             assert.strictEqual(
                 isPureExpression(
-                    firstVariableInitializerExpression('const spread = { x: 1 };\nconst a = { ...spread };'),
-                    undefined
+                    firstVariableInitializerExpression('const spread = { x: 1 };\nconst a = { ...spread };')
                 ),
                 true
             );
@@ -150,8 +145,7 @@ suite('pure-expression', function () {
                 isPureExpression(
                     firstVariableInitializerExpression(
                         'const spread = { x: 1 };\nconst a = { ...spread, get y() { return 2; } };'
-                    ),
-                    undefined
+                    )
                 ),
                 true
             );
@@ -163,8 +157,7 @@ suite('pure-expression', function () {
                     variableInitializer(
                         'const spread = { get y() { return 2; } };\nconst a = { ...spread };',
                         'a'
-                    ),
-                    undefined
+                    )
                 ),
                 false
             );
@@ -174,14 +167,14 @@ suite('pure-expression', function () {
     suite('operator and call purity', function () {
         test('isPureExpression returns true for a strict-equality binary expression of pure operands', function () {
             assert.strictEqual(
-                isPureExpression(firstVariableInitializerExpression('const a = 1 === 2;'), undefined),
+                isPureExpression(firstVariableInitializerExpression('const a = 1 === 2;')),
                 true
             );
         });
 
         test('isPureExpression returns false for a binary expression with a disallowed operator', function () {
             assert.strictEqual(
-                isPureExpression(firstVariableInitializerExpression('const a = {} == 2;'), undefined),
+                isPureExpression(firstVariableInitializerExpression('const a = {} == 2;')),
                 false
             );
         });
@@ -189,8 +182,7 @@ suite('pure-expression', function () {
         test('isPureExpression returns false for a call expression to an unknown function', function () {
             assert.strictEqual(
                 isPureExpression(
-                    firstVariableInitializerExpression('declare const f: () => number;\nconst a = f();'),
-                    undefined
+                    firstVariableInitializerExpression('declare const f: () => number;\nconst a = f();')
                 ),
                 false
             );
@@ -200,7 +192,7 @@ suite('pure-expression', function () {
     suite('identifier purity', function () {
         test('isPureExpression returns false for an unresolved identifier read', function () {
             assert.strictEqual(
-                isPureExpression(firstVariableInitializerExpression('const a = missing;'), undefined),
+                isPureExpression(firstVariableInitializerExpression('const a = missing;')),
                 false
             );
         });
@@ -208,8 +200,7 @@ suite('pure-expression', function () {
         test('isPureExpression returns false for an identifier bound only to a type alias', function () {
             assert.strictEqual(
                 isPureExpression(
-                    firstVariableInitializerExpression('type MissingValue = string;\nconst a = MissingValue;'),
-                    undefined
+                    firstVariableInitializerExpression('type MissingValue = string;\nconst a = MissingValue;')
                 ),
                 false
             );
@@ -220,8 +211,7 @@ suite('pure-expression', function () {
                 isPureExpression(
                     firstVariableInitializerExpression(
                         'declare namespace MissingValue { const x: string; }\nconst a = MissingValue;'
-                    ),
-                    undefined
+                    )
                 ),
                 false
             );
@@ -230,7 +220,7 @@ suite('pure-expression', function () {
         test('isPureExpression returns false for a temporal-dead-zone identifier read', function () {
             const expression = firstVariableInitializerExpression('const a = later;\nconst later = 1;');
 
-            assert.strictEqual(isPureExpression(expression, undefined), false);
+            assert.strictEqual(isPureExpression(expression), false);
         });
     });
 
@@ -238,39 +228,37 @@ suite('pure-expression', function () {
         test('isPureExpression returns true for an earlier local variable read', function () {
             const expression = firstVariableInitializerExpression('const previous = 1;\nconst a = previous;');
 
-            assert.strictEqual(isPureExpression(expression, undefined), true);
+            assert.strictEqual(isPureExpression(expression), true);
         });
 
         test('isPureExpression returns true for an earlier local class read', function () {
             const expression = firstVariableInitializerExpression('class Previous {}\nconst a = Previous;');
 
-            assert.strictEqual(isPureExpression(expression, undefined), true);
+            assert.strictEqual(isPureExpression(expression), true);
         });
 
         test('isPureExpression returns true for an earlier local enum read', function () {
             const expression = firstVariableInitializerExpression('enum Previous { Value }\nconst a = Previous;');
 
-            assert.strictEqual(isPureExpression(expression, undefined), true);
+            assert.strictEqual(isPureExpression(expression), true);
         });
 
         test('isPureExpression returns true for a hoisted function declaration read', function () {
             const expression = firstVariableInitializerExpression('const a = make;\nfunction make() { return 1; }');
 
-            assert.strictEqual(isPureExpression(expression, undefined), true);
+            assert.strictEqual(isPureExpression(expression), true);
         });
 
         test('isPureExpression returns true for import and namespace import reads', function () {
             assert.strictEqual(
                 isPureExpression(
-                    firstVariableInitializerExpression('import value from "lib";\nconst a = value;'),
-                    undefined
+                    firstVariableInitializerExpression('import value from "lib";\nconst a = value;')
                 ),
                 true
             );
             assert.strictEqual(
                 isPureExpression(
-                    firstVariableInitializerExpression('import * as namespace from "lib";\nconst a = namespace;'),
-                    undefined
+                    firstVariableInitializerExpression('import * as namespace from "lib";\nconst a = namespace;')
                 ),
                 true
             );
@@ -282,13 +270,13 @@ suite('pure-expression', function () {
                 'schema'
             );
 
-            assert.strictEqual(isPureExpression(expression, undefined), true);
+            assert.strictEqual(isPureExpression(expression), true);
         });
 
         test('isPureExpression returns true for the undefined identifier', function () {
             const expression = firstVariableInitializerExpression('const a = undefined;');
 
-            assert.strictEqual(isPureExpression(expression, undefined), true);
+            assert.strictEqual(isPureExpression(expression), true);
         });
     });
 
@@ -298,8 +286,7 @@ suite('pure-expression', function () {
                 isPureExpression(
                     firstVariableInitializerExpression(
                         'declare const f: () => number;\nconst a = /* @__PURE__ */ f(1);'
-                    ),
-                    undefined
+                    )
                 ),
                 true
             );
@@ -310,8 +297,7 @@ suite('pure-expression', function () {
                 isPureExpression(
                     firstVariableInitializerExpression(
                         'declare const f: (value: number) => number;\ndeclare const g: () => number;\nconst a = /* @__PURE__ */ f(g());'
-                    ),
-                    undefined
+                    )
                 ),
                 false
             );
@@ -336,7 +322,7 @@ suite('pure-expression', function () {
                     }
                 ]);
 
-                assert.strictEqual(isPureExpression(expression, undefined), true);
+                assert.strictEqual(isPureExpression(expression), true);
             });
 
             test('isPureExpression returns false for an external ESM builder whose implementation is not proven pure', function () {
@@ -355,7 +341,7 @@ suite('pure-expression', function () {
                     }
                 ]);
 
-                assert.strictEqual(isPureExpression(expression, undefined), false);
+                assert.strictEqual(isPureExpression(expression), false);
             });
 
             test('isPureExpression proves direct external function calls', function () {
@@ -374,7 +360,7 @@ suite('pure-expression', function () {
                     }
                 ]);
 
-                assert.strictEqual(isPureExpression(expression, undefined), true);
+                assert.strictEqual(isPureExpression(expression), true);
             });
 
             test('isPureExpression proves fluent calls returned from pure external object builders', function () {
@@ -400,7 +386,7 @@ suite('pure-expression', function () {
                     }
                 ]);
 
-                assert.strictEqual(isPureExpression(expression, undefined), true);
+                assert.strictEqual(isPureExpression(expression), true);
             });
 
             test('isPureExpression rejects fluent external calls when the returned method is not proven pure', function () {
@@ -419,34 +405,15 @@ suite('pure-expression', function () {
                     }
                 ]);
 
-                assert.strictEqual(isPureExpression(expression, undefined), false);
+                assert.strictEqual(isPureExpression(expression), false);
             });
         });
 
-        suite('configured import and built-in purity', function () {
-            test('isPureExpression returns true for a call to a function imported from a trusted pureImports entry', function () {
-                const settings: DeadCodeEliminationSettings = { enabled: true, pureImports: [ { from: 'lib' } ] };
-                const expression = firstVariableInitializerExpression('import { x } from "lib";\nconst a = x();');
-
-                assert.strictEqual(isPureExpression(expression, settings), true);
-            });
-
-            test('isPureExpression matches trusted imports against the imported property path head', function () {
-                const settings: DeadCodeEliminationSettings = {
-                    enabled: true,
-                    pureImports: [ { from: 'lib', imports: [ 'x' ] } ]
-                };
-                const expression = firstVariableInitializerExpression(
-                    'import * as ns from "lib";\nconst a = ns.x.y();'
-                );
-
-                assert.strictEqual(isPureExpression(expression, settings), true);
-            });
-
+        suite('built-in purity', function () {
             test('isPureExpression treats an intact global Symbol call with pure arguments as pure', function () {
                 const expression = firstVariableInitializerExpression('const a = Symbol("x");');
 
-                assert.strictEqual(isPureExpression(expression, undefined), true);
+                assert.strictEqual(isPureExpression(expression), true);
             });
 
             test('isPureExpression returns false for a Symbol call with an impure argument', function () {
@@ -454,7 +421,7 @@ suite('pure-expression', function () {
                     'declare const f: () => string;\nconst a = Symbol(f());'
                 );
 
-                assert.strictEqual(isPureExpression(expression, undefined), false);
+                assert.strictEqual(isPureExpression(expression), false);
             });
         });
     });

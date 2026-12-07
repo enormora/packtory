@@ -12,6 +12,7 @@ import {
     type ImportDeclaration,
     type ProjectOptions
 } from 'ts-morph';
+import { compareValues } from '../../common/sort-values.ts';
 import { isPackageManifestRecord, parsePackageManifest } from './type-script-declaration-roots.ts';
 
 export type PackageFile = {
@@ -35,7 +36,7 @@ export type DeclarationProject = {
     readonly modeLabel: string;
     readonly publicEntrypointPaths: readonly string[];
     readonly moduleSpecifiersOf: (declarationPath: string) => readonly string[];
-    readonly listDiagnostics: () => readonly DeclarationDiagnostic[];
+    readonly listDiagnostics: (declarationPaths: ReadonlySet<string>) => readonly DeclarationDiagnostic[];
 };
 
 export type DeclarationProjectsFactory = (
@@ -47,6 +48,7 @@ export type DeclarationProjectsFactory = (
 type DeclarationSourceFile = {
     readonly getImportDeclarations: () => readonly Readonly<Pick<ImportDeclaration, 'getModuleSpecifierValue'>>[];
     readonly getExportDeclarations: () => readonly Readonly<Pick<ExportDeclaration, 'getModuleSpecifierValue'>>[];
+    readonly getPreEmitDiagnostics: () => readonly CompilerDiagnostic[];
 };
 
 type DiagnosticLine = { readonly line: number; };
@@ -71,7 +73,6 @@ type CreateDeclarationSourceFile = (
 type DeclarationCompiler = {
     readonly createSourceFile: CreateDeclarationSourceFile;
     readonly getSourceFileOrThrow: (filePath: string) => DeclarationSourceFile;
-    readonly getPreEmitDiagnostics: () => readonly CompilerDiagnostic[];
 };
 
 export type DeclarationProjectDependencies = {
@@ -89,7 +90,7 @@ type DeclarationCompilerMode = {
 type SharedDeclarationProject = {
     readonly moduleSpecifiersOf: (filePath: string) => readonly string[];
     readonly modeLabel: string;
-    readonly diagnostics: () => readonly DeclarationDiagnostic[];
+    readonly diagnosticsOf: (filePath: string) => readonly DeclarationDiagnostic[];
 };
 
 function declarationCompilerModes(): readonly DeclarationCompilerMode[] {
@@ -253,18 +254,18 @@ function createModeProject(
             return mode.moduleSpecifiersOf(declarationProjectPackageFilePath(packageFolder, declarationPath));
         },
 
-        listDiagnostics() {
-            return mode
-                .diagnostics()
-                .map(function (diagnostic) {
-                    return {
-                        ...diagnostic,
-                        declarationPath: declarationProjectPackageRelativeFilePath(
-                            packageFolder,
-                            diagnostic.declarationPath
-                        )
-                    };
-                });
+        listDiagnostics(declarationPaths) {
+            return Array.from(declarationPaths).toSorted(compareValues).flatMap(function (declarationPath) {
+                const filePath = declarationProjectPackageFilePath(packageFolder, declarationPath);
+                return mode.diagnosticsOf(filePath)
+                    .filter(function (diagnostic) {
+                        return declarationProjectPackageRelativeFilePath(packageFolder, diagnostic.declarationPath) ===
+                            declarationPath;
+                    })
+                    .map(function (diagnostic) {
+                        return { ...diagnostic, declarationPath };
+                    });
+            });
         }
     };
 }
@@ -346,16 +347,17 @@ export function createDeclarationProjectFactory(
                 );
             }
         }
-        let diagnostics: readonly DeclarationDiagnostic[] | null = null;
         return {
             moduleSpecifiersOf(filePath) {
                 return moduleSpecifiersIn(project.getSourceFileOrThrow(filePath));
             },
             modeLabel: compilerMode.label,
-            diagnostics() {
-                diagnostics = diagnostics ??
-                    project.getPreEmitDiagnostics().map(toDeclarationDiagnostic).filter(isDeclarationDiagnostic);
-                return diagnostics;
+            diagnosticsOf(filePath) {
+                return project
+                    .getSourceFileOrThrow(filePath)
+                    .getPreEmitDiagnostics()
+                    .map(toDeclarationDiagnostic)
+                    .filter(isDeclarationDiagnostic);
             }
         };
     }

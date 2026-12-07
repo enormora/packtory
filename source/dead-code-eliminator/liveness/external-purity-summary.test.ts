@@ -186,7 +186,7 @@ suite('external purity summary', function () {
                     'export function declared();',
                     'export function empty() {}',
                     'export function computed() { return compute(); }',
-                    'export function annotated() { /* @__NO_SIDE_EFFECTS__ */ return compute(); }'
+                    '/* @__NO_SIDE_EFFECTS__ */ export function annotated() { return compute(); }'
                 ]
                     .join('\n')
             } ];
@@ -272,9 +272,9 @@ suite('external purity summary', function () {
 
             assert.strictEqual(purityFor([], files), 'unknown');
             assert.strictEqual(exportHasPureObjectReturnForOrigin(namespace, source, resolveRuntimeModule), false);
-            assert.strictEqual(purityFor([ 'namespace' ], files), 'pure-object');
+            assert.strictEqual(purityFor([ 'namespace' ], files), 'module-namespace');
             assert.strictEqual(purityFor([ 'namespace', 'nested', 'object' ], files), 'pure-callable');
-            assert.strictEqual(purityFor([ 'local' ], files), 'pure-object');
+            assert.strictEqual(purityFor([ 'local' ], files), 'module-namespace');
             assert.strictEqual(purityFor([ 'local', 'nested', 'object' ], files), 'pure-callable');
         });
 
@@ -284,9 +284,7 @@ suite('external purity summary', function () {
                 content: [
                     'export const z = { value: 1, ...extra };',
                     'export const count = 1;',
-                    'export let missingInitializer;',
-                    'const hidden = () => ({});',
-                    'export { hidden as visible };'
+                    'export let missingInitializer;'
                 ]
                     .join('\n')
             } ];
@@ -296,7 +294,6 @@ suite('external purity summary', function () {
             assert.strictEqual(purityFor([ 'count' ], files), 'unknown');
             assert.strictEqual(purityFor([ 'missingInitializer' ], files), 'unknown');
             assert.strictEqual(purityFor([ 'S' ], files), 'unknown');
-            assert.strictEqual(purityFor([ 'visible' ], files), 'unknown');
             assert.strictEqual(purityFor([ 'missing' ], files), 'unknown');
         });
 

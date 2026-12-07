@@ -576,7 +576,23 @@ Files whose top-level statements are impure are left fully intact. The static si
 
 The evaluator also knows a few built-ins: `Symbol(description)`, spreading array literals and constant arrays that are only iterated, `new Set(array)`, `new Map(entryLiterals)`, `new WeakSet()`, `new WeakMap()`, `new TextEncoder()`, and `new TextDecoder()`. They count as free of side effects only when the name resolves to the global (no local, imported, or ambient declaration shadows it) and the bundle does not visibly replace them, for example through `globalThis.Symbol = ...`, `Object.defineProperty(Array.prototype, Symbol.iterator, ...)`, or `globalThis[name] = ...` with a `name` the evaluator can compute. A bundle that uses `eval`, the `Function` constructor, or a `with` statement trusts no built-ins. Writes the evaluator cannot resolve, and replacements made by other bundles or dependencies, are assumed not to happen.
 
-dead code elimination is conservative by design. Unknown top-level code is treated as effectful, unknown imports preserve the affected code or fail an integrity check, and resolver uncertainty is never used as a reason to remove code. More removal requires either a static proof in packtory's analysis or explicit trust through `pureImports` or a `/*#__PURE__*/` annotation.
+### Package code
+
+Calls into installed ESM packages are proven pure by interpreting the package source. packtory runs each package's module initialization once and evaluates a call against that state. The call counts as free of side effects when the evaluation produces a value and leaves no change another part of the program could observe. This relies on these assumptions:
+
+- Package state at load time is what the package's own initialization produces. Code outside the bundle does not reconfigure packages, and host functions do not define global properties, the same trust packtory gives built-ins.
+- Package state is still in that shape at a statement only when every earlier bundle statement that can reach the package evaluates cleanly.
+- The global object is trusted while no bundle code writes a global property other than a built-in, and no load-time code reaches a package function that writes one or evaluates code.
+
+A change left behind by an evaluation is accepted only as a one-time cache fill that nothing can observe before it happens:
+
+- Entries added to a private collection, a non-exported `const` used only through `has` and `add`, inside `if (!collection.has(key))`.
+- Members added to an object installed as the `prototype` of a function before anything read them. Presence tests such as `key in prototype` do not count as reads, and enumerations only count against enumerable members. The evaluation must also pass a guard like the one above.
+- A module binding that is only assigned or compared with `===` and `!==`, set to an object the evaluation created.
+
+These fills stay unobservable only while no code reads the filled prototypes directly: a `.prototype` read or a `"prototype"` string outside the guarding functions, in the package or in bundle code that reaches the package through its imports, turns them back into side effects. Prototypes of built-ins and constructors read from an object's `.constructor` are exempt. Code that runs during a construction is assumed not to read members before they are installed. Every other change, for example adding to a registry or writing a configuration object, keeps the call a side effect.
+
+dead code elimination is conservative by design. Unknown top-level code is treated as effectful, unknown imports preserve the affected code or fail an integrity check, and resolver uncertainty is never used as a reason to remove code. More removal requires either a static proof in packtory's analysis or a `/*#__PURE__*/` annotation.
 
 A reachable direct `eval(...)` call retains all module bindings and imported namespace exports because its source can reference names that never appear as identifiers. This also applies to parenthesized and potentially shadowed `eval` calls. Indirect calls such as `(0, eval)(...)` and `eval?.(...)` do not retain module bindings. Unreachable functions containing eval remain removable.
 
@@ -761,3 +777,5 @@ These examples demonstrate how `packtory` adapts to different project structures
 ## Development
 
 Use Node.js 26 to install development dependencies and run linting. Consumer engine requirements remain `^24.15.0 || ^26.0.0`, with compile, test, and publish dry-run checks on both supported runtimes.
+
+Run the full mutation suite with `npx just test-mutation`.

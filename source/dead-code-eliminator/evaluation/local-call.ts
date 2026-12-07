@@ -1,4 +1,4 @@
-import type { Node as TypeScriptMorphNode, SourceFile } from 'ts-morph';
+import { constant } from 'remeda';
 import {
     createLocalScope,
     createEvaluationBudget,
@@ -6,9 +6,8 @@ import {
 } from './evaluation-context.ts';
 import { evaluateExpression } from './expression-evaluation.ts';
 import { evaluateStatement } from './statement-evaluation.ts';
-import { constantValueFor, type KnownConstants } from './constant-binding.ts';
-import type { AbstractValue } from './abstract-value.ts';
-import { createCallEvaluator } from './callee-evaluation.ts';
+import { applyFunction } from './callee-evaluation.ts';
+import { createStateJournal } from './state-journal.ts';
 
 const maximumEvaluationSteps = 2048;
 
@@ -21,21 +20,15 @@ export function createEvaluationContext(
         depth: 0,
         readConstant,
         consume: createEvaluationBudget(maximumEvaluationSteps),
+        interpretPackages: false,
+        mayInterpretPackages: true,
+        allocation: {},
+        journal: createStateJournal(),
+        trustsPackageState: constant(false),
+        thisValue: undefined,
+        apply: applyFunction,
         evaluate: evaluateExpression,
         execute: evaluateStatement,
         call
-    };
-}
-
-export function createBoundedEvaluator(
-    sourceFile: SourceFile,
-    values: KnownConstants
-): (expression: TypeScriptMorphNode) => AbstractValue | undefined {
-    const evaluateCallSite = createCallEvaluator(sourceFile);
-    return function (expression) {
-        const context = createEvaluationContext(evaluateCallSite(), function (identifier) {
-            return constantValueFor(identifier, values, expression);
-        });
-        return context.evaluate(expression, context);
     };
 }

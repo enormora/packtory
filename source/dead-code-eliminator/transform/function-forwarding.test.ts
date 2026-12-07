@@ -4,7 +4,8 @@ import type { ArtifactModuleReference } from '../../dependency-scanner/artifact-
 import { bundleResource } from '../../test-libraries/bundle-fixtures.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { loadResources, type LoadedResource } from '../load-resource.ts';
+import { loadResources } from '../load-resource.ts';
+import type { LoadedResource } from '../loaded-resource.ts';
 import { bypassFunctionForwarding } from './function-forwarding.ts';
 
 const request = 'import {read} from "./barrel.js";';
@@ -22,8 +23,7 @@ function loadModules(files: Readonly<Record<string, string>>): readonly LoadedRe
                 ...bundleResource(`/source/${targetFilePath}`, { content, targetFilePath }),
                 isSubstituted: false
             };
-        }),
-        []
+        })
     );
     return loaded.map(function (entry) {
         return entry.sourceFile === undefined ? entry : {

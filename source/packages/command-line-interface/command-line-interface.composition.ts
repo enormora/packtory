@@ -8,7 +8,7 @@ import { createPullRequestLogEngineFactory } from '../../changelog/pull-request-
 import { createClock } from '../../common/clock.ts';
 import { createLineSpinnerRenderer } from '../../command-line-interface/spinner/line-spinner-renderer.ts';
 import { createOneTimePasswordPrompt } from '../../command-line-interface/one-time-password-prompt.ts';
-import { createFileManager } from '../../file-manager/file-manager.ts';
+import { createFileManager } from '../../file-manager/node-file-manager.ts';
 import { createCommandLineInterfaceRunner } from '../../command-line-interface/runner/runner.ts';
 import {
     createTerminalSpinnerRenderer,

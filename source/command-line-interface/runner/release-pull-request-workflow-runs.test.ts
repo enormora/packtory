@@ -49,6 +49,22 @@ suite('release-pull-request-workflow-runs', function () {
     });
 
     suite('workflow run lookup', function () {
+        test('matches bigint workflow IDs and ignores run IDs that cannot be represented exactly', function () {
+            const runs = [
+                { id: 7n, event: 'workflow_dispatch', head_sha: 'release-head', workflow_id: 101n },
+                { id: 8n, event: 'workflow_dispatch', head_sha: 'release-head', workflow_id: 102n },
+                { id: 9_007_199_254_740_992n, event: 'workflow_dispatch', head_sha: 'release-head', workflow_id: 101n },
+                {
+                    id: Number.MAX_SAFE_INTEGER + 2,
+                    event: 'workflow_dispatch',
+                    head_sha: 'release-head',
+                    workflow_id: 101n
+                }
+            ];
+            assert.strictEqual(findWorkflowRunIdentifierInRuns(runs, workflow, 'release-head'), 7);
+            assert.deepStrictEqual(observedWorkflowRunIdentifiers(runs), [ 7, 8 ]);
+        });
+
         test('finds matching workflow dispatch runs by workflow identity and head SHA', function () {
             assert.strictEqual(
                 findWorkflowRunIdentifierInRuns(

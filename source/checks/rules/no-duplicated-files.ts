@@ -1,29 +1,14 @@
 import type { z } from 'zod/mini';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
-import {
-    type CheckRuleDefinition,
-    pathAllowListGlobalSchema,
-    pathAllowListPerPackageSchema,
-    type RuleRunInput
-} from '../rule.ts';
+import type { RuleRunInput } from '../rule.ts';
 import { duplicateMessage, hasMultipleOwners } from './duplicate-detection.ts';
 import { collectFileOwnership, type OwnerInformation } from './file-ownership.ts';
+import type { checkRuleSchemas } from './rule-schemas.ts';
 
-function ruleName(): 'noDuplicatedFiles' {
-    return 'noDuplicatedFiles';
-}
-
-function globalSchema(): typeof pathAllowListGlobalSchema {
-    return pathAllowListGlobalSchema;
-}
-
-function perPackageSchema(): typeof pathAllowListPerPackageSchema {
-    return pathAllowListPerPackageSchema;
-}
-
-type RuleName = ReturnType<typeof ruleName>;
-type GlobalConfiguration = Readonly<z.infer<ReturnType<typeof globalSchema>>>;
-type PerPackageConfiguration = Readonly<z.infer<ReturnType<typeof perPackageSchema>>>;
+type RuleSchemas = typeof checkRuleSchemas['noDuplicatedFiles'];
+type RuleName = RuleSchemas['name'];
+type GlobalConfiguration = Readonly<z.infer<RuleSchemas['globalSchema']>>;
+type PerPackageConfiguration = Readonly<z.infer<RuleSchemas['perPackageSchema']>>;
 type RunInput = RuleRunInput<RuleName, GlobalConfiguration, PerPackageConfiguration>;
 
 function everyOwnerConsents(
@@ -58,23 +43,10 @@ function findDuplicateIssues(
     });
 }
 
-async function run(input: RunInput): Promise<readonly string[]> {
+export async function checkDuplicatedFiles(input: RunInput): Promise<readonly string[]> {
     const globalConfiguration = input.settings?.noDuplicatedFiles;
     if (globalConfiguration?.enabled !== true) {
         return [];
     }
     return findDuplicateIssues(input.bundles, input.perPackageSettings, globalConfiguration);
 }
-
-export const noDuplicatedFilesRule: CheckRuleDefinition<RuleName, GlobalConfiguration, PerPackageConfiguration> = {
-    get name() {
-        return ruleName();
-    },
-    get globalSchema() {
-        return globalSchema();
-    },
-    get perPackageSchema() {
-        return perPackageSchema();
-    },
-    run
-};

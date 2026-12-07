@@ -19,7 +19,7 @@ suite('loaded resource preparation', function () {
         });
         const input = inputWithoutTransformations(bundle)[0];
         assertDefined(input);
-        const loaded = loadResources(createProject, bundle.contents, []);
+        const loaded = loadResources(createProject, bundle.contents);
         const prepared = prepareLoadedResources(loaded, input, undefined);
 
         assert.strictEqual(prepared[0]?.sourceFile?.getFullText(), content);
@@ -38,7 +38,7 @@ suite('loaded resource preparation', function () {
         });
         const input = inputs(bundle)[0];
         assertDefined(input);
-        const loaded = loadResources(createProject, bundle.contents, []);
+        const loaded = loadResources(createProject, bundle.contents);
         const prepared = prepareLoadedResources(loaded, input, undefined);
         const source = prepared[0]?.sourceFile;
         assertDefined(source);

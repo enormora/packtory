@@ -187,7 +187,8 @@ export function resolvePartialFailure(error: PartialError<ResolvedPackage>): Par
     };
 }
 
-export type ResolveAndLinkFailure = CheckError | ConfigurationError | PartialErrorResult;
+export type InternalResolveAndLinkFailure = CheckError | PartialErrorResult;
+export type ResolveAndLinkFailure = ConfigurationError | InternalResolveAndLinkFailure;
 export type ResolveAndLinkAllResult = Result<readonly PublicResolvedPackage[], ResolveAndLinkFailure>;
 
 type ReleasePackages<T> = readonly [T, ...T[]];
@@ -294,6 +295,12 @@ export type ReleasePlanPackage = ReleasePlanArtifacts & {
 
 export type ReleasePlan = {
     readonly packages: ReleasePackages<ReleasePlanPackage>;
+};
+
+export type GeneratedChangelog = {
+    readonly groupedMarkdown: string;
+    readonly packageNamesWithoutChangelogEntries: readonly string[];
+    readonly packageMarkdownByName: ReadonlyMap<string, string>;
 };
 
 export type ReleasePlanFailure = ReportedOperationFailure<ReleasePlanPackage>;

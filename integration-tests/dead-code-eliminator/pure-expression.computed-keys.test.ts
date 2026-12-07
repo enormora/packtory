@@ -42,7 +42,7 @@ async function assertDiskPackageInitializerPurity(expected: boolean): Promise<vo
             }
         );
         const expression = sourceFile.getVariableDeclarationOrThrow('schema').getInitializerOrThrow();
-        assert.strictEqual(isPureExpression(expression, undefined), expected);
+        assert.strictEqual(isPureExpression(expression), expected);
     } finally {
         await rm(root, {
             recursive: true,

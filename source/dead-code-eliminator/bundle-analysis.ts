@@ -1,5 +1,5 @@
-import type { AnalyzedBundle } from './analyzed-bundle.ts';
-import { buildAnalyzedResource, type AnalysisContext, type AnalyzedResourceOutput } from './code-file-analyzer.ts';
+import type { AnalyzedBundle, AnalyzedResourceOutput } from './analyzed-bundle.ts';
+import { buildAnalyzedResource, type AnalysisContext } from './code-file-analyzer.ts';
 import { buildCrossBundleSeeds, type CrossBundleInput } from './cross-bundle/cross-bundle-seeds.ts';
 import { indexSourceFiles, recomputeDependencyMetadata } from './dependency-metadata.ts';
 import type { LoadedBundle } from './load-bundle.ts';

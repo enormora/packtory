@@ -41,9 +41,14 @@ export type WorkMetrics = {
     readonly repeatedIntegrityFraction: number;
 };
 
+export type CommandLineWork = {
+    readonly packingMilliseconds: number;
+    readonly totalMilliseconds: number;
+};
+
 export type PerformanceMeasurement = TinybenchMeasurement & {
     readonly name: string;
     readonly kind: 'analysis' | 'packing' | 'publishing' | 'vendoring';
     readonly metrics: WorkMetrics;
-    readonly workMilliseconds: number;
+    readonly commandLineWork: readonly CommandLineWork[];
 };

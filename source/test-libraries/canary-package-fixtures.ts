@@ -2,7 +2,7 @@ import fileSystem from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import path from 'node:path';
-import { createFileManager } from '../file-manager/file-manager.ts';
+import { createFileManager } from '../file-manager/node-file-manager.ts';
 
 export const fileManager = createFileManager({ hostFileSystem: fileSystem.promises });
 

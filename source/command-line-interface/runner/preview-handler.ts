@@ -1,6 +1,6 @@
 import { validateConfiguration } from '../../configuration/validation.ts';
 import type { FileManager } from '../../file-manager/file-manager.ts';
-import type { Packtory } from '../../packtory/packtory.ts';
+import type { Packtory } from '../../packtory/packtory-results.ts';
 import { buildPreviewDocument, type PreviewDocument } from '../../report/preview/preview-document.ts';
 import {
     renderHypertextMarkupLanguageReport

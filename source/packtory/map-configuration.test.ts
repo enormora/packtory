@@ -25,23 +25,17 @@ function registerValidationTests(): void {
     test('merges deadCodeElimination settings into the prepared shared options', function () {
         const packageConfiguration: PackageConfiguration = {
             ...fooPackageConfigurationFactory.build(),
-            deadCodeElimination: { enabled: false, pureImports: [ { from: 'formatting-library' } ] }
+            deadCodeElimination: { enabled: false }
         };
 
         const result = runMapConfiguration(packageConfiguration, {
             commonPackageSettings: {
                 publishSettings: { access: 'public' },
-                deadCodeElimination: {
-                    enabled: true,
-                    pureImports: [ { from: 'builder-library' } ]
-                }
+                deadCodeElimination: { enabled: true }
             }
         });
 
-        assert.deepStrictEqual(result.deadCodeElimination, {
-            enabled: false,
-            pureImports: [ { from: 'formatting-library' } ]
-        });
+        assert.deepStrictEqual(result.deadCodeElimination, { enabled: false });
     });
 
     test('adds the sourcesFolder as a prefix to a js root when it is a relative path', function () {

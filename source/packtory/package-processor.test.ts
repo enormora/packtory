@@ -104,7 +104,7 @@ suite('package-processor', function () {
             };
         });
         const { processor } = createProcessor({ eliminate });
-        const deadCodeElimination = { enabled: false, pureImports: [ { from: 'builder-library' } ] } as const;
+        const deadCodeElimination = { enabled: false } as const;
 
         await processor.build({
             ...createBuildAndPublishOptions(),
@@ -126,7 +126,7 @@ suite('package-processor', function () {
 
         assert.partialDeepStrictEqual(eliminate.firstCall.args[0], {
             entryPointFilePaths: new Set([ 'entry.js' ]),
-            deadCodeElimination: { enabled: true, pureImports: [] }
+            deadCodeElimination: { enabled: true }
         });
     });
 

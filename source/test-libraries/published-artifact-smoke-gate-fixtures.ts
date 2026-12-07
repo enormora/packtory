@@ -7,16 +7,14 @@ import type {
 } from '../packtory/published-artifact-smoke-probe.ts';
 import { collectArtifactContents } from '../artifacts/content-collection.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../dead-code-eliminator/analyzed-bundle.ts';
-import {
-    createPublishedArtifactSmokeGate,
-    type PublishedArtifactSmokeGate
-} from '../packtory/published-artifact-smoke-gate.ts';
-import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
+import type { PublishedArtifactSmokeGate } from '../packtory/package-publication-options.ts';
+import { createPublishedArtifactSmokeGate } from '../packtory/published-artifact-smoke-gate.ts';
 import { createProject } from './typescript-project.ts';
 import {
     analyzedBundle,
     analyzedBundleResource,
-    versionedBundleWithManifest
+    versionedBundleWithManifest,
+    type BundleFixtureVersionedBundleWithManifest as VersionedBundleWithManifest
 } from './bundle-fixtures.ts';
 
 export type SmokeGateContext = {

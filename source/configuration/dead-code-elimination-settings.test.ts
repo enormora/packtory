@@ -10,54 +10,29 @@ suite('dead-code-elimination-settings', function () {
         assert.strictEqual(resolveDeadCodeEliminationSettings(undefined, undefined), undefined);
     });
 
-    test('preserves an explicit disabled setting without a trust list', function () {
-        assert.deepStrictEqual(resolveDeadCodeEliminationSettings({ enabled: false }, undefined), {
-            enabled: false,
-            pureImports: undefined
-        });
+    test('preserves an explicit disabled setting', function () {
+        assert.deepStrictEqual(resolveDeadCodeEliminationSettings({ enabled: false }, undefined), { enabled: false });
     });
 
     test('resolveDeadCodeEliminationSettings() prefers package settings over common settings', function () {
         assert.deepStrictEqual(
-            resolveDeadCodeEliminationSettings(
-                { enabled: false, pureImports: [ { from: 'builder-library' } ] },
-                { enabled: true, pureImports: [ { from: 'formatting-library' } ] }
-            ),
-            {
-                enabled: false,
-                pureImports: [ { from: 'builder-library' } ]
-            }
+            resolveDeadCodeEliminationSettings({ enabled: false }, { enabled: true }),
+            { enabled: false }
         );
     });
 
-    test('inherits disabled common settings and trust lists without package overrides', function () {
-        assert.deepStrictEqual(
-            resolveDeadCodeEliminationSettings(undefined, {
-                enabled: false,
-                pureImports: [ { from: 'builder-library', imports: [ 'build' ] } ]
-            }),
-            {
-                enabled: false,
-                pureImports: [ { from: 'builder-library', imports: [ 'build' ] } ]
-            }
-        );
+    test('inherits disabled common settings without package overrides', function () {
+        assert.deepStrictEqual(resolveDeadCodeEliminationSettings(undefined, { enabled: false }), { enabled: false });
     });
 
-    test('deadCodeEliminationSettingsSchema accepts the documented enabled/pureImports shape', function () {
-        const result = deadCodeEliminationSettingsSchema.safeParse({
-            enabled: true,
-            pureImports: [ { from: 'builder-library', imports: [ 'builder' ] } ]
-        });
+    test('deadCodeEliminationSettingsSchema accepts the documented enabled shape', function () {
+        const result = deadCodeEliminationSettingsSchema.safeParse({ enabled: true });
         assert.strictEqual(result.success, true);
     });
 
-    test('deadCodeEliminationSettingsSchema rejects an unknown top-level field in strict mode', function () {
-        const result = deadCodeEliminationSettingsSchema.safeParse({ enabled: true, unknown: 1 });
-        assert.strictEqual(result.success, false);
-    });
-
-    test('deadCodeEliminationSettingsSchema rejects a pureImports entry missing the required from field', function () {
-        const result = deadCodeEliminationSettingsSchema.safeParse({ enabled: true, pureImports: [ {} ] });
-        assert.strictEqual(result.success, false);
-    });
+    for (const settings of [ { enabled: true, unknown: 1 }, { enabled: true, pureImports: [] } ]) {
+        test(`deadCodeEliminationSettingsSchema rejects ${JSON.stringify(settings)}`, function () {
+            assert.strictEqual(deadCodeEliminationSettingsSchema.safeParse(settings).success, false);
+        });
+    }
 });

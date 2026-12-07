@@ -5,7 +5,7 @@ import {
     configurationWithRegistryAndPackageSourcesSchema,
     packtoryConfigurationSchema
 } from '../../configuration/packtory-configuration-schema.ts';
-import type { ChangelogConfiguration } from './changelog-destinations.ts';
+import type { ChangelogConfiguration } from '../../configuration/changelog-settings.ts';
 import { releasePullRequestSettingsSchema, type ReleasePullRequestSettings } from './release-pull-request-settings.ts';
 
 type GitHubActionsContinuousIntegrationConfiguration = {

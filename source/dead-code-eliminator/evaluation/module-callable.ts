@@ -1,8 +1,7 @@
 import { Node as TypeScriptMorphNode, SyntaxKind, type Identifier } from 'ts-morph';
 import { bindingValueIsStable } from '../binding-stability.ts';
 import { constantStatement } from './constant-binding.ts';
-import { localFunction, type LocalFunction } from './call-target.ts';
-import { functionIsSynchronous } from './callee-evaluation.ts';
+import { functionIsSynchronous, localFunction, type LocalFunction } from './call-target.ts';
 
 function callableDefinition(declaration: TypeScriptMorphNode | undefined): LocalFunction | undefined {
     if (TypeScriptMorphNode.isVariableDeclaration(declaration)) {

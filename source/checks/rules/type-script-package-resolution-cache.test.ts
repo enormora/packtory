@@ -6,14 +6,14 @@ import { fake, type SinonSpy } from 'sinon';
 import { analyzedPackageResolution } from '../../test-libraries/package-resolution-fixtures.ts';
 import { checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
 import { withInMemoryCompilerWorkspace } from '../../test-libraries/in-memory-compiler-workspace.ts';
-import type { AnalysisStorage } from '../analysis-storage.ts';
+import type { PackageResolutionAnalyzer } from './type-script-integrity.ts';
 import {
     createPackageResolutionAnalyzer,
-    type PackageResolutionAnalyzer,
     type PackageResolutionDependencies
 } from './type-script-package-resolution.ts';
 
 type CheckPackage = PackageResolutionDependencies['checkPackage'];
+type AnalysisStorage = PackageResolutionDependencies['storage'];
 
 function analyzer(storage: AnalysisStorage, checkPackage: CheckPackage): PackageResolutionAnalyzer {
     return createPackageResolutionAnalyzer({
