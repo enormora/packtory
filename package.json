@@ -35,7 +35,7 @@
         "@octokit/plugin-paginate-rest": "16.0.0",
         "@octokit/plugin-rest-endpoint-methods": "18.0.0",
         "@pr-log/core": "0.0.5",
-        "@schema-hub/zod-error-formatter": "0.0.21",
+        "@schema-hub/zod-error-formatter": "0.0.22",
         "@ts-morph/common": "0.29.1",
         "@types/common-tags": "1.8.4",
         "@types/hosted-git-info": "3.0.5",
