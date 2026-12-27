@@ -159,6 +159,7 @@ suite('canary-config-overlay', function () {
                 await fileManager.writeFile(path.join(cloneFolder, 'package.json'), '{"type":"module"}');
                 await fileManager.writeFile(path.join(cloneFolder, 'packtory.config.js'), originalSource);
                 await writeCanaryConfigurationOverlay({
+                    canaryName: 'sample',
                     cloneFolder,
                     fileManager,
                     mode: 'baseline'
@@ -187,6 +188,7 @@ suite('canary-config-overlay', function () {
             await fileManager.writeFile(path.join(cloneFolder, 'package.json'), '{"type":"module"}');
             await fileManager.writeFile(path.join(cloneFolder, 'packtory.config.js'), fixture.originalSource);
             await writeCanaryConfigurationOverlay({
+                canaryName: 'sample',
                 cloneFolder,
                 fileManager,
                 mode: 'candidate'

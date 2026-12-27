@@ -224,6 +224,7 @@ async function verifyCanaryClone(
 
 async function packCanaryClone(
     dependencies: CanaryRunnerDependencies,
+    canary: Canary,
     clone: PreparedClone,
     verificationFailure: string | undefined
 ): Promise<string | undefined> {
@@ -232,6 +233,7 @@ async function packCanaryClone(
     }
     return await captureCanaryFailure(async function () {
         await writeCanaryConfigurationOverlay({
+            canaryName: canary.name,
             cloneFolder: clone.cloneFolder,
             fileManager: dependencies.fileManager,
             mode: clone.mode
@@ -272,7 +274,7 @@ async function runPreparedCanaryClone(
     clone: PreparedClone
 ): Promise<PacktoryRunResult> {
     const verificationFailure = await verifyCanaryClone(dependencies, canary, clone);
-    const packagingFailure = await packCanaryClone(dependencies, clone, verificationFailure);
+    const packagingFailure = await packCanaryClone(dependencies, canary, clone, verificationFailure);
     return await inspectCanaryClone(dependencies, clone, packagingFailure);
 }
 
