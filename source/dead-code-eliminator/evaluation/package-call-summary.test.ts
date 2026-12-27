@@ -3,16 +3,15 @@ import { suite, test } from 'mocha';
 import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
 import { assertPresent } from '../../test-libraries/deep-subset-assertion.ts';
 import {
-    bundleClosure,
     capturingClosure,
+    closureIn,
     constantName,
     counted,
+    createPackageCallSources,
     freshRecord,
     packageClosure,
     root,
-    shared,
     symbolCreation,
-    symbolPackageClosure,
     type Invoke
 } from '../../test-libraries/package-call-summary-fixtures.ts';
 import { objectOfResult, type AbstractValue, type AllocatedRecord, type Closure } from './abstract-value.ts';
@@ -80,11 +79,6 @@ function exhaustsAndKnows(context: EvaluationContext): AbstractValue {
 function consumesOneStep(context: EvaluationContext): undefined {
     context.consume();
     return undefined;
-}
-
-function changedSlot(context: EvaluationContext): EvaluationContext {
-    context.journal.defineSlot(shared, 'value', dataSlot({ value: 2 }));
-    return context;
 }
 
 function callsAfter(invoke: Invoke, contexts: readonly EvaluationContext[], call: PackageCall): number {
@@ -230,45 +224,64 @@ suite('package call summaries', function () {
     });
 
     suite('dependencies', function () {
-        const changes: readonly (readonly [string, Invoke, ContextChange])[] = [
+        type InvokeWithChangedDependency = { readonly run: Invoke; readonly change: ContextChange; };
+        const changes: readonly (readonly [string, () => InvokeWithChangedDependency])[] = [
             [
                 'a slot it read changed',
-                function (context) {
-                    return context.journal.ownSlot(shared, 'value')?.value ?? { value: 0 };
-                },
-                changedSlot
+                function () {
+                    const shared = createOrdinaryRecord({}, null);
+                    return {
+                        run(context) {
+                            return context.journal.ownSlot(shared, 'value')?.value ?? { value: 0 };
+                        },
+                        change(context) {
+                            context.journal.defineSlot(shared, 'value', dataSlot({ value: 2 }));
+                            return context;
+                        }
+                    };
+                }
             ],
             [
                 'a trust decision differs',
-                function (context) {
-                    return { value: context.trustsPackageState({}) };
-                },
-                function (context) {
+                function () {
                     return {
-                        ...context,
-                        trustsPackageState() {
-                            return true;
+                        run(context) {
+                            return { value: context.trustsPackageState({}) };
+                        },
+                        change(context) {
+                            return {
+                                ...context,
+                                trustsPackageState() {
+                                    return true;
+                                }
+                            };
                         }
                     };
                 }
             ],
             [
                 'a constant it read differs',
-                function (context) {
-                    return context.readConstant(constantName()) ?? { value: 0 };
-                },
-                function (context) {
+                function () {
+                    const name = constantName(createPackageCallSources().dependency);
                     return {
-                        ...context,
-                        readConstant() {
-                            return { value: 3 };
+                        run(context) {
+                            return context.readConstant(name) ?? { value: 0 };
+                        },
+                        change(context) {
+                            return {
+                                ...context,
+                                readConstant() {
+                                    return { value: 3 };
+                                }
+                            };
                         }
                     };
                 }
             ]
         ];
-        for (const [ name, run, change ] of changes) {
+        for (const [ name, create ] of changes) {
             test(`interprets the call again when ${name}`, function () {
+                const { run, change } = create();
                 const contexts = [ root(), root(), change(root()) ];
 
                 assert.strictEqual(callsAfter(run, contexts, packageCall()), 2);
@@ -278,7 +291,7 @@ suite('package call summaries', function () {
 
     suite('eligibility', function () {
         test('does not summarize calls of functions outside packages', function () {
-            const call = callWith(bundleClosure());
+            const call = callWith(closureIn(createPackageCallSources().bundle));
 
             assert.strictEqual(callsAfter(returnsOne, [ root(), root() ], call), 2);
         });
@@ -334,10 +347,9 @@ suite('package call summaries', function () {
 
         test('does not summarize calls that create symbols', function () {
             const contexts = [ root(), root() ];
-
-            const call = callWith(symbolPackageClosure());
-
-            assert.strictEqual(callsAfter(symbolCreation(), contexts, call), 2);
+            const { dependency } = createPackageCallSources();
+            const call = callWith(closureIn(dependency));
+            assert.strictEqual(callsAfter(symbolCreation(dependency), contexts, call), 2);
         });
 
         test('does not summarize calls that change their fresh inputs', function () {
@@ -368,11 +380,12 @@ suite('package call summaries', function () {
     suite('limits', function () {
         test('keeps at most four summaries for the same inputs', function () {
             const contexts = [ 1, 2, 3, 4, 4, 5, 5 ].map(withConstant);
+            const name = constantName(createPackageCallSources().dependency);
 
             assert.strictEqual(
                 callsAfter(
                     function (context) {
-                        return context.readConstant(constantName()) ?? { value: 0 };
+                        return context.readConstant(name) ?? { value: 0 };
                     },
                     contexts,
                     packageCall()

@@ -8,6 +8,7 @@ import {
     type Allocation,
     type BindingCell,
     type ClassValue,
+    type ClosureResult,
     type PropertySlot
 } from './abstract-value.ts';
 import { readOnlyBinding, writableBinding, createLocalScope } from './evaluation-context.ts';
@@ -22,18 +23,27 @@ import {
 } from './object-model.ts';
 
 const fresh: Allocation = {};
-const shared = createOrdinaryRecord({}, null);
-const otherShared = createOrdinaryRecord({}, null);
 const source = createProject().createSourceFile(
     'input.js',
     'function first() {}\nfunction second() {}\nclass First {}\nclass Second {}'
 );
 const symbol = Symbol('first');
 
-type Inputs = () => readonly (AbstractValue | undefined)[];
+type FingerprintFixtures = {
+    readonly boundTarget: ClosureResult;
+    readonly shared: AllocatedRecord;
+    readonly otherShared: AllocatedRecord;
+    readonly sharedCell: BindingCell;
+    readonly otherSharedCell: BindingCell;
+    readonly sharedClosures: readonly AbstractValue[];
+    readonly sharedClasses: readonly AbstractValue[];
+};
 
-function keyOf(inputs: Inputs, number: IdentityNumbering): string | undefined {
-    return fingerprintInputs(inputs(), fresh, number)?.key;
+type FingerprintInputs = readonly (AbstractValue | undefined)[];
+type Inputs = (fixtures: FingerprintFixtures) => FingerprintInputs;
+
+function keyOf(inputs: FingerprintInputs, number: IdentityNumbering): string | undefined {
+    return fingerprintInputs(inputs, fresh, number)?.key;
 }
 
 function record(slots: Readonly<Record<string, AbstractValue>>, prototype: 'object' | null = null): AbstractValue {
@@ -78,17 +88,13 @@ function recordWithSlot(slot: PropertySlot): AllocatedRecord {
     return created;
 }
 
-const boundTarget = createClosureValue(source.getFunctionOrThrow('first'), createLocalScope(new Map()), undefined, {});
-
-function boundClosure(values: readonly AbstractValue[]): AbstractValue {
-    const target = boundTarget;
+function boundClosure(fixtures: FingerprintFixtures, values: readonly AbstractValue[]): AbstractValue {
+    const target = fixtures.boundTarget;
     const slots = { name: { value: 'bound first' }, length: { value: 0 } };
-    return createBoundClosureValue(target.value, { thisValue: { value: shared }, values }, slots, fresh);
+    return createBoundClosureValue(target.value, { thisValue: { value: fixtures.shared }, values }, slots, fresh);
 }
 
 const otherSource = createProject().createSourceFile('other.js', 'function first() {}');
-const sharedCell = writableBinding({ value: 1 }, {});
-const otherSharedCell = writableBinding({ value: 1 }, {});
 
 function closureIn(file: typeof source): AbstractValue {
     return createClosureValue(file.getFunctionOrThrow('first'), createLocalScope(new Map()), undefined, fresh);
@@ -106,14 +112,12 @@ function closureBinding(name: 'first' | 'second'): AbstractValue {
     return createClosureValue(source.getFunctionOrThrow('first'), scope, undefined, fresh);
 }
 
-const sharedClassObject = createOrdinaryRecord({}, 'function');
-
-function sharedClass(): AbstractValue {
+function sharedClass(object: AllocatedRecord): AbstractValue {
     const value: ClassValue = {
         classNode: source.getClassOrThrow('First'),
         scope: createLocalScope(new Map()),
         parent: undefined,
-        object: sharedClassObject,
+        object,
         instanceFields: []
     };
     return { value };
@@ -125,11 +129,24 @@ function collectionKeyed(key: AllocatedRecord | string): AbstractValue {
     return { value: created };
 }
 
-const sharedClosures: readonly AbstractValue[] = [
-    { value: { ...boundTarget.value } },
-    { value: { ...boundTarget.value } }
-];
-const sharedClasses: readonly AbstractValue[] = [ sharedClass(), sharedClass() ];
+function createFingerprintFixtures(): FingerprintFixtures {
+    const boundTarget = createClosureValue(
+        source.getFunctionOrThrow('first'),
+        createLocalScope(new Map()),
+        undefined,
+        {}
+    );
+    const sharedClassObject = createOrdinaryRecord({}, 'function');
+    return {
+        boundTarget,
+        shared: createOrdinaryRecord({}, null),
+        otherShared: createOrdinaryRecord({}, null),
+        sharedCell: writableBinding({ value: 1 }, {}),
+        otherSharedCell: writableBinding({ value: 1 }, {}),
+        sharedClosures: [ { value: { ...boundTarget.value } }, { value: { ...boundTarget.value } } ],
+        sharedClasses: [ sharedClass(sharedClassObject), sharedClass(sharedClassObject) ]
+    };
+}
 
 const differences: readonly (readonly [string, Inputs, Inputs])[] = [
     [ 'primitive types', function () {
@@ -152,13 +169,13 @@ const differences: readonly (readonly [string, Inputs, Inputs])[] = [
     }, function () {
         return [ { value: undefined } ];
     } ],
-    [ 'shared identities', function () {
-        return [ { value: shared } ];
-    }, function () {
-        return [ { value: otherShared } ];
+    [ 'shared identities', function (fixtures) {
+        return [ { value: fixtures.shared } ];
+    }, function (fixtures) {
+        return [ { value: fixtures.otherShared } ];
     } ],
-    [ 'shared and fresh records', function () {
-        return [ { value: shared } ];
+    [ 'shared and fresh records', function (fixtures) {
+        return [ { value: fixtures.shared } ];
     }, function () {
         return [ record({}) ];
     } ],
@@ -182,8 +199,8 @@ const differences: readonly (readonly [string, Inputs, Inputs])[] = [
         function () {
             return [ { value: createOrdinaryRecord(fresh, createOrdinaryRecord(fresh, null)) } ];
         },
-        function () {
-            return [ { value: createOrdinaryRecord(fresh, shared) } ];
+        function (fixtures) {
+            return [ { value: createOrdinaryRecord(fresh, fixtures.shared) } ];
         }
     ],
     [
@@ -269,15 +286,15 @@ const differences: readonly (readonly [string, Inputs, Inputs])[] = [
             ];
         }
     ],
-    [ 'bound arguments', function () {
-        return [ boundClosure([ { value: 1 } ]) ];
-    }, function () {
-        return [ boundClosure([]) ];
+    [ 'bound arguments', function (fixtures) {
+        return [ boundClosure(fixtures, [ { value: 1 } ]) ];
+    }, function (fixtures) {
+        return [ boundClosure(fixtures, []) ];
     } ],
-    [ 'bound values', function () {
-        return [ boundClosure([ { value: 1 } ]) ];
-    }, function () {
-        return [ boundClosure([ { value: 2 } ]) ];
+    [ 'bound values', function (fixtures) {
+        return [ boundClosure(fixtures, [ { value: 1 } ]) ];
+    }, function (fixtures) {
+        return [ boundClosure(fixtures, [ { value: 2 } ]) ];
     } ],
     [ 'class declarations', function () {
         return [ classValue('First', undefined) ];
@@ -286,8 +303,8 @@ const differences: readonly (readonly [string, Inputs, Inputs])[] = [
     } ],
     [ 'class parents', function () {
         return [ classValue('First', undefined) ];
-    }, function () {
-        return [ classValue('First', { value: shared }) ];
+    }, function (fixtures) {
+        return [ classValue('First', { value: fixtures.shared }) ];
     } ],
     [ 'alternatives', function () {
         return [ { value: { alternatives: [ { value: 1 }, { value: 2 } ] } } ];
@@ -313,10 +330,10 @@ const differences: readonly (readonly [string, Inputs, Inputs])[] = [
     }, function () {
         return [ opaqueResult('object') ];
     } ],
-    [ 'shared cells', function () {
-        return [ closureWithCell(sharedCell) ];
-    }, function () {
-        return [ closureWithCell(otherSharedCell) ];
+    [ 'shared cells', function (fixtures) {
+        return [ closureWithCell(fixtures.sharedCell) ];
+    }, function (fixtures) {
+        return [ closureWithCell(fixtures.otherSharedCell) ];
     } ],
     [
         'cell writability',
@@ -337,15 +354,15 @@ const differences: readonly (readonly [string, Inputs, Inputs])[] = [
     }, function () {
         return [ closureIn(otherSource) ];
     } ],
-    [ 'shared closures', function () {
-        return [ sharedClosures[0] ];
-    }, function () {
-        return [ sharedClosures[1] ];
+    [ 'shared closures', function (fixtures) {
+        return [ fixtures.sharedClosures[0] ];
+    }, function (fixtures) {
+        return [ fixtures.sharedClosures[1] ];
     } ],
-    [ 'shared classes', function () {
-        return [ sharedClasses[0] ];
-    }, function () {
-        return [ sharedClasses[1] ];
+    [ 'shared classes', function (fixtures) {
+        return [ fixtures.sharedClasses[0] ];
+    }, function (fixtures) {
+        return [ fixtures.sharedClasses[1] ];
     } ],
     [ 'primitive collection keys', function () {
         return [ collectionKeyed('first') ];
@@ -368,8 +385,9 @@ suite('input fingerprint', function () {
         test(`tells apart ${name}`, function () {
             const number = createIdentityNumbering();
 
-            assert.notStrictEqual(keyOf(first, number), keyOf(second, number));
-            assert.strictEqual(keyOf(first, number), keyOf(first, number));
+            const fixtures = createFingerprintFixtures();
+            assert.notStrictEqual(keyOf(first(fixtures), number), keyOf(second(fixtures), number));
+            assert.strictEqual(keyOf(first(fixtures), number), keyOf(first(fixtures), number));
         });
     }
 
@@ -378,6 +396,7 @@ suite('input fingerprint', function () {
         const parent = createOrdinaryRecord(fresh, null);
         parent.defineSlot('child', dataSlot({ value: child }));
         parent.defineSlot('again', dataSlot({ value: child }));
+        const shared = createOrdinaryRecord({}, null);
         const fingerprint = fingerprintInputs(
             [ { value: parent }, { value: shared } ],
             fresh,
@@ -414,22 +433,12 @@ suite('input fingerprint', function () {
 
     test('shares the numbering of identities between fingerprints', function () {
         const number = createIdentityNumbering();
-        const first = keyOf(function () {
-            return [ { value: shared }, { value: otherShared } ];
-        }, number);
+        const shared = createOrdinaryRecord({}, null);
+        const otherShared = createOrdinaryRecord({}, null);
+        const first = keyOf([ { value: shared }, { value: otherShared } ], number);
 
-        assert.strictEqual(
-            keyOf(function () {
-                return [ { value: shared }, { value: otherShared } ];
-            }, number),
-            first
-        );
-        assert.notStrictEqual(
-            keyOf(function () {
-                return [ { value: otherShared }, { value: shared } ];
-            }, number),
-            first
-        );
+        assert.strictEqual(keyOf([ { value: shared }, { value: otherShared } ], number), first);
+        assert.notStrictEqual(keyOf([ { value: otherShared }, { value: shared } ], number), first);
         assert.deepStrictEqual([ number(shared), number(otherShared), number(symbol) ], [ 0, 1, 2 ]);
     });
 

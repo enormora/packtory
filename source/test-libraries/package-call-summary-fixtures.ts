@@ -15,20 +15,22 @@ import { createProject } from './typescript-project.ts';
 export type Invoke = (context: EvaluationContext) => AbstractValue | undefined;
 export type CountedInvoke = { readonly invoke: Invoke; readonly calls: () => number; };
 
-const bundle = createPackageBundle({
-    analyzed: 'all',
-    bundle: { 'index.js': 'export function make() {}' },
-    dependency: { 'index.js': 'export function make() {}\nSymbol();' },
-    entry: 'index.js'
-});
+type PackageCallSources = { readonly bundle: SourceFile; readonly dependency: SourceFile; };
 
-const packageSource: SourceFile = bundle.getProject().getSourceFileOrThrow(
-    '/project/node_modules/color-lib/index.js'
-);
-const bundleSource: SourceFile = bundle;
-export const shared = createOrdinaryRecord({}, null);
+export function createPackageCallSources(): PackageCallSources {
+    const bundle = createPackageBundle({
+        analyzed: 'all',
+        bundle: { 'index.js': 'export function make() {}' },
+        dependency: { 'index.js': 'export function make() {}\nSymbol();' },
+        entry: 'index.js'
+    });
+    return {
+        bundle,
+        dependency: bundle.getProject().getSourceFileOrThrow('/project/node_modules/color-lib/index.js')
+    };
+}
 
-function closureIn(source: SourceFile): Closure {
+export function closureIn(source: SourceFile): Closure {
     return createClosureValue(source.getFunctionOrThrow('make'), createLocalScope(new Map()), undefined, {}).value;
 }
 
@@ -38,14 +40,6 @@ export function packageClosure(): Closure {
         'export function make() {}'
     );
     return closureIn(source);
-}
-
-export function symbolPackageClosure(): Closure {
-    return closureIn(packageSource);
-}
-
-export function bundleClosure(): Closure {
-    return closureIn(bundleSource);
 }
 
 export function counted(run: Invoke): CountedInvoke {
@@ -69,7 +63,7 @@ export function freshRecord(context: EvaluationContext): AbstractValue {
     return { value: createOrdinaryRecord(context.allocation, null) };
 }
 
-export function symbolCreation(): Invoke {
+export function symbolCreation(packageSource: SourceFile): Invoke {
     const symbolCall: CallExpression = packageSource.getFirstDescendantByKindOrThrow(SyntaxKind.CallExpression);
     return function (context) {
         const calling = { ...context, call: createCallEvaluator(packageSource)() };
@@ -77,7 +71,7 @@ export function symbolCreation(): Invoke {
     };
 }
 
-export function constantName(): Parameters<EvaluationContext['readConstant']>[0] {
+export function constantName(packageSource: SourceFile): Parameters<EvaluationContext['readConstant']>[0] {
     return packageSource.getFunctionOrThrow('make').getNameNodeOrThrow();
 }
 
