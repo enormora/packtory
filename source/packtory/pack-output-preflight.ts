@@ -6,7 +6,7 @@ import type { ValidConfigurationWithoutRegistryResult } from '../configuration/v
 import type { ResolvedPackage } from './resolved-package.ts';
 import { packPackageFailureType, type PackPackageFailure } from './packtory-results.ts';
 
-type PackOutputDependencies = {
+export type PackOutputDependencies = {
     readonly fileManager: Pick<FileManager, 'checkDirectory' | 'checkReadability'>;
 };
 
