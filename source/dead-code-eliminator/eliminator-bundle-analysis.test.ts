@@ -81,10 +81,21 @@ suite('eliminator bundle analysis', function () {
             assert.strictEqual(analyzed?.name, 'package');
         });
 
-        test('eliminate returns no bundles when given no input', async function () {
-            const eliminator = createTestEliminator();
-            const result = await eliminator.eliminate([]);
-            assert.deepStrictEqual(result, []);
+        test('eliminate reports an empty result when given no input', async function () {
+            const broadcaster = createProgressBroadcaster();
+            const received: string[][] = [];
+            broadcaster.consumer.on('eliminationCompleted', function (payload) {
+                received.push(Array.from(packageNamesFor(payload.perBundle)));
+            });
+            const eliminator = createDeadCodeEliminator({
+                createProject() {
+                    return createProject();
+                },
+                progressBroadcaster: broadcaster.provider,
+                trace: undefined
+            });
+            assert.deepStrictEqual(await eliminator.eliminate([]), []);
+            assert.deepStrictEqual(received, [ [] ]);
         });
 
         test('eliminate emits elimination progress for the original input bundles', async function () {
