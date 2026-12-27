@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { InMemoryFileSystemHost, Node as TypeScriptMorphNode, Project, type SourceFile } from 'ts-morph';
+import { InMemoryFileSystemHost, Node as TypeScriptMorphNode, Project, type SourceFile, type ts } from 'ts-morph';
 import { createExportModuleFixture } from '../../test-libraries/export-module-fixture.ts';
 import { observeCompilerInputs, type CompilerInputObservation } from '../../dependency-scanner/compiler-inputs.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
@@ -44,6 +44,23 @@ const compilerContexts = new Set<PropertyKey>([
 ]);
 const referenceQueries = new Set<PropertyKey>([ 'findReferences', 'findReferencesAsNodes' ]);
 
+function observeReferenceSpans(
+    project: Project,
+    recordBinding: (name: string) => void
+): { readonly compilerObject: Pick<ts.LanguageService, 'getReferencesAtPosition'>; } {
+    const languageService = project.getLanguageService().compilerObject;
+    return {
+        compilerObject: {
+            getReferencesAtPosition(filePath, position) {
+                const source = project.getSourceFileOrThrow(filePath);
+                const reference = source.getDescendantAtPos(position);
+                recordBinding(reference?.getText() ?? '');
+                return languageService.getReferencesAtPosition(filePath, position);
+            }
+        }
+    };
+}
+
 function observeCompilerQueries<Context extends Project | TypeScriptMorphNode>(
     context: Context,
     recordBinding: (name: string) => void,
@@ -59,6 +76,11 @@ function observeCompilerQueries<Context extends Project | TypeScriptMorphNode>(
     }
     return new Proxy(context, {
         get(instance, property) {
+            if (property === 'getLanguageService' && instance instanceof Project) {
+                return function () {
+                    return observeReferenceSpans(instance, recordBinding);
+                };
+            }
             const member: unknown = Reflect.get(instance, property, instance);
             if (typeof member !== 'function') {
                 return member;

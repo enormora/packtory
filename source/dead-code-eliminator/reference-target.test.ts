@@ -48,28 +48,14 @@ suite('reference targets', function () {
             assert.strictEqual(referenceTarget(reference).getText(), 'other');
         });
 
-        test('reuses a matching reference node without another source traversal', function () {
+        test('resolves a matching span to the original binding node', function () {
             const source = createProject().createSourceFile('index.js', 'const value=1;value;');
             const name = source.getVariableDeclarationOrThrow('value').getNameNode().asKindOrThrow(
                 SyntaxKind.Identifier
             );
             const reference = name.findReferences()[0]?.getReferences()[0];
             assertDefined(reference);
-            assert.strictEqual(
-                referenceTarget({
-                    getNode() {
-                        return reference.getNode();
-                    },
-                    getTextSpan() {
-                        return reference.getTextSpan();
-                    },
-                    getSourceFile() {
-                        return assert.fail('A matching reference node must not require another source traversal');
-                    }
-                })
-                    .getText(),
-                'value'
-            );
+            assert.strictEqual(referenceTarget(reference), name);
         });
 
         test('resolves shorthand properties to their value bindings', function () {

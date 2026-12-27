@@ -12,7 +12,7 @@ import {
     type ts
 } from 'ts-morph';
 
-type ReferenceLocation = Pick<ReferenceEntry, 'getNode' | 'getSourceFile' | 'getTextSpan'>;
+type ReferenceLocation = Pick<ReferenceEntry, 'getSourceFile' | 'getTextSpan'>;
 
 function referenceAt(source: SourceFile, start: number, length: number): TypeScriptMorphNodeType {
     return source.getDescendantAtStartWithWidth(start, length) ?? source.getDescendantAtPos(start) ?? source;
@@ -20,10 +20,6 @@ function referenceAt(source: SourceFile, start: number, length: number): TypeScr
 
 export function referenceTarget(reference: ReferenceLocation): TypeScriptMorphNodeType {
     const span = reference.getTextSpan();
-    const node = reference.getNode();
-    if (!node.wasForgotten() && node.getStart() === span.getStart() && node.getWidth() === span.getLength()) {
-        return node;
-    }
     return referenceAt(reference.getSourceFile(), span.getStart(), span.getLength());
 }
 
@@ -46,11 +42,7 @@ type BindingReferences = WeakMap<ts.FunctionDeclaration | ts.Identifier, Binding
 const bindingReferences = new WeakMap<ts.Program, BindingReferences>();
 
 function referencesInProgram(program: ts.Program): BindingReferences {
-    const existing = bindingReferences.get(program);
-    if (existing !== undefined) {
-        return existing;
-    }
-    const references: BindingReferences = new WeakMap();
+    const references: BindingReferences = bindingReferences.get(program) ?? new WeakMap();
     bindingReferences.set(program, references);
     return references;
 }
