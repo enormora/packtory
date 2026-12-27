@@ -46,18 +46,35 @@ function importedNames(declaration: ImportDeclaration): readonly Identifier[] {
         });
 }
 
-function rootImportNames(
-    sources: readonly SourceFile[],
-    root: StateRoot,
+function indexImportsByRoot(
+    source: SourceFile,
     resolve: RuntimeModuleResolver
-): readonly Identifier[] {
-    return sources
-        .flatMap(function (source) {
-            return source.getImportDeclarations().filter(function (declaration) {
-                return importedRoot(declaration, resolve) === root;
-            });
-        })
-        .flatMap(importedNames);
+): ReadonlyMap<StateRoot, readonly ImportDeclaration[]> {
+    const byRoot = new Map<StateRoot, ImportDeclaration[]>();
+    for (const declaration of source.getImportDeclarations()) {
+        const root = importedRoot(declaration, resolve);
+        if (root !== undefined) {
+            const imports = byRoot.get(root) ?? [];
+            imports.push(declaration);
+            byRoot.set(root, imports);
+        }
+    }
+    return byRoot;
+}
+
+function readRootImportNames(
+    sources: readonly SourceFile[],
+    resolve: RuntimeModuleResolver
+): (root: StateRoot) => readonly Identifier[] {
+    const bySnapshot = new WeakMap<SourceFile['compilerNode'], ReturnType<typeof indexImportsByRoot>>();
+    return function (root) {
+        return sources.flatMap(function (source) {
+            const snapshot = source.compilerNode;
+            const byRoot = bySnapshot.get(snapshot) ?? indexImportsByRoot(source, resolve);
+            bySnapshot.set(snapshot, byRoot);
+            return (byRoot.get(root) ?? []).flatMap(importedNames);
+        });
+    };
 }
 
 function closureOf<Value>(seeds: readonly Value[], expand: (current: Value) => readonly Value[]): ReadonlySet<Value> {
@@ -127,6 +144,7 @@ export function createPackageStateTrust(
         return !isPackageSource(source) && !source.isDeclarationFile();
     });
     const importersOf = createImporters(sources, resolve);
+    const importNamesFor = readRootImportNames(sources, resolve);
     const stableRoots = createMemo<StateRoot, boolean>();
     const reachingStatements = createMemo<string, readonly Statement[]>();
     const cleanStatements = createRecursionSafeMemo<Statement>();
@@ -146,7 +164,7 @@ export function createPackageStateTrust(
 
     function consumersKeepShape(root: StateRoot): boolean {
         return stableRoots(root, function () {
-            return rootImportNames(sources, root, resolve).every(function (name) {
+            return importNamesFor(root).every(function (name) {
                 return bindingShapeIsStable(name, constant(true));
             });
         });
