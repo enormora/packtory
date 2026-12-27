@@ -12,11 +12,12 @@ function writesOnlyBuiltIns(path: GlobalPath): boolean {
 }
 
 export function globalObjectWriters(sources: readonly SourceFile[]): GlobalObjectWriters {
-    const projectSources = Array.from(
-        new Set(sources.flatMap(function (source) {
-            return source.getProject().getSourceFiles();
-        }))
-    );
+    const projects = new Set(sources.map(function (source) {
+        return source.getProject();
+    }));
+    const projectSources = Array.from(projects).flatMap(function (project) {
+        return project.getSourceFiles();
+    });
     const bundleWritesGlobals = projectSources.some(function (source) {
         return !isPackageSource(source) && !patchedGlobalPaths(source).every(writesOnlyBuiltIns);
     });
