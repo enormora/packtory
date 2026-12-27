@@ -64,10 +64,6 @@ export function slotsAgree(base: PropertySlot | undefined, current: PropertySlot
         valuesAgree(base.getter, current.getter) && valuesAgree(base.setter, current.setter);
 }
 
-type ChangedSlot = { readonly record: AllocatedRecord; readonly key: string; readonly added: boolean; };
-
-type ChangedEntry = { readonly collection: AllocatedRecord; readonly key: EntryKey; readonly added: boolean; };
-
 type JournalWrites = {
     readonly slotWrites: ReadonlyMap<AllocatedRecord, ReadonlyMap<string, PropertySlot>>;
     readonly entryWrites: ReadonlyMap<AllocatedRecord, ReadonlyMap<EntryKey, AbstractValue | undefined>>;
@@ -76,39 +72,52 @@ type JournalWrites = {
     readonly order: SlotAccessOrder;
 };
 
-function changedSlots(writes: JournalWrites): readonly ChangedSlot[] {
-    return Array.from(writes.slotWrites).flatMap(function ([ record, written ]) {
-        return Array
-            .from(written)
-            .filter(function ([ key, slot ]) {
-                return !slotsAgree(record.ownSlot(key), slot);
-            })
-            .map(function ([ key ]) {
-                return { record, key, added: record.ownSlot(key) === undefined };
-            });
-    });
-}
+type WriteChanges<Addition> = { readonly updated: boolean; readonly additions: readonly Addition[]; };
 
-function changedEntries(writes: JournalWrites): readonly ChangedEntry[] {
-    return Array.from(writes.entryWrites).flatMap(function ([ collection, written ]) {
-        return Array
-            .from(written)
-            .filter(function ([ key, value ]) {
-                return !valuesAgree(collection.entry(key), value);
-            })
-            .map(function ([ key ]) {
-                return { collection, key, added: collection.entry(key) === undefined };
-            });
-    });
-}
-
-function isAddition(change: ChangedEntry | ChangedSlot): boolean {
-    return change.added;
+function classifyWrites<Key, Value, Addition>(
+    writes: ReadonlyMap<AllocatedRecord, ReadonlyMap<Key, Value>>,
+    read: (record: AllocatedRecord, key: Key) => Value | undefined,
+    agree: (before: Value | undefined, after: Value) => boolean,
+    addition: (record: AllocatedRecord, key: Key) => Addition
+): WriteChanges<Addition> {
+    let updated = false;
+    const additions: Addition[] = [];
+    for (const [ record, written ] of writes) {
+        for (const [ key, value ] of written) {
+            const before = read(record, key);
+            if (!agree(before, value)) {
+                if (before === undefined) {
+                    additions.push(addition(record, key));
+                } else {
+                    updated = true;
+                }
+            }
+        }
+    }
+    return { updated, additions };
 }
 
 function journalChanges(writes: JournalWrites): JournalChanges {
-    const slots = changedSlots(writes);
-    const entries = changedEntries(writes);
+    const slots = classifyWrites(
+        writes.slotWrites,
+        function (record, key) {
+            return record.ownSlot(key);
+        },
+        slotsAgree,
+        function (record, key) {
+            return { record, key, writtenFirst: writes.order.writtenFirst(record, key) };
+        }
+    );
+    const entries = classifyWrites(
+        writes.entryWrites,
+        function (collection, key) {
+            return collection.entry(key);
+        },
+        valuesAgree,
+        function (collection, key) {
+            return { collection, key, guard: writes.guards.get(collection)?.get(key) };
+        }
+    );
     const cellChanges = Array
         .from(writes.cells)
         .filter(function ([ cell, current ]) {
@@ -118,14 +127,10 @@ function journalChanges(writes: JournalWrites): JournalChanges {
             return { cell, value: current.value };
         });
     return {
-        altersExistingState: !slots.every(isAddition) || !entries.every(isAddition),
+        altersExistingState: slots.updated || entries.updated,
         cellChanges,
-        slotAdditions: slots.filter(isAddition).map(function ({ record, key }) {
-            return { record, key, writtenFirst: writes.order.writtenFirst(record, key) };
-        }),
-        entryAdditions: entries.filter(isAddition).map(function ({ collection, key }) {
-            return { collection, key, guard: writes.guards.get(collection)?.get(key) };
-        })
+        slotAdditions: slots.additions,
+        entryAdditions: entries.additions
     };
 }
 
@@ -181,6 +186,9 @@ export function createStateJournal(): StateJournal {
     const cells = new Map<BindingCell, CellValue>();
     const guards = new Map<AllocatedRecord, Map<EntryKey, FillGuard | undefined>>();
     const order = createSlotAccessOrder();
+    function readChanges(): JournalChanges {
+        return journalChanges({ slotWrites, entryWrites, cells, guards, order });
+    }
     function writtenSlots(record: AllocatedRecord): Map<string, PropertySlot> {
         const written = slotWrites.get(record) ?? new Map<string, PropertySlot>();
         slotWrites.set(record, written);
@@ -259,17 +267,9 @@ export function createStateJournal(): StateJournal {
             noted.set(key, guard);
             guards.set(collection, noted);
         },
-        changes() {
-            return journalChanges({ slotWrites, entryWrites, cells, guards, order });
-        },
+        changes: readChanges,
         isRestored() {
-            const { altersExistingState, cellChanges, slotAdditions, entryAdditions } = journalChanges({
-                slotWrites,
-                entryWrites,
-                cells,
-                guards,
-                order
-            });
+            const { altersExistingState, cellChanges, slotAdditions, entryAdditions } = readChanges();
             return !altersExistingState && [ cellChanges, slotAdditions, entryAdditions ].every(function (changes) {
                 return changes.length === 0;
             });
