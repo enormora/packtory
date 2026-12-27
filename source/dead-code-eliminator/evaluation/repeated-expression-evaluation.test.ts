@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { SyntaxKind } from 'ts-morph';
 import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
@@ -70,4 +71,14 @@ suite('repeated expression evaluation', function () {
             assert.deepStrictEqual(evaluateTwice(content, variant), expected);
         });
     }
+
+    test('remembers an unknown operand after the enclosing expression fails', function () {
+        const source = createProject().createSourceFile('input.ts', 'const value=known + missing;');
+        const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
+        const missing = expression.asKindOrThrow(SyntaxKind.BinaryExpression).getRight();
+        const { context, constantReads } = createCountingContext();
+        assert.strictEqual(evaluateExpression(expression, context), undefined);
+        assert.strictEqual(evaluateExpression(missing, context), undefined);
+        assert.strictEqual(constantReads(), 2);
+    });
 });

@@ -48,10 +48,14 @@ function expressionValue(node: Expression, context: EvaluationContext): Abstract
 
 const unknownExpressions = new WeakMap<EvaluationContext, WeakSet<Expression>>();
 
-function unknownExpressionsIn(context: EvaluationContext): WeakSet<Expression> {
-    const expressions = unknownExpressions.get(context) ?? new WeakSet<Expression>();
-    unknownExpressions.set(context, expressions);
-    return expressions;
+function evaluateWithPackageFallback(node: Expression, context: EvaluationContext): AbstractValue | undefined {
+    const value = expressionValue(node, context) ?? packageInterpretationValue(node, context, expressionValue);
+    if (value === undefined) {
+        const expressions = unknownExpressions.get(context) ?? new WeakSet<Expression>();
+        expressions.add(node);
+        unknownExpressions.set(context, expressions);
+    }
+    return value;
 }
 
 export function evaluateExpression(
@@ -62,13 +66,8 @@ export function evaluateExpression(
         return undefined;
     }
     const node = unwrapExpression(expression);
-    const unknown = unknownExpressionsIn(context);
-    if (unknown.has(node)) {
+    if (unknownExpressions.get(context)?.has(node) === true) {
         return undefined;
     }
-    const value = expressionValue(node, context) ?? packageInterpretationValue(node, context, expressionValue);
-    if (value === undefined) {
-        unknown.add(node);
-    }
-    return value;
+    return evaluateWithPackageFallback(node, context);
 }
