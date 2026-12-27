@@ -11,14 +11,14 @@ export function createExportGraph(input: ExportGraphInput): ExportGraph {
     const analysis = createModuleGraphAnalysis(input, bindingValueIsStable);
     const graph = createExportGraphModules(analysis);
     const { index, resolveModule } = analysis;
-    const external = new Map<string, readonly string[]>();
+    const external = new Map<string, readonly [evaluation: string, exported: string]>();
 
     function registerModule(module: GraphModule): void {
         const { file, model } = module.record;
         const { source } = model;
-        module.evaluated();
+        const evaluation = module.evaluated();
         index.candidates(source).forEach(function (name) {
-            external.set(bindingIdentifier(file.targetFilePath, name), [ module.evaluated(), module.exported(name) ]);
+            external.set(bindingIdentifier(file.targetFilePath, name), [ evaluation, module.exported(name) ]);
         });
         file.bindings.forEach(function (descriptor) {
             const request = resolveImportedExport(descriptor.declarationNode, resolveModule);
