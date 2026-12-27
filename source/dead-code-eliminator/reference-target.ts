@@ -41,33 +41,15 @@ function referencesInProgram(program: ts.Program): BindingReferences {
     return references;
 }
 
-function readGroupedBindingReferences(binding: FunctionDeclaration | Identifier): readonly BindingReference[] {
-    return binding.findReferences().flatMap(function (group) {
-        return group.getReferences().map(function (reference) {
-            return {
-                isWriteAccess: reference.isWriteAccess(),
-                source: reference.getSourceFile(),
-                span: reference.compilerObject.textSpan
-            };
-        });
-    });
-}
-
 function readBindingReferenceSpans(binding: FunctionDeclaration | Identifier): readonly BindingReference[] {
     const source = binding.getSourceFile();
-    const languageService = source.getProject().getLanguageService().compilerObject;
-    const filePath = source.getFilePath();
-    const references = languageService.getReferencesAtPosition(filePath, binding.getStart()) ?? [];
-    const spansCrossFiles = references.some(function (reference) {
-        return reference.fileName !== filePath;
-    });
-    if (spansCrossFiles) {
-        return readGroupedBindingReferences(binding);
-    }
+    const project = source.getProject();
+    const languageService = project.getLanguageService().compilerObject;
+    const references = languageService.getReferencesAtPosition(source.getFilePath(), binding.getStart()) ?? [];
     return references.map(function (reference) {
         return {
             isWriteAccess: reference.isWriteAccess,
-            source,
+            source: project.getSourceFileOrThrow(reference.fileName),
             span: reference.textSpan
         };
     });
