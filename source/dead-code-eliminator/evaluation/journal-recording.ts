@@ -1,5 +1,5 @@
 import { constant } from 'remeda';
-import { match, P } from 'ts-pattern';
+import { match } from 'ts-pattern';
 import type { Identifier } from 'ts-morph';
 import {
     alternativesOf,
@@ -134,29 +134,16 @@ function slotHoldsFreshObject(slot: PropertySlot | undefined, fresh: Allocation)
     });
 }
 
-type OperationOf<Kind extends JournalOperation['kind']> = Extract<JournalOperation, { readonly kind: Kind; }>;
-
-type OperationGuard<Kind extends JournalOperation['kind']> = (
-    operation: JournalOperation
-) => operation is OperationOf<Kind>;
-
-export function isOperationOf<Kind extends JournalOperation['kind']>(...kinds: readonly Kind[]): OperationGuard<Kind> {
-    const accepted: readonly string[] = kinds;
-    return function (operation): operation is OperationOf<Kind> {
-        return accepted.includes(operation.kind);
-    };
-}
-
 function readsFreshObject(operation: Dependency, fresh: Allocation): boolean {
     return match(operation)
-        .with(P.when(isOperationOf('presence', 'trust')), constant(false))
-        .with(P.when(isOperationOf('entry-read', 'cell-read', 'constant')), function (read) {
+        .with({ kind: 'presence' }, { kind: 'trust' }, constant(false))
+        .with({ kind: 'entry-read' }, { kind: 'cell-read' }, { kind: 'constant' }, function (read) {
             return holdsFreshObject(read.value, fresh);
         })
-        .with(P.when(isOperationOf('slot-peek', 'slot-read')), function (read) {
+        .with({ kind: 'slot-peek' }, { kind: 'slot-read' }, function (read) {
             return slotHoldsFreshObject(read.slot, fresh);
         })
-        .with(P.when(isOperationOf('enumeration', 'enumeration-peek')), function (read) {
+        .with({ kind: 'enumeration' }, { kind: 'enumeration-peek' }, function (read) {
             return read.entries?.some(function ([ , slot ]) {
                 return slotHoldsFreshObject(slot, fresh);
             }) === true;
@@ -301,13 +288,13 @@ function createWrittenState(): WrittenState {
     return {
         mark(operation) {
             match(operation)
-                .with(P.when(isOperationOf('slot-write')), function (write) {
+                .with({ kind: 'slot-write' }, function (write) {
                     slotKeysOf(write.record).add(write.key);
                 })
-                .with(P.when(isOperationOf('entry-write')), function (write) {
+                .with({ kind: 'entry-write' }, function (write) {
                     entryKeysOf(write.record).add(write.key);
                 })
-                .with(P.when(isOperationOf('cell-write')), function (write) {
+                .with({ kind: 'cell-write' }, function (write) {
                     cells.add(write.cell);
                 })
                 .otherwise(constant(undefined));

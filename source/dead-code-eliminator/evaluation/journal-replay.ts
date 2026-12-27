@@ -1,12 +1,7 @@
-import { constant, isDeepEqual } from 'remeda';
-import { match, P } from 'ts-pattern';
+import { constant, zip } from 'remeda';
+import { match } from 'ts-pattern';
 import type { PropertySlot, SlotEntries } from './abstract-value.ts';
-import {
-    isOperationOf,
-    type Dependency,
-    type DependencySources,
-    type JournalOperation
-} from './journal-recording.ts';
+import type { Dependency, DependencySources, JournalOperation } from './journal-recording.ts';
 import { slotsAgree, valuesAgree, type StateJournal } from './state-journal.ts';
 import type { ValueCloning } from './value-cloning.ts';
 
@@ -14,17 +9,15 @@ function sameSlot(current: PropertySlot | undefined, recorded: PropertySlot | un
     return current === undefined ? recorded === undefined : slotsAgree(recorded, current);
 }
 
-function entryKey([ key ]: SlotEntries[number]): string {
-    return key;
-}
-
 function sameEntries(current: SlotEntries | undefined, recorded: SlotEntries | undefined): boolean {
     if (current === undefined || recorded === undefined) {
         return current === recorded;
     }
-    const recordedSlots = new Map(recorded);
-    return isDeepEqual(current.map(entryKey), recorded.map(entryKey)) && current.every(function ([ key, slot ]) {
-        return slotsAgree(recordedSlots.get(key), slot);
+    return current.length === recorded.length && zip(current, recorded).every(function ([
+        [ key, slot ],
+        [ recordedKey, recordedSlot ]
+    ]) {
+        return key === recordedKey && slotsAgree(recordedSlot, slot);
     });
 }
 
@@ -32,12 +25,12 @@ export type DependencyCheck = (sources: DependencySources) => boolean;
 
 function dependencyCheckOf(operation: Dependency): DependencyCheck {
     return match(operation)
-        .with(P.when(isOperationOf('trust')), function (decision): DependencyCheck {
+        .with({ kind: 'trust' }, function (decision): DependencyCheck {
             return function (sources) {
                 return sources.trust(decision.allocation) === decision.trusted;
             };
         })
-        .with(P.when(isOperationOf('constant')), function (read): DependencyCheck {
+        .with({ kind: 'constant' }, function (read): DependencyCheck {
             return function (sources) {
                 return valuesAgree(sources.readConstant(read.identifier), read.value);
             };
@@ -45,27 +38,27 @@ function dependencyCheckOf(operation: Dependency): DependencyCheck {
         .with({ dependency: false }, function (): DependencyCheck {
             return constant(true);
         })
-        .with(P.when(isOperationOf('slot-peek', 'slot-read')), function (read): DependencyCheck {
+        .with({ kind: 'slot-peek' }, { kind: 'slot-read' }, function (read): DependencyCheck {
             return function (sources) {
                 return sameSlot(sources.journal.peekSlot(read.record, read.key), read.slot);
             };
         })
-        .with(P.when(isOperationOf('presence')), function (read): DependencyCheck {
+        .with({ kind: 'presence' }, function (read): DependencyCheck {
             return function (sources) {
                 return sources.journal.peekSlot(read.record, read.key) !== undefined === read.present;
             };
         })
-        .with(P.when(isOperationOf('enumeration', 'enumeration-peek')), function (read): DependencyCheck {
+        .with({ kind: 'enumeration' }, { kind: 'enumeration-peek' }, function (read): DependencyCheck {
             return function (sources) {
                 return sameEntries(sources.journal.peekEntries(read.record), read.entries);
             };
         })
-        .with(P.when(isOperationOf('entry-read')), function (read): DependencyCheck {
+        .with({ kind: 'entry-read' }, function (read): DependencyCheck {
             return function (sources) {
                 return valuesAgree(sources.journal.entry(read.record, read.key), read.value);
             };
         })
-        .with(P.when(isOperationOf('cell-read')), function (read): DependencyCheck {
+        .with({ kind: 'cell-read' }, function (read): DependencyCheck {
             return function (sources) {
                 return valuesAgree(sources.journal.cell(read.cell).value, read.value);
             };
@@ -74,7 +67,7 @@ function dependencyCheckOf(operation: Dependency): DependencyCheck {
 }
 
 function isDependency(operation: JournalOperation): operation is Dependency {
-    return !isOperationOf('cell-write', 'entry-write', 'fill-guard', 'slot-write')(operation);
+    return Object.hasOwn(operation, 'dependency');
 }
 
 export function dependencyChecks(operations: readonly JournalOperation[]): readonly DependencyCheck[] {
@@ -89,17 +82,17 @@ export function checksHold(checks: readonly DependencyCheck[], sources: Dependen
 
 export function clonedOperation(operation: JournalOperation, cloning: ValueCloning): JournalOperation {
     return match(operation)
-        .with(P.when(isOperationOf('slot-write')), function (write) {
+        .with({ kind: 'slot-write' }, function (write) {
             return { ...write, slot: cloning.slot(write.slot) };
         })
-        .with(P.when(isOperationOf('entry-write')), function (write) {
+        .with({ kind: 'entry-write' }, function (write) {
             const value = write.value === undefined ? undefined : cloning.value(write.value);
             return { ...write, key: cloning.key(write.key), value };
         })
-        .with(P.when(isOperationOf('fill-guard')), function (note) {
+        .with({ kind: 'fill-guard' }, function (note) {
             return { ...note, record: cloning.record(note.record), key: cloning.key(note.key) };
         })
-        .with(P.when(isOperationOf('cell-write')), function (write) {
+        .with({ kind: 'cell-write' }, function (write) {
             return { ...write, value: cloning.value(write.value) };
         })
         .otherwise(function (read) {
@@ -111,38 +104,38 @@ export type ReplayStep = (journal: StateJournal, cloning: ValueCloning) => void;
 
 export function replayStepOf(operation: JournalOperation): ReplayStep {
     return match(operation)
-        .with(P.when(isOperationOf('slot-read')), function (read): ReplayStep {
+        .with({ kind: 'slot-read' }, function (read): ReplayStep {
             return function (journal) {
                 journal.ownSlot(read.record, read.key);
             };
         })
-        .with(P.when(isOperationOf('presence')), function (read): ReplayStep {
+        .with({ kind: 'presence' }, function (read): ReplayStep {
             return function (journal) {
                 journal.hasOwnSlot(read.record, read.key);
             };
         })
-        .with(P.when(isOperationOf('enumeration')), function (read): ReplayStep {
+        .with({ kind: 'enumeration' }, function (read): ReplayStep {
             return function (journal) {
                 journal.ownEntries(read.record);
             };
         })
-        .with(P.when(isOperationOf('slot-write')), function (write): ReplayStep {
+        .with({ kind: 'slot-write' }, function (write): ReplayStep {
             return function (journal, cloning) {
                 journal.defineSlot(write.record, write.key, cloning.slot(write.slot));
             };
         })
-        .with(P.when(isOperationOf('entry-write')), function (write): ReplayStep {
+        .with({ kind: 'entry-write' }, function (write): ReplayStep {
             return function (journal, cloning) {
                 const value = write.value === undefined ? undefined : cloning.value(write.value);
                 journal.defineEntry(write.record, cloning.key(write.key), value);
             };
         })
-        .with(P.when(isOperationOf('fill-guard')), function (note): ReplayStep {
+        .with({ kind: 'fill-guard' }, function (note): ReplayStep {
             return function (journal, cloning) {
                 journal.noteFillGuard(cloning.record(note.record), cloning.key(note.key), note.guard);
             };
         })
-        .with(P.when(isOperationOf('cell-write')), function (write): ReplayStep {
+        .with({ kind: 'cell-write' }, function (write): ReplayStep {
             return function (journal, cloning) {
                 journal.cell(write.cell).assign?.(cloning.value(write.value));
             };
