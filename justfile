@@ -42,7 +42,11 @@ test-unit-property:
 test-types:
     tstyche
 
-test-mutation *ARGS:
+[private]
+patch-stryker:
+    @git apply --reverse --check --quiet patches/stryker-core-9.6.1-checker-transport.patch || git apply patches/stryker-core-9.6.1-checker-transport.patch
+
+test-mutation *ARGS: patch-stryker
     # Avoid the Node 26 crash when serializing large checker messages (https://github.com/nodejs/node/issues/66489).
     NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$PWD/target/node-compile-cache}" node --no-json-stringify-fast-path ./node_modules/@stryker-mutator/core/bin/stryker.js run {{ARGS}}
     node --experimental-strip-types --enable-source-maps ./source/build-support/mutation-timeout/check-mutation-timeouts.entry-point.ts
