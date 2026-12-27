@@ -8,6 +8,7 @@ type OverlayFileManager = Pick<FileManager, 'copyFile' | 'writeFile'>;
 export type CanaryConfigurationOverlayInput = {
     readonly cloneFolder: string;
     readonly fileManager: OverlayFileManager;
+    readonly mode: 'baseline' | 'candidate';
 };
 
 export async function writeCanaryConfigurationOverlay(input: CanaryConfigurationOverlayInput): Promise<void> {
@@ -18,6 +19,7 @@ export async function writeCanaryConfigurationOverlay(input: CanaryConfiguration
         configurationPath,
         [
             `import * as original from './${originalConfigurationFileName}';`,
+            `const usesLegacyPuritySettings = ${input.mode === 'baseline'};`,
             '',
             'function withPublishSettings(settings, billOfMaterialsField) {',
             '    const { sbom, softwareBillOfMaterials, ...rest } = settings;',
@@ -26,7 +28,9 @@ export async function writeCanaryConfigurationOverlay(input: CanaryConfiguration
             '}',
             '',
             'function withDeadCodeElimination(settings) {',
-            '    return { ...settings, enabled: true };',
+            '    const enabledSettings = { ...settings, enabled: true };',
+            '    if (!usesLegacyPuritySettings) delete enabledSettings.pureImports;',
+            '    return enabledSettings;',
             '}',
             '',
             'function withExistingPublishSettings(settings, billOfMaterialsField) {',

@@ -233,7 +233,8 @@ async function packCanaryClone(
     return await captureCanaryFailure(async function () {
         await writeCanaryConfigurationOverlay({
             cloneFolder: clone.cloneFolder,
-            fileManager: dependencies.fileManager
+            fileManager: dependencies.fileManager,
+            mode: clone.mode
         });
         await packGeneratedPackages(dependencies, clone);
     });

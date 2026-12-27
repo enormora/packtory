@@ -160,7 +160,8 @@ suite('canary-config-overlay', function () {
                 await fileManager.writeFile(path.join(cloneFolder, 'packtory.config.js'), originalSource);
                 await writeCanaryConfigurationOverlay({
                     cloneFolder,
-                    fileManager
+                    fileManager,
+                    mode: 'baseline'
                 });
                 await assertOverlaySettings(cloneFolder, expected, expectedPublished);
                 assert.strictEqual(
@@ -187,7 +188,8 @@ suite('canary-config-overlay', function () {
             await fileManager.writeFile(path.join(cloneFolder, 'packtory.config.js'), fixture.originalSource);
             await writeCanaryConfigurationOverlay({
                 cloneFolder,
-                fileManager
+                fileManager,
+                mode: 'candidate'
             });
             await assertOverlaySettings(cloneFolder, fixture.expected, fixture.expectedPublished);
         } finally {
