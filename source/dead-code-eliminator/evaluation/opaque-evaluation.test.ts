@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import templateSources from '../template-sources.json' with { type: 'json' };
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
@@ -41,14 +42,10 @@ const leafCases: readonly OpaqueCase[] = [
 ];
 
 const templateCases: readonly OpaqueCase[] = [
-    // eslint-disable-next-line no-template-curly-in-string -- template literal embedded in source-under-test
-    { content: 'const value = `a${1}b${"c"}`;', discardable: true, result: evaluated('a1bc') },
-    // eslint-disable-next-line no-template-curly-in-string -- template literal embedded in source-under-test
-    { content: 'const value = `a${typeof /x/}`;', discardable: true, result: undefined },
-    // eslint-disable-next-line no-template-curly-in-string -- template literal embedded in source-under-test
-    { content: 'const value = `a${/x/}`;', discardable: false, result: undefined },
-    // eslint-disable-next-line no-template-curly-in-string -- template literal embedded in source-under-test
-    { content: 'const value = `${compute()}${1}`;', discardable: false, result: undefined }
+    { content: templateSources.multipleInterpolations, discardable: true, result: evaluated('a1bc') },
+    { content: templateSources.typeofRegExpInterpolation, discardable: true, result: undefined },
+    { content: templateSources.regExpInterpolation, discardable: false, result: undefined },
+    { content: templateSources.callAndNumberInterpolations, discardable: false, result: undefined }
 ];
 
 const conditionCases: readonly OpaqueCase[] = [

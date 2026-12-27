@@ -19,6 +19,7 @@
         "./**/*.property.ts",
         "./**/*test-support.ts",
         "./test-libraries/**/*.ts",
-        "./test-libraries/expected-elimination-output.json"
+        "./test-libraries/expected-elimination-output.json",
+        "./dead-code-eliminator/template-sources.json"
     ]
 }

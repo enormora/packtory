@@ -1,0 +1,9 @@
+{
+    "callAndNumberInterpolations": "const value = `${compute()}${1}`;",
+    "regExpInterpolation": "const value = `a${/x/}`;",
+    "typeofRegExpInterpolation": "const value = `a${typeof /x/}`;",
+    "multipleInterpolations": "const value = `a${1}b${\"c\"}`;",
+    "mixedInterpolations": "const x = `pure ${1} mixed ${compute()}`;",
+    "callInterpolation": "const x = `hello ${compute()}`;",
+    "pureInterpolation": "const x = `hello ${1 + 2}`;"
+}
