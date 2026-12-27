@@ -58,12 +58,11 @@ function dependencyCheckOf(operation: Dependency): DependencyCheck {
                 return valuesAgree(sources.journal.entry(read.record, read.key), read.value);
             };
         })
-        .with({ kind: 'cell-read' }, function (read): DependencyCheck {
+        .otherwise(function (read): DependencyCheck {
             return function (sources) {
                 return valuesAgree(sources.journal.cell(read.cell).value, read.value);
             };
-        })
-        .exhaustive();
+        });
 }
 
 function isDependency(operation: JournalOperation): operation is Dependency {

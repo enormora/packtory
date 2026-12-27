@@ -143,12 +143,11 @@ function readsFreshObject(operation: Dependency, fresh: Allocation): boolean {
         .with({ kind: 'slot-peek' }, { kind: 'slot-read' }, function (read) {
             return slotHoldsFreshObject(read.slot, fresh);
         })
-        .with({ kind: 'enumeration' }, { kind: 'enumeration-peek' }, function (read) {
+        .otherwise(function (read) {
             return read.entries?.some(function ([ , slot ]) {
                 return slotHoldsFreshObject(slot, fresh);
             }) === true;
-        })
-        .exhaustive();
+        });
 }
 
 function recordedCell(recorder: Recorder, cell: BindingCell, reference: BindingReference): BindingReference {

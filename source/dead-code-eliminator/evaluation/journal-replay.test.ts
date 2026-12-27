@@ -88,6 +88,7 @@ suite('journal replay', function () {
             record.defineSlot('other', dataSlot({ value: 2 }));
             const enumerations = [
                 [ [ 'other', dataSlot({ value: 2 }) ], [ 'value', dataSlot({ value: 1 }) ] ],
+                [ [ 'different', dataSlot({ value: 1 }) ], [ 'other', dataSlot({ value: 2 }) ] ],
                 [ [ 'value', dataSlot({ value: 1 }) ] ],
                 [ [ 'value', dataSlot({ value: 1 }) ], [ 'other', dataSlot({ value: 3 }) ] ],
                 [ [ 'value', dataSlot({ value: 1 }) ], [ 'other', dataSlot({ value: 2 }) ] ]
@@ -102,7 +103,7 @@ suite('journal replay', function () {
                         dependency: true
                     } ]);
                 }),
-                [ false, false, false, true ]
+                [ false, false, false, false, true ]
             );
         });
 
