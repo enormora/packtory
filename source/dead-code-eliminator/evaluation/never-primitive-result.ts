@@ -107,15 +107,15 @@ function wrapsItsResult(declaration: ReturningFunction): boolean {
         : declaration.isAsync() || declaration.isGenerator();
 }
 
-function functionNeverReturnsPrimitive(declaration: ReturningFunction, provesCall: CallProof): boolean {
-    const known = knownResults.get(declaration);
-    if (known !== undefined) {
-        return known;
-    }
+function recordFunctionProof(declaration: ReturningFunction, provesCall: CallProof): boolean {
     knownResults.set(declaration, false);
     const result = wrapsItsResult(declaration) || bodyNeverReturnsPrimitive(declaration, provesCall);
     knownResults.set(declaration, result);
     return result;
+}
+
+function functionNeverReturnsPrimitive(declaration: ReturningFunction, provesCall: CallProof): boolean {
+    return knownResults.get(declaration) ?? recordFunctionProof(declaration, provesCall);
 }
 
 export function callNeverReturnsPrimitive(call: CallExpression): boolean {
