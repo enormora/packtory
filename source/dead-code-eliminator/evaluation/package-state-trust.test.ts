@@ -70,6 +70,14 @@ suite('package state trust', function () {
                     false
                 ],
                 [
+                    'the preceding statement closure reaches later statements through a sibling',
+                    {
+                        'index.js': `${importMake}\nconst value = make.method();\nmake.replace();`,
+                        'sibling.js': `${importMake}\nconst observed = make.method();`
+                    },
+                    false
+                ],
+                [
                     'an importer changes the state afterwards',
                     {
                         'index.js': `${importMake}\nconst padding = "${'.'.repeat(80)}";\nconst value = make.method();`,

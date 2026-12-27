@@ -49,17 +49,10 @@ function importedNames(declaration: ImportDeclaration): readonly Identifier[] {
 function indexImportsByRoot(
     source: SourceFile,
     resolve: RuntimeModuleResolver
-): ReadonlyMap<StateRoot, readonly ImportDeclaration[]> {
-    const byRoot = new Map<StateRoot, ImportDeclaration[]>();
-    for (const declaration of source.getImportDeclarations()) {
-        const root = importedRoot(declaration, resolve);
-        if (root !== undefined) {
-            const imports = byRoot.get(root) ?? [];
-            imports.push(declaration);
-            byRoot.set(root, imports);
-        }
-    }
-    return byRoot;
+): ReadonlyMap<StateRoot | undefined, readonly ImportDeclaration[]> {
+    return Map.groupBy(source.getImportDeclarations(), function (declaration) {
+        return importedRoot(declaration, resolve);
+    });
 }
 
 function readRootImportNames(
@@ -73,6 +66,21 @@ function readRootImportNames(
             const byRoot = bySnapshot.get(snapshot) ?? indexImportsByRoot(source, resolve);
             bySnapshot.set(snapshot, byRoot);
             return (byRoot.get(root) ?? []).flatMap(importedNames);
+        });
+    };
+}
+
+function createConsumerShapeTrust(
+    sources: readonly SourceFile[],
+    resolve: RuntimeModuleResolver
+): PackageStateTrust['consumersKeepShape'] {
+    const stableRoots = createMemo<StateRoot, boolean>();
+    const importNamesFor = readRootImportNames(sources, resolve);
+    return function (root) {
+        return stableRoots(root, function () {
+            return importNamesFor(root).every(function (name) {
+                return bindingShapeIsStable(name, constant(true));
+            });
         });
     };
 }
@@ -119,19 +127,61 @@ function createImporters(
 
 type Importers = (module: SourceFile) => ReadonlySet<SourceFile>;
 
-function mayRunBefore(importersOf: Importers, earlier: Statement, later: Statement): boolean {
-    const earlierSource = earlier.getSourceFile();
-    const laterSource = later.getSourceFile();
-    if (earlierSource === laterSource) {
-        return earlier.getPos() <= later.getPos();
-    }
-    return !importersOf(laterSource).has(earlierSource) || importersOf(earlierSource).has(laterSource);
+function mayRunBefore(importersOf: Importers, earlier: SourceFile, later: SourceFile): boolean {
+    return earlier !== later && (!importersOf(later).has(earlier) || importersOf(earlier).has(later));
 }
 
-function topLevelStatements(sources: readonly SourceFile[]): readonly Statement[] {
-    return sources.flatMap(function (source) {
-        return source.getStatements();
+type SourceStatements = {
+    readonly source: SourceFile;
+    readonly statements: readonly Statement[];
+};
+
+function groupReachingStatements(sources: readonly SourceFile[], root: string): readonly SourceStatements[] {
+    const reaches = createReachability(root);
+    return sources.map(function (source) {
+        return { source, statements: source.getStatements().filter(reaches) };
     });
+}
+
+function collectEarlierStatements(
+    groups: readonly SourceStatements[],
+    statement: Statement,
+    importersOf: Importers
+): ReadonlySet<Statement> {
+    const available = groups
+        .map(function (group) {
+            const statements = group.statements.filter(function (candidate) {
+                return !candidate.wasForgotten();
+            });
+            return { source: group.source, statements };
+        })
+        .filter(function (group) {
+            return group.statements.length > 0;
+        });
+    const source = statement.getSourceFile();
+    const seeds = available
+        .filter(function (group) {
+            return group.source === source || mayRunBefore(importersOf, group.source, source);
+        })
+        .map(function (group) {
+            if (group.source !== source) {
+                return group;
+            }
+            const statements = group.statements.filter(function (candidate) {
+                return candidate.getPos() <= statement.getPos();
+            });
+            return { source, statements };
+        });
+    const precedingGroups = closureOf(seeds, function (group) {
+        return available.filter(function (candidate) {
+            return mayRunBefore(importersOf, candidate.source, group.source);
+        });
+    });
+    return new Set(
+        precedingGroups.values().flatMap(function (group) {
+            return group.statements;
+        })
+    );
 }
 
 export function createPackageStateTrust(
@@ -144,36 +194,22 @@ export function createPackageStateTrust(
         return !isPackageSource(source) && !source.isDeclarationFile();
     });
     const importersOf = createImporters(sources, resolve);
-    const importNamesFor = readRootImportNames(sources, resolve);
-    const stableRoots = createMemo<StateRoot, boolean>();
-    const reachingStatements = createMemo<string, readonly Statement[]>();
+    const consumersKeepShape = createConsumerShapeTrust(sources, resolve);
+    const reachingStatements = createMemo<string, readonly SourceStatements[]>();
     const cleanStatements = createRecursionSafeMemo<Statement>();
     const trustedStatements = createMemo<string, Memo<Statement, boolean>>();
 
-    function statementsBefore(root: string, statement: Statement): readonly Statement[] {
-        const candidates = reachingStatements(root, function () {
-            return topLevelStatements(sources).filter(createReachability(root));
+    function statementsBefore(root: string, statement: Statement): ReadonlySet<Statement> {
+        const groups = reachingStatements(root, function () {
+            return groupReachingStatements(sources, root);
         });
-        function earlierThan(current: Statement): readonly Statement[] {
-            return candidates.filter(function (candidate) {
-                return !candidate.wasForgotten() && mayRunBefore(importersOf, candidate, current);
-            });
-        }
-        return Array.from(closureOf(earlierThan(statement), earlierThan));
-    }
-
-    function consumersKeepShape(root: StateRoot): boolean {
-        return stableRoots(root, function () {
-            return importNamesFor(root).every(function (name) {
-                return bindingShapeIsStable(name, constant(true));
-            });
-        });
+        return collectEarlierStatements(groups, statement, importersOf);
     }
 
     function trustsPackageAt(root: string, statement: Statement): boolean {
         const trusted = trustedStatements(root, createMemo<Statement, boolean>);
         return trusted(statement, function () {
-            return consumersKeepShape(root) && statementsBefore(root, statement).every(function (earlier) {
+            return consumersKeepShape(root) && statementsBefore(root, statement).values().every(function (earlier) {
                 return cleanStatements(earlier, function () {
                     return isClean(earlier);
                 });
