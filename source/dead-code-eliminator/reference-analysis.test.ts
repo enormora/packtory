@@ -69,7 +69,9 @@ suite('binding reference analysis', function () {
 
     test('returns no references for a name with no declaration', function () {
         const source = createProject().createSourceFile('/source/index.js', 'export const observed = missing;');
-        const name = source.getVariableDeclarationOrThrow('observed').getInitializerIfKindOrThrow(SyntaxKind.Identifier);
+        const name = source.getVariableDeclarationOrThrow('observed').getInitializerIfKindOrThrow(
+            SyntaxKind.Identifier
+        );
         assert.deepStrictEqual(bindingReferenceTargets(name), []);
     });
 

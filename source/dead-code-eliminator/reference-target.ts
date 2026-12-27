@@ -7,20 +7,19 @@ import {
     type FunctionDeclaration,
     type NamespaceImport,
     type Symbol as TypeScriptMorphSymbol,
-    type ReferenceEntry,
     type SourceFile,
     type ts
 } from 'ts-morph';
 
-type ReferenceLocation = Pick<ReferenceEntry, 'getSourceFile' | 'getTextSpan'>;
+export type BindingReference = {
+    readonly isWriteAccess: boolean;
+    readonly source: SourceFile;
+    readonly span: ts.TextSpan;
+};
 
-function referenceAt(source: SourceFile, start: number, length: number): TypeScriptMorphNodeType {
+export function referenceTarget(reference: Pick<BindingReference, 'source' | 'span'>): TypeScriptMorphNodeType {
+    const { source, span: { start, length } } = reference;
     return source.getDescendantAtStartWithWidth(start, length) ?? source.getDescendantAtPos(start) ?? source;
-}
-
-export function referenceTarget(reference: ReferenceLocation): TypeScriptMorphNodeType {
-    const span = reference.getTextSpan();
-    return referenceAt(reference.getSourceFile(), span.getStart(), span.getLength());
 }
 
 export function localBindingReferences(name: Identifier, declaration: VariableDeclaration): readonly Identifier[] {
@@ -28,11 +27,6 @@ export function localBindingReferences(name: Identifier, declaration: VariableDe
         return reference !== name && reference.getSymbol()?.getDeclarations().includes(declaration) === true;
     });
 }
-
-export type BindingReference = {
-    readonly isWriteAccess: boolean;
-    readonly target: () => TypeScriptMorphNodeType;
-};
 
 type BindingReferenceAnalysis = {
     readonly entries: readonly BindingReference[];
@@ -52,9 +46,8 @@ function readGroupedBindingReferences(binding: FunctionDeclaration | Identifier)
         return group.getReferences().map(function (reference) {
             return {
                 isWriteAccess: reference.isWriteAccess(),
-                target() {
-                    return referenceTarget(reference);
-                }
+                source: reference.getSourceFile(),
+                span: reference.compilerObject.textSpan
             };
         });
     });
@@ -77,9 +70,8 @@ function readBindingReferenceSpans(binding: FunctionDeclaration | Identifier): r
     return references.map(function (reference) {
         return {
             isWriteAccess: reference.isWriteAccess,
-            target() {
-                return referenceAt(source, reference.textSpan.start, reference.textSpan.length);
-            }
+            source,
+            span: reference.textSpan
         };
     });
 }
@@ -93,9 +85,7 @@ function cacheBindingReferenceAnalysis(
     const analysis: BindingReferenceAnalysis = {
         entries,
         get targets() {
-            targets = targets ?? entries.map(function (reference) {
-                return reference.target();
-            });
+            targets = targets ?? entries.map(referenceTarget);
             return targets;
         }
     };

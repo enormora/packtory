@@ -12,6 +12,7 @@ import {
     referenceAliasName,
     referenceDeclaresBinding,
     referenceMayUseBinding,
+    referenceTarget,
     bindingReferenceTargets,
     readBindingReferences,
     type BindingReference
@@ -30,7 +31,7 @@ function referencePreservesBinding(reference: BindingReference, name: Identifier
     if (!reference.isWriteAccess) {
         return true;
     }
-    const node = reference.target();
+    const node = referenceTarget(reference);
     return node === name || referenceDeclaresBinding(node) || referenceIsModuleBinding(node);
 }
 
