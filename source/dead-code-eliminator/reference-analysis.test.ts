@@ -33,6 +33,19 @@ function observeReferenceQueries(name: Identifier): ReferenceQueries {
 }
 
 suite('binding reference analysis', function () {
+    test('resolves local calls from an async function declaration', function () {
+        const source = createProject().createSourceFile(
+            '/source/index.ts',
+            'export async function load() {}\nload();'
+        );
+        const declaration = source.getFunctionOrThrow('load');
+        const call = source.getFirstDescendantByKindOrThrow(SyntaxKind.CallExpression);
+        assert.deepStrictEqual(bindingReferenceTargets(declaration), [
+            declaration.getNameNodeOrThrow(),
+            call.getExpression()
+        ]);
+    });
+
     test('reuses cross-file reference results and switches to local spans after the import is removed', function () {
         const source = createProject({
             withFiles: [

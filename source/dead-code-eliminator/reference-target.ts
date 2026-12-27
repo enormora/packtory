@@ -54,9 +54,6 @@ function readGroupedBindingReferences(binding: FunctionDeclaration | Identifier)
 }
 
 function readBindingReferenceSpans(binding: FunctionDeclaration | Identifier): readonly BindingReference[] {
-    if (!TypeScriptMorphNode.isIdentifier(binding)) {
-        return readGroupedBindingReferences(binding);
-    }
     const source = binding.getSourceFile();
     const languageService = source.getProject().getLanguageService().compilerObject;
     const filePath = source.getFilePath();
