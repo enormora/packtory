@@ -98,4 +98,22 @@ suite('condition outcome proofs', function () {
             );
         });
     }
+
+    suite('syntactic function outcomes', function () {
+        for (const content of [ 'function(){missing();}', '()=>missing()' ]) {
+            test(`proves truthiness without an evaluated value in ${content}`, function () {
+                const expression = variableInitializer(`const result=${content};export{};`, 'result');
+                const evaluation = createSourceEvaluation(expression.getSourceFile());
+                assert.deepStrictEqual(
+                    conditionOutcome(expression, {
+                        ...evaluation,
+                        knownValue() {
+                            return undefined;
+                        }
+                    }, 0),
+                    { truthy: true, nullish: false }
+                );
+            });
+        }
+    });
 });
