@@ -1,9 +1,4 @@
-import {
-    SyntaxKind,
-    type Node as TypeScriptMorphNode,
-    type Expression,
-    type SourceFile
-} from 'ts-morph';
+import type { Node as TypeScriptMorphNode, Expression, SourceFile } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { createConstantBindingValues, localReadHasNoEffects, type KnownConstants } from './constant-binding.ts';
 import { createBoundedEvaluator, createOptimisticBoundedEvaluator } from './bounded-evaluation.ts';
@@ -37,7 +32,7 @@ function evaluateSourceConstants(
     let bounded: SourceEvaluation['knownValue'] | null = null;
     const evaluation: { readonly values: KnownConstants; readonly evaluate: SourceEvaluation['knownValue']; } = {
         values: createConstantBindingValues(
-            sourceFile.getDescendantsOfKind(SyntaxKind.VariableDeclaration),
+            sourceFile,
             function (expression, declaration) {
                 return shareableConstantValue(declaration, expression, evaluation.evaluate(expression));
             }
