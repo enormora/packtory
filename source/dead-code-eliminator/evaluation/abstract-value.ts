@@ -11,8 +11,14 @@ import {
     type SetAccessorDeclaration,
     type Node as TypeScriptMorphNode
 } from 'ts-morph';
-import type { ImportedExpressionOrigin } from '../imported-expression-origin.ts';
 import type { EvaluatedValue, PrimitiveValue } from './primitive-value.ts';
+
+export type ImportedCallResult = { readonly type: 'call-result'; };
+
+export type ImportedExpressionOrigin = {
+    readonly from: string;
+    readonly path: readonly (ImportedCallResult | string)[];
+};
 
 export type DataSlot = {
     readonly kind: 'data';

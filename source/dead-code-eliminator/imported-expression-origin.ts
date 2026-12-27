@@ -3,21 +3,16 @@ import { createSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-tran
 import { unwrapExpression } from './expression-unwrapping.ts';
 import { referencedSymbol } from './evaluation/global-reference.ts';
 
-type CallResult = { readonly type: 'call-result'; };
+import type { ImportedCallResult, ImportedExpressionOrigin } from './evaluation/abstract-value.ts';
 
 export type ImportedBindingOrigin = {
     readonly from: string;
     readonly path: readonly string[];
 };
 
-export type ImportedExpressionOrigin = {
-    readonly from: string;
-    readonly path: readonly (CallResult | string)[];
-};
-
 export function callResultPath<TPath extends ImportedExpressionOrigin['path']>(
     path: TPath
-): readonly [...TPath, CallResult] {
+): readonly [...TPath, ImportedCallResult] {
     return [ ...path, { type: 'call-result' } ];
 }
 

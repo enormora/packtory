@@ -16,7 +16,8 @@ import {
 import { constant } from 'remeda';
 import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { bindingShapeIsStable, bindingValueIsStable } from '../binding-stability.ts';
-import { callResultPath, type ImportedExpressionOrigin } from '../imported-expression-origin.ts';
+import type { ImportedExpressionOrigin } from '../evaluation/abstract-value.ts';
+import { callResultPath } from '../imported-expression-origin.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import {
     builderCallIsPure,

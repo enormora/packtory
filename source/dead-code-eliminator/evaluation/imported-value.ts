@@ -10,8 +10,7 @@ import { unwrapExpression } from '../expression-unwrapping.ts';
 import {
     callResultOrigin,
     resolveImportedExpressionPath,
-    resolveImportedExpressionPropertyPath,
-    type ImportedExpressionOrigin
+    resolveImportedExpressionPropertyPath
 } from '../imported-expression-origin.ts';
 import {
     exportHasPureObjectReturnForOrigin,
@@ -19,7 +18,13 @@ import {
     type ExportPurity
 } from '../liveness/external-purity-summary.ts';
 import { createRuntimeCallablePurityProof } from '../runtime-call-purity.ts';
-import { importedResult, opaqueResult, originOf, type AbstractValue } from './abstract-value.ts';
+import {
+    importedResult,
+    opaqueResult,
+    originOf,
+    type AbstractValue,
+    type ImportedExpressionOrigin
+} from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { packageImportValue } from './package-import-value.ts';
 import { evaluationEnvironmentOf, type EvaluationEnvironment } from './evaluation-environment.ts';

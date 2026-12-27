@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { ImportedExpressionOrigin } from '../imported-expression-origin.ts';
+import type { ImportedExpressionOrigin } from '../evaluation/abstract-value.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { exportPurityForOrigin, type ExportPurity } from './external-purity-summary.ts';

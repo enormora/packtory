@@ -1,6 +1,6 @@
 import { expect, test } from 'tstyche';
-import type { ImportedExpressionOrigin } from '../imported-expression-origin.ts';
 import type {
+    ImportedExpressionOrigin,
     AbstractValue,
     AllocatedRecord,
     ReadonlyBindingCell,

@@ -1,8 +1,8 @@
 import { isString } from 'remeda';
 import { Node as TypeScriptMorphNode, type Expression, type Identifier, type SourceFile } from 'ts-morph';
-import { resolveImportedExpressionPath, type ImportedExpressionOrigin } from '../imported-expression-origin.ts';
+import { resolveImportedExpressionPath } from '../imported-expression-origin.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import type { AbstractValue } from './abstract-value.ts';
+import type { AbstractValue, ImportedExpressionOrigin } from './abstract-value.ts';
 import { evaluationEnvironmentOf } from './evaluation-environment.ts';
 import { packageBindingValue } from './package-binding.ts';
 import { isPackageSource, packageExportBinding, type PackageBinding } from './package-export.ts';

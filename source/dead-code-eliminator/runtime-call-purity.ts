@@ -4,10 +4,10 @@ import { collectBindingDependencies } from './exports/binding-dependencies.ts';
 import { constantStatement } from './evaluation/constant-binding.ts';
 import { unwrapExpression } from './expression-unwrapping.ts';
 import { declarationOf } from './evaluation/evaluation-context.ts';
+import type { ImportedExpressionOrigin } from './evaluation/abstract-value.ts';
 import {
     callResultPath,
-    resolveImportedExpressionPropertyPath,
-    type ImportedExpressionOrigin
+    resolveImportedExpressionPropertyPath
 } from './imported-expression-origin.ts';
 import { exportPurityForOrigin } from './liveness/external-purity-summary.ts';
 import type { RuntimeModuleResolver } from './runtime-module-resolution.ts';
