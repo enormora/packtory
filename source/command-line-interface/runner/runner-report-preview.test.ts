@@ -175,7 +175,7 @@ suite('runner report and preview', function () {
             assert.strictEqual(log.callCount, 0);
         });
 
-        test('preview pages partial-success output and still exits with code 1', async function () {
+        test('preview pages partial-success output, logs the failures, and exits with code 1', async function () {
             const report = {
                 ...sampleReport,
                 packages: {
@@ -210,10 +210,11 @@ suite('runner report and preview', function () {
                     return report;
                 }
             });
-            const { exitCode, pageOutput } = await runPreview(buildAndPublishAll);
+            const { exitCode, pageOutput, log } = await runPreview(buildAndPublishAll);
 
             assert.strictEqual(exitCode, 1);
             assert.strictEqual(pageOutput.callCount, 1);
+            assert.deepStrictEqual(log.args, [ [ 'Packtory preview [Dry run]\nPackage failures\n- boom' ] ]);
         });
 
         test('preview prints failure-only output directly to stdout without paging', async function () {
@@ -262,6 +263,19 @@ suite('runner report and preview', function () {
                 }
             });
             assert.strictEqual(log.callCount, 0);
+        });
+
+        test('preview --open logs the failures of an opened report', async function () {
+            const log = fake();
+            const result = Result.err({ type: 'checks', issues: [ 'boom' ] });
+            const runner = createRunner({
+                buildAndPublishAll: fake.resolves(createOutcomeWithReport(result)),
+                openFile: fake.resolves(true),
+                log
+            });
+
+            assert.strictEqual(await runner.run([ 'foo', 'bar', 'preview', '--open' ]), 1);
+            assert.deepStrictEqual(log.args, [ [ 'Packtory preview [Dry run]\nCheck failures\n- boom' ] ]);
         });
 
         test('preview --open prints the temp path only when opening fails', async function () {

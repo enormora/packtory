@@ -66,7 +66,7 @@ packtory <command> [options]
 - The browser report provides package navigation and paired source/output trees.
 - `packtory preview` always performs a fresh dry-run build. It does not reuse prior report files.
 - Previewable runs are shown through `$PAGER` when possible, otherwise `less -R`, otherwise standard output.
-- Failure-only runs skip the pager and print diagnostics directly to standard output.
+- Failure-only runs skip the pager. Every failed run prints its failure reasons directly to standard output, including after the pager closes or `--open` opens the report.
 - The terminal preview always carries a visible dry-run label.
 - `packtory preview` exits with code `0` on a clean run and `1` on config errors, check failures, or partial failures.
 - `packtory preview --open` still exits successfully if report generation worked but opening the file failed; in that case it prints the temporary file path.
@@ -142,7 +142,7 @@ Example chain for a retained helper:
 - Packages whose new build is byte-equal to the published version are rendered as a single dim `no changes` line.
 - A package that fails earlier in the dry-run build appears in the document `Issues` section rather than as a per-package diff entry.
 - A package whose selected target version already exists with different artifacts, exists without being tagged `latest`, or fails generated runtime export smoke checks appears in `Issues` before publish can start.
-- Previewable runs are shown through `$PAGER` when possible, otherwise `less -R`, otherwise standard output. Failure-only runs go directly to standard output.
+- Previewable runs are shown through `$PAGER` when possible, otherwise `less -R`, otherwise standard output. Every failed run prints its failure reasons directly to standard output, also after the pager closes.
 - `packtory release-diff` exits with code `0` on a clean run and `1` on config errors, check failures, or partial failures.
 - `release-diff` is read-only: it never publishes and never writes to the registry. It is currently terminal-only; an HTML/`--open` variant and an `--against <version>` selector are not part of this release.
 

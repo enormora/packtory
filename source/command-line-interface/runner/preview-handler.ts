@@ -1,6 +1,7 @@
 import { validateConfiguration } from '../../configuration/validation.ts';
 import type { FileManager } from '../../file-manager/file-manager.ts';
 import type { Packtory } from '../../packtory/packtory.ts';
+import { previewResultType } from '../../packtory/packtory-results.ts';
 import { buildPreviewDocument, type PreviewDocument } from '../../report/preview/preview-document.ts';
 import {
     renderHypertextMarkupLanguageReport
@@ -39,23 +40,15 @@ async function renderOpenedReport(
     }
 }
 
-async function renderInlinePreview(
-    dependencies: Pick<PreviewHandlerDependencies, 'log' | 'pageOutput'>,
-    document: PreviewDocument
-): Promise<void> {
-    if (document.previewable) {
-        await dependencies.pageOutput(renderTerminalPreview(document));
-    } else {
-        dependencies.log(renderFailureOnlyTerminalPreview(document).trimEnd());
-    }
-}
-
 async function renderDocument(dependencies: PreviewHandlerDependencies, document: PreviewDocument): Promise<void> {
     if (dependencies.flags.open) {
         await renderOpenedReport(dependencies, document);
-        return;
+    } else if (document.previewable) {
+        await dependencies.pageOutput(renderTerminalPreview(document));
     }
-    await renderInlinePreview(dependencies, document);
+    if (document.resultType !== previewResultType.success) {
+        dependencies.log(renderFailureOnlyTerminalPreview(document).trimEnd());
+    }
 }
 
 function unknownPackage(configuration: unknown, packageName: string | undefined): boolean {
