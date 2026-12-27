@@ -21,7 +21,9 @@ import type { IntrinsicIntegrity } from './evaluation-environment.ts';
 type CallArguments = readonly TypeScriptMorphNodeType[];
 type WrittenPaths = Iterable<GlobalPath>;
 
-const wholeGlobalScope: GlobalPath = [];
+function wholeGlobalScope(): GlobalPath {
+    return [];
+}
 
 const keyEvaluations = new WeakMap<SourceFile, SourceEvaluation>();
 
@@ -149,28 +151,20 @@ function* prototypeChainWrite(callArguments: CallArguments): WrittenPaths {
     }
 }
 
-function* codeEvaluation(): WrittenPaths {
-    yield wholeGlobalScope;
-}
-
-const callWrites: ReadonlyMap<string, (callArguments: CallArguments) => WrittenPaths> = new Map([
-    [ 'Object.defineProperty', keyedTargetWrite ],
-    [ 'Reflect.defineProperty', keyedTargetWrite ],
-    [ 'Reflect.set', keyedTargetWrite ],
-    [ 'Reflect.deleteProperty', keyedTargetWrite ],
-    [ 'Object.defineProperties', propertySourcesWrite ],
-    [ 'Object.assign', propertySourcesWrite ],
-    [ 'Object.setPrototypeOf', prototypeChainWrite ],
-    [ 'Reflect.setPrototypeOf', prototypeChainWrite ],
-    [ 'eval', codeEvaluation ],
-    [ 'Function', codeEvaluation ]
-]);
-
 function* callWrittenPaths(call: CallExpression | NewExpression): WrittenPaths {
-    const calleePath = pathOf(call.getExpression());
-    const write = calleePath === undefined ? undefined : callWrites.get(calleePath.join('.'));
-    if (write !== undefined) {
-        yield* write(call.getArguments());
+    const path = pathOf(call.getExpression());
+    if (path === undefined) {
+        return;
+    }
+    const name = path.join('.');
+    if ([ 'Object.defineProperty', 'Reflect.defineProperty', 'Reflect.set', 'Reflect.deleteProperty' ].includes(name)) {
+        yield* keyedTargetWrite(call.getArguments());
+    } else if ([ 'Object.defineProperties', 'Object.assign' ].includes(name)) {
+        yield* propertySourcesWrite(call.getArguments());
+    } else if ([ 'Object.setPrototypeOf', 'Reflect.setPrototypeOf' ].includes(name)) {
+        yield* prototypeChainWrite(call.getArguments());
+    } else if ([ 'eval', 'Function' ].includes(name)) {
+        yield wholeGlobalScope();
     }
 }
 
@@ -203,7 +197,7 @@ function patchedPathsAt(node: TypeScriptMorphNodeType): WrittenPaths {
 
 function scanSource(source: SourceFile): readonly GlobalPath[] {
     if (hasDynamicScope(source)) {
-        return [ wholeGlobalScope ];
+        return [ wholeGlobalScope() ];
     }
     return source.forEachDescendantAsArray().flatMap(function (node) {
         return Array.from(patchedPathsAt(node));
@@ -232,7 +226,7 @@ function isInsideFunction(node: TypeScriptMorphNodeType): boolean {
 
 function scanFunctionBodies(source: SourceFile): readonly GlobalPath[] {
     if (hasDynamicScope(source)) {
-        return [ wholeGlobalScope ];
+        return [ wholeGlobalScope() ];
     }
     return source.forEachDescendantAsArray().filter(isInsideFunction).flatMap(function (node) {
         return Array.from(patchedPathsAt(node));

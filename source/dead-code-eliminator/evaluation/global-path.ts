@@ -23,13 +23,12 @@ type PathResolution = {
     readonly evaluateKey: PropertyKeyEvaluator;
 };
 
-const globalObjectNames: ReadonlySet<string | undefined> = new Set([ 'globalThis', 'global', 'self', 'window' ]);
-
 function memberPath(base: GlobalPath | undefined, key: string | undefined): GlobalPath | undefined {
     if (base === undefined) {
         return undefined;
     }
-    return base.length === 0 && globalObjectNames.has(key) ? base : [ ...base, key ];
+    const globalObjectNames: GlobalPath = [ 'globalThis', 'global', 'self', 'window' ];
+    return base.length === 0 && globalObjectNames.includes(key) ? base : [ ...base, key ];
 }
 
 export function wellKnownSymbolKey(path: GlobalPath | undefined): string | undefined {

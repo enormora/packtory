@@ -15,8 +15,6 @@ type ArrayEntry = AbstractValue | 'hole';
 
 type ArrayEntries = readonly ArrayEntry[] | 'unknown-entries';
 
-const arrayIteratorPath = [ 'Array', 'prototype', '@@iterator' ];
-
 function knownArrayEntries(
     array: AbstractValue,
     site: SpreadElement,
@@ -30,7 +28,7 @@ function knownArrayEntries(
 }
 
 function spreadEntries(element: SpreadElement, context: EvaluationContext): ArrayEntries | undefined {
-    if (!intrinsicIntegrityOf(element.getSourceFile()).isIntact(arrayIteratorPath)) {
+    if (!intrinsicIntegrityOf(element.getSourceFile()).isIntact([ 'Array', 'prototype', '@@iterator' ])) {
         return undefined;
     }
     const value = context.evaluate(unwrapExpression(element.getExpression()), context);
