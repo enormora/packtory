@@ -43,8 +43,12 @@ test-types:
     tstyche
 
 [private]
-patch-stryker:
-    @git apply --reverse --check --quiet patches/stryker-core-9.6.1-checker-transport.patch || git apply patches/stryker-core-9.6.1-checker-transport.patch
+apply-stryker-patch name:
+    @git apply --reverse --check --quiet patches/stryker-{{name}}.patch || git apply patches/stryker-{{name}}.patch
+
+[private]
+patch-stryker: (apply-stryker-patch "core-9.6.1-checker-transport") \
+                (apply-stryker-patch "mocha-runner-9.6.1-test-title-matching")
 
 test-mutation *ARGS: patch-stryker
     # Avoid the Node 26 crash when serializing large checker messages (https://github.com/nodejs/node/issues/66489).
