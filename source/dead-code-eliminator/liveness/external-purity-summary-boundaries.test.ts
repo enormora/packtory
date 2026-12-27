@@ -44,10 +44,12 @@ const compilerContexts = new Set<PropertyKey>([
 ]);
 const referenceQueries = new Set<PropertyKey>([ 'findReferences', 'findReferencesAsNodes' ]);
 
+type ReferenceSpanObserver = { readonly compilerObject: Pick<ts.LanguageService, 'getReferencesAtPosition'>; };
+
 function observeReferenceSpans(
     project: Project,
     recordBinding: (name: string) => void
-): { readonly compilerObject: Pick<ts.LanguageService, 'getReferencesAtPosition'>; } {
+): ReferenceSpanObserver {
     const languageService = project.getLanguageService().compilerObject;
     return {
         compilerObject: {

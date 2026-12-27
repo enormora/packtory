@@ -67,6 +67,12 @@ suite('binding reference analysis', function () {
         assert.strictEqual(observed.queries(), 1);
     });
 
+    test('returns no references for a name with no declaration', function () {
+        const source = createProject().createSourceFile('/source/index.js', 'export const observed = missing;');
+        const name = source.getVariableDeclarationOrThrow('observed').getInitializerIfKindOrThrow(SyntaxKind.Identifier);
+        assert.deepStrictEqual(bindingReferenceTargets(name), []);
+    });
+
     test('refreshes references after editing the binding source', function () {
         const source = createProject().createSourceFile('/source/index.js', 'const value=1;value;');
         const before = source.getVariableDeclarationOrThrow('value').getNameNode().asKindOrThrow(SyntaxKind.Identifier);
