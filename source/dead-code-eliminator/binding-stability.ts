@@ -2,7 +2,6 @@ import {
     Node as TypeScriptMorphNode,
     type Expression,
     type Identifier,
-    type ReferenceEntry,
     type Node as TypeScriptMorphNodeType,
     type ts
 } from 'ts-morph';
@@ -13,9 +12,9 @@ import {
     referenceAliasName,
     referenceDeclaresBinding,
     referenceMayUseBinding,
-    referenceTarget,
     bindingReferenceTargets,
-    readBindingReferences
+    readBindingReferences,
+    type BindingReference
 } from './reference-target.ts';
 
 type ReferenceObserver = (reference: TypeScriptMorphNodeType) => boolean;
@@ -27,11 +26,11 @@ function referenceIsModuleBinding(reference: TypeScriptMorphNodeType): boolean {
         TypeScriptMorphNode.isImportClause(parent);
 }
 
-function referencePreservesBinding(reference: ReferenceEntry, name: Identifier): boolean {
-    if (!reference.isWriteAccess()) {
+function referencePreservesBinding(reference: BindingReference, name: Identifier): boolean {
+    if (!reference.isWriteAccess) {
         return true;
     }
-    const node = referenceTarget(reference);
+    const node = reference.target();
     return node === name || referenceDeclaresBinding(node) || referenceIsModuleBinding(node);
 }
 

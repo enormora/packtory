@@ -33,7 +33,7 @@ function observeReferenceQueries(name: Identifier): ReferenceQueries {
 }
 
 suite('binding reference analysis', function () {
-    test('queries unchanged programs once and observes edits in other sources', function () {
+    test('reuses cross-file reference results and switches to local spans after the import is removed', function () {
         const source = createProject({
             withFiles: [
                 { filePath: '/source/provider.js', content: 'export const value=1;' },
@@ -64,7 +64,7 @@ suite('binding reference analysis', function () {
                 .getVariableDeclarationOrThrow('value')
                 .getNameNode()
         ]);
-        assert.strictEqual(observed.queries(), 2);
+        assert.strictEqual(observed.queries(), 1);
     });
 
     test('refreshes references after editing the binding source', function () {
