@@ -48,7 +48,8 @@ apply-stryker-patch name:
 
 [private]
 patch-stryker: (apply-stryker-patch "core-9.6.1-checker-transport") \
-                (apply-stryker-patch "mocha-runner-9.6.1-test-title-matching")
+                (apply-stryker-patch "mocha-runner-9.6.1-test-title-matching") \
+                (apply-stryker-patch "typescript-checker-9.6.1-grouping")
 
 test-mutation *ARGS: patch-stryker
     # Avoid the Node 26 crash when serializing large checker messages (https://github.com/nodejs/node/issues/66489).
