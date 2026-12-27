@@ -1,5 +1,5 @@
 import type { Project } from 'ts-morph';
-import { createSideEffectClassifier, type SideEffectClassifier } from './side-effect-classifier.ts';
+import { classifySideEffects, type SideEffectClassifier } from './side-effect-classifier.ts';
 import type { EliminationInput } from './analyzed-bundle.ts';
 import { buildReachabilityIndex, type ReachabilityIndex, type ReachabilityInput } from './reachability/reachability.ts';
 import type { DeadCodeEliminationTrace } from './trace.ts';
@@ -49,7 +49,6 @@ function prepareBundle<TInput extends EliminationInput>(
 ): LoadedBundle<TInput> {
     const loaded = prepareLoadedResources(resources, input, trace);
     const fileBindings = buildFileBindings(loaded);
-    const classifySideEffects = createSideEffectClassifier();
     const reachability = buildReachabilityIndex({
         bundleName: input.bundle.name,
         files: fileBindings,

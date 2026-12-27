@@ -130,17 +130,21 @@ type FakeTarSource = {
     readonly pipe: () => FakeTarExtractorStream;
 };
 
+function createFakeTarExtractorStream(tarEntries: AsyncIterable<FakeTarEntry>): FakeTarExtractorStream {
+    return {
+        pipe() {
+            return tarEntries;
+        }
+    };
+}
+
 function createFakeTarSource(tarEntries: AsyncIterable<FakeTarEntry>): FakeTarSource {
     return {
         once() {
             return undefined;
         },
         pipe() {
-            return {
-                pipe() {
-                    return tarEntries;
-                }
-            };
+            return createFakeTarExtractorStream(tarEntries);
         }
     };
 }
@@ -170,13 +174,12 @@ async function extractFakeTarEntries(
 }
 
 async function runWithThrowingStream(thrown: () => never, expectedError: RegExp): Promise<void> {
+    async function readThrowingTarChunk(): Promise<IteratorResult<never>> {
+        thrown();
+    }
     const throwingStream = {
         [Symbol.asyncIterator](): AsyncIterator<never> {
-            return {
-                async next(): Promise<IteratorResult<never>> {
-                    thrown();
-                }
-            };
+            return { next: readThrowingTarChunk };
         }
     };
     await expectFailure(async function () {
@@ -189,6 +192,14 @@ async function runWithThrowingStream(thrown: () => never, expectedError: RegExp)
             'throwing tar extraction'
         );
     }, expectedError);
+}
+
+async function readEndOfTarStream(): Promise<IteratorResult<never>> {
+    return { done: true, value: undefined };
+}
+
+async function waitForSourceStreamError(): Promise<IteratorResult<never>> {
+    return await new Promise<IteratorResult<never>>(keepPending);
 }
 
 suite('extract-tar', function () {
@@ -343,11 +354,7 @@ suite('extract-tar', function () {
                     return extractStream;
                 },
                 [Symbol.asyncIterator](): AsyncIterator<never> {
-                    return {
-                        async next(): Promise<IteratorResult<never>> {
-                            return { done: true, value: undefined };
-                        }
-                    };
+                    return { next: readEndOfTarStream };
                 }
             };
             const gunzip = {
@@ -384,11 +391,7 @@ suite('extract-tar', function () {
                     return extractStream;
                 },
                 [Symbol.asyncIterator](): AsyncIterator<never> {
-                    return {
-                        async next(): Promise<IteratorResult<never>> {
-                            return await new Promise<IteratorResult<never>>(keepPending);
-                        }
-                    };
+                    return { next: waitForSourceStreamError };
                 }
             };
             const gunzip = {

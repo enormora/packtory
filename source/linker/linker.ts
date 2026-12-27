@@ -41,28 +41,24 @@ function declarationCompanionRoots(
     });
 }
 
-export function createBundleLinker(): BundleLinker {
-    return {
-        async linkBundle(options) {
-            const { bundle, bundleDependencies, bundlePeerDependencies } = options;
-            const resourceGraph = createGraphFromResolvedBundle(bundle);
-            const substitutedGraph = substituteDependencies(resourceGraph, bundleDependencies, bundlePeerDependencies);
+export async function linkBundle(options: LinkBundleOptions): Promise<LinkedBundle> {
+    const { bundle, bundleDependencies, bundlePeerDependencies } = options;
+    const resourceGraph = createGraphFromResolvedBundle(bundle);
+    const substitutedGraph = substituteDependencies(resourceGraph, bundleDependencies, bundlePeerDependencies);
 
-            const rootFilePaths = flattenRoots(bundle.rootLayout.roots);
-            const linked = substitutedGraph.flatten(rootFilePaths, function (retained) {
-                const substitutedInputFilePaths = new Set(
-                    retained.substitutedInputFilePathsByPackageName.values().flatMap(function (inputFilePaths) {
-                        return inputFilePaths;
-                    })
-                );
-                return declarationCompanionRoots(bundle.contents, retained.inputFilePaths, substitutedInputFilePaths);
-            });
-            return {
-                ...linked,
-                name: bundle.name,
-                exportPackageManifest: bundle.exportPackageManifest,
-                rootLayout: bundle.rootLayout
-            };
-        }
+    const rootFilePaths = flattenRoots(bundle.rootLayout.roots);
+    const linked = substitutedGraph.flatten(rootFilePaths, function (retained) {
+        const substitutedInputFilePaths = new Set(
+            retained.substitutedInputFilePathsByPackageName.values().flatMap(function (inputFilePaths) {
+                return inputFilePaths;
+            })
+        );
+        return declarationCompanionRoots(bundle.contents, retained.inputFilePaths, substitutedInputFilePaths);
+    });
+    return {
+        ...linked,
+        name: bundle.name,
+        exportPackageManifest: bundle.exportPackageManifest,
+        rootLayout: bundle.rootLayout
     };
 }

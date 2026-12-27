@@ -61,12 +61,10 @@ function createSourceClassification(sourceFile: SourceFile): SourceClassificatio
 
 export type SideEffectClassifier = (sourceFile: Readonly<SourceFile>) => readonly ClassifiedSideEffect[];
 
-export function createSideEffectClassifier(): SideEffectClassifier {
-    return function (sourceFile) {
-        const classification = createSourceClassification(sourceFile.getSourceFile());
-        return sourceFile.getStatements().flatMap(function (statement) {
-            const kind = classifyTopLevelStatement(statement, classification);
-            return kind === undefined ? [] : { statement, kind };
-        });
-    };
-}
+export const classifySideEffects: SideEffectClassifier = function (sourceFile) {
+    const classification = createSourceClassification(sourceFile.getSourceFile());
+    return sourceFile.getStatements().flatMap(function (statement) {
+        const kind = classifyTopLevelStatement(statement, classification);
+        return kind === undefined ? [] : { statement, kind };
+    });
+};
