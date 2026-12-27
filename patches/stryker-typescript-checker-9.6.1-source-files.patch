@@ -1,0 +1,49 @@
+Reuse parsed files across solution builds while the project, module format and source text match.
+--- a/node_modules/@stryker-mutator/typescript-checker/dist/src/typescript-compiler.js
++++ b/node_modules/@stryker-mutator/typescript-checker/dist/src/typescript-compiler.js
+@@ -6,6 +6,22 @@
+ import { TSFileNode } from './grouping/ts-file-node.js';
+ import * as pluginTokens from './plugin-tokens.js';
+ const FILE_CHANGE_DETECTED_DIAGNOSTIC_CODE = 6032;
++function cacheSourceFiles(host, files) {
++    return {
++        ...host,
++        getSourceFile(fileName, options, onError, shouldCreateNewSourceFile) {
++            const cached = files.get(fileName);
++            if (!shouldCreateNewSourceFile && cached &&
++                cached.impliedNodeFormat === options.impliedNodeFormat &&
++                cached.text === host.readFile(fileName)) {
++                return cached;
++            }
++            const source = host.getSourceFile(fileName, options, onError, shouldCreateNewSourceFile);
++            files.set(fileName, source);
++            return source;
++        },
++    };
++}
+ export class TypescriptCompiler {
+     log;
+     options;
+@@ -29,6 +45,7 @@
+         guardTSVersion();
+         this.guardTSConfigFileExists();
+         const buildModeEnabled = determineBuildModeEnabled(this.tsconfigFile);
++        const filesByProject = new WeakMap();
+         const host = ts.createSolutionBuilderWithWatchHost({
+             ...ts.sys,
+             readFile: (fileName) => {
+@@ -74,8 +91,12 @@
+                     close() { },
+                 };
+             },
+-        }, (...args) => {
+-            const program = ts.createEmitAndSemanticDiagnosticsBuilderProgram(...args);
++        }, (rootNames, options, compilerHost, ...rest) => {
++            const files = filesByProject.get(options) ?? new Map();
++            filesByProject.set(options, files);
++            const program = ts.createEmitAndSemanticDiagnosticsBuilderProgram(
++                rootNames, options, cacheSourceFiles(compilerHost, files), ...rest
++            );
+             if (this._nodes.size) {
+                 return program;
+             }
