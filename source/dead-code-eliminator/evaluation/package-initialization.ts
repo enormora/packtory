@@ -1,4 +1,4 @@
-import type { SourceFile } from 'ts-morph';
+import type { SourceFile, ts } from 'ts-morph';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import type { AllocatedRecord, Allocation, LocalScope } from './abstract-value.ts';
 import { createOrdinaryRecord } from './object-model.ts';
@@ -44,24 +44,37 @@ function createRootState(registry: RootRegistry): ModuleInitializationState {
     };
 }
 
-function bundleEntriesByRoot(
-    bundleSources: readonly SourceFile[],
+function indexPackageEntries(
+    bundleSource: SourceFile,
     resolve: RuntimeModuleResolver
 ): ReadonlyMap<string, readonly SourceFile[]> {
     const entries = new Map<string, SourceFile[]>();
-    const modules = bundleSources.flatMap(function (source) {
-        return resolvedDependencies(source, resolve);
-    });
-    for (const module of modules) {
+    for (const module of resolvedDependencies(bundleSource, resolve)) {
         const root = packageRootOf(module);
-        entries.set(root, [ ...entries.get(root) ?? [], module ]);
+        const modules = entries.get(root) ?? [];
+        modules.push(module);
+        entries.set(root, modules);
     }
     return entries;
 }
 
+function readBundlePackageEntries(
+    sources: readonly SourceFile[],
+    resolve: RuntimeModuleResolver
+): (root: string) => readonly SourceFile[] {
+    const bySnapshot = new WeakMap<ts.SourceFile, ReadonlyMap<string, readonly SourceFile[]>>();
+    return function (root) {
+        return sources.flatMap(function (source) {
+            const snapshot = source.compilerNode;
+            const entries = bySnapshot.get(snapshot) ?? indexPackageEntries(source, resolve);
+            bySnapshot.set(snapshot, entries);
+            return entries.get(root) ?? [];
+        });
+    };
+}
+
 type PackageInitialization = {
-    readonly bundleSources: readonly SourceFile[];
-    readonly resolve: RuntimeModuleResolver;
+    readonly entriesForRoot: (root: string) => readonly SourceFile[];
     readonly globalObject: AllocatedRecord;
     readonly startRoot: (root: string) => void;
     readonly roots: (root: string) => RootRegistry;
@@ -96,7 +109,7 @@ function initializeRoot(
         }
         initialization.defineScope(module, initializeModuleScope(module, moduleEvaluation(module), state));
     }
-    const entries = bundleEntriesByRoot(initialization.bundleSources, initialization.resolve).get(root) ?? [];
+    const entries = initialization.entriesForRoot(root);
     for (const entry of [ ...entries, start ]) {
         visit(entry);
     }
@@ -111,8 +124,7 @@ export function createPackageState(bundleSources: readonly SourceFile[], resolve
     roots.set(globalAllocation, globalObjectRoot);
     const globalObject = createOrdinaryRecord(globalAllocation, 'global');
     const initialization: PackageInitialization = {
-        bundleSources,
-        resolve,
+        entriesForRoot: readBundlePackageEntries(bundleSources, resolve),
         globalObject,
         startRoot(root) {
             initializedRoots.add(root);

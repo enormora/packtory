@@ -11,7 +11,7 @@ import { breadthFirstClosure } from '../../directed-graph/breadth-first-closure.
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { isPackageSource } from './package-export.ts';
 import type { GlobalObjectWriters, StateRoot } from './global-object.ts';
-import { packageRootOf, resolvedDependencies } from './package-module-graph.ts';
+import { dependencySpecifiers, packageRootOf } from './package-module-graph.ts';
 import { createReachability, createRecursionSafeMemo, type Memo } from './state-root-reachability.ts';
 import { resolveModuleOnce } from './package-resolution.ts';
 
@@ -64,18 +64,33 @@ function closureOf<Value>(seeds: readonly Value[], expand: (current: Value) => r
     return breadthFirstClosure(seeds, expand, undefined, undefined);
 }
 
+function indexDirectImporters(
+    dependencies: ReadonlyMap<SourceFile, readonly string[]>,
+    resolve: RuntimeModuleResolver
+): ReadonlyMap<SourceFile, Set<SourceFile>> {
+    const direct = new Map<SourceFile, Set<SourceFile>>();
+    for (const [ source, specifiers ] of dependencies) {
+        for (const specifier of specifiers) {
+            const dependency = resolveModuleOnce(resolve, specifier, source);
+            if (dependency !== undefined) {
+                direct.set(dependency, (direct.get(dependency) ?? new Set<SourceFile>()).add(source));
+            }
+        }
+    }
+    return direct;
+}
+
 function createImporters(
     sources: readonly SourceFile[],
     resolve: RuntimeModuleResolver
 ): (module: SourceFile) => ReadonlySet<SourceFile> {
-    const direct = new Map<SourceFile, Set<SourceFile>>();
-    for (const source of sources) {
-        for (const dependency of resolvedDependencies(source, resolve)) {
-            direct.set(dependency, (direct.get(dependency) ?? new Set<SourceFile>()).add(source));
-        }
-    }
+    const dependencies = new Map(sources.map(function (source) {
+        return [ source, dependencySpecifiers(source) ];
+    }));
+    let direct: ReadonlyMap<SourceFile, Set<SourceFile>> | null = null;
     function directImporters(module: SourceFile): readonly SourceFile[] {
-        return Array.from(direct.get(module) ?? new Set<SourceFile>());
+        direct = direct ?? indexDirectImporters(dependencies, resolve);
+        return Array.from(direct.get(module) ?? []);
     }
     const memo = createMemo<SourceFile, ReadonlySet<SourceFile>>();
     return function (module) {

@@ -11,10 +11,15 @@ function moduleSpecifierOf(statement: Statement): string | undefined {
     return TypeScriptMorphNode.isExportDeclaration(statement) ? statement.getModuleSpecifierValue() : undefined;
 }
 
+export function dependencySpecifiers(source: SourceFile): readonly string[] {
+    return source.getStatements().map(moduleSpecifierOf).filter(function (specifier) {
+        return specifier !== undefined;
+    });
+}
+
 export function resolvedDependencies(source: SourceFile, resolve: RuntimeModuleResolver): readonly SourceFile[] {
-    return source.getStatements().flatMap(function (statement) {
-        const specifier = moduleSpecifierOf(statement);
-        const dependency = specifier === undefined ? undefined : resolveModuleOnce(resolve, specifier, source);
+    return dependencySpecifiers(source).flatMap(function (specifier) {
+        const dependency = resolveModuleOnce(resolve, specifier, source);
         return dependency === undefined ? [] : [ dependency ];
     });
 }

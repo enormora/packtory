@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { createPackageBundle } from '../../test-libraries/package-evaluation-fixtures.ts';
+import { createProject } from '../../test-libraries/typescript-project.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
 import { isRecordResult, type Allocation } from './abstract-value.ts';
 import { createPackageEnvironment, type PackageEnvironment } from './package-environment.ts';
@@ -33,6 +34,16 @@ function environmentCase(): EnvironmentCase {
 }
 
 suite('package environment', function () {
+    test('loads no imported module while establishing the evaluation environment', function () {
+        const source = createProject().createSourceFile('index.js', 'import "unneeded";');
+        const lookups: string[] = [];
+        createPackageEnvironment([ source ], function (specifier) {
+            lookups.push(specifier);
+            return undefined;
+        });
+        assert.deepStrictEqual(lookups, []);
+    });
+
     test('trusts package state for a top-level expression only', function () {
         const { environment, packageAllocation, topLevel } = environmentCase();
         const calls = topLevel.getDescendantsOfKind(SyntaxKind.CallExpression);

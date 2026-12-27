@@ -1,10 +1,49 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { constant } from 'remeda';
+import type { SourceFile } from 'ts-morph';
 import { valueWithPackage } from '../../test-libraries/package-evaluation-fixtures.ts';
+import { createProject } from '../../test-libraries/typescript-project.ts';
 import { opaqueResult } from './abstract-value.ts';
+import { createPackageState } from './package-initialization.ts';
+import type { ModuleEvaluation } from './package-module-initialization.ts';
 import { evaluated } from './primitive-value.ts';
 
+type BundleWithPackages = {
+    readonly bundle: SourceFile;
+    readonly first: SourceFile;
+    readonly second: SourceFile;
+    readonly side: SourceFile;
+};
+
+function createBundleWithPackages(): BundleWithPackages {
+    const project = createProject();
+    return {
+        bundle: project.createSourceFile('/index.js', 'import "first";'),
+        first: project.createSourceFile('/node_modules/first/index.js', ''),
+        second: project.createSourceFile('/node_modules/second/index.js', ''),
+        side: project.createSourceFile('/node_modules/second/side.js', '')
+    };
+}
+
 suite('package module initialization', function () {
+    test('discovers new entry points added to the bundle between package initializations', function () {
+        const { bundle, first, second, side } = createBundleWithPackages();
+        const entries = new Map([ [ 'first', first ], [ 'second/side', side ] ]);
+        const state = createPackageState([ bundle ], function (specifier) {
+            return entries.get(specifier);
+        });
+        const initialized: string[] = [];
+        function recordInitialization(module: SourceFile): ModuleEvaluation {
+            initialized.push(module.getFilePath());
+            return { call: constant(undefined), readConstant: constant(undefined) };
+        }
+        state.scopeOf(first, recordInitialization);
+        bundle.addImportDeclaration({ moduleSpecifier: 'second/side' });
+        state.scopeOf(second, recordInitialization);
+        assert.deepStrictEqual(initialized, [ first.getFilePath(), side.getFilePath(), second.getFilePath() ]);
+    });
+
     test('initializes a dependency package that the bundle does not import', function () {
         assert.deepStrictEqual(
             valueWithPackage(
