@@ -116,14 +116,14 @@ export async function assertUnsuccessfulJobIsMirrored(
         readWorkflowRunResult: fake.resolves(workflowRunResultForJob(conclusion))
     });
 
-    assert.strictEqual(
+    assert.deepStrictEqual(
         await runConfiguredGitHubActionsContinuousIntegration({
             client,
             configuration: createConfiguration(),
             headHash: 'release-head',
             sleep: fake.resolves(undefined)
         }),
-        false
+        [ { address: 'https://run/job', name: 'Node.js', reason: conclusion } ]
     );
 
     assert.deepStrictEqual(createStatus.secondCall.args[0], {

@@ -26,7 +26,7 @@ suite('release-pull-request-ci GitHub API integration', function () {
         withDeterministicGitHubApplicationProgrammingInterfaceServer(
             successfulReleaseContinuousIntegrationScenario(),
             async function (server) {
-                assert.strictEqual(await runReleaseContinuousIntegration(server, [ 'Node.js v24.x' ]), true);
+                assert.deepStrictEqual(await runReleaseContinuousIntegration(server, [ 'Node.js v24.x' ]), []);
 
                 assert.deepStrictEqual(
                     statusesFor(server.requests(), 'Node.js v24.x').map(function (status) {
@@ -58,9 +58,9 @@ suite('release-pull-request-ci GitHub API integration', function () {
         withDeterministicGitHubApplicationProgrammingInterfaceServer(
             releaseContinuousIntegrationScenario,
             async function (server) {
-                assert.strictEqual(
+                assert.deepStrictEqual(
                     await runReleaseContinuousIntegration(server, [ 'Node.js v24.x', 'Mutation testing' ]),
-                    true
+                    []
                 );
 
                 assert.strictEqual(countRequests(server.requests(), 'POST', staleRunCancelPath), 1);
@@ -127,9 +127,13 @@ suite('release-pull-request-ci GitHub API integration', function () {
         withDeterministicGitHubApplicationProgrammingInterfaceServer(
             successfulReleaseContinuousIntegrationScenario(),
             async function (server) {
-                assert.strictEqual(
+                assert.deepStrictEqual(
                     await runReleaseContinuousIntegration(server, [ 'Node.js v24.x', 'Missing job' ]),
-                    false
+                    [ {
+                        address: 'https://github.com/owner/repo/actions/runs/8',
+                        name: 'Missing job',
+                        reason: 'missing or incomplete'
+                    } ]
                 );
 
                 assert.deepStrictEqual(statusesFor(server.requests(), 'Missing job'), [

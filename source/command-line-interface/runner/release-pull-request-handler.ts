@@ -1,3 +1,4 @@
+import { formatFailedReleaseChecks } from './failed-release-checks.ts';
 import { formatGitHubRepositoryName, parseGitHubRepositoryParts } from './github-repository.ts';
 import { collectReleaseOutputFiles, toPreparedReleaseFile, type PreparedReleaseFile } from './release-output-files.ts';
 import {
@@ -255,14 +256,18 @@ async function updateReleasePullRequest(
         releaseBranch: configuration.branch,
         title: configuration.title
     });
-    const continuousIntegrationSucceeded = await runConfiguredGitHubActionsContinuousIntegration({
+    const failedChecks = await runConfiguredGitHubActionsContinuousIntegration({
         client,
         configuration,
         headHash: releaseHead,
         sleep: dependencies.sleep
     });
     dependencies.log(`Release PR #${pullRequestNumber} points at ${releaseHead}`);
-    return continuousIntegrationSucceeded ? 0 : 1;
+    if (failedChecks.length > 0) {
+        dependencies.log(formatFailedReleaseChecks(pullRequestNumber, failedChecks));
+        return 1;
+    }
+    return 0;
 }
 
 async function finishReleasePullRequestMaintenance(

@@ -110,14 +110,14 @@ suite('release-pull-request-ci workflow cancellation', function () {
             readWorkflowRunResult: fake.resolves(successfulWorkflowRunResult(1))
         });
 
-        assert.strictEqual(
+        assert.deepStrictEqual(
             await runConfiguredGitHubActionsContinuousIntegration({
                 client,
                 configuration: createConfiguration(),
                 headHash: 'release-head',
                 sleep: fake.resolves(undefined)
             }),
-            true
+            []
         );
 
         assert.deepStrictEqual(cancelActiveDispatchedWorkflowRuns.firstCall.args[0], {
@@ -132,14 +132,14 @@ suite('release-pull-request-ci workflow cancellation', function () {
         const { cancelActiveDispatchedWorkflowRuns, client, createStatus, dispatchWorkflow, sleep, sleepSpy } =
             createDelayedCancellationRun();
 
-        assert.strictEqual(
+        assert.deepStrictEqual(
             await runConfiguredGitHubActionsContinuousIntegration({
                 client,
                 configuration: createConfiguration(),
                 headHash: 'release-head',
                 sleep
             }),
-            true
+            []
         );
 
         assert.strictEqual(cancelActiveDispatchedWorkflowRuns.callCount, 3);
@@ -157,14 +157,14 @@ suite('release-pull-request-ci workflow cancellation', function () {
         ];
         const delayedCancellationRun = createDelayedCancellationRun(activeRunIdentifiersByRead);
 
-        assert.strictEqual(
+        assert.deepStrictEqual(
             await runConfiguredGitHubActionsContinuousIntegration({
                 client: delayedCancellationRun.client,
                 configuration: createConfiguration(),
                 headHash: 'release-head',
                 sleep: delayedCancellationRun.sleep
             }),
-            true
+            []
         );
 
         assert.deepStrictEqual({
@@ -232,9 +232,9 @@ suite('release-pull-request-ci workflow cancellation', function () {
             headHash: 'release-head',
             sleep
         });
-        assert.strictEqual(
+        assert.deepStrictEqual(
             await continuousIntegrationRun,
-            true
+            []
         );
 
         assert.strictEqual(deleteActionRequiredPullRequestRuns.callCount, 3);
