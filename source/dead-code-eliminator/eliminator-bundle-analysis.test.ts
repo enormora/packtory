@@ -32,6 +32,25 @@ function packageNamesFor(bundles: readonly NamedBundle[]): readonly string[] {
     });
 }
 
+type EliminationProgress = {
+    readonly eliminator: ReturnType<typeof createDeadCodeEliminator>;
+    readonly received: readonly (readonly string[])[];
+};
+
+function observeEliminationProgress(): EliminationProgress {
+    const broadcaster = createProgressBroadcaster();
+    const received: (readonly string[])[] = [];
+    broadcaster.consumer.on('eliminationCompleted', function (payload) {
+        received.push(packageNamesFor(payload.perBundle));
+    });
+    const eliminator = createDeadCodeEliminator({
+        createProject,
+        progressBroadcaster: broadcaster.provider,
+        trace: undefined
+    });
+    return { eliminator, received };
+}
+
 function originalIndexMap(): string {
     return JSON.stringify({
         version: 3,
@@ -82,35 +101,13 @@ suite('eliminator bundle analysis', function () {
         });
 
         test('eliminate reports an empty result when given no input', async function () {
-            const broadcaster = createProgressBroadcaster();
-            const received: string[][] = [];
-            broadcaster.consumer.on('eliminationCompleted', function (payload) {
-                received.push(Array.from(packageNamesFor(payload.perBundle)));
-            });
-            const eliminator = createDeadCodeEliminator({
-                createProject() {
-                    return createProject();
-                },
-                progressBroadcaster: broadcaster.provider,
-                trace: undefined
-            });
+            const { eliminator, received } = observeEliminationProgress();
             assert.deepStrictEqual(await eliminator.eliminate([]), []);
             assert.deepStrictEqual(received, [ [] ]);
         });
 
         test('eliminate emits elimination progress for the original input bundles', async function () {
-            const broadcaster = createProgressBroadcaster();
-            const received: string[][] = [];
-            broadcaster.consumer.on('eliminationCompleted', function (payload) {
-                received.push(Array.from(packageNamesFor(payload.perBundle)));
-            });
-            const eliminator = createDeadCodeEliminator({
-                createProject() {
-                    return createProject();
-                },
-                progressBroadcaster: broadcaster.provider,
-                trace: undefined
-            });
+            const { eliminator, received } = observeEliminationProgress();
 
             await eliminator.eliminate(
                 inputs(linkedBundle({ name: 'package-a' }), linkedBundle({ name: 'package-b' }))
