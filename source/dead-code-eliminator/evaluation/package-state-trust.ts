@@ -148,30 +148,22 @@ function collectEarlierStatements(
     statement: Statement,
     importersOf: Importers
 ): ReadonlySet<Statement> {
-    const available = groups
-        .map(function (group) {
-            const statements = group.statements.filter(function (candidate) {
-                return !candidate.wasForgotten();
-            });
-            return { source: group.source, statements };
-        })
-        .filter(function (group) {
-            return group.statements.length > 0;
+    const available = groups.flatMap(function (group) {
+        const statements = group.statements.filter(function (candidate) {
+            return !candidate.wasForgotten();
         });
+        return statements.length === 0 ? [] : { source: group.source, statements };
+    });
     const source = statement.getSourceFile();
-    const seeds = available
-        .filter(function (group) {
-            return group.source === source || mayRunBefore(importersOf, group.source, source);
-        })
-        .map(function (group) {
-            if (group.source !== source) {
-                return group;
-            }
+    const seeds = available.flatMap(function (group) {
+        if (group.source === source) {
             const statements = group.statements.filter(function (candidate) {
                 return candidate.getPos() <= statement.getPos();
             });
             return { source, statements };
-        });
+        }
+        return mayRunBefore(importersOf, group.source, source) ? group : [];
+    });
     const precedingGroups = closureOf(seeds, function (group) {
         return available.filter(function (candidate) {
             return mayRunBefore(importersOf, candidate.source, group.source);

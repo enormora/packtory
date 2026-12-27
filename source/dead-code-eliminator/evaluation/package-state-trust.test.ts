@@ -8,6 +8,7 @@ import {
     type PackageFiles
 } from '../../test-libraries/package-evaluation-fixtures.ts';
 import { createFunctionEvaluation } from './function-evaluation.ts';
+import { createSourceEvaluation } from './constant-evaluation.ts';
 import { evaluated } from './primitive-value.ts';
 
 const replaceable = 'export const make = { method() { let count = 0; count += 1; return count; }, ' +
@@ -82,6 +83,15 @@ suite('package state trust', function () {
                     {
                         'index.js': `${importMake}\nconst padding = "${'.'.repeat(80)}";\nconst value = make.method();`,
                         'entry.js': `import "./index.js";\n${importMake}\nmake.replace();`
+                    },
+                    true
+                ],
+                [
+                    'an unrelated module never touches the package state',
+                    {
+                        'index.js': `${importMake}\nconst value = make.method();`,
+                        'entry.js': `import "./index.js";\n${importMake}\nmake.replace();`,
+                        'unrelated.js': 'export const untouched = 1;'
                     },
                     true
                 ],
@@ -267,6 +277,20 @@ suite('package state trust', function () {
     });
 
     suite('evaluation context', function () {
+        test('forgets a removed write when evaluating a new statement', function () {
+            const source = createPackageBundle({
+                analyzed: 'bundle',
+                bundle: { 'index.js': `${importMake}\nmake.replace();\nconst value = make.method();` },
+                dependency: { 'index.js': replaceable },
+                entry: 'index.js'
+            });
+            assert.notDeepStrictEqual(createSourceEvaluation(source).knownValue(topLevelValue(source)), evaluated(1));
+            source.getFirstDescendantByKindOrThrow(SyntaxKind.ExpressionStatement).remove();
+            source.addStatements('const updated = make.method();');
+            const updated = source.getVariableDeclarationOrThrow('updated').getInitializerOrThrow();
+            assert.deepStrictEqual(createSourceEvaluation(source).knownValue(updated), evaluated(1));
+        });
+
         test('does not trust state while a function body evaluates', function () {
             const value = valueInBundle({
                 analyzed: 'bundle',
