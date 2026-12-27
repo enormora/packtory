@@ -1,4 +1,5 @@
-import type { SourceFile, ts } from 'ts-morph';
+import type { SourceFile } from 'ts-morph';
+import { createSyntaxAnalysis } from '../../source-transformation/syntax-analysis.ts';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import type { AllocatedRecord, Allocation, LocalScope } from './abstract-value.ts';
 import { createOrdinaryRecord } from './object-model.ts';
@@ -22,53 +23,34 @@ export type PackageState = {
     readonly rootOf: (allocation: Allocation) => StateRoot | undefined;
 };
 
-type RootRegistry = {
-    readonly register: (allocation: Allocation) => void;
-    readonly withdraw: (allocation: Allocation) => void;
-    readonly trusts: (allocation: Allocation) => boolean;
-};
-
-function createRootState(registry: RootRegistry): ModuleInitializationState {
+function createRootState(roots: WeakMap<Allocation, StateRoot>, root: string): ModuleInitializationState {
     let current: Allocation = {};
-    registry.register(current);
+    roots.set(current, root);
     return {
         allocation() {
             return current;
         },
         journal: createStateJournal(),
-        trusts: registry.trusts,
+        trusts(allocation) {
+            return roots.has(allocation);
+        },
         fail() {
-            registry.withdraw(current);
+            roots.delete(current);
             current = {};
         }
     };
-}
-
-function indexPackageEntries(
-    bundleSource: SourceFile,
-    resolve: RuntimeModuleResolver
-): ReadonlyMap<string, readonly SourceFile[]> {
-    const entries = new Map<string, SourceFile[]>();
-    for (const module of resolvedDependencies(bundleSource, resolve)) {
-        const root = packageRootOf(module);
-        const modules = entries.get(root) ?? [];
-        modules.push(module);
-        entries.set(root, modules);
-    }
-    return entries;
 }
 
 function readBundlePackageEntries(
     sources: readonly SourceFile[],
     resolve: RuntimeModuleResolver
 ): (root: string) => readonly SourceFile[] {
-    const bySnapshot = new WeakMap<ts.SourceFile, ReadonlyMap<string, readonly SourceFile[]>>();
+    const entriesByRoot = createSyntaxAnalysis(function (source) {
+        return Map.groupBy(resolvedDependencies(source, resolve), packageRootOf);
+    }, new WeakMap());
     return function (root) {
         return sources.flatMap(function (source) {
-            const snapshot = source.compilerNode;
-            const entries = bySnapshot.get(snapshot) ?? indexPackageEntries(source, resolve);
-            bySnapshot.set(snapshot, entries);
-            return entries.get(root) ?? [];
+            return entriesByRoot(source).get(root) ?? [];
         });
     };
 }
@@ -76,26 +58,17 @@ function readBundlePackageEntries(
 type PackageInitialization = {
     readonly entriesForRoot: (root: string) => readonly SourceFile[];
     readonly globalObject: AllocatedRecord;
-    readonly startRoot: (root: string) => void;
-    readonly roots: (root: string) => RootRegistry;
-    readonly defineScope: (module: SourceFile, scope: LocalScope) => void;
+    readonly roots: WeakMap<Allocation, StateRoot>;
+    readonly defineScope: (source: SourceFile, scope: LocalScope) => void;
 };
-
-function settleRoot(state: ModuleInitializationState, globalObject: AllocatedRecord): void {
-    state.journal.commit(globalObject);
-    if (!state.journal.isRestored()) {
-        state.fail();
-    }
-}
 
 function initializeRoot(
     initialization: PackageInitialization,
+    root: string,
     start: SourceFile,
     moduleEvaluation: ModuleEvaluations
 ): void {
-    const root = packageRootOf(start);
-    initialization.startRoot(root);
-    const state = createRootState(initialization.roots(root));
+    const state = createRootState(initialization.roots, root);
     const visited = new Set<SourceFile>();
     function visit(module: SourceFile): void {
         if (visited.has(module)) {
@@ -113,7 +86,10 @@ function initializeRoot(
     for (const entry of [ ...entries, start ]) {
         visit(entry);
     }
-    settleRoot(state, initialization.globalObject);
+    state.journal.commit(initialization.globalObject);
+    if (!state.journal.isRestored()) {
+        state.fail();
+    }
 }
 
 export function createPackageState(bundleSources: readonly SourceFile[], resolve: RuntimeModuleResolver): PackageState {
@@ -126,29 +102,16 @@ export function createPackageState(bundleSources: readonly SourceFile[], resolve
     const initialization: PackageInitialization = {
         entriesForRoot: readBundlePackageEntries(bundleSources, resolve),
         globalObject,
-        startRoot(root) {
-            initializedRoots.add(root);
-        },
-        roots(root) {
-            return {
-                register(allocation) {
-                    roots.set(allocation, root);
-                },
-                withdraw(allocation) {
-                    roots.delete(allocation);
-                },
-                trusts(allocation) {
-                    return roots.has(allocation);
-                }
-            };
-        },
-        defineScope(module, scope) {
-            scopes.set(module, scope);
+        roots,
+        defineScope(source, scope) {
+            scopes.set(source, scope);
         }
     };
     const scopeOf: PackageScopes = function (source, moduleEvaluation) {
-        if (!initializedRoots.has(packageRootOf(source))) {
-            initializeRoot(initialization, source, moduleEvaluation);
+        const root = packageRootOf(source);
+        if (!initializedRoots.has(root)) {
+            initializedRoots.add(root);
+            initializeRoot(initialization, root, source, moduleEvaluation);
         }
         return scopes.get(source) ?? createLocalScope(new Map());
     };
