@@ -436,4 +436,31 @@ suite('release-pull-request-ci', function () {
             });
         });
     });
+
+    test('keeps the original failure when release CI statuses cannot be marked as failed', async function () {
+        const dispatchFailure = new Error('dispatch failed');
+        const statusFailure = new Error('status update failed');
+        const client = createClient({
+            async createStatus({ state }) {
+                if (state === 'error') {
+                    throw statusFailure;
+                }
+            },
+            dispatchWorkflow: fake.rejects(dispatchFailure)
+        });
+
+        await assert.rejects(
+            runConfiguredGitHubActionsContinuousIntegration({
+                client,
+                configuration: createConfiguration(),
+                headHash: 'release-head',
+                sleep: fake.resolves(undefined)
+            }),
+            {
+                cause: statusFailure,
+                errors: [ dispatchFailure ],
+                message: 'Release CI failed and its commit statuses could not be updated'
+            }
+        );
+    });
 });

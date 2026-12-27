@@ -311,6 +311,19 @@ async function createFailedWorkflowStatuses(input: FailedWorkflowStatusesInput):
     }
 }
 
+async function failWorkflowStatusesAndRethrow(input: FailedWorkflowStatusesInput, failure: unknown): Promise<never> {
+    try {
+        await createFailedWorkflowStatuses(input);
+    } catch (error: unknown) {
+        throw new AggregateError(
+            [ failure ],
+            'Release CI failed and its commit statuses could not be updated',
+            { cause: error }
+        );
+    }
+    throw failure;
+}
+
 async function cancelActiveWorkflowRuns(input: WaitForDispatchedWorkflowRunInput): Promise<readonly number[]> {
     return input.client.cancelActiveDispatchedWorkflowRuns({
         branch: input.configuration.branch,
@@ -407,13 +420,12 @@ async function resolveWorkflowRunIdentifierOrFailStatuses(
             ignoredRunIdentifiers: new Set()
         });
     } catch (error) {
-        await createFailedWorkflowStatuses({
+        return failWorkflowStatusesAndRethrow({
             continuousIntegrationConfiguration,
             client: input.client,
             description: 'Dispatched release CI did not start.',
             headHash: input.headHash
-        });
-        throw error;
+        }, error);
     }
 }
 
@@ -431,13 +443,12 @@ async function waitForWorkflowCompletionOrFailStatuses(
             sleep: input.sleep
         });
     } catch (error) {
-        await createFailedWorkflowStatuses({
+        return failWorkflowStatusesAndRethrow({
             continuousIntegrationConfiguration,
             client: input.client,
             description: 'Dispatched release CI did not complete.',
             headHash: input.headHash
-        });
-        throw error;
+        }, error);
     }
 }
 
