@@ -14,7 +14,7 @@ import {
     inputs
 } from '../test-libraries/eliminator-test-support.ts';
 import type { AnalyzedBundle } from './analyzed-bundle.ts';
-import { createDeadCodeEliminator } from './eliminator.ts';
+import { createDeadCodeEliminator, type InspectableDeadCodeEliminator } from './eliminator.ts';
 
 function assertDefined<T>(value: T | undefined): asserts value is T {
     if (value === undefined) {
@@ -33,7 +33,7 @@ function packageNamesFor(bundles: readonly NamedBundle[]): readonly string[] {
 }
 
 type EliminationProgress = {
-    readonly eliminator: ReturnType<typeof createDeadCodeEliminator>;
+    readonly eliminator: InspectableDeadCodeEliminator;
     readonly received: readonly (readonly string[])[];
 };
 
