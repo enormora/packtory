@@ -2,8 +2,14 @@ import fileSystem from 'node:fs';
 import { execFile as executeFile, type ExecException as ExecuteFileException } from 'node:child_process';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import path from 'node:path';
-import type { PublishedArtifactSmokeGateDependencies, SmokeProbeInput } from './published-artifact-smoke-probe.ts';
-import { createPublishedArtifactSmokeGate, type PublishedArtifactSmokeGate } from './published-artifact-smoke-gate.ts';
+import type {
+    PublishedArtifactSmokeGateDependencies,
+    SmokeProbeInput
+} from '../packtory/published-artifact-smoke-probe.ts';
+import {
+    createPublishedArtifactSmokeGate,
+    type PublishedArtifactSmokeGate
+} from '../packtory/published-artifact-smoke-gate.ts';
 
 function outputErrorMessage(standardOutput: string, standardError: string): string | undefined {
     const standardErrorOutput = standardError.trim();

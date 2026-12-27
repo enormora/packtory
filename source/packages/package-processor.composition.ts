@@ -4,7 +4,6 @@ import { ModuleKind, ModuleResolutionKind, Project, ScriptTarget } from 'ts-morp
 import { createWorkspaceInspector } from '../report/inspectors/inspect-workspace.ts';
 import { createArtifactsBuilder, type ArtifactsBuilder } from '../artifacts/artifacts-builder.ts';
 import { createBundleEmitter, type BundleEmitter } from '../bundle-emitter/emitter.ts';
-import { composeRegistryClient } from '../bundle-emitter/registry/registry-client.composition.ts';
 import { createPackEmitter, type PackEmitter } from '../pack-emitter/pack-emitter.ts';
 import { createVendorMaterializer, type VendorMaterializer } from '../vendor-materializer/vendor-materializer.ts';
 import {
@@ -23,7 +22,6 @@ import {
 import { createFileManager, type FileManager } from '../file-manager/file-manager.ts';
 import { linkBundle } from '../linker/linker.ts';
 import { createPackageProcessor, type PackageProcessor } from '../packtory/package-processor.ts';
-import { composePublishedArtifactSmokeGate } from '../packtory/published-artifact-smoke-gate.composition.ts';
 import type { VersionSourceResolver } from '../packtory/map-configuration.ts';
 import { createProgressBroadcaster, type ProgressBroadcaster } from '../progress/progress-broadcaster.ts';
 import { withStageTimings } from '../report/decorators.ts';
@@ -47,6 +45,8 @@ import {
     createSoftwareBillOfMaterialsSerializer
 } from '../software-bill-of-materials/software-bill-of-materials-serializer.ts';
 import { createPacktoryToolVersionResolver } from '../software-bill-of-materials/tool-version.ts';
+import { composePublishedArtifactSmokeGate } from './published-artifact-smoke-gate.composition.ts';
+import { composeRegistryClient } from './registry-client.composition.ts';
 
 export async function importPackageManifest(specifier: string): Promise<unknown> {
     return await import(specifier, { with: { type: 'json' } });

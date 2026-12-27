@@ -1,13 +1,16 @@
 import { publish } from 'libnpmpublish';
 import npmFetch from 'npm-registry-fetch';
 import { getProxyForUrl as getProxyForAddress } from 'proxy-from-env';
-import type { Clock } from '../../common/clock.ts';
+import type { Clock } from '../common/clock.ts';
 import {
     createNpmOpenIdentityConnectIdentifierTokenResolver,
     type NpmOpenIdentityConnectIdentifierTokenResolverDependencies
-} from '../../npm-open-identity-connect-identifier-token-resolver.ts';
-import { createRegistryClient, type RegistryClient } from './registry-client.ts';
-import { createRegistryJavaScriptObjectNotationFetch, withRegistryTransport } from './registry-transport.ts';
+} from '../npm-open-identity-connect-identifier-token-resolver.ts';
+import { createRegistryClient, type RegistryClient } from '../bundle-emitter/registry/registry-client.ts';
+import {
+    createRegistryJavaScriptObjectNotationFetch,
+    withRegistryTransport
+} from '../bundle-emitter/registry/registry-transport.ts';
 
 type RegistryCompositionOptions = {
     readonly clock: Clock;
