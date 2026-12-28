@@ -58,6 +58,16 @@ suite('github-release-gate-cli-runner', function () {
         });
     }
 
+    test('CLI fails when Git is unavailable on PATH', async function () {
+        const environment = createBaseEnvironment({ GITHUB_API_BASE_URL: 'http://127.0.0.1:1', PATH: '' });
+        const result = await runEntryPointScript(entryPointPath, environment);
+
+        assert.deepStrictEqual(result, {
+            exitCode: 1,
+            output: 'Cannot read Git HEAD. Run the release gate from a repository checkout.\n'
+        });
+    });
+
     test('CLI entry point exits with code 0 and writes the output file on success', async function () {
         const head = await readTestCheckoutHead();
         const now = Date.now();

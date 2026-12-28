@@ -3,16 +3,11 @@
 import fileSystem from 'node:fs';
 import path from 'node:path';
 import { createFileManager } from '../../file-manager/node-file-manager.ts';
-import { createCurrentGitHeadReader } from '../../git/current-git-head.ts';
-import {
-    createChildProcessGitCommandExecutor,
-    createGitCommandRunner,
-    spawnChildProcessGitCommand
-} from '../../git/git-command.ts';
 import {
     runGitHubReleaseGate,
     type GitHubReleaseGateRunnerDependencies
 } from '../../github-release-gate/command-line-interface-runner.ts';
+import { composeGitCheckoutHeadReader } from './git-checkout-head.composition.ts';
 
 type UnknownFunction = (...inputArguments: readonly unknown[]) => unknown;
 
@@ -60,20 +55,26 @@ async function loadPacktoryConfigurationFromCwd(): Promise<unknown> {
 }
 
 function createDependencies(): GitHubReleaseGateRunnerDependencies {
-    const runGitCommand = createGitCommandRunner(createChildProcessGitCommandExecutor(spawnChildProcessGitCommand));
+    const fileManager = createFileManager({ hostFileSystem: fileSystem.promises });
+    const executableSearchPath = process.env.PATH ?? (process.platform === 'win32' ? '' : '/usr/bin:/bin');
     return {
         async analyzeReleaseAgainstLatestPublished(configuration) {
             const { analyzeReleaseAgainstLatestPublished } = await import('../packtory/packtory.entry-point.ts');
             return analyzeReleaseAgainstLatestPublished(configuration);
         },
         fetch,
-        fileManager: createFileManager({ hostFileSystem: fileSystem.promises }),
+        fileManager,
         getEnvironmentVariable,
         loadPacktoryConfiguration: loadPacktoryConfigurationFromCwd,
         now() {
             return new Date();
         },
-        readCurrentGitHead: createCurrentGitHeadReader({ repositoryFolder: process.cwd(), runGitCommand }),
+        readCurrentGitHead: composeGitCheckoutHeadReader(
+            fileManager,
+            process.cwd(),
+            process.platform,
+            executableSearchPath
+        ),
         standardOutputWrite(message) {
             process.stdout.write(`${message}\n`);
         }
