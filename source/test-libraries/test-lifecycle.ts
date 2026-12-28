@@ -1,6 +1,11 @@
 import { flushCompileCache } from 'node:module';
 import type { Context, RootHookObject } from 'mocha';
 import { restore } from 'sinon';
+import { MockAgent, setGlobalDispatcher } from 'undici';
+
+const network = new MockAgent();
+network.disableNetConnect();
+setGlobalDispatcher(network);
 
 export const mochaHooks: RootHookObject = {
     beforeAll: flushCompileCache,
