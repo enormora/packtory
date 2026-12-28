@@ -362,7 +362,7 @@ async function prepareSharedCheckout(
     buildCommand: string
 ): Promise<CanaryIssue | undefined> {
     const commands = [ [ 'install', installCommand ], [ 'build', buildCommand ] ] as const;
-    for (const [phase, command] of commands) {
+    for (const [ phase, command ] of commands) {
         const failure = await captureCanaryFailure(async function () {
             await dependencies.runCommand(command, checkout);
         });
