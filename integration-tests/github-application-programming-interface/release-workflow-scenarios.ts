@@ -1,6 +1,7 @@
 import { fake } from 'sinon';
 import type { ReleasePullRequestConfiguration } from '../../source/command-line-interface/runner/release-pull-request-configuration.ts';
 import { runConfiguredGitHubActionsContinuousIntegration } from '../../source/command-line-interface/runner/release-pull-request-continuous-integration.ts';
+import type { FailedReleaseCheck } from '../../source/command-line-interface/runner/failed-release-checks.ts';
 import {
     createReleasePullRequestGitHubClient,
     type ReleasePullRequestGitHubClient
@@ -378,7 +379,7 @@ export function createClient(
 export async function runReleaseContinuousIntegration(
     server: DeterministicGitHubApplicationProgrammingInterfaceServerContext,
     requiredStatusContexts: readonly string[]
-): Promise<boolean> {
+): Promise<readonly FailedReleaseCheck[]> {
     return runConfiguredGitHubActionsContinuousIntegration({
         client: createClient(server),
         configuration: releaseContinuousIntegrationConfiguration(requiredStatusContexts),

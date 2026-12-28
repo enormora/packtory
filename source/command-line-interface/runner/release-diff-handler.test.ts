@@ -128,7 +128,7 @@ suite('release-diff-handler', function () {
         assert.ok(!loggedMessage.endsWith('\n'), 'expected failure-only log to be trimEnd-ed');
     });
 
-    test('returns 1, pages the inline output, and forwards the partial succeeded packages into the rendered document', async function () {
+    test('returns 1, pages the partially succeeded packages, and logs the failures', async function () {
         const spies = makeSpies();
         const outcome = releaseDiffOutcome({
             result: Result.err({
@@ -153,9 +153,13 @@ suite('release-diff-handler', function () {
                 callCount: 1
             },
             log: {
-                callCount: 0
+                callCount: 1
             }
         });
+        assert.strictEqual(
+            stripVTControlCharacters(spies.log.firstCall.args[0] as string),
+            'Packtory release diff [vs registry latest]\nPackage failures\n- failed package'
+        );
         const pagedMessage = spies.pageOutput.firstCall.args[0] as string;
         assert.match(pagedMessage, /package-a/u);
         assert.match(pagedMessage, /\[first publish\]/u);

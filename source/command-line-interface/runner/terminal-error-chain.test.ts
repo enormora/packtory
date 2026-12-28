@@ -101,6 +101,26 @@ suite('terminal-error-chain', function () {
     });
 
     suite('ignored causes', function () {
+        test('lists every message of an aggregated cause', function () {
+            const cause = new AggregateError([
+                new Error('connect ECONNREFUSED ::1:443'),
+                new Error('connect ECONNREFUSED 127.0.0.1:443')
+            ], 'removed below');
+            Reflect.deleteProperty(cause, 'message');
+            const error = new Error('fetch failed', { cause });
+
+            assert.strictEqual(
+                formatTerminalErrorBullet(error),
+                '- fetch failed\n  Caused by: connect ECONNREFUSED ::1:443\n    connect ECONNREFUSED 127.0.0.1:443'
+            );
+        });
+
+        test('keeps the own message of an aggregated failure', function () {
+            const failure = new AggregateError([ new Error('first'), 'second' ], 'all failed');
+
+            assert.strictEqual(formatTerminalFailure(failure), 'all failed\n  first\n  second');
+        });
+
         test('ignores causes without a message', function () {
             const error = new Error('failed', { cause: { reason: 'hidden' } });
 

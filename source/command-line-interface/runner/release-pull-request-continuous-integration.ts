@@ -1,3 +1,4 @@
+import type { FailedReleaseCheck } from './failed-release-checks.ts';
 import type { ReleasePullRequestConfiguration } from './release-pull-request-configuration.ts';
 import type { ReleasePullRequestGitHubClient } from './release-pull-request-github-client.ts';
 
@@ -220,7 +221,7 @@ function missingWorkflowStatusDescription(context: string): string {
 
 type FinalWorkflowStatus = {
     readonly description: string;
-    readonly passed: boolean;
+    readonly failureReason: string | undefined;
     readonly state: 'error' | 'failure' | 'success';
     readonly targetAddress: string | undefined;
 };
@@ -228,7 +229,7 @@ type FinalWorkflowStatus = {
 function incompleteWorkflowStatus(context: string, targetAddress: string | undefined): FinalWorkflowStatus {
     return {
         description: missingWorkflowStatusDescription(context),
-        passed: false,
+        failureReason: 'missing or incomplete',
         state: 'failure',
         targetAddress
     };
@@ -238,14 +239,14 @@ function completedWorkflowStatus(conclusion: string, targetAddress: string | und
     if (conclusion === 'success') {
         return {
             description: 'Dispatched release CI job success.',
-            passed: true,
+            failureReason: undefined,
             state: 'success',
             targetAddress
         };
     }
     return {
         description: workflowStatusDescription(conclusion),
-        passed: false,
+        failureReason: conclusion,
         state: workflowStatusState(conclusion),
         targetAddress
     };
@@ -262,7 +263,7 @@ function finalWorkflowStatusFor(
     return completedWorkflowStatus(job.conclusion, workflowStatusTargetAddress(runResult, job));
 }
 
-async function mirrorWorkflowStatus(input: MirrorWorkflowStatusInput): Promise<boolean> {
+async function mirrorWorkflowStatus(input: MirrorWorkflowStatusInput): Promise<readonly FailedReleaseCheck[]> {
     const job = requiredJobResultFor(input.runResult, input.context);
     const status = finalWorkflowStatusFor(input.context, job, input.runResult);
     await input.client.createStatus({
@@ -272,16 +273,18 @@ async function mirrorWorkflowStatus(input: MirrorWorkflowStatusInput): Promise<b
         state: status.state,
         targetAddress: status.targetAddress
     });
-    return status.passed;
+    return status.failureReason === undefined
+        ? []
+        : [ { address: status.targetAddress, name: input.context, reason: status.failureReason } ];
 }
 
-async function mirrorWorkflowStatuses(input: WorkflowStatusMirrorInput): Promise<boolean> {
-    const statuses = await Promise.all(
+async function mirrorWorkflowStatuses(input: WorkflowStatusMirrorInput): Promise<readonly FailedReleaseCheck[]> {
+    const failedChecks = await Promise.all(
         input.continuousIntegrationConfiguration.requiredStatusContexts.map(async function (context) {
             return mirrorWorkflowStatus({ ...input, context });
         })
     );
-    return statuses.every(Boolean);
+    return failedChecks.flat();
 }
 
 async function createPendingWorkflowStatuses(input: PendingWorkflowStatusesInput): Promise<void> {
@@ -306,6 +309,19 @@ async function createFailedWorkflowStatuses(input: FailedWorkflowStatusesInput):
             targetAddress: undefined
         });
     }
+}
+
+async function failWorkflowStatusesAndRethrow(input: FailedWorkflowStatusesInput, failure: unknown): Promise<never> {
+    try {
+        await createFailedWorkflowStatuses(input);
+    } catch (error: unknown) {
+        throw new AggregateError(
+            [ failure ],
+            'Release CI failed and its commit statuses could not be updated',
+            { cause: error }
+        );
+    }
+    throw failure;
 }
 
 async function cancelActiveWorkflowRuns(input: WaitForDispatchedWorkflowRunInput): Promise<readonly number[]> {
@@ -404,13 +420,12 @@ async function resolveWorkflowRunIdentifierOrFailStatuses(
             ignoredRunIdentifiers: new Set()
         });
     } catch (error) {
-        await createFailedWorkflowStatuses({
+        return failWorkflowStatusesAndRethrow({
             continuousIntegrationConfiguration,
             client: input.client,
             description: 'Dispatched release CI did not start.',
             headHash: input.headHash
-        });
-        throw error;
+        }, error);
     }
 }
 
@@ -428,22 +443,21 @@ async function waitForWorkflowCompletionOrFailStatuses(
             sleep: input.sleep
         });
     } catch (error) {
-        await createFailedWorkflowStatuses({
+        return failWorkflowStatusesAndRethrow({
             continuousIntegrationConfiguration,
             client: input.client,
             description: 'Dispatched release CI did not complete.',
             headHash: input.headHash
-        });
-        throw error;
+        }, error);
     }
 }
 
 export async function runConfiguredGitHubActionsContinuousIntegration(
     input: RunConfiguredGitHubActionsContinuousIntegrationInput
-): Promise<boolean> {
+): Promise<readonly FailedReleaseCheck[]> {
     const { githubActionsContinuousIntegration } = input.configuration;
     if (githubActionsContinuousIntegration === undefined) {
-        return true;
+        return [];
     }
     const runIdentifier = await resolveWorkflowRunIdentifierOrFailStatuses(input, githubActionsContinuousIntegration);
     return mirrorWorkflowStatuses({

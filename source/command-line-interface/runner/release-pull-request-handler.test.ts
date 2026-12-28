@@ -167,7 +167,7 @@ suite('release-pull-request-handler', function () {
                 });
             });
 
-            test('maintain returns failure when configured release PR CI fails', async function () {
+            test('maintain logs the failed checks when configured release PR CI fails', async function () {
                 const { dependencies, log } = createReleaseContentDependencies({
                     configurationLoader: {
                         load: fake.resolves({
@@ -184,7 +184,13 @@ suite('release-pull-request-handler', function () {
                 });
 
                 assert.strictEqual(await runReleasePullRequestHandler(dependencies), 1);
-                assert.strictEqual(log.lastCall.args[0], 'Release PR #12 points at signed-release-head');
+                assert.deepStrictEqual(log.args, [
+                    [ 'Release PR #12 points at signed-release-head' ],
+                    [
+                        'Release CI failed for release PR #12:\n' +
+                        '- Missing job: missing or incomplete (https://github.com/enormora/packtory/actions/runs/1)'
+                    ]
+                ]);
             });
 
             test('maintain reports release preparation failures', async function () {

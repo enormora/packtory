@@ -13,15 +13,15 @@ import {
 import { runConfiguredGitHubActionsContinuousIntegration } from './release-pull-request-continuous-integration.ts';
 
 suite('release-pull-request-ci', function () {
-    test('returns true without dispatch when GitHub Actions CI is not configured', async function () {
-        assert.strictEqual(
+    test('reports no failed checks when GitHub Actions CI is not configured', async function () {
+        assert.deepStrictEqual(
             await runConfiguredGitHubActionsContinuousIntegration({
                 client: createClient(),
                 configuration: { ...createConfiguration(), githubActionsContinuousIntegration: undefined },
                 headHash: 'release-head',
                 sleep: fake.resolves(undefined)
             }),
-            true
+            []
         );
     });
 
@@ -38,14 +38,14 @@ suite('release-pull-request-ci', function () {
                 findDispatchedWorkflowRun
             });
 
-            assert.strictEqual(
+            assert.deepStrictEqual(
                 await runConfiguredGitHubActionsContinuousIntegration({
                     client,
                     configuration: createConfiguration(),
                     headHash: 'release-head',
                     sleep: fake.resolves(undefined)
                 }),
-                true
+                []
             );
 
             assertSuccessfulWorkflowMirrored(
@@ -60,14 +60,18 @@ suite('release-pull-request-ci', function () {
             const createStatus = fake.resolves(undefined);
             const client = createClient({ createStatus });
 
-            assert.strictEqual(
+            assert.deepStrictEqual(
                 await runConfiguredGitHubActionsContinuousIntegration({
                     client,
                     configuration: createConfiguration([ 'Node.js', 'Missing job' ]),
                     headHash: 'release-head',
                     sleep: fake.resolves(undefined)
                 }),
-                false
+                [ {
+                    address: 'https://github.com/enormora/packtory/actions/runs/1',
+                    name: 'Missing job',
+                    reason: 'missing or incomplete'
+                } ]
             );
 
             assert.deepStrictEqual(createStatus.thirdCall.args[0], {
@@ -97,14 +101,14 @@ suite('release-pull-request-ci', function () {
                 readWorkflowRunResult
             });
 
-            assert.strictEqual(
+            assert.deepStrictEqual(
                 await runConfiguredGitHubActionsContinuousIntegration({
                     client,
                     configuration: createConfiguration(),
                     headHash: 'release-head',
                     sleep: fake.resolves(undefined)
                 }),
-                true
+                []
             );
 
             assert.strictEqual(readWorkflowRunResult.firstCall.args[0], 8);
@@ -134,14 +138,14 @@ suite('release-pull-request-ci', function () {
             });
             const client = createClient({ createStatus, readWorkflowRunResult });
 
-            assert.strictEqual(
+            assert.deepStrictEqual(
                 await runConfiguredGitHubActionsContinuousIntegration({
                     client,
                     configuration: createConfiguration(),
                     headHash: 'release-head',
                     sleep: fake.resolves(undefined)
                 }),
-                true
+                []
             );
 
             assert.deepStrictEqual(createStatus.secondCall.args[0], {
@@ -155,18 +159,22 @@ suite('release-pull-request-ci', function () {
     });
 
     suite('failed workflow mirroring', function () {
-        test('returns false and mirrors a failure when a required job is missing', async function () {
+        test('reports and mirrors a required job that is missing', async function () {
             const createStatus = fake.resolves(undefined);
             const client = createClient({ createStatus });
 
-            assert.strictEqual(
+            assert.deepStrictEqual(
                 await runConfiguredGitHubActionsContinuousIntegration({
                     client,
                     configuration: createConfiguration([ 'Missing job' ]),
                     headHash: 'release-head',
                     sleep: fake.resolves(undefined)
                 }),
-                false
+                [ {
+                    address: 'https://github.com/enormora/packtory/actions/runs/1',
+                    name: 'Missing job',
+                    reason: 'missing or incomplete'
+                } ]
             );
 
             assert.deepStrictEqual(createStatus.secondCall.args[0], {
@@ -178,7 +186,7 @@ suite('release-pull-request-ci', function () {
             });
         });
 
-        test('returns false and mirrors a failed required job', async function () {
+        test('reports and mirrors a failed required job', async function () {
             await assertUnsuccessfulJobIsMirrored('failure', 'failure');
         });
 
@@ -220,7 +228,7 @@ suite('release-pull-request-ci', function () {
             });
             const client = createClient({ createStatus, readWorkflowRunResult });
 
-            assert.strictEqual(
+            assert.deepStrictEqual(
                 await runConfiguredGitHubActionsContinuousIntegration({
                     client,
                     configuration: createConfiguration([
@@ -232,7 +240,7 @@ suite('release-pull-request-ci', function () {
                     headHash: 'release-head',
                     sleep: fake.resolves(undefined)
                 }),
-                true
+                []
             );
 
             assert.deepStrictEqual(createStatus.getCall(4).args[0], {
@@ -278,14 +286,14 @@ suite('release-pull-request-ci', function () {
             });
             const client = createClient({ createStatus, readWorkflowRunResult });
 
-            assert.strictEqual(
+            assert.deepStrictEqual(
                 await runConfiguredGitHubActionsContinuousIntegration({
                     client,
                     configuration: createConfiguration([ 'Node.js', 'Types' ]),
                     headHash: 'release-head',
                     sleep: fake.resolves(undefined)
                 }),
-                true
+                []
             );
 
             assert.strictEqual(readWorkflowRunResult.callCount, 1);
@@ -313,7 +321,7 @@ suite('release-pull-request-ci', function () {
                 assert.fail('Expected test config to include GitHub Actions CI');
             }
 
-            assert.strictEqual(
+            assert.deepStrictEqual(
                 await runConfiguredGitHubActionsContinuousIntegration({
                     client,
                     configuration: {
@@ -329,7 +337,7 @@ suite('release-pull-request-ci', function () {
                     headHash: 'release-head',
                     sleep: fake.resolves(undefined)
                 }),
-                true
+                []
             );
             assert.strictEqual(deleteActionRequiredPullRequestRuns.callCount, 0);
         });
@@ -427,5 +435,32 @@ suite('release-pull-request-ci', function () {
                 targetAddress: undefined
             });
         });
+    });
+
+    test('keeps the original failure when release CI statuses cannot be marked as failed', async function () {
+        const dispatchFailure = new Error('dispatch failed');
+        const statusFailure = new Error('status update failed');
+        const client = createClient({
+            async createStatus({ state }) {
+                if (state === 'error') {
+                    throw statusFailure;
+                }
+            },
+            dispatchWorkflow: fake.rejects(dispatchFailure)
+        });
+
+        await assert.rejects(
+            runConfiguredGitHubActionsContinuousIntegration({
+                client,
+                configuration: createConfiguration(),
+                headHash: 'release-head',
+                sleep: fake.resolves(undefined)
+            }),
+            {
+                cause: statusFailure,
+                errors: [ dispatchFailure ],
+                message: 'Release CI failed and its commit statuses could not be updated'
+            }
+        );
     });
 });

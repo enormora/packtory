@@ -1,4 +1,4 @@
-import { ensureError } from '../../common/error-normalization.ts';
+import { ensureError, errorMessage } from '../../common/error-normalization.ts';
 
 const indent = '  ';
 const maximumCauseDepth = 100;
@@ -23,11 +23,25 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 }
 
 function hasMessage(value: unknown): value is MessageCarrier {
+    if (value instanceof AggregateError) {
+        return true;
+    }
     return (
         isRecord(value) &&
         Object.hasOwn(value, 'message') &&
         typeof Reflect.get(value, 'message') === 'string'
     );
+}
+
+function readMessage(value: MessageCarrier): string {
+    if (!(value instanceof AggregateError)) {
+        return value.message;
+    }
+    return [ value.message, ...value.errors.map(errorMessage) ]
+        .filter(function (message) {
+            return message !== '';
+        })
+        .join('\n');
 }
 
 function readCause(value: MessageCarrier): unknown {
@@ -54,7 +68,7 @@ function formatMessageLines(
 
 function formatCauseMessageLines(cause: MessageCarrier, depth: number): readonly string[] {
     const causeIndent = indent.repeat(depth);
-    return formatMessageLines(`${causeIndent}Caused by: `, cause.message, `${causeIndent}${indent}`);
+    return formatMessageLines(`${causeIndent}Caused by: `, readMessage(cause), `${causeIndent}${indent}`);
 }
 
 function formatStackLines(stack: string, depth: number): readonly string[] {
@@ -105,7 +119,7 @@ function formatCauseLines(error: MessageCarrier): readonly string[] {
 
 function formatErrorChain(error: Error, firstLinePrefix: string): string {
     return [
-        ...formatMessageLines(firstLinePrefix, error.message, indent),
+        ...formatMessageLines(firstLinePrefix, readMessage(error), indent),
         ...formatCauseLines(error)
     ]
         .join('\n');

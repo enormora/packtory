@@ -154,7 +154,7 @@ export function createCommandLineInterface(
         },
         async fail(error: unknown) {
             spinnerRenderer.stopAll();
-            console.error(error);
+            console.log(error);
             process.exitCode = 1;
             await awaitSpinnerWorkerTermination();
         }

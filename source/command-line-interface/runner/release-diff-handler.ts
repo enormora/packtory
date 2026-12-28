@@ -1,5 +1,5 @@
 import { validateConfiguration } from '../../configuration/validation.ts';
-import type { Packtory } from '../../packtory/packtory-results.ts';
+import { previewResultType, type Packtory } from '../../packtory/packtory-results.ts';
 import { buildReleaseDiffDocument, type ReleaseDiffDocument } from '../../report/release-diff/release-diff-document.ts';
 import {
     renderFailureOnlyTerminalReleaseDiff,
@@ -32,9 +32,10 @@ async function renderDocument(
         await dependencies.pageOutput(renderTerminalReleaseDiff(document, {
             filesOnly: dependencies.flags.filesOnly
         }));
-        return;
     }
-    dependencies.log(renderFailureOnlyTerminalReleaseDiff(document).trimEnd());
+    if (document.resultType !== previewResultType.success) {
+        dependencies.log(renderFailureOnlyTerminalReleaseDiff(document).trimEnd());
+    }
 }
 
 function isUnknownPackage(configuration: unknown, packageName: string | undefined): boolean {

@@ -66,7 +66,7 @@ packtory <command> [options]
 - The browser report provides package navigation and paired source/output trees.
 - `packtory preview` always performs a fresh dry-run build. It does not reuse prior report files.
 - Previewable runs are shown through `$PAGER` when possible, otherwise `less -R`, otherwise standard output.
-- Failure-only runs skip the pager and print diagnostics directly to standard output.
+- Failure-only runs skip the pager. Every failed run prints its failure reasons directly to standard output, including after the pager closes or `--open` opens the report.
 - The terminal preview always carries a visible dry-run label.
 - `packtory preview` exits with code `0` on a clean run and `1` on config errors, check failures, or partial failures.
 - `packtory preview --open` still exits successfully if report generation worked but opening the file failed; in that case it prints the temporary file path.
@@ -142,7 +142,7 @@ Example chain for a retained helper:
 - Packages whose new build is byte-equal to the published version are rendered as a single dim `no changes` line.
 - A package that fails earlier in the dry-run build appears in the document `Issues` section rather than as a per-package diff entry.
 - A package whose selected target version already exists with different artifacts, exists without being tagged `latest`, or fails generated runtime export smoke checks appears in `Issues` before publish can start.
-- Previewable runs are shown through `$PAGER` when possible, otherwise `less -R`, otherwise standard output. Failure-only runs go directly to standard output.
+- Previewable runs are shown through `$PAGER` when possible, otherwise `less -R`, otherwise standard output. Every failed run prints its failure reasons directly to standard output, also after the pager closes.
 - `packtory release-diff` exits with code `0` on a clean run and `1` on config errors, check failures, or partial failures.
 - `release-diff` is read-only: it never publishes and never writes to the registry. It is currently terminal-only; an HTML/`--open` variant and an `--against <version>` selector are not part of this release.
 
@@ -186,7 +186,7 @@ Example chain for a retained helper:
 - The release PR policy derives allowed files from `changelog.outputs`. Repository and package changelog files are allowed. GitHub Release outputs are ignored because they do not write repository files.
 - `release-pull-request validate` accepts normal PRs without a release label. Release-labeled PRs must match the configured branch, title, author, commit subject, base head, and allowed files. Merge groups must not batch release PRs with other PRs.
 - `release-pull-request authorize-publish` writes GitHub step outputs when `$GITHUB_OUTPUT` exists, otherwise it prints them. Normal commits get `should_publish=false`. A merged valid release PR gets `should_publish=true`, `publish_commit_sha`, `release_commit_sha`, and `release_pull_request_number`.
-- Set `releasePullRequest.githubActionsContinuousIntegration` only for the GitHub Actions `GITHUB_TOKEN` workaround. With `trigger: 'workflow-dispatch'`, `workflowFile`, and `requiredStatusContexts`, `maintain` cancels stale dispatched runs, dispatches fresh CI for the release branch, waits for that release commit run, and mirrors the configured job names as commit statuses.
+- Set `releasePullRequest.githubActionsContinuousIntegration` only for the GitHub Actions `GITHUB_TOKEN` workaround. With `trigger: 'workflow-dispatch'`, `workflowFile`, and `requiredStatusContexts`, `maintain` cancels stale dispatched runs, dispatches fresh CI for the release branch, waits for that release commit run, and mirrors the configured job names as commit statuses. If a required job does not succeed, `maintain` prints each failed job with its conclusion and link, and exits with code `1`.
 - Dispatched validation runs on `releasePullRequest.branch` skip release PR maintenance to avoid recursive release PR updates.
 - Leave `githubActionsContinuousIntegration` unset when the release branch update already triggers normal CI, such as with a GitHub App token, PAT, human update, external automation, or non-GitHub CI.
 
