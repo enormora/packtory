@@ -1,7 +1,11 @@
 import type { Node as TypeScriptMorphNode, Expression, SourceFile } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { createConstantBindingValues, localReadHasNoEffects } from './constant-binding.ts';
-import { createBoundedEvaluator, createOptimisticBoundedEvaluator, type BoundedEvaluator } from './bounded-evaluation.ts';
+import {
+    createBoundedEvaluator,
+    createOptimisticBoundedEvaluator,
+    type BoundedEvaluator
+} from './bounded-evaluation.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
 import { primitiveResult, type AbstractValue } from './abstract-value.ts';
 import { createBundleRuntimeBoundedEvaluator, createRuntimeBoundedEvaluator } from './runtime-evaluation.ts';
@@ -29,15 +33,15 @@ function sourceEvaluation(
     sourceFile: SourceFile,
     createEvaluator: typeof createBoundedEvaluator
 ): SourceEvaluation {
-    let bounded: BoundedEvaluator | undefined;
-    function evaluate(expression: TypeScriptMorphNode): AbstractValue | undefined {
-        bounded ??= createEvaluator(sourceFile, createConstantBindingValues(
-            sourceFile,
-            function (expression, declaration) {
+    let bounded: BoundedEvaluator | null = null;
+    function evaluate(node: TypeScriptMorphNode): AbstractValue | undefined {
+        if (bounded === null) {
+            const values = createConstantBindingValues(sourceFile, function (expression, declaration) {
                 return shareableConstantValue(declaration, expression, evaluate(expression));
-            }
-        ));
-        return bounded(expression);
+            });
+            bounded = createEvaluator(sourceFile, values);
+        }
+        return bounded(node);
     }
     return {
         knownValue: evaluate,
