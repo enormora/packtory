@@ -1,15 +1,18 @@
 import type { Node as TypeScriptMorphNode } from 'ts-morph';
-import { createSyntaxAnalysis } from './syntax-analysis.ts';
+import { readSyntaxAnalysis, type SyntaxAnalysisResults } from './syntax-analysis.ts';
 import { createTypeAncestorAnalysis } from './type-ancestors.ts';
 
 function readParent(node: TypeScriptMorphNode): TypeScriptMorphNode | undefined {
     return node.getParent();
 }
 
-const readTypeAncestorAnalysis = createSyntaxAnalysis(function () {
+type AnalyzeTypeAncestor = ReturnType<typeof createTypeAncestorAnalysis>;
+const typeAncestorResults: SyntaxAnalysisResults<AnalyzeTypeAncestor> = new WeakMap();
+
+function prepareTypeAncestorAnalysis(): AnalyzeTypeAncestor {
     return createTypeAncestorAnalysis(readParent, new WeakMap());
-});
+}
 
 export function hasTypeAncestor(node: TypeScriptMorphNode): boolean {
-    return readTypeAncestorAnalysis(node.getSourceFile())(node);
+    return readSyntaxAnalysis(node.getSourceFile(), prepareTypeAncestorAnalysis, typeAncestorResults)(node);
 }

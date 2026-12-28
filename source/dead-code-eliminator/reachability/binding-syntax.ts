@@ -5,7 +5,7 @@ import {
     type ShorthandPropertyAssignment,
     type Node as TypeScriptMorphNode
 } from 'ts-morph';
-import { createSyntaxAnalysis } from '../../source-transformation/syntax-analysis.ts';
+import { readSyntaxAnalysis, type SyntaxAnalysisResults } from '../../source-transformation/syntax-analysis.ts';
 
 export type BindingSyntaxNode = Pick<TypeScriptMorphNode, 'compilerNode' | 'getDescendantsOfKind' | 'getSourceFile'>;
 type BindingSyntax = {
@@ -15,9 +15,11 @@ type BindingSyntax = {
 };
 
 type BindingSyntaxCache = WeakMap<BindingSyntaxNode['compilerNode'], BindingSyntax>;
-const readBindingSyntaxCache = createSyntaxAnalysis(function (): BindingSyntaxCache {
+const bindingSyntaxResults: SyntaxAnalysisResults<BindingSyntaxCache> = new WeakMap();
+
+function createBindingSyntaxCache(): BindingSyntaxCache {
     return new WeakMap();
-});
+}
 
 function collectBindingSyntax(node: BindingSyntaxNode): BindingSyntax {
     return {
@@ -28,7 +30,7 @@ function collectBindingSyntax(node: BindingSyntaxNode): BindingSyntax {
 }
 
 export function readBindingSyntax(node: BindingSyntaxNode): BindingSyntax {
-    const results = readBindingSyntaxCache(node.getSourceFile());
+    const results = readSyntaxAnalysis(node.getSourceFile(), createBindingSyntaxCache, bindingSyntaxResults);
     const cached = results.get(node.compilerNode);
     if (cached !== undefined) {
         return cached;

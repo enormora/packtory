@@ -1,5 +1,5 @@
 import { Node as TypeScriptMorphNode, SyntaxKind, type Expression, type Identifier, type SourceFile } from 'ts-morph';
-import { createSyntaxAnalysis } from '../source-transformation/syntax-analysis.ts';
+import { readSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-transformation/syntax-analysis.ts';
 import { unwrapExpression } from './expression-unwrapping.ts';
 import { referencedSymbol } from './evaluation/global-reference.ts';
 
@@ -63,7 +63,11 @@ function readImportedBindingNames(source: SourceFile): ReadonlySet<string | unde
     );
 }
 
-const importedBindingNames = createSyntaxAnalysis(readImportedBindingNames);
+const importedBindingNamesResults: SyntaxAnalysisResults<ReadonlySet<string | undefined>> = new WeakMap();
+
+function importedBindingNames(source: SourceFile): ReadonlySet<string | undefined> {
+    return readSyntaxAnalysis(source, readImportedBindingNames, importedBindingNamesResults);
+}
 
 function importedOriginForIdentifier(identifier: Identifier): ImportedBindingOrigin | undefined {
     if (!importedBindingNames(identifier.getSourceFile()).has(identifier.compilerNode.text)) {
