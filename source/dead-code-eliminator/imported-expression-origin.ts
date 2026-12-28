@@ -1,3 +1,4 @@
+import { isDefined } from 'remeda';
 import { Node as TypeScriptMorphNode, SyntaxKind, type Expression, type Identifier, type SourceFile } from 'ts-morph';
 import { readSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-transformation/syntax-analysis.ts';
 import { unwrapExpression } from './expression-unwrapping.ts';
@@ -30,23 +31,11 @@ function importedOriginForDeclaration(declaration: TypeScriptMorphNode): Importe
         };
     }
 
-    if (TypeScriptMorphNode.isNamespaceImport(declaration)) {
-        const importDeclaration = declaration.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration);
-        return {
-            from: importDeclaration.getModuleSpecifierValue(),
-            path: []
-        };
-    }
-
-    if (TypeScriptMorphNode.isImportClause(declaration)) {
-        const importDeclaration = declaration.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration);
-        return {
-            from: importDeclaration.getModuleSpecifierValue(),
-            path: [ 'default' ]
-        };
-    }
-
-    return undefined;
+    const binding = declaration.asKind(SyntaxKind.NamespaceImport) ?? declaration.asKind(SyntaxKind.ImportClause);
+    return binding === undefined ? undefined : {
+        from: binding.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration).getModuleSpecifierValue(),
+        path: TypeScriptMorphNode.isNamespaceImport(binding) ? [] : [ 'default' ]
+    };
 }
 
 function readImportedBindingNames(source: SourceFile): ReadonlySet<string | undefined> {
@@ -73,19 +62,7 @@ function importedOriginForIdentifier(identifier: Identifier): ImportedBindingOri
     if (!importedBindingNames(identifier.getSourceFile()).has(identifier.compilerNode.text)) {
         return undefined;
     }
-    const symbol = referencedSymbol(identifier);
-    if (symbol === undefined) {
-        return undefined;
-    }
-
-    for (const declaration of symbol.getDeclarations()) {
-        const origin = importedOriginForDeclaration(declaration);
-        if (origin !== undefined) {
-            return origin;
-        }
-    }
-
-    return undefined;
+    return referencedSymbol(identifier)?.getDeclarations().values().map(importedOriginForDeclaration).find(isDefined);
 }
 
 function arePureCallArguments(
@@ -108,7 +85,7 @@ export function resolveImportedExpressionPath(expression: Expression): ImportedB
 export function resolveImportedExpressionPropertyPath(expression: Expression): ImportedBindingOrigin | undefined {
     const unwrapped = unwrapExpression(expression);
     if (TypeScriptMorphNode.isIdentifier(unwrapped)) {
-        return resolveImportedExpressionPath(unwrapped);
+        return importedOriginForIdentifier(unwrapped);
     }
     if (TypeScriptMorphNode.isPropertyAccessExpression(unwrapped)) {
         const base = resolveImportedExpressionPropertyPath(unwrapped.getExpression());

@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { firstVariableInitializerExpression } from '../test-libraries/first-variable-initializer-expression.ts';
+import { createObservedProject } from '../test-libraries/typescript-project.ts';
 import {
     arePureCallArguments,
     resolveImportedExpressionPath,
@@ -105,6 +106,23 @@ suite('imported-expression-origin', function () {
 
             assert.strictEqual(resolveImportedExpressionPropertyPath(expression), undefined);
         });
+    });
+
+    test('does not load dependencies when reading a local binding', async function () {
+        const { assertUnread, project } = await createObservedProject([
+            {
+                filePath: '/repo/index.ts',
+                content: 'import { external } from "./library.js";const local=1;const result=local;'
+            },
+            { filePath: '/repo/library.ts', content: 'export const external=42;' }
+        ]);
+        const expression = project
+            .addSourceFileAtPath('/repo/index.ts')
+            .getVariableDeclarationOrThrow('result')
+            .getInitializerOrThrow();
+
+        assert.strictEqual(resolveImportedExpressionPath(expression), undefined);
+        assertUnread('/repo/library.ts');
     });
 
     test('rejects spread arguments before checking expression purity', function () {

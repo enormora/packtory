@@ -39,6 +39,15 @@ suite('initialized import origins', function () {
             path: [ 'value' ]
         });
     });
+
+    test('skips evaluating a computed key when the receiver has no import origin', function () {
+        const source = createProject().createSourceFile('index.ts', 'const result=local[computeKey()];');
+        const origin = createInitializedImportOrigin(function () {
+            assert.fail('The computed key cannot identify an import without an imported receiver');
+        });
+        assert.strictEqual(origin(source.getVariableDeclarationOrThrow('result').getInitializerOrThrow()), undefined);
+    });
+
     for (
         const content of [
             'declare const alias:number;const result=alias;',
