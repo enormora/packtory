@@ -27,17 +27,8 @@ function aliasOrigin(value: Identifier, depth: number, follow: FollowOrigin): Im
     return follow(binding.getInitializerOrThrow(), depth + 1);
 }
 
-function propertyOrigin(
-    value: PropertyAccessExpression,
-    depth: number,
-    follow: FollowOrigin
-): ImportedExpressionOrigin | undefined {
-    const base = follow(value.getExpression(), depth + 1);
-    return base === undefined ? undefined : { from: base.from, path: [ ...base.path, value.getName() ] };
-}
-
-function elementOrigin(
-    value: ElementAccessExpression,
+function memberOrigin(
+    value: ElementAccessExpression | PropertyAccessExpression,
     depth: number,
     follow: FollowOrigin,
     evaluate: PrimitiveEvaluator
@@ -45,6 +36,9 @@ function elementOrigin(
     const base = follow(value.getExpression(), depth + 1);
     if (base === undefined) {
         return undefined;
+    }
+    if (TypeScriptMorphNode.isPropertyAccessExpression(value)) {
+        return { from: base.from, path: [ ...base.path, value.getName() ] };
     }
     const known = evaluate(value.getArgumentExpressionOrThrow());
     return known === undefined
@@ -62,11 +56,8 @@ function projectedOrigin(
     if (TypeScriptMorphNode.isIdentifier(value)) {
         return aliasOrigin(value, depth, follow);
     }
-    if (TypeScriptMorphNode.isPropertyAccessExpression(value)) {
-        return propertyOrigin(value, depth, follow);
-    }
-    return TypeScriptMorphNode.isElementAccessExpression(value)
-        ? elementOrigin(value, depth, follow, evaluate)
+    return TypeScriptMorphNode.isPropertyAccessExpression(value) || TypeScriptMorphNode.isElementAccessExpression(value)
+        ? memberOrigin(value, depth, follow, evaluate)
         : undefined;
 }
 
