@@ -81,6 +81,27 @@ suite('bundle preparation convergence', function () {
         assert.strictEqual(preparation.sourceFile.getFullText(), 'export const value=1;');
     });
 
+    test('resolves a shared external import once across repeated reads', function () {
+        const content = 'import * as ns from "external";export const first=ns.value;export const second=ns.value;';
+        const [ file ] = multiFileBindingsFor([ { filePath: '/repo/index.js', content } ]);
+        assertDefined(file);
+        const preparation = createSourcePreparation(file.sourceFile.getSourceFile());
+        const requests: string[] = [];
+        prepareBundleSources(
+            [ preparation ],
+            [ { ...file, sourceFile: preparation.sourceFile } ],
+            function (specifier) {
+                requests.push(specifier);
+                return undefined;
+            },
+            function () {
+                return false;
+            }
+        );
+        assert.deepStrictEqual(requests, [ 'external' ]);
+        assert.strictEqual(preparation.sourceFile.getFullText(), content);
+    });
+
     test('retains remaining computation when dependencies keep changing', function () {
         const [ file, dependency ] = multiFileBindingsFor([
             { filePath: '/repo/index.js', content: 'const unused=unknown.property;export{};' },
