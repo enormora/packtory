@@ -1,5 +1,9 @@
-import { match } from 'ts-pattern';
-import { Node as TypeScriptMorphNode, type Expression, type Node as TypeScriptMorphNodeType } from 'ts-morph';
+import {
+    Node as TypeScriptMorphNode,
+    SyntaxKind,
+    type Expression,
+    type Node as TypeScriptMorphNodeType
+} from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import type { AbstractValue } from './abstract-value.ts';
@@ -9,41 +13,48 @@ import { evaluateRecordExpression } from './record-evaluation.ts';
 import { evaluateLiteral } from './literal-evaluation.ts';
 import { evaluateBinary, evaluateConditional, evaluateKeywordUnary, evaluateUnary } from './operator-evaluation.ts';
 
+type ExpressionEvaluator = (node: Expression, context: EvaluationContext) => AbstractValue | undefined;
+
+const expressionEvaluators: Readonly<Partial<Record<SyntaxKind, ExpressionEvaluator>>> = {
+    [SyntaxKind.Identifier](node, context) {
+        return evaluateIdentifier(node.asKindOrThrow(SyntaxKind.Identifier), context);
+    },
+    [SyntaxKind.PropertyAccessExpression](node, context) {
+        return evaluateMember(node.asKindOrThrow(SyntaxKind.PropertyAccessExpression), context);
+    },
+    [SyntaxKind.BinaryExpression](node, context) {
+        return evaluateBinary(node.asKindOrThrow(SyntaxKind.BinaryExpression), context);
+    },
+    [SyntaxKind.PrefixUnaryExpression](node, context) {
+        return evaluateUnary(node.asKindOrThrow(SyntaxKind.PrefixUnaryExpression), context);
+    },
+    [SyntaxKind.PostfixUnaryExpression](node, context) {
+        return evaluateUnary(node.asKindOrThrow(SyntaxKind.PostfixUnaryExpression), context);
+    },
+    [SyntaxKind.CallExpression](node, context) {
+        return context.call(node.asKindOrThrow(SyntaxKind.CallExpression), context);
+    },
+    [SyntaxKind.ConditionalExpression](node, context) {
+        return evaluateConditional(node.asKindOrThrow(SyntaxKind.ConditionalExpression), context);
+    },
+    [SyntaxKind.VoidExpression](node, context) {
+        return evaluateKeywordUnary(node.asKindOrThrow(SyntaxKind.VoidExpression), context);
+    },
+    [SyntaxKind.TypeOfExpression](node, context) {
+        return evaluateKeywordUnary(node.asKindOrThrow(SyntaxKind.TypeOfExpression), context);
+    },
+    [SyntaxKind.ArrayLiteralExpression](node, context) {
+        return evaluateArray(node.asKindOrThrow(SyntaxKind.ArrayLiteralExpression), context);
+    }
+};
+
+function evaluateOtherExpression(node: Expression, context: EvaluationContext): AbstractValue | undefined {
+    return evaluateLiteral(node, context) ?? evaluateRecordExpression(node, context);
+}
+
 function expressionValue(node: Expression, context: EvaluationContext): AbstractValue | undefined {
-    return match(node)
-        .when(TypeScriptMorphNode.isIdentifier, function (identifier) {
-            return evaluateIdentifier(identifier, context);
-        })
-        .when(TypeScriptMorphNode.isPropertyAccessExpression, function (access) {
-            return evaluateMember(access, context);
-        })
-        .when(TypeScriptMorphNode.isBinaryExpression, function (binary) {
-            return evaluateBinary(binary, context);
-        })
-        .when(TypeScriptMorphNode.isPrefixUnaryExpression, function (unary) {
-            return evaluateUnary(unary, context);
-        })
-        .when(TypeScriptMorphNode.isPostfixUnaryExpression, function (unary) {
-            return evaluateUnary(unary, context);
-        })
-        .when(TypeScriptMorphNode.isCallExpression, function (call) {
-            return context.call(call, context);
-        })
-        .when(TypeScriptMorphNode.isConditionalExpression, function (conditional) {
-            return evaluateConditional(conditional, context);
-        })
-        .when(TypeScriptMorphNode.isVoidExpression, function (unary) {
-            return evaluateKeywordUnary(unary, context);
-        })
-        .when(TypeScriptMorphNode.isTypeOfExpression, function (unary) {
-            return evaluateKeywordUnary(unary, context);
-        })
-        .when(TypeScriptMorphNode.isArrayLiteralExpression, function (array) {
-            return evaluateArray(array, context);
-        })
-        .otherwise(function () {
-            return evaluateLiteral(node, context) ?? evaluateRecordExpression(node, context);
-        });
+    const evaluate = expressionEvaluators[node.getKind()] ?? evaluateOtherExpression;
+    return evaluate(node, context);
 }
 
 const unknownExpressions = new WeakMap<EvaluationContext, WeakSet<Expression>>();
