@@ -6,9 +6,15 @@ import { createPrLogEngine as createLibraryEngine } from '@pr-log/core';
 import { isTerminal } from '../common/terminal.ts';
 import { createPullRequestLogEngineFactory } from '../changelog/pull-request-log.ts';
 import { createClock } from '../common/clock.ts';
+import { createFileManager } from '../file-manager/node-file-manager.ts';
+import { readContinuousIntegrationEnvironment } from '../bundle-emitter/repository-coherence.ts';
+import { createPacktoryRuntime } from '../packtory/packtory-runtime.entry-point.ts';
+import {
+    awaitSpinnerWorkerTermination,
+    createBootedSpinnerRuntime
+} from '../packages/command-line-interface/spinner-boot.entry-point.ts';
 import { createLineSpinnerRenderer } from './spinner/line-spinner-renderer.ts';
 import { createOneTimePasswordPrompt } from './one-time-password-prompt.ts';
-import { createFileManager } from '../file-manager/node-file-manager.ts';
 import { createCommandLineInterfaceRunner } from './runner/runner.ts';
 import {
     createTerminalSpinnerRenderer,
@@ -23,10 +29,7 @@ import { createGitHubReleaseClient } from './runner/github-release-client.ts';
 import {
     createReleasePullRequestGitHubClient
 } from './runner/release-pull-request-github-client.ts';
-import { readContinuousIntegrationEnvironment } from '../bundle-emitter/repository-coherence.ts';
-import { createPacktoryRuntime } from '../packtory/packtory-runtime.entry-point.ts';
 import { createPullRequestLabelVersionSourceResolver } from './pull-request-label-versioning.ts';
-import { awaitSpinnerWorkerTermination, createBootedSpinnerRuntime } from '../packages/command-line-interface/spinner-boot.entry-point.ts';
 
 type CommandLineInterface = { readonly run: () => Promise<void>; readonly fail: (error: unknown) => Promise<void>; };
 
