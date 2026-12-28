@@ -1,48 +1,66 @@
-Reuse parsed files across solution builds while the project, module format and source text match.
+Reuse the previous program per project and give every watch update a distinct timestamp.
 --- a/node_modules/@stryker-mutator/typescript-checker/dist/src/typescript-compiler.js
 +++ b/node_modules/@stryker-mutator/typescript-checker/dist/src/typescript-compiler.js
-@@ -6,6 +6,22 @@
+@@ -6,6 +6,20 @@
  import { TSFileNode } from './grouping/ts-file-node.js';
  import * as pluginTokens from './plugin-tokens.js';
  const FILE_CHANGE_DETECTED_DIAGNOSTIC_CODE = 6032;
-+function cacheSourceFiles(host, files) {
++function reuseProjectFiles(host, programs, project) {
 +    return {
 +        ...host,
 +        getSourceFile(fileName, options, onError, shouldCreateNewSourceFile) {
-+            const cached = files.get(fileName);
++            const cached = programs.get(project)?.getSourceFile(fileName);
 +            if (!shouldCreateNewSourceFile && cached &&
 +                cached.impliedNodeFormat === options.impliedNodeFormat &&
 +                cached.text === host.readFile(fileName)) {
 +                return cached;
 +            }
-+            const source = host.getSourceFile(fileName, options, onError, shouldCreateNewSourceFile);
-+            files.set(fileName, source);
-+            return source;
++            return host.getSourceFile(fileName, options, onError, shouldCreateNewSourceFile);
 +        },
 +    };
 +}
  export class TypescriptCompiler {
      log;
      options;
-@@ -29,6 +45,7 @@
+@@ -29,8 +43,15 @@
          guardTSVersion();
          this.guardTSConfigFileExists();
          const buildModeEnabled = determineBuildModeEnabled(this.tsconfigFile);
-+        const filesByProject = new WeakMap();
++        const programs = new WeakMap();
++        let lastTimestamp = 0;
++        function nextTimestamp() {
++            lastTimestamp = Math.max(lastTimestamp + 1, Date.now());
++            return new Date(lastTimestamp);
++        }
          const host = ts.createSolutionBuilderWithWatchHost({
              ...ts.sys,
++            now: nextTimestamp,
              readFile: (fileName) => {
-@@ -74,8 +91,12 @@
+                 if (this.fileNameIsBuildInfo(fileName)) {
+                     return undefined;
+@@ -57,7 +78,7 @@
+             watchFile: (fileName, callback) => {
+                 const file = this.fs.getFile(fileName);
+                 if (file) {
+-                    file.watcher = callback;
++                    file.watcher = (name, kind) => callback(name, kind, nextTimestamp());
+                 }
+                 return {
+                     close: () => {
+@@ -74,8 +95,15 @@
                      close() { },
                  };
              },
 -        }, (...args) => {
 -            const program = ts.createEmitAndSemanticDiagnosticsBuilderProgram(...args);
-+        }, (rootNames, options, compilerHost, ...rest) => {
-+            const files = filesByProject.get(options) ?? new Map();
-+            filesByProject.set(options, files);
++        }, (rootNames, options, compilerHost, oldBuilder, configFileParsingDiagnostics, projectReferences) => {
++            const host = reuseProjectFiles(compilerHost, programs, options);
++            const next = ts.createProgram({
++                rootNames, options, host, oldProgram: programs.get(options), configFileParsingDiagnostics, projectReferences,
++            });
++            programs.set(options, next);
 +            const program = ts.createEmitAndSemanticDiagnosticsBuilderProgram(
-+                rootNames, options, cacheSourceFiles(compilerHost, files), ...rest
++                next, host, oldBuilder, configFileParsingDiagnostics
 +            );
              if (this._nodes.size) {
                  return program;
