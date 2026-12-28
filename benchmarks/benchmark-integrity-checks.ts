@@ -1,7 +1,7 @@
 import type { FileManager } from '../source/file-manager/file-manager.ts';
 import type { CheckRunner } from '../source/checks/check-runner.ts';
 import type { CompilerInputValidator } from '../source/dependency-scanner/compiler-input-validator.ts';
-import { buildCheckRunner } from '../source/packages/check-runner.composition.ts';
+import { createPackageChecks } from '../source/checks/checks.entry-point.ts';
 import { observeTypeScriptParsing } from './benchmark-typescript-observation.ts';
 
 export function createBenchmarkIntegrityChecks(
@@ -10,7 +10,7 @@ export function createBenchmarkIntegrityChecks(
     recordParsedBytes: (bytes: number) => void,
     inputValidator: CompilerInputValidator
 ): CheckRunner {
-    return buildCheckRunner({
+    return createPackageChecks({
         repositoryFolder,
         fileManager,
         inputValidator,
