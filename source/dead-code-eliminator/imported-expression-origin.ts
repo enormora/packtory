@@ -30,19 +30,11 @@ function importedOriginForDeclaration(declaration: TypeScriptMorphNode): Importe
         };
     }
 
-    if (TypeScriptMorphNode.isNamespaceImport(declaration)) {
+    if (TypeScriptMorphNode.isNamespaceImport(declaration) || TypeScriptMorphNode.isImportClause(declaration)) {
         const importDeclaration = declaration.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration);
         return {
             from: importDeclaration.getModuleSpecifierValue(),
-            path: []
-        };
-    }
-
-    if (TypeScriptMorphNode.isImportClause(declaration)) {
-        const importDeclaration = declaration.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration);
-        return {
-            from: importDeclaration.getModuleSpecifierValue(),
-            path: [ 'default' ]
+            path: TypeScriptMorphNode.isNamespaceImport(declaration) ? [] : [ 'default' ]
         };
     }
 
@@ -108,7 +100,7 @@ export function resolveImportedExpressionPath(expression: Expression): ImportedB
 export function resolveImportedExpressionPropertyPath(expression: Expression): ImportedBindingOrigin | undefined {
     const unwrapped = unwrapExpression(expression);
     if (TypeScriptMorphNode.isIdentifier(unwrapped)) {
-        return resolveImportedExpressionPath(unwrapped);
+        return importedOriginForIdentifier(unwrapped);
     }
     if (TypeScriptMorphNode.isPropertyAccessExpression(unwrapped)) {
         const base = resolveImportedExpressionPropertyPath(unwrapped.getExpression());
