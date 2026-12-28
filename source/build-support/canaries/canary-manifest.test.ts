@@ -5,6 +5,7 @@ import { readCanaryManifest, selectCanary } from './canary-manifest.ts';
 
 const validManifest = [
     {
+        candidatePackageCommand: null,
         failureMode: 'non-blocking',
         installCommand: 'npm clean-install --ignore-scripts',
         name: 'sample',

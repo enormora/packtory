@@ -277,6 +277,28 @@ function unusedModulesCase(input: DeadCodeEliminationMetamorphicInput): Generate
     return metamorphicCase(input, original, transformed);
 }
 
+function standaloneCommentsCase(
+    input: DeadCodeEliminationMetamorphicInput
+): GeneratedDeadCodeEliminationMetamorphicCase {
+    const statements = [
+        eventPush(input.eventName),
+        'function live(value) { return value ?? {}; }',
+        'function unused() { return {}; }',
+        'export function api() { return live(globalThis.unknownValue); }'
+    ];
+    const original = singleProgramSet(
+        caseName(input, 'original'),
+        [ runtimeFile('index.js', statements, []) ],
+        [ indexDeclaration() ]
+    );
+    const transformed = singleProgramSet(
+        caseName(input, 'transformed'),
+        [ runtimeFile('index.js', [ '/* module header */', ...statements ], []) ],
+        [ indexDeclaration() ]
+    );
+    return metamorphicCase(input, original, transformed);
+}
+
 function topLevelUnusedReorderCase(
     input: DeadCodeEliminationMetamorphicInput
 ): GeneratedDeadCodeEliminationMetamorphicCase {
@@ -407,6 +429,7 @@ const caseBuilders: Readonly<
     'intermediate-reexport': intermediateReexportCase,
     'local-binding-rename': localBindingRenameCase,
     'pure-side-effect-import': pureSideEffectImportCase,
+    'standalone-comments': standaloneCommentsCase,
     'top-level-unused-reorder': topLevelUnusedReorderCase,
     'unused-modules': unusedModulesCase,
     'unused-runtime-surface': unusedRuntimeSurfaceCase

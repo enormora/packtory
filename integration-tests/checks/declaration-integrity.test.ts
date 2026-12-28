@@ -19,7 +19,7 @@ const summarizeDeclarationIntegrity = createDeclarationIntegritySummarizer({
         },
         fileSystemHost: fileSystemAdapters.fileSystemHostWithoutFilter,
         packageResolutionBaseFolder: process.cwd()
-    })
+    }, false)
 });
 
 function checkDeclarations(

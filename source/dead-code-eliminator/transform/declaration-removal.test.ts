@@ -161,6 +161,26 @@ suite('declaration-removal', function () {
         assertDefined(sourceFile.getFunction('keep'));
     });
 
+    test('preserves live declarations and standalone comments while removing dead declarations', function () {
+        const source = withSource([
+            '/* module header */',
+            'function keep() {}',
+            'function dropFirst() {}',
+            '// between dead declarations',
+            'function dropSecond() {}'
+        ]
+            .join('\n'));
+
+        processStatements(source, removalPlan(new Set([ 'keep' ])));
+
+        assert.deepStrictEqual(
+            source.getStatementsWithComments().map(function (statement) {
+                return statement.getText();
+            }),
+            [ '/* module header */', 'function keep() {}', '// between dead declarations' ]
+        );
+    });
+
     test('processStatements drops only the non-surviving declarators inside a variable statement', function () {
         const sourceFile = withSource('const a = 1, b = 2;');
         const { plan, events } = recordingPlan(new Set([ 'a' ]));

@@ -70,7 +70,7 @@ function processVariableStatement(statement: Statement, plan: RemovalPlan): void
 
 export function processStatements(sourceFile: SourceFile, plan: RemovalPlan): void {
     const ranges: [number, number][] = [];
-    sourceFile.getStatements().forEach(function (statement, index) {
+    sourceFile.getStatementsWithComments().forEach(function (statement, index) {
         const bindings = removedStatementBindings(statement, plan);
         if (bindings === undefined) {
             processVariableStatement(statement, plan);
