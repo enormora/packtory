@@ -1,15 +1,17 @@
 import type { SourceFile, ts } from 'ts-morph';
 
-export type SyntaxAnalysisResults<Value> = WeakMap<ts.SourceFile, { readonly value: Value; }>;
-
 export function createSyntaxAnalysis<Value>(
-    analyze: (source: SourceFile) => Value,
-    results: SyntaxAnalysisResults<Value>
+    analyze: (source: SourceFile) => Value
 ): (source: SourceFile) => Value {
+    const results = new WeakMap<ts.SourceFile, { readonly value: Value; }>();
     return function (source) {
         const snapshot = source.compilerNode;
-        const result = results.get(snapshot) ?? { value: analyze(source) };
-        results.set(snapshot, result);
-        return result.value;
+        const previous = results.get(snapshot);
+        if (previous !== undefined) {
+            return previous.value;
+        }
+        const value = analyze(source);
+        results.set(snapshot, { value });
+        return value;
     };
 }

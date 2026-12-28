@@ -11,7 +11,7 @@ import {
     type SourceFile
 } from 'ts-morph';
 import { isAssignmentOperator } from '../assignment-operator.ts';
-import { createSyntaxAnalysis, type SyntaxAnalysisResults } from '../../source-transformation/syntax-analysis.ts';
+import { createSyntaxAnalysis } from '../../source-transformation/syntax-analysis.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { globalPathOf, globalPropertyKeyOf, type GlobalPath } from './global-path.ts';
@@ -204,11 +204,7 @@ function scanSource(source: SourceFile): readonly GlobalPath[] {
     });
 }
 
-const patchedPathResults: SyntaxAnalysisResults<readonly GlobalPath[]> = new WeakMap();
-
-export function patchedGlobalPaths(source: SourceFile): readonly GlobalPath[] {
-    return createSyntaxAnalysis(scanSource, patchedPathResults)(source);
-}
+export const patchedGlobalPaths = createSyntaxAnalysis(scanSource);
 
 function isPrefixOf(prefix: GlobalPath, path: GlobalPath): boolean {
     return prefix.length <= path.length && prefix.every(function (segment, index) {
@@ -233,11 +229,7 @@ function scanFunctionBodies(source: SourceFile): readonly GlobalPath[] {
     });
 }
 
-const functionPatchedPathResults: SyntaxAnalysisResults<readonly GlobalPath[]> = new WeakMap();
-
-export function patchedGlobalPathsInFunctions(source: SourceFile): readonly GlobalPath[] {
-    return createSyntaxAnalysis(scanFunctionBodies, functionPatchedPathResults)(source);
-}
+export const patchedGlobalPathsInFunctions = createSyntaxAnalysis(scanFunctionBodies);
 
 export function scanIntrinsicIntegrity(sources: readonly SourceFile[]): IntrinsicIntegrity {
     const patched = sources.flatMap(patchedGlobalPaths);

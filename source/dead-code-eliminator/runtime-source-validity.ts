@@ -1,6 +1,6 @@
 import { parseSync } from 'oxc-parser';
 import { ts, type SourceFile } from 'ts-morph';
-import { createSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-transformation/syntax-analysis.ts';
+import { createSyntaxAnalysis } from '../source-transformation/syntax-analysis.ts';
 
 function requiresBothSourceModes(source: SourceFile): boolean {
     const filePath = source.getFilePath();
@@ -21,8 +21,4 @@ function checkRuntimeSource(source: SourceFile): boolean {
     });
 }
 
-const runtimeSourceResults: SyntaxAnalysisResults<boolean> = new WeakMap();
-
-export function runtimeSourceIsValid(source: SourceFile): boolean {
-    return createSyntaxAnalysis(checkRuntimeSource, runtimeSourceResults)(source);
-}
+export const runtimeSourceIsValid = createSyntaxAnalysis(checkRuntimeSource);
