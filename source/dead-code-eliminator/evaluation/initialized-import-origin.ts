@@ -42,9 +42,12 @@ function elementOrigin(
     follow: FollowOrigin,
     evaluate: PrimitiveEvaluator
 ): ImportedExpressionOrigin | undefined {
-    const known = evaluate(value.getArgumentExpressionOrThrow());
     const base = follow(value.getExpression(), depth + 1);
-    return known === undefined || base === undefined
+    if (base === undefined) {
+        return undefined;
+    }
+    const known = evaluate(value.getArgumentExpressionOrThrow());
+    return known === undefined
         ? undefined
         : { from: base.from, path: [ ...base.path, String(known.value) ] };
 }
