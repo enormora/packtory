@@ -25,6 +25,7 @@ async function readGitHeadOutput(dependencies: CurrentGitHeadReaderDependencies)
 export function createCurrentGitHeadReader(dependencies: CurrentGitHeadReaderDependencies): CurrentGitHeadReader {
     return async function () {
         const output = await readGitHeadOutput(dependencies);
-        return output.trim() || undefined;
+        const commit = output.trim();
+        return commit === '' ? undefined : commit;
     };
 }
