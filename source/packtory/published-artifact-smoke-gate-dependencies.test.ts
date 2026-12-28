@@ -93,7 +93,7 @@ suite('published artifact smoke gate dependency staging', function () {
             assert.strictEqual(context.createTemporaryFolder.callCount, 0);
         });
 
-        test('checks repository dependencies twice regardless of source file count', async function () {
+        test('checks repository dependencies once regardless of source file count', async function () {
             const dependencyPath = path.join('/repo', 'node_modules', 'external');
             const { checkReadability, context, targetBundle } = createPackageSourceDependencyContext(
                 '/repo/packages/app/source/index.js',
@@ -104,12 +104,11 @@ suite('published artifact smoke gate dependency staging', function () {
                 contents: [ ...targetBundle.contents, ...sourceTreeResources(64) ]
             });
 
-            assert.strictEqual(checkReadability.callCount, 2);
-            assertReadabilityPaths(checkReadability, [ dependencyPath, dependencyPath ]);
+            assertReadabilityPaths(checkReadability, [ dependencyPath ]);
             assert.strictEqual(context.linkDirectory.firstCall.args[0], dependencyPath);
         });
 
-        test('checks each fallback folder once in each lookup phase', async function () {
+        test('checks each fallback folder once before staging', async function () {
             const dependencyPath = path.join('/repo', 'alternate', 'node_modules', 'external');
             const { checkReadability, context, targetBundle } = createPackageSourceDependencyContext(
                 '/repo/packages/app/source/index.js',
@@ -136,8 +135,7 @@ suite('published artifact smoke gate dependency staging', function () {
                     return path.join(folder, 'node_modules', 'external');
                 });
 
-            assert.strictEqual(checkReadability.callCount, paths.length * 2);
-            assertReadabilityPaths(checkReadability, [ ...paths, ...paths ]);
+            assertReadabilityPaths(checkReadability, paths);
             assert.strictEqual(context.linkDirectory.firstCall.args[0], dependencyPath);
         });
     });
@@ -262,9 +260,6 @@ suite('published artifact smoke gate dependency staging', function () {
         assertReadabilityPaths(checkReadability, [
             path.join('/repo', 'node_modules', 'external'),
             path.join('/fixture', 'source', 'node_modules', 'external'),
-            dependencyPath,
-            path.join('/repo', 'node_modules', 'external'),
-            path.join('/fixture', 'source', 'node_modules', 'external'),
             dependencyPath
         ]);
         assert.deepStrictEqual(context.linkDirectory.firstCall.args, [
@@ -286,10 +281,7 @@ suite('published artifact smoke gate dependency staging', function () {
         assertReadabilityPaths(checkReadability, [
             path.join('/repo', 'node_modules', 'external'),
             path.join('/repo', 'fixture', 'source', 'node_modules', 'external'),
-            dependencyPath,
-            path.join('/repo', 'node_modules', 'external'),
-            path.join('/repo', 'fixture', 'source', 'node_modules', 'external'),
-            path.join('/repo', 'fixture', 'node_modules', 'external')
+            dependencyPath
         ]);
         assert.deepStrictEqual(context.linkDirectory.firstCall.args, [
             dependencyPath,
