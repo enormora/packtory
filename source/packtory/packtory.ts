@@ -67,7 +67,7 @@ import {
     type ResolveAndLinkAllOptions,
     type ResolveAndLinkAllOutcome
 } from './packtory-results.ts';
-import type { PackageProcessor } from './package-processor.ts';
+import type { PackageProcessor } from './package-processing/package-processor.ts';
 import type { Scheduler as PacktoryScheduler } from './scheduler.ts';
 import type { VersionSourceResolver } from './map-configuration.ts';
 

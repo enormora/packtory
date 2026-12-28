@@ -1,6 +1,6 @@
 import { RealFileSystemHost } from '@ts-morph/common';
 import type { FileManager } from '../source/file-manager/file-manager.ts';
-import { buildPackageProcessorComposition } from '../source/packages/package-processor.composition.ts';
+import { createPackageProcessing } from '../source/packtory/package-processing/package-processing.entry-point.ts';
 import { createPacktory, type Packtory } from '../source/packtory/packtory.ts';
 import { createScheduler } from '../source/packtory/scheduler.ts';
 import { createVendorMaterializer } from '../source/vendor-materializer/vendor-materializer.ts';
@@ -22,7 +22,7 @@ export type BenchmarkPipeline = {
 };
 
 export function createBenchmarkPipeline(fileManager: FileManager, inputs: PipelineInputs): BenchmarkPipeline {
-    const parts = buildPackageProcessorComposition({
+    const parts = createPackageProcessing({
         continuousIntegrationEnvironment: {
             githubServerAddress: undefined,
             githubRepository: undefined,

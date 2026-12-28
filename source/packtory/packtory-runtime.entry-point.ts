@@ -1,22 +1,22 @@
 import { Project } from 'ts-morph';
 import { createPacktoryAnalysisIdentityResolver } from '../software-bill-of-materials/tool-version.ts';
-import { createPacktory, type Packtory } from '../packtory/packtory.ts';
-import { createScheduler } from '../packtory/scheduler.ts';
 import type { ProgressBroadcaster } from '../progress/progress-broadcaster.ts';
 import { createPackageChecks } from '../checks/checks.entry-point.ts';
+import { createPacktory, type Packtory } from './packtory.ts';
+import { createScheduler } from './scheduler.ts';
 import {
-    buildPackageProcessorComposition,
+    createPackageProcessing,
     importPackageManifest,
-    type PackageProcessorCompositionOptions
-} from './package-processor.composition.ts';
+    type PackageProcessingOptions
+} from './package-processing/package-processing.entry-point.ts';
 
-export type PacktoryComposition = {
+export type PacktoryRuntime = {
     readonly packtory: Packtory;
     readonly progressBroadcaster: ProgressBroadcaster;
 };
 
-export function buildPacktoryComposition(options: PackageProcessorCompositionOptions): PacktoryComposition {
-    const parts = buildPackageProcessorComposition(options);
+export function createPacktoryRuntime(options: PackageProcessingOptions): PacktoryRuntime {
+    const parts = createPackageProcessing(options);
     const scheduler = createScheduler({
         progressBroadcastProvider: parts.progressBroadcaster.provider
     });

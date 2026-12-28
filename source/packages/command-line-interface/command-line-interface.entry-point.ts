@@ -29,7 +29,7 @@ import {
     createReleasePullRequestGitHubClient
 } from '../../command-line-interface/runner/release-pull-request-github-client.ts';
 import { readContinuousIntegrationEnvironment } from '../../bundle-emitter/repository-coherence.ts';
-import { buildPacktoryComposition } from '../packtory.composition.ts';
+import { createPacktoryRuntime } from '../../packtory/packtory-runtime.entry-point.ts';
 import { createPullRequestLabelVersionSourceResolver } from './pull-request-label-versioning.ts';
 import { awaitSpinnerWorkerTermination, createBootedSpinnerRuntime } from './spinner-boot.entry-point.ts';
 
@@ -88,7 +88,7 @@ function createCommandLineInterface(
         return parsePackageInformation(await fileManager.readFile(path.join(workingDirectory, 'package.json')));
     }
 
-    const { packtory, progressBroadcaster } = buildPacktoryComposition({
+    const { packtory, progressBroadcaster } = createPacktoryRuntime({
         promptForOneTimePassword: createOneTimePasswordPrompt({
             clock,
             isInteractiveTerminal() {

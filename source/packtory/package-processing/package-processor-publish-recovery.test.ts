@@ -2,16 +2,16 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Maybe } from 'true-myth';
-import { publishedToRegistry } from '../bundle-emitter/publication-outcome.ts';
+import { publishedToRegistry } from '../../bundle-emitter/publication-outcome.ts';
 import {
     createAnalyzedBundle,
     createBuildAndPublishOptions,
     createProcessor,
     createVersionedBundle
-} from '../test-libraries/package-processor-test-support.ts';
+} from '../../test-libraries/package-processor-test-support.ts';
+import type { DetermineVersionAndPublishOptions } from '../package-publication-options.ts';
+import type { BuildAndPublishResult } from '../package-publication.ts';
 import type { PackageProcessor } from './package-processor.ts';
-import type { DetermineVersionAndPublishOptions } from './package-publication-options.ts';
-import type { BuildAndPublishResult } from './package-publication.ts';
 
 type ConfirmedPublishScenario = {
     readonly checkBundleAlreadyPublished: SinonSpy;

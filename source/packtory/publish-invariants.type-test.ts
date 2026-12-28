@@ -2,7 +2,7 @@ import { describe, expect, test } from 'tstyche';
 import type { ValidConfigurationWithoutRegistryResult } from '../configuration/validation.ts';
 import type { PublishSettings } from '../configuration/publish-settings.ts';
 import type { PackageReleaseDiff } from '../report/release-diff/file-set-diff.ts';
-import type { PackageProcessor } from './package-processor.ts';
+import type { PackageProcessor } from './package-processing/package-processor.ts';
 import type {
     BuildOptions,
     configurationToResolveAndLinkOptions,

@@ -13,7 +13,7 @@ const bootstrapNpmPackageReadmePath = path.join(projectFolder, 'source/packages/
 
 const noSideEffectsAllowList = [
     'packages/packtory/packtory.entry-point.js',
-    'packages/package-processor.composition.js',
+    'packtory/package-processing/package-processing.entry-point.js',
     'tar/tarball-builder.js',
     'configuration/packtory-configuration-without-registry-schema.js',
     'dead-code-eliminator/statement-classifiers.js',

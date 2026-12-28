@@ -24,8 +24,7 @@
         "!source/**/*.type-test.ts",
         "!source/build-support/canaries/**/*.ts",
         "!source/test-libraries/**/*.ts",
-        "!source/**/*.entry-point.ts",
-        "!source/packages/**/*.composition.ts"
+        "!source/**/*.entry-point.ts"
     ],
     "ignorePatterns": ["/target"],
     "disableTypeChecks": false,

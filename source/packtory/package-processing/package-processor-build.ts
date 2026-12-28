@@ -1,12 +1,12 @@
-import type { WorkspaceInspector } from '../report/inspectors/inspect-workspace.ts';
-import { prepareEliminationInput } from '../dead-code-eliminator/elimination-input.ts';
-import type { EliminateBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
-import type { BundleLinker } from '../linker/linker.ts';
-import type { ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
-import type { ResourceResolver } from '../resource-resolver/resource-resolver.ts';
-import { reportResolvedBundle, reportLinkedBundle } from '../report/resolution-reporting.ts';
-import type { VersionManager } from '../version-manager/manager.ts';
-import type { BuildOptions, ResolveAndLinkOptions } from './map-configuration.ts';
+import type { WorkspaceInspector } from '../../report/inspectors/inspect-workspace.ts';
+import { prepareEliminationInput } from '../../dead-code-eliminator/elimination-input.ts';
+import type { EliminateBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
+import type { BundleLinker } from '../../linker/linker.ts';
+import type { ProgressBroadcastProvider } from '../../progress/progress-broadcaster.ts';
+import type { ResourceResolver } from '../../resource-resolver/resource-resolver.ts';
+import { reportResolvedBundle, reportLinkedBundle } from '../../report/resolution-reporting.ts';
+import type { VersionManager } from '../../version-manager/manager.ts';
+import type { BuildOptions, ResolveAndLinkOptions } from '../map-configuration.ts';
 
 type LinkedBundle = Awaited<ReturnType<BundleLinker['linkBundle']>>;
 type VersionedBundleWithManifest = Awaited<ReturnType<VersionManager['addVersion']>>;

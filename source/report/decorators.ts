@@ -1,4 +1,4 @@
-import type { PackageProcessor } from '../packtory/package-processor.ts';
+import type { PackageProcessor } from '../packtory/package-processing/package-processor.ts';
 import type { ProgressBroadcastProvider, StageName } from '../progress/progress-broadcaster.ts';
 
 function emitTiming(
