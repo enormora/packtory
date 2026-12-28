@@ -1,4 +1,4 @@
-Select the same covered tests by exact title without compiling a regular expression for each mutant.
+Match covered titles exactly and visit their top-level suites in declaration order.
 --- a/node_modules/@stryker-mutator/mocha-runner/dist/src/mocha-test-runner.js
 +++ b/node_modules/@stryker-mutator/mocha-runner/dist/src/mocha-test-runner.js
 @@ -1,8 +1,18 @@
@@ -21,7 +21,15 @@ Select the same covered tests by exact title without compiling a regular express
  export class MochaTestRunner {
      log;
      options;
-@@ -85,11 +95,7 @@
+@@ -14,6 +24,7 @@
+     beforeEach;
+     static inject = tokens(commonTokens.logger, commonTokens.options, pluginTokens.loader, pluginTokens.mochaAdapter, pluginTokens.globalNamespace);
+     loadedEnv = false;
++    suiteTitles = new WeakMap();
+     constructor(log, options, loader, mochaAdapter, globalNamespace) {
+         this.log = log;
+         this.options = options;
+@@ -85,11 +96,7 @@
          this.instrumenterContext.hitLimit = hitLimit;
          this.instrumenterContext.hitCount = hitLimit ? 0 : undefined;
          if (testFilter) {
@@ -34,3 +42,38 @@ Select the same covered tests by exact title without compiling a regular express
          }
          else {
              this.setIfDefined(this.originalGrep, this.mocha.grep);
+@@ -154,10 +161,30 @@
+             }
+         }
+     }
++    titlesIn(suite) {
++        let titles = this.suiteTitles.get(suite);
++        if (!titles) {
++            titles = [];
++            suite.eachTest(test => titles.push(test.fullTitle()));
++            this.suiteTitles.set(suite, titles);
++        }
++        return titles;
++    }
+     async runMocha() {
+-        return new Promise((res) => {
+-            this.mocha.run(() => res());
+-        });
++        const { suite, options } = this.mocha;
++        const { suites } = suite;
++        const { grep } = options;
++        if (grep instanceof TestTitleFilter && !options.invert && !suite.hasOnly()) {
++            suite.suites = suites.filter(child => this.titlesIn(child).some(title => grep.test(title)));
++        }
++        try {
++            await new Promise((res) => {
++                this.mocha.run(() => res());
++            });
++        }
++        finally {
++            suite.suites = suites;
++        }
+     }
+ }
+ //# sourceMappingURL=mocha-test-runner.js.map
+\ No newline at end of file
