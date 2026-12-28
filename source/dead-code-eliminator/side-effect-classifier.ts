@@ -7,6 +7,7 @@ import { createRuntimeSourceEvaluation, type SourceEvaluation } from './evaluati
 import { evaluationEnvironmentOf } from './evaluation/evaluation-environment.ts';
 import { classifyStatement } from './statement-classifiers.ts';
 import { describeControlFlowStatementKind, pureDeclarationKinds } from './syntax-kind-sets.ts';
+import type { ClassifiedFileBindings, IndexedFileBindings } from './reachability/binding-identifier.ts';
 
 type ClassifiedSideEffect = {
     readonly statement: Statement;
@@ -59,14 +60,26 @@ function createSourceClassification(sourceFile: SourceFile): SourceClassificatio
     };
 }
 
-export type SideEffectClassifier = (sourceFile: Readonly<SourceFile>) => readonly ClassifiedSideEffect[];
+export type SideEffectClassifier = typeof classifySideEffects;
 
-export function createSideEffectClassifier(): SideEffectClassifier {
-    return function (sourceFile) {
-        const classification = createSourceClassification(sourceFile.getSourceFile());
-        return sourceFile.getStatements().flatMap(function (statement) {
-            const kind = classifyTopLevelStatement(statement, classification);
-            return kind === undefined ? [] : { statement, kind };
-        });
-    };
+export function classifyFileBindings(
+    files: readonly IndexedFileBindings[],
+    classifyEffects: SideEffectClassifier
+): readonly ClassifiedFileBindings[] {
+    return files.map(function (file) {
+        const effectStatements = new Set(
+            classifyEffects(file.sourceFile).map(function (effect) {
+                return effect.statement;
+            })
+        );
+        return { ...file, effectStatements };
+    });
+}
+
+export function classifySideEffects(sourceFile: Readonly<SourceFile>): readonly ClassifiedSideEffect[] {
+    const classification = createSourceClassification(sourceFile.getSourceFile());
+    return sourceFile.getStatements().flatMap(function (statement) {
+        const kind = classifyTopLevelStatement(statement, classification);
+        return kind === undefined ? [] : { statement, kind };
+    });
 }

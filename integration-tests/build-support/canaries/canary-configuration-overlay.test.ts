@@ -6,7 +6,7 @@ import path from 'node:path';
 import { pathToFileURL as pathToFileAddress } from 'node:url';
 import { suite, test } from 'mocha';
 import { writeCanaryConfigurationOverlay } from '../../../source/build-support/canaries/canary-configuration-overlay.ts';
-import { createFileManager } from '../../../source/file-manager/file-manager.ts';
+import { createFileManager } from '../../../source/file-manager/node-file-manager.ts';
 
 type OverlayFixture = {
     readonly originalSource: string;
@@ -159,8 +159,10 @@ suite('canary-config-overlay', function () {
                 await fileManager.writeFile(path.join(cloneFolder, 'package.json'), '{"type":"module"}');
                 await fileManager.writeFile(path.join(cloneFolder, 'packtory.config.js'), originalSource);
                 await writeCanaryConfigurationOverlay({
+                    canaryName: 'sample',
                     cloneFolder,
-                    fileManager
+                    fileManager,
+                    mode: 'baseline'
                 });
                 await assertOverlaySettings(cloneFolder, expected, expectedPublished);
                 assert.strictEqual(
@@ -186,8 +188,10 @@ suite('canary-config-overlay', function () {
             await fileManager.writeFile(path.join(cloneFolder, 'package.json'), '{"type":"module"}');
             await fileManager.writeFile(path.join(cloneFolder, 'packtory.config.js'), fixture.originalSource);
             await writeCanaryConfigurationOverlay({
+                canaryName: 'sample',
                 cloneFolder,
-                fileManager
+                fileManager,
+                mode: 'candidate'
             });
             await assertOverlaySettings(cloneFolder, fixture.expected, fixture.expectedPublished);
         } finally {

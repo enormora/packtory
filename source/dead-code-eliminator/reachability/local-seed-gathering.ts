@@ -1,5 +1,5 @@
 import { Node as TypeScriptMorphNode, type Statement } from 'ts-morph';
-import type { ExportGraph } from '../exports/export-graph.ts';
+import type { ExportGraph } from '../exports/module-export-model.ts';
 import { emitRetentionSeed, type DeadCodeEliminationTrace, type LocalSeedReason } from '../trace.ts';
 import {
     bindingIdentifier,
@@ -15,7 +15,7 @@ type LocalSeed = {
     readonly reason: LocalSeedReason;
 };
 
-type SeedCollectionContext = {
+export type SeedCollectionContext = {
     readonly exportGraph: ExportGraph;
     readonly declarationIndex: DeclarationNodeIndex;
 };

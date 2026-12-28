@@ -54,7 +54,7 @@ suite('constant-binding', function () {
         const source = createProject().createSourceFile('input.ts', 'const first=first;const later=1;');
         const declaration = source.getVariableDeclarationOrThrow('first');
         const evaluatedInitializers: string[] = [];
-        const bindings = createConstantBindingValues(source.getVariableDeclarations(), function (expression) {
+        const bindings = createConstantBindingValues(source, function (expression) {
             evaluatedInitializers.push(expression.getText());
             return bindings.get(declaration);
         });
@@ -66,7 +66,8 @@ suite('constant-binding', function () {
         const declaration = createProject()
             .createSourceFile('outside.ts', 'const outside=1;')
             .getVariableDeclarationOrThrow('outside');
-        const bindings = createConstantBindingValues([], function () {
+        const source = createProject().createSourceFile('input.ts', '');
+        const bindings = createConstantBindingValues(source, function () {
             return assert.fail('There are no initializers');
         });
         assert.strictEqual(bindings.get(declaration), undefined);
@@ -76,8 +77,8 @@ suite('constant-binding', function () {
         const source = createProject().createSourceFile(
             'constants.ts',
             [
-                'const known=1;',
                 'const unknown=consume();',
+                'const known=1;',
                 'const missing;',
                 'const {nested}={nested:2};',
                 'let mutable=3;',
@@ -86,16 +87,20 @@ suite('constant-binding', function () {
                 .join('')
         );
         const evaluatedInitializers: string[] = [];
-        const bindings = createConstantBindingValues(source.getVariableDeclarations(), function (expression) {
+        const bindings = createConstantBindingValues(source, function (expression) {
             evaluatedInitializers.push(expression.getText());
             return expression.getText() === '1' ? evaluated(1) : undefined;
         });
         assert.deepStrictEqual(evaluatedInitializers, []);
-        assert.deepStrictEqual(bindings.get(source.getVariableDeclarationOrThrow('known')), evaluated(1));
-        assert.deepStrictEqual(evaluatedInitializers, [ '1' ]);
-        for (const declaration of source.getVariableDeclarations().slice(1)) {
-            assert.strictEqual(bindings.get(declaration), undefined);
-        }
+        const known = source.getVariableDeclarationOrThrow('known');
+        assert.deepStrictEqual([ bindings.get(known), evaluatedInitializers ], [ evaluated(1), [ '1' ] ]);
+        const otherDeclarations = source.getVariableDeclarations().filter(function (declaration) {
+            return declaration !== known;
+        });
+        assert.deepStrictEqual(
+            otherDeclarations.map(bindings.get),
+            [ undefined, undefined, undefined, undefined, undefined ]
+        );
         assert.deepStrictEqual(evaluatedInitializers, [ '1', 'consume()' ]);
         assert.deepStrictEqual(
             [ bindings.get(source.getVariableDeclarationOrThrow('unknown')), evaluatedInitializers ],

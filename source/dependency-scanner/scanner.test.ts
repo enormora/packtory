@@ -6,7 +6,7 @@ import { Maybe } from 'true-myth';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
 import type { DependencyFiles } from './dependency-graph.ts';
-import type { ModuleReference } from './source-file-references.ts';
+import type { ModuleReference } from './module-reference.ts';
 import { createDependencyScanner, type DependencyScanner, type DependencyScannerDependencies } from './scanner.ts';
 
 const defaultMainPackageManifest = { type: 'module' } as const;

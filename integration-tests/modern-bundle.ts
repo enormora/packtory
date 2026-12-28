@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { getModuleReferenceLiterals } from '../source/dependency-scanner/source-file-references.ts';
+import { getModuleReferenceLiterals } from '../source/dependency-scanner/module-reference-literals.ts';
 import type { ArtifactModuleReference } from '../source/dependency-scanner/artifact-module-reference.ts';
 import { createProject } from '../source/test-libraries/typescript-project.ts';
 import { serializePackageManifest } from '../source/version-manager/manifest/serialize.ts';

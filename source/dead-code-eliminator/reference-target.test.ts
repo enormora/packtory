@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { SyntaxKind } from 'ts-morph';
+import { SyntaxKind, type Node as TypeScriptMorphNode, type ReferenceEntry } from 'ts-morph';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import {
@@ -10,6 +10,10 @@ import {
     referenceTarget,
     createBindingReferenceResolver
 } from './reference-target.ts';
+
+function targetOf(reference: ReferenceEntry): TypeScriptMorphNode {
+    return referenceTarget({ source: reference.getSourceFile(), span: reference.compilerObject.textSpan });
+}
 
 suite('reference targets', function () {
     for (const populated of [ true, false ]) {
@@ -45,31 +49,17 @@ suite('reference targets', function () {
             source.insertStatements(0, 'const other=0;');
             assert.strictEqual(previous.wasForgotten(), false);
             assert.strictEqual(previous.getText(), 'first');
-            assert.strictEqual(referenceTarget(reference).getText(), 'other');
+            assert.strictEqual(targetOf(reference).getText(), 'other');
         });
 
-        test('reuses a matching reference node without another source traversal', function () {
+        test('resolves a matching span to the original binding node', function () {
             const source = createProject().createSourceFile('index.js', 'const value=1;value;');
             const name = source.getVariableDeclarationOrThrow('value').getNameNode().asKindOrThrow(
                 SyntaxKind.Identifier
             );
             const reference = name.findReferences()[0]?.getReferences()[0];
             assertDefined(reference);
-            assert.strictEqual(
-                referenceTarget({
-                    getNode() {
-                        return reference.getNode();
-                    },
-                    getTextSpan() {
-                        return reference.getTextSpan();
-                    },
-                    getSourceFile() {
-                        return assert.fail('A matching reference node must not require another source traversal');
-                    }
-                })
-                    .getText(),
-                'value'
-            );
+            assert.strictEqual(targetOf(reference), name);
         });
 
         test('resolves shorthand properties to their value bindings', function () {
@@ -129,7 +119,7 @@ suite('reference targets', function () {
         const reference = name.findReferences()[0]?.getReferences()[0];
         assertDefined(reference);
         source.replaceWithText('');
-        assert.strictEqual(referenceTarget(reference), source);
+        assert.strictEqual(targetOf(reference), source);
     });
 
     test('resolves quoted export names whose reference spans omit the quotes', function () {
@@ -145,7 +135,7 @@ suite('reference targets', function () {
                 return entry.getTextSpan().getLength() === 'public value'.length;
             });
         assertDefined(reference);
-        assert.strictEqual(referenceTarget(reference).getText(), '"public value"');
+        assert.strictEqual(targetOf(reference).getText(), '"public value"');
     });
 
     for (
@@ -197,7 +187,7 @@ suite('reference targets', function () {
                 return !reference.isWriteAccess();
             });
         assertDefined(read);
-        assert.strictEqual(referenceTarget(read).getText(), 'x');
+        assert.strictEqual(targetOf(read).getText(), 'x');
     });
 
     test('resolves an exported arrow binding without consuming its initializer', function () {
@@ -208,6 +198,6 @@ suite('reference targets', function () {
         const references = name.findReferences();
         const definition = references[0]?.getReferences()[0];
         assertDefined(definition);
-        assert.strictEqual(referenceTarget(definition).getText(), 'expression');
+        assert.strictEqual(targetOf(definition).getText(), 'expression');
     });
 });

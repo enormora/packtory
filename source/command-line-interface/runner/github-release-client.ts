@@ -34,13 +34,6 @@ type RawGitReference = {
         readonly type: string;
     };
 };
-type RawGitTag = {
-    readonly object: {
-        readonly sha: string;
-        readonly type: string;
-    };
-};
-
 const missingGitHubResourceStatusCode = 404;
 
 function assertTagTarget(tagName: string, actual: string, expected: string): void {
@@ -90,7 +83,7 @@ export function createGitHubReleaseClient(dependencies: GitHubReleaseClientDepen
                     tag_sha: reference.object.sha
                 })
             )
-        ) as { readonly data: RawGitTag; };
+        );
         return response.data.object.sha;
     }
 
@@ -106,7 +99,7 @@ export function createGitHubReleaseClient(dependencies: GitHubReleaseClientDepen
                 })
             ),
             missingGitHubResourceStatusCode
-        ) as { readonly data: RawGitReference; } | undefined;
+        );
         return response?.data;
     }
 
@@ -177,9 +170,7 @@ export function createGitHubReleaseClient(dependencies: GitHubReleaseClientDepen
                     hash: readCreatedTagHash(tag)
                 })
             );
-            await resolveGitHubResponse(
-                referenceRequest
-            );
+            await resolveGitHubResponse(referenceRequest);
             return 'created';
         }
     };

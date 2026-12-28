@@ -15,7 +15,7 @@ suite('local call evaluation', function () {
             }
         ]);
         const call = expression.getFirstDescendantByKindOrThrow(SyntaxKind.CallExpression);
-        assert.strictEqual(isPureExpression(call, undefined), false);
+        assert.strictEqual(isPureExpression(call), false);
     });
 
     test('does not treat another script file as a runtime lexical scope', function () {
@@ -23,7 +23,7 @@ suite('local call evaluation', function () {
             { filePath: '/project/source/index.ts', content: 'const schema = compute();' },
             { filePath: '/project/source/other.ts', content: 'function compute() { return 42; }' }
         ]);
-        assert.strictEqual(isPureExpression(expression, undefined), false);
+        assert.strictEqual(isPureExpression(expression), false);
     });
 
     test('preserves an unresolved read beside a proven primitive call', function () {
@@ -34,7 +34,7 @@ suite('local call evaluation', function () {
             },
             { filePath: '/project/source/other.ts', content: 'function missing() { return 42; }' }
         ]);
-        assert.strictEqual(isPureExpression(expression, undefined), false);
+        assert.strictEqual(isPureExpression(expression), false);
     });
 
     test('does not infer runtime presence from an ambient declaration', function () {
@@ -42,7 +42,7 @@ suite('local call evaluation', function () {
             'declare const missing: unknown; function compute() { return 1; } const unused = compute() === missing;',
             'unused'
         );
-        assert.strictEqual(isPureExpression(expression, undefined), false);
+        assert.strictEqual(isPureExpression(expression), false);
     });
 
     const removable = [
@@ -66,7 +66,7 @@ suite('local call evaluation', function () {
 
     for (const content of removable) {
         test(`proves ${content}`, function () {
-            assert.strictEqual(isPureExpression(variableInitializer(content, 'unused'), undefined), true);
+            assert.strictEqual(isPureExpression(variableInitializer(content, 'unused')), true);
         });
     }
 
@@ -105,7 +105,7 @@ suite('local call evaluation', function () {
 
     for (const content of retained) {
         test(`retains ${content}`, function () {
-            assert.strictEqual(isPureExpression(variableInitializer(content, 'unused'), undefined), false);
+            assert.strictEqual(isPureExpression(variableInitializer(content, 'unused')), false);
         });
     }
 });

@@ -1,7 +1,7 @@
 import type { Project, ProjectOptions, SourceFile } from 'ts-morph';
 import { isDeclarationCompanionFilePath } from '../common/declaration-companion-paths.ts';
 import { packageManifestPathIn } from '../common/package-layout.ts';
-import type { ModuleReference } from './source-file-references.ts';
+import type { ModuleReference } from './module-reference.ts';
 import { analyzationOptionsToCompilerOptions, type AnalyzationOptions } from './typescript-compiler-options.ts';
 import type { FileSystemAdapters } from './typescript-file-host.ts';
 

@@ -1,6 +1,7 @@
 import fileSystem from 'node:fs/promises';
 import path from 'node:path';
-import { createFileManager, type FileManager } from '../source/file-manager/file-manager.ts';
+import type { FileManager } from '../source/file-manager/file-manager.ts';
+import { createFileManager } from '../source/file-manager/node-file-manager.ts';
 import type { ThresholdsFile, WorkloadsFile } from './benchmark-types.ts';
 import { formatMilliseconds, formatMultiplier } from './benchmark-formatting.ts';
 import { readJavaScriptObjectNotationFile } from './benchmark-structured-data.ts';

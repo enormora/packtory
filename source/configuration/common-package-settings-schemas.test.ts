@@ -64,32 +64,36 @@ suite('common-package-settings-schemas', function () {
             );
         });
 
-        createTestCasesForOptionalField({
-            schema: optionalCommonPackageSettingsSchema,
-            data: validRequiredCommonSettings,
-            path: 'sourcesFolder',
-            expectedFieldType: 'string'
+        suite('optional fields', function () {
+            createTestCasesForOptionalField({
+                schema: optionalCommonPackageSettingsSchema,
+                data: validRequiredCommonSettings,
+                path: 'sourcesFolder',
+                expectedFieldType: 'string'
+            });
+
+            createTestCasesForOptionalField({
+                schema: optionalCommonPackageSettingsSchema,
+                data: validRequiredCommonSettings,
+                path: 'mainPackageManifest',
+                expectedFieldType: 'object'
+            });
         });
 
-        createTestCasesForOptionalField({
-            schema: optionalCommonPackageSettingsSchema,
-            data: validRequiredCommonSettings,
-            path: 'mainPackageManifest',
-            expectedFieldType: 'object'
-        });
+        suite('required fields', function () {
+            createTestCasesForRequiredField({
+                schema: requiredCommonPackageSettingsSchema,
+                data: validRequiredCommonSettings,
+                path: 'sourcesFolder',
+                expectedFieldType: 'string'
+            });
 
-        createTestCasesForRequiredField({
-            schema: requiredCommonPackageSettingsSchema,
-            data: validRequiredCommonSettings,
-            path: 'sourcesFolder',
-            expectedFieldType: 'string'
-        });
-
-        createTestCasesForRequiredField({
-            schema: requiredCommonPackageSettingsSchema,
-            data: validRequiredCommonSettings,
-            path: 'mainPackageManifest',
-            expectedFieldType: 'object'
+            createTestCasesForRequiredField({
+                schema: requiredCommonPackageSettingsSchema,
+                data: validRequiredCommonSettings,
+                path: 'mainPackageManifest',
+                expectedFieldType: 'object'
+            });
         });
     });
 

@@ -9,7 +9,7 @@ import type {
     PullRequestLogEngine
 } from '../changelog/pull-request-log.ts';
 import { compareValues } from '../common/sort-values.ts';
-import { releaseAnalysisClassification, type ReleasePlanPackage } from './packtory-results.ts';
+import { releaseAnalysisClassification, type GeneratedChangelog, type ReleasePlanPackage } from './packtory-results.ts';
 import { isPackageManifestInputPath } from './changelog-source-attribution.ts';
 import { expandChangelogSourceFilesForHistory } from './changelog-source-file-history.ts';
 
@@ -89,12 +89,6 @@ export type GenerateChangelogInput = {
     readonly pullRequestLogConfiguration: PullRequestLogConfiguration;
     readonly pullRequestLogEngine: Pick<PullRequestLogEngine, PullRequestLogMethod>;
     readonly targetScopedLabelPattern: string | undefined;
-};
-
-export type GeneratedChangelog = {
-    readonly groupedMarkdown: string;
-    readonly packageNamesWithoutChangelogEntries: readonly string[];
-    readonly packageMarkdownByName: ReadonlyMap<string, string>;
 };
 
 function selectChangedPackages(packages: readonly ReleasePlanPackage[]): readonly ReleasePlanPackage[] {

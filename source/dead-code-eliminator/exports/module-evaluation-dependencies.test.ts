@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createExportModuleFixture } from '../../test-libraries/export-module-fixture.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
-import { classifySideEffects } from '../../test-libraries/side-effect-classifier-test-support.ts';
+import { classifySideEffects } from '../side-effect-classifier.ts';
 import { createModuleExportIndex } from './module-export-index.ts';
 import {
     moduleEvaluationDependencies,

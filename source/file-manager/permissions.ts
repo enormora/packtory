@@ -1,28 +1,33 @@
-import { convert } from 'unix-permissions';
+import type { PermissionObject } from 'unix-permissions';
 
-type PermissionReader = (mode: number) => ReturnType<typeof convert.object>;
+type PermissionReader = (mode: number) => PermissionObject | null;
 
 type PermissionDependencies = {
     readonly convertObject: PermissionReader;
 };
 
-function hasExecutePermission(permission: { readonly execute?: boolean | undefined; } | undefined): boolean {
-    if (permission === undefined) {
-        return false;
-    }
+const fileModeRange = 65_536;
+const bitValueCount = 2;
+const userExecuteBit = 0o100;
+const groupExecuteBit = 0o010;
+const othersExecuteBit = 0o001;
 
-    return permission.execute === true;
+function modeHasExecuteBit(mode: number, bit: number): boolean {
+    return Math.floor(mode / bit) % bitValueCount !== 0;
 }
 
-function areAllPermissionsExecutable(permissions: ReturnType<typeof convert.object>): boolean {
-    return (
-        hasExecutePermission(permissions.user) &&
-        hasExecutePermission(permissions.group) &&
-        hasExecutePermission(permissions.others)
-    );
+function numericModeIsExecutable(mode: number): boolean {
+    return Number.isSafeInteger(mode) && mode === Math.abs(mode % fileModeRange) &&
+        modeHasExecuteBit(mode, userExecuteBit) && modeHasExecuteBit(mode, groupExecuteBit) &&
+        modeHasExecuteBit(mode, othersExecuteBit);
 }
 
-function getPermissions(mode: number, convertObject: PermissionReader): ReturnType<typeof convert.object> | null {
+function areAllPermissionsExecutable(permissions: PermissionObject): boolean {
+    return permissions.user?.execute === true && permissions.group?.execute === true &&
+        permissions.others?.execute === true;
+}
+
+function getPermissions(mode: number, convertObject: PermissionReader): PermissionObject | null {
     try {
         return convertObject(mode);
     } catch {
@@ -31,12 +36,10 @@ function getPermissions(mode: number, convertObject: PermissionReader): ReturnTy
 }
 
 export function isExecutableFileMode(mode: number, dependencies: Partial<PermissionDependencies> = {}): boolean {
-    const convertObject = dependencies.convertObject ?? convert.object;
-    const permissions = getPermissions(mode, convertObject);
-
-    if (permissions === null) {
-        return false;
+    const convertObject = dependencies.convertObject ?? null;
+    if (convertObject === null) {
+        return numericModeIsExecutable(mode);
     }
-
-    return areAllPermissionsExecutable(permissions);
+    const permissions = getPermissions(mode, convertObject);
+    return permissions !== null && areAllPermissionsExecutable(permissions);
 }

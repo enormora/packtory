@@ -2045,7 +2045,7 @@
                             },
                             {
                                 "path": "consumer.js",
-                                "content": "import {key} from \"schema-lib\";({[key]:1});export function probe(){return 42;}"
+                                "content": "import \"schema-lib\";\n\nexport function probe(){return 42;}"
                             }
                         ]
                     },
@@ -7348,7 +7348,7 @@
                         "contents": [
                             {
                                 "path": "index.js",
-                                "content": "function compute(...values){return typeof values;}export const value=compute(1);export function probe(){return value;}"
+                                "content": "export const value=(\"object\");export function probe(){return value;}"
                             }
                         ]
                     }
@@ -9283,7 +9283,7 @@
                         "contents": [
                             {
                                 "path": "index.js",
-                                "content": "function identity(...value){return value;}export function probe(){return identity({answer:42})[0].answer;}"
+                                "content": "export function probe(){return (42);}"
                             }
                         ]
                     }
@@ -9842,7 +9842,7 @@
                         "contents": [
                             {
                                 "path": "index.js",
-                                "content": "export function probe(){const object={};object[(\"answer\")]=42;return object.answer;}"
+                                "content": "export function probe(){return 42;}"
                             }
                         ]
                     }
@@ -25084,7 +25084,7 @@
                         "contents": [
                             {
                                 "path": "index.js",
-                                "content": "import \"schema-lib\";export function probe(){const {value=(42)}={};return value;}"
+                                "content": "import \"schema-lib\";export function probe(){return 42;}"
                             }
                         ]
                     },

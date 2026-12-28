@@ -1,4 +1,4 @@
-import type { Packtory } from '../../packtory/packtory.ts';
+import type { Packtory } from '../../packtory/packtory-results.ts';
 import {
     renderTerminalPackageSideEffects
 } from '../../report/terminal-renderer/terminal-package-side-effects-renderer.ts';

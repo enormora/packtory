@@ -1,11 +1,20 @@
-import { Node as TypeScriptMorphNode, VariableDeclarationKind, type VariableDeclaration } from 'ts-morph';
-import type { LocalFunction } from './call-target.ts';
+import {
+    Node as TypeScriptMorphNode,
+    VariableDeclarationKind,
+    type Block,
+    type Node as TypeScriptMorphNodeType,
+    type SourceFile,
+    type Statement,
+    type VariableDeclaration
+} from 'ts-morph';
+import type { ExecutableFunction } from './call-target.ts';
 import { declarationOf, type EvaluationContext, writableBinding } from './evaluation-context.ts';
+import { createClosureValue } from './function-object.ts';
 import { evaluated } from './primitive-value.ts';
 
-function hoistedDeclarations(target: LocalFunction): readonly VariableDeclaration[] {
+function hoistedDeclarations(scope: TypeScriptMorphNodeType | undefined): readonly VariableDeclaration[] {
     const declarations: VariableDeclaration[] = [];
-    target.getBody()?.forEachDescendant(function (node, traversal) {
+    scope?.forEachDescendant(function (node, traversal) {
         if (
             TypeScriptMorphNode.isFunctionLikeDeclaration(node) || TypeScriptMorphNode.isClassLikeDeclarationBase(node)
         ) {
@@ -20,8 +29,8 @@ function hoistedDeclarations(target: LocalFunction): readonly VariableDeclaratio
     return declarations;
 }
 
-export function initializeHoistedLocals(target: LocalFunction, context: EvaluationContext): boolean {
-    return hoistedDeclarations(target).every(function (declaration) {
+function initializeHoistedVariables(scope: TypeScriptMorphNodeType | undefined, context: EvaluationContext): boolean {
+    return hoistedDeclarations(scope).every(function (declaration) {
         const name = declaration.getNameNode();
         if (
             !TypeScriptMorphNode.isIdentifier(name) || name.getText() === 'arguments' ||
@@ -29,7 +38,35 @@ export function initializeHoistedLocals(target: LocalFunction, context: Evaluati
         ) {
             return false;
         }
-        context.locals.set(declaration, writableBinding(evaluated(undefined)));
+        context.locals.set(declaration, writableBinding(evaluated(undefined), context.allocation));
         return true;
     });
+}
+
+export function initializeHoistedLocals(target: ExecutableFunction, context: EvaluationContext): boolean {
+    return initializeHoistedVariables(target.getBody(), context);
+}
+
+function bindHoistedFunction(statement: Statement, context: EvaluationContext): void {
+    if (TypeScriptMorphNode.isFunctionDeclaration(statement)) {
+        const closure = createClosureValue(statement, context.locals, undefined, context.allocation);
+        context.locals.set(statement, writableBinding(closure, context.allocation));
+    }
+}
+
+function bindHoistedFunctions(statements: readonly Statement[], context: EvaluationContext): void {
+    for (const statement of statements) {
+        bindHoistedFunction(statement, context);
+    }
+}
+
+export function hoistBlockFunctions(block: Block, context: EvaluationContext): EvaluationContext {
+    const local = { ...context, locals: context.locals.fork() };
+    bindHoistedFunctions(block.getStatements(), local);
+    return local;
+}
+
+export function hoistModuleDeclarations(source: SourceFile, context: EvaluationContext): void {
+    bindHoistedFunctions(source.getStatements(), context);
+    initializeHoistedVariables(source, context);
 }

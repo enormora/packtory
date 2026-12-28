@@ -2,8 +2,8 @@ import {
     Node as TypeScriptMorphNode,
     type Expression,
     type Identifier,
-    type ReferenceEntry,
-    type Node as TypeScriptMorphNodeType
+    type Node as TypeScriptMorphNodeType,
+    type ts
 } from 'ts-morph';
 import { unwrapExpression } from './expression-unwrapping.ts';
 import { hasDynamicScope } from './dynamic-scope.ts';
@@ -13,7 +13,9 @@ import {
     referenceDeclaresBinding,
     referenceMayUseBinding,
     referenceTarget,
-    bindingReferenceTargets
+    bindingReferenceTargets,
+    readBindingReferences,
+    type BindingReference
 } from './reference-target.ts';
 
 type ReferenceObserver = (reference: TypeScriptMorphNodeType) => boolean;
@@ -25,23 +27,31 @@ function referenceIsModuleBinding(reference: TypeScriptMorphNodeType): boolean {
         TypeScriptMorphNode.isImportClause(parent);
 }
 
-function referencePreservesBinding(reference: ReferenceEntry, name: Identifier): boolean {
-    if (!reference.isWriteAccess()) {
+function referencePreservesBinding(reference: BindingReference, name: Identifier): boolean {
+    if (!reference.isWriteAccess) {
         return true;
     }
     const node = referenceTarget(reference);
     return node === name || referenceDeclaresBinding(node) || referenceIsModuleBinding(node);
 }
 
+type StabilityResults = WeakMap<ts.Node, { readonly stable: boolean; }>;
+
+const stabilityResults = new WeakMap<ts.SourceFile, StabilityResults>();
+
+function referencesPreserveBinding(name: Identifier): boolean {
+    return !hasDynamicScope(name.getSourceFile()) && readBindingReferences(name).every(function (reference) {
+        return referencePreservesBinding(reference, name);
+    });
+}
+
 export function bindingValueIsStable(name: Identifier): boolean {
-    return !hasDynamicScope(name.getSourceFile()) && name
-        .findReferences()
-        .flatMap(function (group) {
-            return group.getReferences();
-        })
-        .every(function (reference) {
-            return referencePreservesBinding(reference, name);
-        });
+    const snapshot = name.getSourceFile().compilerNode;
+    const results = stabilityResults.get(snapshot) ?? new WeakMap<ts.Node, { readonly stable: boolean; }>();
+    stabilityResults.set(snapshot, results);
+    const result = results.get(name.compilerNode) ?? { stable: referencesPreserveBinding(name) };
+    results.set(name.compilerNode, result);
+    return result.stable;
 }
 
 function bindingReferencesOnlyObserveValue(name: Identifier, observe: ReferenceObserver): boolean {
@@ -123,12 +133,20 @@ function referenceCallsValue(reference: TypeScriptMorphNodeType, proveRuntimeCal
         calledMemberIsPure(reference, proveRuntimeCall);
 }
 
+function referenceIsTypeOnly(reference: TypeScriptMorphNodeType): boolean {
+    const parent = reference.getParent();
+    return TypeScriptMorphNode.isQualifiedName(parent)
+        ? referenceIsTypeOnly(parent)
+        : TypeScriptMorphNode.isTypeNode(parent);
+}
+
 function referencePreservesShape(
     reference: TypeScriptMorphNodeType,
     observe: ReferenceObserver,
     proveRuntimeCall: RuntimeCallProof
 ): boolean {
     return referenceDeclaresBinding(reference) || referenceIsModuleBinding(reference) ||
+        referenceIsTypeOnly(reference) ||
         referenceCreatesAlias(reference, observe) || referenceContinuesObservation(reference, observe) ||
         referenceCallsValue(reference, proveRuntimeCall);
 }

@@ -161,9 +161,6 @@ type InspectPackageSideEffectsInput = {
     readonly packageName: string;
 };
 
-const missingPublishAuthenticationIssue =
-    'registrySettings.authentication must be configured to publish; run with dryRun=true to skip the registry write.';
-
 function ensureAuthenticationConfiguredForRealPublish(
     validated: ValidConfigurationResult,
     options: BuildAndPublishAllOptions
@@ -171,7 +168,10 @@ function ensureAuthenticationConfiguredForRealPublish(
     if (options.dryRun || validated.packtoryConfiguration.registrySettings?.authentication !== undefined) {
         return Result.ok(validated);
     }
-    return Result.err(Result.err(configurationError([ missingPublishAuthenticationIssue ])));
+    return Result.err(Result.err(configurationError([
+        'registrySettings.authentication must be configured to publish; ' +
+        'run with dryRun=true to skip the registry write.'
+    ])));
 }
 
 type ReportedOperationArguments<TValidated, TResult, TReport, TOutcome> = {

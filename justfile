@@ -42,9 +42,20 @@ test-unit-property:
 test-types:
     tstyche
 
-test-mutation *ARGS:
+[private]
+apply-stryker-patch name:
+    @git apply --reverse --check --quiet patches/stryker-{{name}}.patch || git apply patches/stryker-{{name}}.patch
+
+[private]
+patch-stryker: (apply-stryker-patch "core-9.6.1-checker-transport") \
+                (apply-stryker-patch "instrumenter-9.6.1-coverage-counters") \
+                (apply-stryker-patch "mocha-runner-9.6.1-test-title-matching") \
+                (apply-stryker-patch "typescript-checker-9.6.1-grouping") \
+                (apply-stryker-patch "typescript-checker-9.6.1-source-files")
+
+test-mutation *ARGS: patch-stryker
     # Avoid the Node 26 crash when serializing large checker messages (https://github.com/nodejs/node/issues/66489).
-    node --no-json-stringify-fast-path ./node_modules/@stryker-mutator/core/bin/stryker.js run {{ARGS}}
+    NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$PWD/target/node-compile-cache}" node --no-json-stringify-fast-path ./node_modules/@stryker-mutator/core/bin/stryker.js run {{ARGS}}
     node --experimental-strip-types --enable-source-maps ./source/build-support/mutation-timeout/check-mutation-timeouts.entry-point.ts
 
 test-mutation-incremental *ARGS:

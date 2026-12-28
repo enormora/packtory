@@ -13,7 +13,7 @@ import {
     type PackOptions,
     type SinglePackagePackDependencies
 } from '../packtory/packtory-pack.ts';
-import type { InternalResolveAndLinkFailure } from '../packtory/packtory-resolve.ts';
+import type { InternalResolveAndLinkFailure } from '../packtory/packtory-results.ts';
 import type { ResolvedPackage } from '../packtory/resolved-package.ts';
 import {
     analyzedBundle,
@@ -40,7 +40,9 @@ export function validatedWithPackages(packageNames: readonly string[]): ValidCon
     return configuration.value;
 }
 
-export const validatedConfiguration = validatedWithPackages([ 'package-a' ]);
+export function validatePackFixtureConfiguration(): ValidConfigurationWithoutRegistryResult {
+    return validatedWithPackages([ 'package-a' ]);
+}
 
 type PackRunDependencies = BatchPackDependencies & SinglePackagePackDependencies;
 
@@ -255,7 +257,7 @@ export async function runVendorAndExpectExtraFiles(
     packEmitterPack: SinonSpy
 ): Promise<readonly { readonly filePath: string; readonly content: string; }[]> {
     const result = await runPack(
-        validatedConfiguration,
+        validatePackFixtureConfiguration(),
         { ...baseOptions, vendorDependencies: true },
         resolveAndLinkAll
     );

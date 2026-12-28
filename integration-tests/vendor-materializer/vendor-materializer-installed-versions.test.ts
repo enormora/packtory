@@ -4,7 +4,7 @@ import { tmpdir as temporaryDirectory } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL as pathToFileAddress } from 'node:url';
 import { suite, test } from 'mocha';
-import { createFileManager } from '../../source/file-manager/file-manager.ts';
+import { createFileManager } from '../../source/file-manager/node-file-manager.ts';
 import { expectOk } from '../../source/test-libraries/vendor-materializer-test-support.ts';
 import { createVendorMaterializer } from '../../source/vendor-materializer/vendor-materializer.ts';
 

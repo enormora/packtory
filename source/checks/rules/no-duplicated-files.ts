@@ -9,22 +9,11 @@ import {
 import { duplicateMessage, hasMultipleOwners } from './duplicate-detection.ts';
 import { collectFileOwnership, type OwnerInformation } from './file-ownership.ts';
 
-function ruleName(): 'noDuplicatedFiles' {
-    return 'noDuplicatedFiles';
-}
+const ruleName = 'noDuplicatedFiles';
 
-function globalSchema(): typeof pathAllowListGlobalSchema {
-    return pathAllowListGlobalSchema;
-}
-
-function perPackageSchema(): typeof pathAllowListPerPackageSchema {
-    return pathAllowListPerPackageSchema;
-}
-
-type RuleName = ReturnType<typeof ruleName>;
-type GlobalConfiguration = Readonly<z.infer<ReturnType<typeof globalSchema>>>;
-type PerPackageConfiguration = Readonly<z.infer<ReturnType<typeof perPackageSchema>>>;
-type RunInput = RuleRunInput<RuleName, GlobalConfiguration, PerPackageConfiguration>;
+type GlobalConfiguration = Readonly<z.infer<typeof pathAllowListGlobalSchema>>;
+type PerPackageConfiguration = Readonly<z.infer<typeof pathAllowListPerPackageSchema>>;
+type RunInput = RuleRunInput<typeof ruleName, GlobalConfiguration, PerPackageConfiguration>;
 
 function everyOwnerConsents(
     filePath: string,
@@ -66,15 +55,13 @@ async function run(input: RunInput): Promise<readonly string[]> {
     return findDuplicateIssues(input.bundles, input.perPackageSettings, globalConfiguration);
 }
 
-export const noDuplicatedFilesRule: CheckRuleDefinition<RuleName, GlobalConfiguration, PerPackageConfiguration> = {
-    get name() {
-        return ruleName();
-    },
-    get globalSchema() {
-        return globalSchema();
-    },
-    get perPackageSchema() {
-        return perPackageSchema();
-    },
+export const noDuplicatedFilesRule: CheckRuleDefinition<
+    typeof ruleName,
+    GlobalConfiguration,
+    PerPackageConfiguration
+> = {
+    name: ruleName,
+    globalSchema: pathAllowListGlobalSchema,
+    perPackageSchema: pathAllowListPerPackageSchema,
     run
 };

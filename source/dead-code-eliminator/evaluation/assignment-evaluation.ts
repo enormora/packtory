@@ -11,8 +11,8 @@ import {
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { bindingReference, type EvaluationContext } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
+import { evaluateAbstractBinary } from './abstract-operation.ts';
 import {
-    evaluateAbstractBinary,
     shortCircuitSelection,
     type AbstractValue,
     type EvaluationReference,

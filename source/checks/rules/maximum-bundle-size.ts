@@ -2,30 +2,22 @@ import { z } from 'zod/mini';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
 import type { CheckRuleDefinition, RuleRunInput } from '../rule.ts';
 
-function ruleName(): 'maximumBundleSize' {
-    return 'maximumBundleSize';
-}
+const ruleName = 'maximumBundleSize';
 
 const byteLimitSchema = z.number().check(z.int(), z.nonnegative());
 
-type RuleName = ReturnType<typeof ruleName>;
-type GlobalConfiguration = { readonly enabled: boolean; readonly bytes?: number | undefined; };
-type PerPackageConfiguration = { readonly bytes?: number | undefined; };
+const globalSchema = z.strictObject({
+    enabled: z.boolean(),
+    bytes: z.optional(byteLimitSchema)
+});
 
-function globalSchema(): z.ZodMiniType<GlobalConfiguration> {
-    return z.strictObject({
-        enabled: z.boolean(),
-        bytes: z.optional(byteLimitSchema)
-    });
-}
+const perPackageSchema = z.strictObject({
+    bytes: z.optional(byteLimitSchema)
+});
 
-function perPackageSchema(): z.ZodMiniType<PerPackageConfiguration> {
-    return z.strictObject({
-        bytes: z.optional(byteLimitSchema)
-    });
-}
-
-type RunInput = RuleRunInput<RuleName, GlobalConfiguration, PerPackageConfiguration>;
+type GlobalConfiguration = Readonly<z.infer<typeof globalSchema>>;
+type PerPackageConfiguration = Readonly<z.infer<typeof perPackageSchema>>;
+type RunInput = RuleRunInput<typeof ruleName, GlobalConfiguration, PerPackageConfiguration>;
 
 function bundleSizeBytes(bundle: AnalyzedBundle): number {
     let total = 0;
@@ -58,15 +50,13 @@ async function run(input: RunInput): Promise<readonly string[]> {
     });
 }
 
-export const maximumBundleSizeRule: CheckRuleDefinition<RuleName, GlobalConfiguration, PerPackageConfiguration> = {
-    get name() {
-        return ruleName();
-    },
-    get globalSchema() {
-        return globalSchema();
-    },
-    get perPackageSchema() {
-        return perPackageSchema();
-    },
+export const maximumBundleSizeRule: CheckRuleDefinition<
+    typeof ruleName,
+    GlobalConfiguration,
+    PerPackageConfiguration
+> = {
+    name: ruleName,
+    globalSchema,
+    perPackageSchema,
     run
 };

@@ -14,7 +14,8 @@ suite('optional chain reduction', function () {
             [ '(1)?.missing!.field', '(1)?.missing!.field' ],
             [ 'null.value', 'null.value' ],
             [ '(null?.value)!', '((void 0))!' ],
-            [ 'unknown?.value', 'unknown?.value' ]
+            [ 'unknown?.value', 'unknown?.value' ],
+            [ 'undefined?.first.second', '(void 0)' ]
         ]
     ) {
         test(`preserves optional chain boundaries in ${expression}`, function () {

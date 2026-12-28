@@ -7,7 +7,7 @@ import {
     createDependencies,
     makeResolvedPackage,
     packBundle,
-    validatedConfiguration
+    validatePackFixtureConfiguration
 } from '../test-libraries/packtory-pack-test-support.ts';
 import { createRunPackValidated } from './packtory-pack.ts';
 
@@ -34,7 +34,7 @@ suite('packtory-pack vendored peer dependencies', function () {
         const runPack = createRunPackValidated(dependencies);
 
         const result = await runPack(
-            validatedConfiguration,
+            validatePackFixtureConfiguration(),
             { ...baseOptions, vendorDependencies: true },
             fakes.resolveAndLinkAll
         );

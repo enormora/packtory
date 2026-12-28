@@ -58,7 +58,7 @@ async function createEngineFixture(entry: string): Promise<EngineFixture> {
                 mainPackageManifest: { type: 'module', dependencies: { direct: '*' } },
                 publishSettings: { access: 'public' },
                 additionalPackageManifestAttributes: { engines: { node: '>=22' } },
-                deadCodeElimination: { enabled: true, pureImports: [ { from: 'direct' } ] }
+                deadCodeElimination: { enabled: true }
             },
             checks: { nodeEngineCompatibility: { enabled: true } },
             packages: [ {

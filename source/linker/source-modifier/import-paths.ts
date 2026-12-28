@@ -5,7 +5,7 @@ import {
     toSourceMapTransform,
     type SourceMapTransform
 } from '../../source-transformation/text-edits.ts';
-import { getModuleReferenceLiterals } from '../../dependency-scanner/source-file-references.ts';
+import { getModuleReferenceLiterals } from '../../dependency-scanner/module-reference-literals.ts';
 import { resolveTypescriptModuleFilePath } from '../../dependency-scanner/typescript-module-resolution.ts';
 import type { ImportPathReplacement } from '../replacement-lookup.ts';
 

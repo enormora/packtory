@@ -4,7 +4,12 @@ import type { SourceFile } from 'ts-morph';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import type { ArtifactModuleReference } from '../dependency-scanner/artifact-module-reference.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
-import { createRuntimeModuleResolver, type RuntimeModuleResolver } from './runtime-module-resolution.ts';
+import {
+    createRuntimeModuleResolver,
+    resolveRuntimeModule,
+    type RuntimeModuleResolver
+} from './runtime-module-resolution.ts';
+import { packageProjectOf } from './package-project.ts';
 
 function preparedSourceFile(): SourceFile {
     const project = createProject({
@@ -19,6 +24,16 @@ function preparedSourceFile(): SourceFile {
         ]
     });
     return project.getSourceFileOrThrow('/.packtory-artifacts/index.js');
+}
+
+async function bundleSourceImportingInstalledPackage(): Promise<SourceFile> {
+    const project = createProject({
+        withFiles: [ { filePath: '/repo/index.js', content: 'import { make } from "installed";' } ]
+    });
+    const fileSystem = project.getFileSystem();
+    await fileSystem.writeFile('/repo/node_modules/installed/package.json', '{"type":"module","exports":"./index.js"}');
+    await fileSystem.writeFile('/repo/node_modules/installed/index.js', 'export function make() { return {}; }');
+    return project.getSourceFileOrThrow('/repo/index.js');
 }
 
 function resolverFor(
@@ -84,5 +99,24 @@ suite('runtime dependency resolution for prepared files', function () {
         } ]);
 
         assert.strictEqual(resolveModule('rewritten', sourceFile), undefined);
+    });
+
+    test('loads installed package files into the package project', async function () {
+        const sourceFile = await bundleSourceImportingInstalledPackage();
+        const bundleProject = sourceFile.getProject();
+
+        const dependency = resolveRuntimeModule('installed', sourceFile);
+
+        assertDefined(dependency);
+        assert.strictEqual(dependency.getProject(), packageProjectOf(bundleProject));
+        assert.strictEqual(bundleProject.getSourceFile('/repo/node_modules/installed/index.js'), undefined);
+        assert.strictEqual(resolveRuntimeModule('installed', sourceFile), dependency);
+    });
+
+    test('reuses package files the bundle project already contains', async function () {
+        const sourceFile = await bundleSourceImportingInstalledPackage();
+        const contained = sourceFile.getProject().addSourceFileAtPath('/repo/node_modules/installed/index.js');
+
+        assert.strictEqual(resolveRuntimeModule('installed', sourceFile), contained);
     });
 });

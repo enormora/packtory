@@ -271,3 +271,13 @@ export function validateChangelogSettings(packtoryConfiguration: ChangelogValida
         ? patternIssues
         : [ ...patternIssues, ...collectChangelogOutputIssues(packtoryConfiguration, outputs) ];
 }
+
+type PackagePathConfiguration = {
+    readonly name: string;
+    readonly sourcesFolder: string;
+};
+
+export type ChangelogConfiguration = {
+    readonly changelog?: ChangelogSettings | undefined;
+    readonly packages: readonly PackagePathConfiguration[];
+};

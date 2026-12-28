@@ -206,7 +206,7 @@ suite('external builder runtime safety', function () {
             });
             const source = project.getSourceFileOrThrow('/project/source/index.ts');
             const initializer = source.getVariableDeclarationOrThrow('unused').getInitializerOrThrow();
-            assert.strictEqual(isPureExpression(initializer, undefined), fixture.discardable);
+            assert.strictEqual(isPureExpression(initializer), fixture.discardable);
         });
     }
 

@@ -9,7 +9,8 @@ import {
 } from './type-script-declaration-project.ts';
 
 type DeclarationCompiler = ReturnType<DeclarationProjectDependencies['createProject']>;
-type CompilerDiagnostic = ReturnType<DeclarationCompiler['getPreEmitDiagnostics']>[number];
+type DeclarationSourceFile = ReturnType<DeclarationCompiler['getSourceFileOrThrow']>;
+type CompilerDiagnostic = ReturnType<DeclarationSourceFile['getPreEmitDiagnostics']>[number];
 type DiagnosticLocation = NonNullable<ReturnType<CompilerDiagnostic['getSourceFile']>>;
 
 type DiagnosticSource = {
@@ -59,10 +60,11 @@ function projectWithDiagnostics(
             return {
                 createSourceFile: fake(),
                 getSourceFileOrThrow() {
-                    throw new Error('Unexpected declaration source lookup');
-                },
-                getPreEmitDiagnostics() {
-                    return diagnostics;
+                    return {
+                        getImportDeclarations: fake.returns([]),
+                        getExportDeclarations: fake.returns([]),
+                        getPreEmitDiagnostics: fake.returns(diagnostics)
+                    };
                 }
             };
         },
@@ -83,10 +85,18 @@ suite('declaration project diagnostics', function () {
                 start: 42,
                 code: 2305,
                 messageText: 'Module has no exported member'
+            }),
+            createFakeDiagnostic({
+                sourceFile: createDiagnosticLocation(indexDeclaration),
+                start: 0,
+                code: 2304,
+                messageText: 'Cannot find name in another declaration'
             })
         ];
 
-        const diagnostics = projectWithDiagnostics(compilerDiagnostics).listDiagnostics();
+        const diagnostics = projectWithDiagnostics(compilerDiagnostics).listDiagnostics(
+            new Set([ 'nested/index.d.ts' ])
+        );
 
         assert.deepStrictEqual(diagnostics, [
             {
@@ -117,7 +127,7 @@ suite('declaration project diagnostics', function () {
             })
         ];
 
-        const diagnostics = projectWithDiagnostics(compilerDiagnostics).listDiagnostics();
+        const diagnostics = projectWithDiagnostics(compilerDiagnostics).listDiagnostics(new Set([ 'index.d.ts' ]));
 
         assert.deepStrictEqual(
             diagnostics.map(function (diagnostic) {
@@ -138,7 +148,7 @@ suite('declaration project diagnostics', function () {
             })
         ];
 
-        const diagnostics = projectWithDiagnostics(compilerDiagnostics).listDiagnostics();
+        const diagnostics = projectWithDiagnostics(compilerDiagnostics).listDiagnostics(new Set([ 'index.d.ts' ]));
 
         assert.deepStrictEqual(diagnostics, []);
     });

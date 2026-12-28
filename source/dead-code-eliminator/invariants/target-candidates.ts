@@ -1,7 +1,6 @@
 import { match } from 'ts-pattern';
 import { declarationCompanionCandidates } from '../../common/declaration-companion-paths.ts';
-import { isDeclarationCodeTargetPath } from '../liveness/runtime-code.ts';
-import type { DeadCodeEliminationExportCheckMode } from './export-resolution.ts';
+import { isDeclarationCodeTargetPath, type CodeTargetMode } from '../liveness/runtime-code.ts';
 
 function runtimeCandidates(targetPath: string): readonly string[] {
     return [
@@ -52,7 +51,7 @@ export function declarationCandidates(targetPath: string): readonly string[] {
 }
 
 export function candidatesFor(
-    mode: DeadCodeEliminationExportCheckMode,
+    mode: CodeTargetMode,
     targetPath: string
 ): readonly string[] {
     return mode === 'runtime' ? runtimeCandidates(targetPath) : declarationCandidates(targetPath);

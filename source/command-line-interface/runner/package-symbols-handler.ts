@@ -1,4 +1,4 @@
-import type { Packtory } from '../../packtory/packtory.ts';
+import type { Packtory } from '../../packtory/packtory-results.ts';
 import { renderTerminalPackageSymbols } from '../../report/terminal-renderer/terminal-package-symbols-renderer.ts';
 import type { ConfigurationLoader } from '../configuration-loader.ts';
 import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';

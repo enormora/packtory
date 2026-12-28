@@ -5,6 +5,7 @@ import {
     type Expression,
     type Identifier,
     type ParameterDeclaration,
+    type SourceFile,
     type VariableDeclaration,
     type VariableStatement
 } from 'ts-morph';
@@ -43,25 +44,16 @@ export function constantInitializer(declaration: VariableDeclaration): Expressio
 }
 
 export function createConstantBindingValues(
-    declarations: readonly VariableDeclaration[],
+    source: SourceFile,
     evaluate: (expression: Expression, declaration: VariableDeclaration) => AbstractValue | undefined
 ): KnownConstants {
     const values = new Map<VariableDeclaration, AbstractValue | undefined>();
-    const pending = declarations.values();
-    function initializeThrough(declaration: VariableDeclaration): void {
-        for (const candidate of pending) {
-            values.set(candidate, undefined);
-            const initializer = constantInitializer(candidate);
-            values.set(candidate, initializer === undefined ? undefined : evaluate(initializer, candidate));
-            if (candidate === declaration) {
-                break;
-            }
-        }
-    }
     return {
         get(declaration) {
-            if (!values.has(declaration)) {
-                initializeThrough(declaration);
+            if (!values.has(declaration) && declaration.getSourceFile() === source) {
+                values.set(declaration, undefined);
+                const initializer = constantInitializer(declaration);
+                values.set(declaration, initializer === undefined ? undefined : evaluate(initializer, declaration));
             }
             return values.get(declaration);
         }

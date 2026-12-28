@@ -1,4 +1,4 @@
-import type { Packtory } from '../../packtory/packtory.ts';
+import type { Packtory } from '../../packtory/packtory-results.ts';
 import {
     renderTerminalPackageDependencies
 } from '../../report/terminal-renderer/terminal-package-dependencies-renderer.ts';

@@ -4,10 +4,13 @@ import {
     ts,
     type ArrowFunction,
     type CallExpression,
+    type ConstructorDeclaration,
     type Expression,
     type FunctionDeclaration,
     type FunctionExpression,
+    type GetAccessorDeclaration,
     type MethodDeclaration,
+    type SetAccessorDeclaration,
     type NewExpression,
     type SourceFile,
     type ParameterDeclaration,
@@ -30,10 +33,14 @@ export function localFunction(node: TypeScriptMorphNode | undefined): LocalFunct
 }
 
 export type LocalFunction = ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration;
+
+type DeclaredMethod = ConstructorDeclaration | GetAccessorDeclaration | SetAccessorDeclaration;
+
+export type ExecutableFunction = DeclaredMethod | LocalFunction;
 export type CallTargetResolver = (call: CallExpression | NewExpression) => LocalFunction | undefined;
 type LocalFunctionPredicate = (target: LocalFunction) => boolean;
 
-export function runtimeParameters(target: LocalFunction): readonly ParameterDeclaration[] {
+export function runtimeParameters(target: ExecutableFunction): readonly ParameterDeclaration[] {
     return target.getParameters().filter(function hasRuntimeArgument(parameter) {
         return parameter.getName() !== 'this';
     });
@@ -58,7 +65,7 @@ function directiveText(statement: Statement): string | undefined {
     return TypeScriptMorphNode.isStringLiteral(expression) ? expression.getText() : undefined;
 }
 
-function sourceIsStrict(source: SourceFile): boolean {
+export function sourceIsStrict(source: SourceFile): boolean {
     if (ts.isExternalModule(source.compilerNode)) {
         return true;
     }
@@ -134,4 +141,14 @@ export function createCallTargetResolver(sourceFile: SourceFile, accepts: LocalF
         sourceIsSafe = sourceIsSafe ?? !hasDynamicScope(sourceFile);
         return sourceIsSafe && targetIsSupported(target, accepts, proofs) ? target : undefined;
     };
+}
+
+export function functionIsSynchronous(target: ExecutableFunction): boolean {
+    if (
+        TypeScriptMorphNode.isGetAccessorDeclaration(target) || TypeScriptMorphNode.isSetAccessorDeclaration(target) ||
+        TypeScriptMorphNode.isConstructorDeclaration(target)
+    ) {
+        return true;
+    }
+    return !target.isAsync() && (TypeScriptMorphNode.isArrowFunction(target) || !target.isGenerator());
 }

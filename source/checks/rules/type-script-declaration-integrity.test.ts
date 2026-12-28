@@ -22,8 +22,10 @@ function fakeProject(parts: FakeProjectParts): DeclarationProject {
         moduleSpecifiersOf(declarationPath) {
             return parts.specifiers[declarationPath] ?? [];
         },
-        listDiagnostics() {
-            return parts.diagnostics;
+        listDiagnostics(declarationPaths) {
+            return parts.diagnostics.filter(function (item) {
+                return declarationPaths.has(item.declarationPath);
+            });
         }
     };
 }

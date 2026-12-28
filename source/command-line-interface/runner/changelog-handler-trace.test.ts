@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
-import type { Packtory } from '../../packtory/packtory.ts';
+import type { Packtory } from '../../packtory/packtory-results.ts';
 import { spinnerRendererStub } from '../../test-libraries/command-line-interface-handler-fixtures.ts';
 import { runChangelogHandler, type ChangelogHandlerDependencies } from './changelog-handler.ts';
 

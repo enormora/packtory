@@ -17,6 +17,8 @@ import {
     type WhileStatement
 } from 'ts-morph';
 import {
+    completeIteration,
+    completeLoop,
     normalCompletion,
     readOnlyBinding,
     type Completion,
@@ -25,15 +27,22 @@ import {
 } from './evaluation-context.ts';
 import { initializeLocalBinding } from './binding-evaluation.ts';
 import { evaluated } from './primitive-value.ts';
-import { truthinessOf } from './abstract-value.ts';
+import { eitherResult, truthinessOf, type AbstractValue } from './abstract-value.ts';
+import { speculativeContext } from './short-circuit-evaluation.ts';
 import { resourceBindingIsHarmless } from './resource-binding.ts';
 import { evaluateSwitch } from './switch-evaluation.ts';
+import { hoistBlockFunctions } from './hoisted-locals.ts';
+import { executeStructuredStatement } from './structured-statement-evaluation.ts';
 
 type Loop = {
     readonly body: Statement;
     readonly condition: Expression | undefined;
     readonly incrementor: Expression | undefined;
 };
+
+type BlockStep = { readonly completion: Completion | undefined; readonly returned: readonly AbstractValue[]; };
+
+type EarlyReturnSplit = { readonly returned: AbstractValue; readonly continuation: Statement | undefined; };
 
 function initializeHoistedDeclaration(declaration: VariableDeclaration, context: EvaluationContext): boolean {
     const reference = context.locals.get(declaration);
@@ -81,23 +90,78 @@ function declareLocals(list: VariableDeclarationList, context: EvaluationContext
         });
 }
 
-function executeBlock(block: Block, context: EvaluationContext): Completion | undefined {
-    const local = { ...context, locals: context.locals.fork() };
-    for (const child of block.getStatements()) {
-        const completion = context.execute(child, local);
-        if (completion?.type !== 'normal') {
-            return completion;
+function speculativeReturn(branch: Statement | undefined, context: EvaluationContext): AbstractValue | undefined {
+    if (branch === undefined) {
+        return undefined;
+    }
+    const speculative = speculativeContext(context);
+    const completion = speculative.execute(branch, speculative);
+    return completion?.type === 'return' ? completion.value : undefined;
+}
+
+function earlyReturnSplit(branch: IfStatement, context: EvaluationContext): EarlyReturnSplit | undefined {
+    const thenStatement = branch.getThenStatement();
+    const elseStatement = branch.getElseStatement();
+    const thenReturn = speculativeReturn(thenStatement, context);
+    if (thenReturn !== undefined) {
+        return { returned: thenReturn, continuation: elseStatement };
+    }
+    const elseReturn = speculativeReturn(elseStatement, context);
+    return elseReturn === undefined ? undefined : { returned: elseReturn, continuation: thenStatement };
+}
+
+function branchWithUnknownCondition(statement: Statement, context: EvaluationContext): IfStatement | undefined {
+    if (!TypeScriptMorphNode.isIfStatement(statement)) {
+        return undefined;
+    }
+    const condition = context.evaluate(statement.getExpression(), context);
+    return condition !== undefined && truthinessOf(condition) === undefined ? statement : undefined;
+}
+
+function executeBlockStatement(statement: Statement, context: EvaluationContext): BlockStep | undefined {
+    const branch = branchWithUnknownCondition(statement, context);
+    if (branch === undefined) {
+        return { completion: context.execute(statement, context), returned: [] };
+    }
+    const split = earlyReturnSplit(branch, context);
+    if (split === undefined) {
+        return undefined;
+    }
+    const completion = split.continuation === undefined
+        ? normalCompletion
+        : context.execute(split.continuation, context);
+    return { completion, returned: [ split.returned ] };
+}
+
+function completeWithPendingReturns(
+    completion: Completion | undefined,
+    pendingReturns: readonly AbstractValue[]
+): Completion | undefined {
+    if (pendingReturns.length === 0) {
+        return completion;
+    }
+    return completion?.type === 'return'
+        ? { type: 'return', value: pendingReturns.reduce(eitherResult, completion.value) }
+        : undefined;
+}
+
+function executeStatements(statements: readonly Statement[], context: EvaluationContext): Completion | undefined {
+    let pendingReturns: readonly AbstractValue[] = [];
+    for (const child of statements) {
+        const step = executeBlockStatement(child, context);
+        if (step === undefined) {
+            return undefined;
+        }
+        pendingReturns = [ ...pendingReturns, ...step.returned ];
+        if (step.completion?.type !== 'normal') {
+            return completeWithPendingReturns(step.completion, pendingReturns);
         }
     }
-    return normalCompletion;
+    return completeWithPendingReturns(normalCompletion, pendingReturns);
 }
 
-function completeIteration(completion: Completion | undefined): Completion | undefined {
-    return completion?.type === 'continue' ? normalCompletion : completion;
-}
-
-function completeLoop(completion: Completion | undefined): Completion | undefined {
-    return completion?.type === 'break' ? normalCompletion : completion;
+function executeBlock(block: Block, context: EvaluationContext): Completion | undefined {
+    return executeStatements(block.getStatements(), hoistBlockFunctions(block, context));
 }
 
 function executeIteration(loop: Loop, context: EvaluationContext): Completion | undefined {
@@ -216,7 +280,7 @@ function executeLoopStatement(statement: Statement, context: EvaluationContext):
     }
     return TypeScriptMorphNode.isWhileStatement(statement) || TypeScriptMorphNode.isDoStatement(statement)
         ? executeWhileOrDo(statement, context)
-        : undefined;
+        : executeStructuredStatement(statement, context);
 }
 
 function executeControlFlow(statement: Statement, context: EvaluationContext): Completion | undefined {
@@ -235,6 +299,15 @@ function executeControlFlow(statement: Statement, context: EvaluationContext): C
     return executeLoopStatement(statement, context);
 }
 
+function executeDeclaration(statement: Statement, context: EvaluationContext): Completion | undefined {
+    if (TypeScriptMorphNode.isVariableStatement(statement)) {
+        return executeVariable(statement, context);
+    }
+    return TypeScriptMorphNode.isEmptyStatement(statement) || TypeScriptMorphNode.isFunctionDeclaration(statement)
+        ? normalCompletion
+        : executeControlFlow(statement, context);
+}
+
 function statementCompletion(statement: Statement, context: EvaluationContext): Completion | undefined {
     if (TypeScriptMorphNode.isBlock(statement)) {
         return executeBlock(statement, context);
@@ -245,10 +318,7 @@ function statementCompletion(statement: Statement, context: EvaluationContext): 
     if (TypeScriptMorphNode.isExpressionStatement(statement)) {
         return executeExpression(statement, context);
     }
-    if (TypeScriptMorphNode.isVariableStatement(statement)) {
-        return executeVariable(statement, context);
-    }
-    return TypeScriptMorphNode.isEmptyStatement(statement) ? normalCompletion : executeControlFlow(statement, context);
+    return executeDeclaration(statement, context);
 }
 
 export function evaluateStatement(statement: Statement, context: EvaluationContext): Completion | undefined {
