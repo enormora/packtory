@@ -5,10 +5,7 @@ import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.
 import type { PackageChecksSettings } from '../../configuration/configuration.ts';
 import { analyzedBundle, analyzedBundleResource } from '../../test-libraries/bundle-fixtures.ts';
 import { emptyCheckContext, checkBundle } from '../../test-libraries/check-fixtures.ts';
-import { checkDuplicatedFiles } from './no-duplicated-files.ts';
-import { checkRuleSchemas } from './rule-schemas.ts';
-
-const noDuplicatedFilesSchemas = checkRuleSchemas.noDuplicatedFiles;
+import { noDuplicatedFilesRule } from './no-duplicated-files.ts';
 
 const sharedFilePath = 'shared.ts';
 
@@ -79,7 +76,7 @@ function consentMap(
 }
 
 async function runRule(input: DuplicateRuleRunArguments): Promise<readonly string[]> {
-    return await checkDuplicatedFiles(input);
+    return await noDuplicatedFilesRule.run(input);
 }
 
 async function runWithConsent(
@@ -117,10 +114,10 @@ function registerScenarioTests<TScenario>(
 
 suite('no-duplicated-files', function () {
     test('rule definition exposes name, schemas and a run function', function () {
-        assert.strictEqual(noDuplicatedFilesSchemas.name, 'noDuplicatedFiles');
-        assert.strictEqual(typeof checkDuplicatedFiles, 'function');
-        assertDefined(noDuplicatedFilesSchemas.globalSchema);
-        assertDefined(noDuplicatedFilesSchemas.perPackageSchema);
+        assert.strictEqual(noDuplicatedFilesRule.name, 'noDuplicatedFiles');
+        assert.strictEqual(typeof noDuplicatedFilesRule.run, 'function');
+        assertDefined(noDuplicatedFilesRule.globalSchema);
+        assertDefined(noDuplicatedFilesRule.perPackageSchema);
     });
 
     suite('consent scenarios', function () {

@@ -5,8 +5,7 @@ import type {
 } from '../configuration/configuration.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { PublishedCheckPackage } from './rule.ts';
-import type { AllCheckRules } from './rules/registry.ts';
-import { checkRuleSchemas } from './rules/rule-schemas.ts';
+import { checkRuleSchemas, type AllCheckRules } from './rules/registry.ts';
 
 type CheckEnablement = Readonly<
     Partial<Record<keyof typeof checkRuleSchemas, { readonly enabled: boolean; } | undefined>>
@@ -14,7 +13,7 @@ type CheckEnablement = Readonly<
 
 export function checksRequirePublishedPackages(settings: CheckEnablement | undefined): boolean {
     return Object.values(checkRuleSchemas).some(function (rule) {
-        return Object.hasOwn(rule, 'requiresPublishedPackages') && settings?.[rule.name]?.enabled === true;
+        return rule.requiresPublishedPackages === true && settings?.[rule.name]?.enabled === true;
     });
 }
 

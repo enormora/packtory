@@ -1,13 +1,20 @@
 import type { z } from 'zod/mini';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../../dead-code-eliminator/analyzed-bundle.ts';
-import type { RuleRunInput } from '../rule.ts';
-import type { checkRuleSchemas } from './rule-schemas.ts';
+import {
+    pathAllowListGlobalSchema,
+    pathAllowListPerPackageSchema,
+    type CheckRuleDefinition,
+    type RuleRunInput
+} from '../rule.ts';
 
-type RuleSchemas = typeof checkRuleSchemas['noSideEffects'];
-type RuleName = RuleSchemas['name'];
-type GlobalConfiguration = Readonly<z.infer<RuleSchemas['globalSchema']>>;
-type PerPackageConfiguration = Readonly<z.infer<RuleSchemas['perPackageSchema']>>;
-export type NoSideEffectsRunInput = RuleRunInput<RuleName, GlobalConfiguration, PerPackageConfiguration>;
+const ruleName = 'noSideEffects';
+
+const globalSchema = pathAllowListGlobalSchema;
+const perPackageSchema = pathAllowListPerPackageSchema;
+
+type GlobalConfiguration = Readonly<z.infer<typeof globalSchema>>;
+type PerPackageConfiguration = Readonly<z.infer<typeof perPackageSchema>>;
+type NoSideEffectsRunInput = RuleRunInput<typeof ruleName, GlobalConfiguration, PerPackageConfiguration>;
 
 type SideEffectStatement = {
     readonly line: number;
@@ -97,7 +104,7 @@ function findUnusedPackageEntries(
     );
 }
 
-export async function checkSideEffects(input: NoSideEffectsRunInput): Promise<readonly string[]> {
+async function run(input: NoSideEffectsRunInput): Promise<readonly string[]> {
     const globalConfiguration = input.settings?.noSideEffects;
     if (globalConfiguration?.enabled !== true) {
         return [];
@@ -116,3 +123,10 @@ export async function checkSideEffects(input: NoSideEffectsRunInput): Promise<re
         ...unusedPackageEntryIssues
     ];
 }
+
+export const noSideEffectsRule: CheckRuleDefinition<typeof ruleName, GlobalConfiguration, PerPackageConfiguration> = {
+    name: ruleName,
+    globalSchema,
+    perPackageSchema,
+    run
+};

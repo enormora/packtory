@@ -5,10 +5,9 @@ import { bindFixtureRoots } from '../../test-libraries/bundle-fixtures.ts';
 import type { PublishedCheckPackage } from '../rule.ts';
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
 import { publishedCheckPackages, checkBundle, checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
-import type { PackageResolutionReport } from './type-script-resolution-summary.ts';
+import type { PackageResolutionAnalyzer, PackageResolutionReport } from './type-script-package-resolution.ts';
 import {
     createTypeScriptIntegrityRule,
-    type PackageResolutionAnalyzer,
     type TypeScriptIntegrityDependencies,
     type TypeScriptIntegrityRule
 } from './type-script-integrity.ts';

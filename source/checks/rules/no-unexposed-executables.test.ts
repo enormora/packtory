@@ -8,10 +8,7 @@ import {
     versionedBundleWithManifest
 } from '../../test-libraries/bundle-fixtures.ts';
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
-import { checkUnexposedExecutables } from './no-unexposed-executables.ts';
-import { checkRuleSchemas } from './rule-schemas.ts';
-
-const noUnexposedExecutablesSchemas = checkRuleSchemas.noUnexposedExecutables;
+import { noUnexposedExecutablesRule } from './no-unexposed-executables.ts';
 
 type RuleSettings = {
     readonly noUnexposedExecutables: { readonly enabled: boolean; };
@@ -62,7 +59,7 @@ async function checkBundlesWithSettings(
     packages: ReadonlyMap<string, PublishedPackageWithManifest>,
     settings: RuleSettings
 ): Promise<readonly string[]> {
-    return await checkUnexposedExecutables({
+    return await noUnexposedExecutablesRule.run({
         packages: publishedCheckPackages(bundles, packages),
         settings
     });
@@ -77,10 +74,10 @@ async function checkBundles(
 
 suite('no-unexposed-executables', function () {
     test('exposes the rule contract', function () {
-        assert.strictEqual(noUnexposedExecutablesSchemas.name, 'noUnexposedExecutables');
-        assert.strictEqual(typeof checkUnexposedExecutables, 'function');
-        assert.strictEqual(noUnexposedExecutablesSchemas.globalSchema.safeParse({ enabled: true }).success, true);
-        assert.strictEqual(noUnexposedExecutablesSchemas.perPackageSchema.safeParse({}).success, true);
+        assert.strictEqual(noUnexposedExecutablesRule.name, 'noUnexposedExecutables');
+        assert.strictEqual(typeof noUnexposedExecutablesRule.run, 'function');
+        assert.strictEqual(noUnexposedExecutablesRule.globalSchema.safeParse({ enabled: true }).success, true);
+        assert.strictEqual(noUnexposedExecutablesRule.perPackageSchema.safeParse({}).success, true);
     });
 
     test('does not report when the rule is disabled', async function () {
@@ -97,7 +94,7 @@ suite('no-unexposed-executables', function () {
         const bundle = packageBundle('package', [ packagedFile('/repo/source/hidden.js', 'hidden.js', true) ]);
         const published = publishedPackages([ publishedPackage('package', undefined) ]);
         const packages = publishedCheckPackages([ bundle ], published);
-        const issues = await checkUnexposedExecutables({ packages, settings: undefined });
+        const issues = await noUnexposedExecutablesRule.run({ packages, settings: undefined });
 
         assert.deepStrictEqual(issues, []);
     });

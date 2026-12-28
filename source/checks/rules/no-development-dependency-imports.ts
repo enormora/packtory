@@ -1,13 +1,18 @@
 import type { z } from 'zod/mini';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
-import type { RulePackageConfiguration, RuleRunInput } from '../rule.ts';
-import type { checkRuleSchemas } from './rule-schemas.ts';
+import {
+    type CheckRuleDefinition,
+    emptyPerPackageSchema,
+    enabledOnlyGlobalSchema,
+    type RulePackageConfiguration,
+    type RuleRunInput
+} from '../rule.ts';
 
-type RuleSchemas = typeof checkRuleSchemas['noDevelopmentDependencyImports'];
-type RuleName = RuleSchemas['name'];
-type GlobalConfiguration = Readonly<z.infer<RuleSchemas['globalSchema']>>;
-type PerPackageConfiguration = Readonly<z.infer<RuleSchemas['perPackageSchema']>>;
-type RunInput = RuleRunInput<RuleName, GlobalConfiguration, PerPackageConfiguration>;
+const ruleName = 'noDevelopmentDependencyImports';
+
+type GlobalConfiguration = Readonly<z.infer<typeof enabledOnlyGlobalSchema>>;
+type PerPackageConfiguration = Readonly<z.infer<typeof emptyPerPackageSchema>>;
+type RunInput = RuleRunInput<typeof ruleName, GlobalConfiguration, PerPackageConfiguration>;
 
 function findLeakedDevelopmentDependencies(
     bundle: AnalyzedBundle,
@@ -34,7 +39,7 @@ function findLeakedDevelopmentDependencies(
         });
 }
 
-export async function checkDevelopmentDependencyImports(input: RunInput): Promise<readonly string[]> {
+async function run(input: RunInput): Promise<readonly string[]> {
     const globalConfiguration = input.settings?.noDevelopmentDependencyImports;
     if (globalConfiguration?.enabled !== true) {
         return [];
@@ -44,3 +49,14 @@ export async function checkDevelopmentDependencyImports(input: RunInput): Promis
         return findLeakedDevelopmentDependencies(bundle, input.packageConfigurations?.[bundle.name]);
     });
 }
+
+export const noDevelopmentDependencyImportsRule: CheckRuleDefinition<
+    typeof ruleName,
+    GlobalConfiguration,
+    PerPackageConfiguration
+> = {
+    name: ruleName,
+    globalSchema: enabledOnlyGlobalSchema,
+    perPackageSchema: emptyPerPackageSchema,
+    run
+};

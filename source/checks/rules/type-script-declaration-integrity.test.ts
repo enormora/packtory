@@ -2,8 +2,10 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { checkPublishedPackage } from '../../test-libraries/check-fixtures.ts';
-import { createDeclarationIntegritySummarizer } from './type-script-declaration-integrity.ts';
-import type { DeclarationMode } from './rule-schemas.ts';
+import {
+    createDeclarationIntegritySummarizer,
+    type DeclarationMode
+} from './type-script-declaration-integrity.ts';
 import type { DeclarationDiagnostic, DeclarationProject } from './type-script-declaration-project.ts';
 
 type FakeProjectParts = {

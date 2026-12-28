@@ -1,15 +1,11 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { checkRuleSchemas } from './rules/rule-schemas.ts';
-
-const {
-    globalSchema: enabledOnlyGlobalSchema,
-    perPackageSchema: emptyPerPackageSchema
-} = checkRuleSchemas.noUnusedBundleDependencies;
-const {
-    globalSchema: pathAllowListGlobalSchema,
-    perPackageSchema: pathAllowListPerPackageSchema
-} = checkRuleSchemas.noDuplicatedFiles;
+import {
+    emptyPerPackageSchema,
+    enabledOnlyGlobalSchema,
+    pathAllowListGlobalSchema,
+    pathAllowListPerPackageSchema
+} from './rule.ts';
 
 type ParseResult<T> = { readonly success: false; } | { readonly success: true; readonly data: T; };
 type Schema<T> = {

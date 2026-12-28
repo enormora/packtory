@@ -1,13 +1,23 @@
-import type { z } from 'zod/mini';
+import { z } from 'zod/mini';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
-import type { RuleRunInput } from '../rule.ts';
-import type { checkRuleSchemas } from './rule-schemas.ts';
+import type { CheckRuleDefinition, RuleRunInput } from '../rule.ts';
 
-type RuleSchemas = typeof checkRuleSchemas['maximumBundleSize'];
-type RuleName = RuleSchemas['name'];
-type GlobalConfiguration = Readonly<z.infer<RuleSchemas['globalSchema']>>;
-type PerPackageConfiguration = Readonly<z.infer<RuleSchemas['perPackageSchema']>>;
-type RunInput = RuleRunInput<RuleName, GlobalConfiguration, PerPackageConfiguration>;
+const ruleName = 'maximumBundleSize';
+
+const byteLimitSchema = z.number().check(z.int(), z.nonnegative());
+
+const globalSchema = z.strictObject({
+    enabled: z.boolean(),
+    bytes: z.optional(byteLimitSchema)
+});
+
+const perPackageSchema = z.strictObject({
+    bytes: z.optional(byteLimitSchema)
+});
+
+type GlobalConfiguration = Readonly<z.infer<typeof globalSchema>>;
+type PerPackageConfiguration = Readonly<z.infer<typeof perPackageSchema>>;
+type RunInput = RuleRunInput<typeof ruleName, GlobalConfiguration, PerPackageConfiguration>;
 
 function bundleSizeBytes(bundle: AnalyzedBundle): number {
     let total = 0;
@@ -28,7 +38,7 @@ function checkBundle(bundle: AnalyzedBundle, threshold: number | undefined): rea
     return [ `Package "${bundle.name}" exceeds the maximum bundle size: ${size} bytes (limit: ${threshold} bytes)` ];
 }
 
-export async function checkBundleSize(input: RunInput): Promise<readonly string[]> {
+async function run(input: RunInput): Promise<readonly string[]> {
     const globalConfiguration = input.settings?.maximumBundleSize;
     if (globalConfiguration?.enabled !== true) {
         return [];
@@ -39,3 +49,14 @@ export async function checkBundleSize(input: RunInput): Promise<readonly string[
         return checkBundle(bundle, override ?? globalConfiguration.bytes);
     });
 }
+
+export const maximumBundleSizeRule: CheckRuleDefinition<
+    typeof ruleName,
+    GlobalConfiguration,
+    PerPackageConfiguration
+> = {
+    name: ruleName,
+    globalSchema,
+    perPackageSchema,
+    run
+};

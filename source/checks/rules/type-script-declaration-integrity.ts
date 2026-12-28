@@ -9,8 +9,15 @@ import type {
 } from './type-script-declaration-project.ts';
 import { reachableDeclarationPaths } from './type-script-declaration-reachability.ts';
 import { declarationRootsFromManifest } from './type-script-declaration-roots.ts';
-import type { DeclarationMode } from './rule-schemas.ts';
-import type { DeclarationIntegritySummarizer } from './type-script-integrity.ts';
+
+export type DeclarationMode = 'all' | 'exports-graph';
+
+export type DeclarationIntegritySummarizer = (
+    packageName: string,
+    publishedPackage: Readonly<PublishedPackageWithManifest>,
+    declarationMode: DeclarationMode,
+    resolutionPackages: ReadonlyMap<string, PublishedPackageWithManifest>
+) => readonly string[];
 
 export type DeclarationIntegrityDependencies = {
     readonly createDeclarationProjects: DeclarationProjectsFactory;

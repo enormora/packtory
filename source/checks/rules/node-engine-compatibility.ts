@@ -14,22 +14,33 @@ import {
     validateNodeRange,
     type NodeEngineManifest
 } from '../node-engine-manifest.ts';
-import type {
-    PublishedCheckPackage,
-    PublishedCheckRuleDefinition,
-    PublishedRuleRunInput
+import {
+    emptyPerPackageSchema,
+    enabledOnlyGlobalSchema,
+    type PublishedCheckPackage,
+    type PublishedCheckRuleDefinition,
+    type PublishedRuleRunInput
 } from '../rule.ts';
-import { nodeEngineCompatibilitySchemas } from './rule-schemas.ts';
 
-type GlobalConfiguration = Readonly<z.infer<typeof nodeEngineCompatibilitySchemas.globalSchema>>;
-type PerPackageConfiguration = Readonly<z.infer<typeof nodeEngineCompatibilitySchemas.perPackageSchema>>;
-type RunInput = PublishedRuleRunInput<typeof nodeEngineCompatibilitySchemas.name, GlobalConfiguration>;
+const ruleName = 'nodeEngineCompatibility';
+type GlobalConfiguration = Readonly<z.infer<typeof enabledOnlyGlobalSchema>>;
+type PerPackageConfiguration = Readonly<z.infer<typeof emptyPerPackageSchema>>;
+type RunInput = PublishedRuleRunInput<typeof ruleName, GlobalConfiguration>;
 
 export type NodeEngineCompatibilityRule = PublishedCheckRuleDefinition<
-    typeof nodeEngineCompatibilitySchemas.name,
+    typeof ruleName,
     GlobalConfiguration,
     PerPackageConfiguration
 >;
+export const nodeEngineCompatibilitySchemas: Pick<
+    NodeEngineCompatibilityRule,
+    'globalSchema' | 'name' | 'perPackageSchema' | 'requiresPublishedPackages'
+> = {
+    name: ruleName,
+    globalSchema: enabledOnlyGlobalSchema,
+    perPackageSchema: emptyPerPackageSchema,
+    requiresPublishedPackages: true
+};
 
 export type NodeEngineCompatibilityDependencies = {
     readonly fileManager: InstalledPackageFileManager;

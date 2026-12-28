@@ -2,6 +2,7 @@ import { z } from 'zod/mini';
 import { ts as typescript } from 'ts-morph';
 import type { AnalysisStorage } from '../analysis-storage.ts';
 import { createPackageAnalysisIdentity } from '../package-analysis-identity.ts';
+import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
 import {
     compilerInputsSchema,
     observeCompilerInputs,
@@ -13,10 +14,13 @@ import {
     createDeclarationProjectFactory,
     type DeclarationProjectDependencies
 } from './type-script-declaration-project.ts';
-import { createDeclarationIntegritySummarizer } from './type-script-declaration-integrity.ts';
-import type { DeclarationIntegritySummarizer, DeclarationResolutionPackages } from './type-script-integrity.ts';
+import {
+    createDeclarationIntegritySummarizer,
+    type DeclarationIntegritySummarizer
+} from './type-script-declaration-integrity.ts';
 
 const validationSchema = z.object({ inputs: compilerInputsSchema, issues: z.array(z.string()) });
+type ResolutionPackages = ReadonlyMap<string, PublishedPackageWithManifest>;
 type ValidationContext = {
     readonly summarize: DeclarationIntegritySummarizer;
     readonly observation: CompilerInputObservation;
@@ -46,12 +50,9 @@ function createValidationContext(dependencies: ValidationDependencies, fingerpri
 }
 
 export function createDeclarationValidation(dependencies: ValidationDependencies): DeclarationValidation {
-    const contexts = new WeakMap<DeclarationResolutionPackages, ValidationContext>();
+    const contexts = new WeakMap<ResolutionPackages, ValidationContext>();
     const identities = createPackageAnalysisIdentity();
-    async function contextFor(
-        packages: DeclarationResolutionPackages,
-        fingerprint: string
-    ): Promise<ValidationContext> {
+    async function contextFor(packages: ResolutionPackages, fingerprint: string): Promise<ValidationContext> {
         const existing = contexts.get(packages);
         if (existing?.fingerprint === fingerprint) {
             const inputs = existing.observation.snapshot();

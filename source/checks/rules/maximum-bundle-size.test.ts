@@ -3,10 +3,7 @@ import { suite, test } from 'mocha';
 import { emptyCheckContext } from '../../test-libraries/check-fixtures.ts';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
 import { analyzedBundle, analyzedBundleResource } from '../../test-libraries/bundle-fixtures.ts';
-import { checkBundleSize } from './maximum-bundle-size.ts';
-import { checkRuleSchemas } from './rule-schemas.ts';
-
-const maximumBundleSizeSchemas = checkRuleSchemas.maximumBundleSize;
+import { maximumBundleSizeRule } from './maximum-bundle-size.ts';
 
 function bundleWithBytes(name: string): AnalyzedBundle {
     return analyzedBundle({
@@ -16,7 +13,7 @@ function bundleWithBytes(name: string): AnalyzedBundle {
 }
 
 async function runWithGlobalAndOverride(globalBytes: number, override: number): Promise<readonly string[]> {
-    return await checkBundleSize({
+    return await maximumBundleSizeRule.run({
         bundles: [ bundleWithBytes('a') ],
         settings: { maximumBundleSize: { enabled: true, bytes: globalBytes } },
         perPackageSettings: new Map([ [ 'a', { maximumBundleSize: { bytes: override } } ] ])
@@ -26,12 +23,12 @@ async function runWithGlobalAndOverride(globalBytes: number, override: number): 
 suite('max-bundle-size', function () {
     suite('disabled and empty settings', function () {
         test('rule definition exposes name, schemas and a run function', function () {
-            assert.strictEqual(maximumBundleSizeSchemas.name, 'maximumBundleSize');
-            assert.strictEqual(typeof checkBundleSize, 'function');
+            assert.strictEqual(maximumBundleSizeRule.name, 'maximumBundleSize');
+            assert.strictEqual(typeof maximumBundleSizeRule.run, 'function');
         });
 
         test('returns no issues when settings are missing', async function () {
-            const result = await checkBundleSize({
+            const result = await maximumBundleSizeRule.run({
                 bundles: [ bundleWithBytes('a') ],
                 settings: undefined,
                 ...emptyCheckContext()
@@ -41,7 +38,7 @@ suite('max-bundle-size', function () {
         });
 
         test('returns no issues when the rule is disabled', async function () {
-            const result = await checkBundleSize({
+            const result = await maximumBundleSizeRule.run({
                 bundles: [ bundleWithBytes('a') ],
                 settings: { maximumBundleSize: { enabled: false, bytes: 10 } },
                 ...emptyCheckContext()
@@ -51,7 +48,7 @@ suite('max-bundle-size', function () {
         });
 
         test('returns no issues when neither global nor per-package threshold is set', async function () {
-            const result = await checkBundleSize({
+            const result = await maximumBundleSizeRule.run({
                 bundles: [ bundleWithBytes('a') ],
                 settings: { maximumBundleSize: { enabled: true } },
                 ...emptyCheckContext()
@@ -63,7 +60,7 @@ suite('max-bundle-size', function () {
 
     suite('global thresholds', function () {
         test('reports a bundle exceeding the global threshold', async function () {
-            const result = await checkBundleSize({
+            const result = await maximumBundleSizeRule.run({
                 bundles: [ bundleWithBytes('a') ],
                 settings: { maximumBundleSize: { enabled: true, bytes: 50 } },
                 ...emptyCheckContext()
@@ -75,7 +72,7 @@ suite('max-bundle-size', function () {
         });
 
         test('passes a bundle exactly at the threshold', async function () {
-            const result = await checkBundleSize({
+            const result = await maximumBundleSizeRule.run({
                 bundles: [ bundleWithBytes('a') ],
                 settings: { maximumBundleSize: { enabled: true, bytes: 100 } },
                 ...emptyCheckContext()
@@ -96,7 +93,7 @@ suite('max-bundle-size', function () {
     });
 
     test('per-package bytes acts as the threshold when no global default is set', async function () {
-        const result = await checkBundleSize({
+        const result = await maximumBundleSizeRule.run({
             bundles: [ bundleWithBytes('a'), bundleWithBytes('b') ],
             settings: { maximumBundleSize: { enabled: true } },
             perPackageSettings: new Map([ [ 'a', { maximumBundleSize: { bytes: 50 } } ] ])
@@ -106,7 +103,7 @@ suite('max-bundle-size', function () {
     });
 
     test('falls back to the global default when the per-package entry has no maximumBundleSize key', async function () {
-        const result = await checkBundleSize({
+        const result = await maximumBundleSizeRule.run({
             bundles: [ bundleWithBytes('a') ],
             settings: { maximumBundleSize: { enabled: true, bytes: 50 } },
             perPackageSettings: new Map([ [ 'a', {} ] ])
@@ -124,7 +121,7 @@ suite('max-bundle-size', function () {
             ]
         });
 
-        const result = await checkBundleSize({
+        const result = await maximumBundleSizeRule.run({
             bundles: [ bundle ],
             settings: { maximumBundleSize: { enabled: true, bytes: 3 } },
             ...emptyCheckContext()
@@ -133,16 +130,16 @@ suite('max-bundle-size', function () {
         assert.deepStrictEqual(result, [ 'Package "multi" exceeds the maximum bundle size: 4 bytes (limit: 3 bytes)' ]);
     });
 
-    suite('maximumBundleSize schemas', function () {
+    suite('maximumBundleSizeRule schemas', function () {
         test('accepts supported global settings', function () {
             assert.strictEqual(
-                maximumBundleSizeSchemas.globalSchema.safeParse({ enabled: true, bytes: 42 }).success,
+                maximumBundleSizeRule.globalSchema.safeParse({ enabled: true, bytes: 42 }).success,
                 true
             );
         });
 
         test('accepts supported package settings', function () {
-            assert.strictEqual(maximumBundleSizeSchemas.perPackageSchema.safeParse({ bytes: 42 }).success, true);
+            assert.strictEqual(maximumBundleSizeRule.perPackageSchema.safeParse({ bytes: 42 }).success, true);
         });
     });
 });

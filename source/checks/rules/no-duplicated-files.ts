@@ -1,15 +1,19 @@
 import type { z } from 'zod/mini';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
-import type { RuleRunInput } from '../rule.ts';
+import {
+    type CheckRuleDefinition,
+    pathAllowListGlobalSchema,
+    pathAllowListPerPackageSchema,
+    type RuleRunInput
+} from '../rule.ts';
 import { duplicateMessage, hasMultipleOwners } from './duplicate-detection.ts';
 import { collectFileOwnership, type OwnerInformation } from './file-ownership.ts';
-import type { checkRuleSchemas } from './rule-schemas.ts';
 
-type RuleSchemas = typeof checkRuleSchemas['noDuplicatedFiles'];
-type RuleName = RuleSchemas['name'];
-type GlobalConfiguration = Readonly<z.infer<RuleSchemas['globalSchema']>>;
-type PerPackageConfiguration = Readonly<z.infer<RuleSchemas['perPackageSchema']>>;
-type RunInput = RuleRunInput<RuleName, GlobalConfiguration, PerPackageConfiguration>;
+const ruleName = 'noDuplicatedFiles';
+
+type GlobalConfiguration = Readonly<z.infer<typeof pathAllowListGlobalSchema>>;
+type PerPackageConfiguration = Readonly<z.infer<typeof pathAllowListPerPackageSchema>>;
+type RunInput = RuleRunInput<typeof ruleName, GlobalConfiguration, PerPackageConfiguration>;
 
 function everyOwnerConsents(
     filePath: string,
@@ -43,10 +47,21 @@ function findDuplicateIssues(
     });
 }
 
-export async function checkDuplicatedFiles(input: RunInput): Promise<readonly string[]> {
+async function run(input: RunInput): Promise<readonly string[]> {
     const globalConfiguration = input.settings?.noDuplicatedFiles;
     if (globalConfiguration?.enabled !== true) {
         return [];
     }
     return findDuplicateIssues(input.bundles, input.perPackageSettings, globalConfiguration);
 }
+
+export const noDuplicatedFilesRule: CheckRuleDefinition<
+    typeof ruleName,
+    GlobalConfiguration,
+    PerPackageConfiguration
+> = {
+    name: ruleName,
+    globalSchema: pathAllowListGlobalSchema,
+    perPackageSchema: pathAllowListPerPackageSchema,
+    run
+};
