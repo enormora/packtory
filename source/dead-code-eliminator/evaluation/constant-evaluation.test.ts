@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
+import { isClosureResult } from './abstract-value.ts';
 import { createSourceEvaluation, createSourceEvaluations } from './constant-evaluation.ts';
 
 suite('shared source evaluations', function () {
@@ -27,6 +28,18 @@ suite('shared source evaluations', function () {
         for (const declaration of source.getVariableDeclarations()) {
             assert.strictEqual(evaluation.primitiveValue(declaration.getInitializerOrThrow()), undefined);
         }
+    });
+
+    test('preserves the identity of a function read by multiple expressions', function () {
+        const source = createProject().createSourceFile(
+            'input.ts',
+            'const callback=()=>1;const first=callback;const second=callback;'
+        );
+        const evaluation = createSourceEvaluation(source);
+        const first = evaluation.knownValue(source.getVariableDeclarationOrThrow('first').getInitializerOrThrow());
+        const second = evaluation.knownValue(source.getVariableDeclarationOrThrow('second').getInitializerOrThrow());
+        assert.ok(first !== undefined && isClosureResult(first));
+        assert.strictEqual(first.value, second?.value);
     });
 
     test('rejects syntax nodes that do not produce expression values', function () {

@@ -4,7 +4,7 @@ Each canary measures the candidate’s successful `packtory pack --all` command.
 
 Each canary checks out and installs the downstream project once. The `buildCommand` runs against its lockfile before the runner copies the prepared tree, so its outputs must work in both workspaces. Keep CLI-specific checks in `verificationCommands`, which run independently with the npm baseline and the source candidate.
 
-The Objectory canary runs its `candidatePackageCommand` from the directory containing the packed `node_modules`. The command exercises nested factory construction after the candidate packs and fails the job independently of the baseline.
+The Objectory canary runs its `candidatePackageCommand` from the directory containing the packed `node_modules`. The command exercises nested factory construction after the candidate packs and reports failures even when the baseline fails. The workflow treats the canary job as non-blocking.
 
 The two variants run concurrently on the same runner. Each variant verifies, packs, and inspects its own workspace in that order. The benchmark records the candidate pack's wall time, including any overlap with the baseline. Inspection runs on workers, keeping TypeScript analysis off the timing event loop. With at least four CPU cores available, each variant can inspect two groups of generated packages in parallel on the same runner. Each package still gets its own TypeScript project and import probes.
 
