@@ -48,6 +48,7 @@ apply-stryker-patch name:
 
 [private]
 patch-stryker: (apply-stryker-patch "core-9.6.1-checker-transport") \
+                (apply-stryker-patch "instrumenter-9.6.1-coverage-counters") \
                 (apply-stryker-patch "mocha-runner-9.6.1-test-title-matching") \
                 (apply-stryker-patch "typescript-checker-9.6.1-grouping") \
                 (apply-stryker-patch "typescript-checker-9.6.1-source-files")
