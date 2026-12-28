@@ -3,6 +3,12 @@
 import fileSystem from 'node:fs';
 import path from 'node:path';
 import { createFileManager } from '../../file-manager/node-file-manager.ts';
+import { createCurrentGitHeadReader } from '../../git/current-git-head.ts';
+import {
+    createChildProcessGitCommandExecutor,
+    createGitCommandRunner,
+    spawnChildProcessGitCommand
+} from '../../git/git-command.ts';
 import {
     runGitHubReleaseGate,
     type GitHubReleaseGateRunnerDependencies
@@ -54,6 +60,7 @@ async function loadPacktoryConfigurationFromCwd(): Promise<unknown> {
 }
 
 function createDependencies(): GitHubReleaseGateRunnerDependencies {
+    const runGitCommand = createGitCommandRunner(createChildProcessGitCommandExecutor(spawnChildProcessGitCommand));
     return {
         async analyzeReleaseAgainstLatestPublished(configuration) {
             const { analyzeReleaseAgainstLatestPublished } = await import('../packtory/packtory.entry-point.ts');
@@ -66,6 +73,7 @@ function createDependencies(): GitHubReleaseGateRunnerDependencies {
         now() {
             return new Date();
         },
+        readCurrentGitHead: createCurrentGitHeadReader({ repositoryFolder: process.cwd(), runGitCommand }),
         standardOutputWrite(message) {
             process.stdout.write(`${message}\n`);
         }

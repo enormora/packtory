@@ -4,10 +4,11 @@ import { execFile as executeFile } from 'node:child_process';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import path from 'node:path';
+import { createChildProcessGitCommandExecutor, spawnChildProcessGitCommand } from '../git/git-command.ts';
 import { toGitHubResponse } from './github-response.ts';
 
-export const continuousIntegrationRunsPath =
-    '/repos/enormora/packtory/actions/workflows/continuous-integration.yml/runs?branch=main&event=push&head_sha=abc123&per_page=100';
+export const continuousIntegrationWorkflowPath =
+    '/repos/enormora/packtory/actions/workflows/continuous-integration.yml';
 export const pullsPath = '/repos/enormora/packtory/pulls?state=open&base=main&per_page=100';
 export const timelinePath = '/repos/enormora/packtory/issues/1/timeline?per_page=100';
 export const workspaceOutputPath = '/workspace/github-output.txt';
@@ -89,21 +90,33 @@ export function createBaseEnvironment(overrides: FakeEnvironment = {}): FakeEnvi
     };
 }
 
-export function createBaseRoutes(): RouteMap {
+export function getContinuousIntegrationRunsPath(mainHeadHash: string): string {
+    return `${continuousIntegrationWorkflowPath}/runs?branch=main&event=push&head_sha=${mainHeadHash}&per_page=100`;
+}
+
+export const continuousIntegrationRunsPath = getContinuousIntegrationRunsPath('abc123');
+
+export async function readTestCheckoutHead(): Promise<string> {
+    const executeGit = createChildProcessGitCommandExecutor(spawnChildProcessGitCommand);
+    const { standardOutput } = await executeGit('git', [ 'rev-parse', 'HEAD' ]);
+    return String(standardOutput).trim();
+}
+
+export function createReleaseGateRoutes(mainHeadHash: string): RouteMap {
     return {
-        '/repos/enormora/packtory/actions/workflows/continuous-integration.yml': {
+        [continuousIntegrationWorkflowPath]: {
             body: { path: '.github/workflows/continuous-integration.yml', state: 'active' }
         },
         '/repos/enormora/packtory/branches/main': {
-            body: { commit: { hash: 'abc123' } }
+            body: { commit: { hash: mainHeadHash } }
         },
-        [continuousIntegrationRunsPath]: {
+        [getContinuousIntegrationRunsPath(mainHeadHash)]: {
             body: {
                 workflow_runs: [
                     {
                         conclusion: 'success',
                         event: 'push',
-                        head_sha: 'abc123',
+                        head_sha: mainHeadHash,
                         html_url: 'https://github.com/enormora/packtory/actions/runs/1',
                         status: 'completed',
                         updated_at: '2026-05-19T10:00:00.000Z'
@@ -130,6 +143,10 @@ export function createBaseRoutes(): RouteMap {
             ]
         }
     };
+}
+
+export function createBaseRoutes(): RouteMap {
+    return createReleaseGateRoutes('abc123');
 }
 
 type AddressableServer = {

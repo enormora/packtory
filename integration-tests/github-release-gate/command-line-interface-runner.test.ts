@@ -6,11 +6,13 @@ import {
     continuousIntegrationRunsPath,
     createBaseEnvironment,
     createBaseRoutes,
+    createReleaseGateRoutes,
+    getContinuousIntegrationRunsPath,
     pullsPath,
+    readTestCheckoutHead,
     runEntryPointScript,
     timelinePath,
-    withGitHubApplicationProgrammingInterfaceServer,
-    type RouteResponse
+    withGitHubApplicationProgrammingInterfaceServer
 } from '../../source/test-libraries/github-release-gate-test-support.ts';
 import { withDeadline } from '../../source/test-libraries/with-deadline.ts';
 
@@ -27,36 +29,68 @@ function minutesBefore(timestamp: number, minutes: number): string {
 }
 
 suite('github-release-gate-cli-runner', function () {
+    const staleCheckoutScenarios = [ {
+        name: 'omitted',
+        assertedHead: undefined,
+        error: /Checked-out commit .+ differs from main HEAD abc123\. Retry from main\./u
+    }, {
+        name: 'the new main commit',
+        assertedHead: 'abc123',
+        error: /CHECKED_OUT_HEAD_HASH abc123 differs from checked-out commit/u
+    } ];
+    for (const scenario of staleCheckoutScenarios) {
+        test(`CLI rejects a stale checkout when CHECKED_OUT_HEAD_HASH is ${scenario.name}`, async function () {
+            await withGitHubApplicationProgrammingInterfaceServer(
+                { ...createBaseRoutes(), [continuousIntegrationRunsPath]: { body: { workflow_runs: [] } } },
+                async function (applicationProgrammingInterfaceBaseAddress) {
+                    const result = await runEntryPointScript(
+                        entryPointPath,
+                        createBaseEnvironment({
+                            CHECKED_OUT_HEAD_HASH: scenario.assertedHead,
+                            GITHUB_API_BASE_URL: applicationProgrammingInterfaceBaseAddress
+                        })
+                    );
+
+                    const outcome = { exitCode: result.exitCode, hasExpectedError: scenario.error.test(result.output) };
+                    assert.deepStrictEqual(outcome, { exitCode: 1, hasExpectedError: true }, result.output);
+                }
+            );
+        });
+    }
+
     test('CLI entry point exits with code 0 and writes the output file on success', async function () {
+        const head = await readTestCheckoutHead();
         const now = Date.now();
-        const routes = createBaseRoutes() as Record<string, RouteResponse>;
-        routes[continuousIntegrationRunsPath] = {
-            body: {
-                workflow_runs: [ {
-                    conclusion: 'success',
-                    event: 'push',
-                    head_sha: 'abc123',
-                    html_url: 'https://github.com/enormora/packtory/actions/runs/1',
-                    status: 'completed',
-                    updated_at: minutesBefore(now, 10)
+        const routes = {
+            ...createReleaseGateRoutes(head),
+            [getContinuousIntegrationRunsPath(head)]: {
+                body: {
+                    workflow_runs: [ {
+                        conclusion: 'success',
+                        event: 'push',
+                        head_sha: head,
+                        html_url: 'https://github.com/enormora/packtory/actions/runs/1',
+                        status: 'completed',
+                        updated_at: minutesBefore(now, 10)
+                    } ]
+                }
+            },
+            [pullsPath]: {
+                body: [ {
+                    created_at: minutesBefore(now, 8),
+                    html_url: 'https://github.com/enormora/packtory/pull/1',
+                    number: 1
+                } ]
+            },
+            [timelinePath]: {
+                body: [ {
+                    committer: {
+                        date: minutesBefore(now, 5)
+                    },
+                    created_at: null,
+                    event: 'committed'
                 } ]
             }
-        };
-        routes[pullsPath] = {
-            body: [ {
-                created_at: minutesBefore(now, 8),
-                html_url: 'https://github.com/enormora/packtory/pull/1',
-                number: 1
-            } ]
-        };
-        routes[timelinePath] = {
-            body: [ {
-                committer: {
-                    date: minutesBefore(now, 5)
-                },
-                created_at: null,
-                event: 'committed'
-            } ]
         };
         await withDeadline(
             withGitHubApplicationProgrammingInterfaceServer(
