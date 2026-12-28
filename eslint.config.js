@@ -51,7 +51,11 @@ export default [
     },
     {
         ...nodeEntryPointFileConfiguration,
-        files: [ 'source/packages/**/*.entry-point.ts', 'source/packages/**/*.composition.ts' ]
+        files: [
+            'source/packages/**/*.entry-point.ts',
+            'source/packages/**/*.composition.ts',
+            'benchmarks/command-line-interface-event-loop-probe.ts'
+        ]
     },
     {
         files: [ 'package.json' ],

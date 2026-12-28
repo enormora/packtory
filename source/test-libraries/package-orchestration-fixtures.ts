@@ -3,6 +3,7 @@ import { Maybe, Result } from 'true-myth';
 import { mapDependencyGenerations } from '../directed-graph/graph.ts';
 import { createPacktory, type Packtory } from '../packtory/packtory.ts';
 import { createScheduler } from '../packtory/scheduler.ts';
+import type { VendorMaterializer } from '../vendor-materializer/vendor-materializer.ts';
 import {
     analyzedBundleResource,
     bundleResource,
@@ -50,6 +51,10 @@ type BuildOptionsInput = {
 const noPublicationOutcome: Extract<PublicationOutcome, { readonly type: 'none'; }> = { type: 'none' };
 
 const publishedOutcome: Extract<PublicationOutcome, { readonly type: 'published'; }> = { type: 'published' };
+
+const materializeNoExternals: VendorMaterializer['materializeExternals'] = async function () {
+    return Result.ok({ entries: [], packageNames: [], peerRequirements: new Map<string, readonly string[]>() });
+};
 
 const releasePlanFileReader = {
     async checkDirectory() {
@@ -221,19 +226,9 @@ export function createPacktoryUnderTest(overrides: PacktoryFactoryOverrides = {}
             },
             vendorMaterializer: {
                 createSession() {
-                    return {
-                        async materializeExternals() {
-                            return Result.ok({ entries: [], packageNames: [], peerRequirements: new Map() });
-                        }
-                    };
+                    return { materializeExternals: materializeNoExternals };
                 },
-                async materializeExternals() {
-                    return Result.ok({
-                        entries: [],
-                        packageNames: [],
-                        peerRequirements: new Map<string, readonly string[]>()
-                    });
-                }
+                materializeExternals: materializeNoExternals
             },
             async readCurrentGitHead() {
                 return undefined;
@@ -247,24 +242,22 @@ export function createPacktoryUnderTest(overrides: PacktoryFactoryOverrides = {}
     };
 }
 
-export function createPureSideEffectsEliminator(): TestDeadCodeEliminator {
-    return {
-        eliminateEmptySchedule() {
-            return [];
-        },
-        async eliminateGenerations(generations) {
-            return mapDependencyGenerations(generations, function (input) {
-                return {
-                    input,
-                    bundle: {
-                        ...input.bundle,
-                        contents: [
-                            analyzedBundleResource('/package-a/index.js', { targetFilePath: 'index.js' })
-                        ],
-                        sideEffectsField: false
-                    }
-                };
-            });
-        }
-    };
-}
+export const pureSideEffectsEliminator: TestDeadCodeEliminator = {
+    eliminateEmptySchedule() {
+        return [];
+    },
+    async eliminateGenerations(generations) {
+        return mapDependencyGenerations(generations, function (input) {
+            return {
+                input,
+                bundle: {
+                    ...input.bundle,
+                    contents: [
+                        analyzedBundleResource('/package-a/index.js', { targetFilePath: 'index.js' })
+                    ],
+                    sideEffectsField: false
+                }
+            };
+        });
+    }
+};

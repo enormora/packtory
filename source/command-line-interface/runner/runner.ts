@@ -25,7 +25,7 @@ import { runReleaseHandler } from './release-handler.ts';
 import { registerProgressListeners } from './progress-wiring.ts';
 import { runPublishHandler } from './publish-handler.ts';
 import type { ReleasePullRequestGitHubClient } from './release-pull-request-github-client.ts';
-import { runReleasePullRequestHandler } from './release-pull-request-handler.ts';
+import { createReleasePullRequestCommands, releasePullRequestCommandName } from './release-pull-request-commands.ts';
 import { formatTerminalFailure, formatTerminalFailureTrace } from './terminal-error-chain.ts';
 
 type ReleasePullRequestGitHubClientContext = {
@@ -70,15 +70,11 @@ const publishCommandName = 'publish';
 const previewCommandName = 'preview';
 const releaseCommandName = 'release';
 const releaseDiffCommandName = 'release-diff';
-const releasePullRequestCommandName = 'release-pull-request';
-const authorizePublishReleasePullRequestCommandName = 'authorize-publish';
 const changelogCommandName = 'changelog';
 const configurationCommandName = 'configuration';
 const inspectConfigurationCommandName = 'inspect';
-const maintainReleasePullRequestCommandName = 'maintain';
 const packCommandName = 'pack';
 const treeCommandName = 'tree';
-const validateReleasePullRequestCommandName = 'validate';
 const defaultPackVersion = '0.0.0';
 export function createCommandLineInterfaceRunner(
     dependencies: CommandLineInterfaceRunnerDependencies
@@ -104,7 +100,6 @@ export function createCommandLineInterfaceRunner(
     } = dependencies;
     let exitCode = 0;
     let traceEnabled = Boolean();
-    const releasePullRequestNumberType = optionalType(string);
     const commands = {
         [publishCommandName]: defineCommand({
             name: publishCommandName,
@@ -199,95 +194,24 @@ export function createCommandLineInterfaceRunner(
                 });
             }
         }),
-        [releasePullRequestCommandName]: defineCommandGroup({
-            name: releasePullRequestCommandName,
-            commands: {
-                [maintainReleasePullRequestCommandName]: defineCommand({
-                    name: maintainReleasePullRequestCommandName,
-                    description: 'Creates or updates the generated release PR.',
-                    arguments: {
-                        noDryRun: flag({ long: 'no-dry-run' })
-                    },
-                    async handler({ noDryRun }) {
-                        exitCode = await runReleasePullRequestHandler({
-                            log,
-                            packtory,
-                            spinnerRenderer,
-                            configurationLoader,
-                            fileManager,
-                            createPullRequestLogEngine,
-                            createReleasePullRequestGitHubClient,
-                            currentDate,
-                            readEnvironmentVariable,
-                            readPackageInformation,
-                            workingDirectory,
-                            sleep,
-                            trace: traceEnabled,
-                            flags: {
-                                command: maintainReleasePullRequestCommandName,
-                                noDryRun,
-                                releasePullRequestNumber: undefined
-                            }
-                        });
-                    }
-                }),
-                [validateReleasePullRequestCommandName]: defineCommand({
-                    name: validateReleasePullRequestCommandName,
-                    description: 'Validates the release PR policy for the current GitHub event.',
-                    arguments: {},
-                    async handler() {
-                        exitCode = await runReleasePullRequestHandler({
-                            log,
-                            packtory,
-                            spinnerRenderer,
-                            configurationLoader,
-                            fileManager,
-                            createPullRequestLogEngine,
-                            createReleasePullRequestGitHubClient,
-                            currentDate,
-                            readEnvironmentVariable,
-                            readPackageInformation,
-                            workingDirectory,
-                            sleep,
-                            trace: traceEnabled,
-                            flags: {
-                                command: validateReleasePullRequestCommandName,
-                                releasePullRequestNumber: undefined
-                            }
-                        });
-                    }
-                }),
-                [authorizePublishReleasePullRequestCommandName]: defineCommand({
-                    name: authorizePublishReleasePullRequestCommandName,
-                    description: 'Authorizes publishing from a merged release PR.',
-                    arguments: {
-                        releasePullRequestNumber: option({
-                            long: 'release-pull-request',
-                            type: releasePullRequestNumberType
-                        })
-                    },
-                    async handler({ releasePullRequestNumber }) {
-                        exitCode = await runReleasePullRequestHandler({
-                            log,
-                            packtory,
-                            spinnerRenderer,
-                            configurationLoader,
-                            fileManager,
-                            createPullRequestLogEngine,
-                            createReleasePullRequestGitHubClient,
-                            currentDate,
-                            readEnvironmentVariable,
-                            readPackageInformation,
-                            workingDirectory,
-                            sleep,
-                            trace: traceEnabled,
-                            flags: {
-                                command: authorizePublishReleasePullRequestCommandName,
-                                releasePullRequestNumber
-                            }
-                        });
-                    }
-                })
+        [releasePullRequestCommandName]: createReleasePullRequestCommands({
+            log,
+            packtory,
+            spinnerRenderer,
+            configurationLoader,
+            fileManager,
+            createPullRequestLogEngine,
+            createReleasePullRequestGitHubClient,
+            currentDate,
+            readEnvironmentVariable,
+            readPackageInformation,
+            workingDirectory,
+            sleep,
+            getTraceEnabled() {
+                return traceEnabled;
+            },
+            recordExitCode(code) {
+                exitCode = code;
             }
         }),
         [changelogCommandName]: defineCommand({

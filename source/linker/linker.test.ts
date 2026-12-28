@@ -4,7 +4,7 @@ import { bindFixtureRoots } from '../test-libraries/bundle-fixtures.ts';
 import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import type { ResolvedBundle, RootFileDescription } from '../resource-resolver/resolved-bundle.ts';
-import { createBundleLinker, type BundleLinker } from './linker.ts';
+import { linkBundle, type BundleLinker } from './linker.ts';
 
 type LinkedBundleResult = Awaited<ReturnType<BundleLinker['linkBundle']>>;
 type LinkBundleOptions = Parameters<BundleLinker['linkBundle']>[0];
@@ -89,8 +89,7 @@ async function linkTestBundle(
     root: RootFileDescription,
     contents: ResolvedBundle['contents']
 ): Promise<LinkedBundleResult> {
-    const linker = createBundleLinker();
-    return await linker.linkBundle({
+    return await linkBundle({
         bundle: bindFixtureRoots({
             name: 'package-a',
             contents,
@@ -113,7 +112,6 @@ function inputFilePathsOf(
 
 suite('linker', function () {
     test('linkBundle() keeps js-only roots when there are no bundle substitutions', async function () {
-        const linker = createBundleLinker();
         const root = {
             javaScript: {
                 content: '',
@@ -123,7 +121,7 @@ suite('linker', function () {
             }
         } as const;
 
-        const result = await linker.linkBundle({
+        const result = await linkBundle({
             bundle: bindFixtureRoots({
                 name: 'package-a',
                 exportPackageManifest: true,
@@ -194,7 +192,6 @@ suite('linker', function () {
                 { filePath: '/source/index.d.ts', content: 'export * from "./dep.d.ts";' }
             ]
         });
-        const linker = createBundleLinker();
         const root = {
             javaScript: {
                 content: '',
@@ -210,7 +207,7 @@ suite('linker', function () {
             }
         } as const;
 
-        const result = await linker.linkBundle({
+        const result = await linkBundle({
             bundle: bindFixtureRoots({
                 name: 'package-a',
                 contents: [
@@ -302,12 +299,11 @@ suite('linker', function () {
                 { filePath: '/source/dep.d.ts', content: 'export declare const dep: number;' }
             ]
         });
-        const linker = createBundleLinker();
         const root = {
             javaScript: testFileDescription('/source/index.js', 'index.js', '')
         };
 
-        const result = await linker.linkBundle({
+        const result = await linkBundle({
             bundle: bindFixtureRoots({
                 name: 'package-a',
                 contents: [
@@ -358,7 +354,7 @@ suite('linker', function () {
                 { filePath: '/source/local.d.ts', content: 'export interface Local {}' }
             ]
         });
-        const result = await createBundleLinker().linkBundle({
+        const result = await linkBundle({
             bundle: bindFixtureRoots({
                 name: 'package-a',
                 roots: { main: testRootWithDeclaration() },
@@ -435,9 +431,8 @@ suite('linker', function () {
                 { filePath: '/source/shared.js', content: 'export const shared = 1;' }
             ]
         });
-        const linker = createBundleLinker();
 
-        const result = await linker.linkBundle({
+        const result = await linkBundle({
             bundle: bindFixtureRoots({
                 name: '@packtory/cli',
                 contents: [

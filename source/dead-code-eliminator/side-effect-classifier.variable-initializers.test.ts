@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { classify } from '../test-libraries/side-effect-classifier-test-support.ts';
+import templateSources from './template-sources.json' with { type: 'json' };
 
 suite('side-effect-classifier variable initializers', function () {
     suite('side-effect-classifier const array bindings', function () {
@@ -181,20 +182,17 @@ suite('side-effect-classifier variable initializers', function () {
         });
 
         test('treats a const with a template literal of pure interpolations as pure', function () {
-            // eslint-disable-next-line no-template-curly-in-string -- template literal embedded in source-under-test
-            assert.deepStrictEqual(classify('const x = `hello ${1 + 2}`;'), []);
+            assert.deepStrictEqual(classify(templateSources.pureInterpolation), []);
         });
 
         test('treats a const with a template literal containing a call as impure', function () {
-            // eslint-disable-next-line no-template-curly-in-string -- template literal embedded in source-under-test
-            assert.deepStrictEqual(classify('const x = `hello ${compute()}`;'), [
+            assert.deepStrictEqual(classify(templateSources.callInterpolation), [
                 { line: 1, kind: 'variable initializer' }
             ]);
         });
 
         test('treats a const with a template literal mixing pure and impure spans as impure', function () {
-            // eslint-disable-next-line no-template-curly-in-string -- template literal embedded in source-under-test
-            assert.deepStrictEqual(classify('const x = `pure ${1} mixed ${compute()}`;'), [
+            assert.deepStrictEqual(classify(templateSources.mixedInterpolations), [
                 { line: 1, kind: 'variable initializer' }
             ]);
         });

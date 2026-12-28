@@ -9,9 +9,6 @@ import { noDuplicatedFilesRule } from './no-duplicated-files.ts';
 
 const sharedFilePath = 'shared.ts';
 
-type SymbolAwareProject = {
-    readonly bundle: (name: string, inputFilePath: string, survivingBindings: ReadonlySet<string>) => AnalyzedBundle;
-};
 type DuplicateRuleSettings = {
     readonly noDuplicatedFiles: { readonly enabled: boolean; readonly allowList?: readonly string[]; };
 };
@@ -29,20 +26,20 @@ function bundle(name: string, inputFilePath: string = sharedFilePath): AnalyzedB
     return checkBundle(name, [ inputFilePath ]);
 }
 
-function createSymbolAwareProject(): SymbolAwareProject {
-    return {
-        bundle(name, inputFilePath, survivingBindings) {
-            return analyzedBundle({
-                name,
-                contents: [
-                    analyzedBundleResource(inputFilePath, {
-                        targetFilePath: inputFilePath,
-                        analysis: { survivingBindings }
-                    })
-                ]
-            });
-        }
-    };
+function bundleWithSurvivingBindings(
+    name: string,
+    inputFilePath: string,
+    survivingBindings: ReadonlySet<string>
+): AnalyzedBundle {
+    return analyzedBundle({
+        name,
+        contents: [
+            analyzedBundleResource(inputFilePath, {
+                targetFilePath: inputFilePath,
+                analysis: { survivingBindings }
+            })
+        ]
+    });
 }
 
 function duplicateIssue(owners: readonly string[]): readonly string[] {
@@ -275,15 +272,13 @@ suite('no-duplicated-files', function () {
     });
 
     suite('shared declaration scenarios', function () {
-        const project = createSymbolAwareProject();
-
         const sharedDeclarationScenarios = [
             {
                 name: 'reports shared declarations when surviving bindings overlap',
                 bundles() {
                     return [
-                        project.bundle('pkg1', '/helpers.ts', new Set([ 'format', 'validate' ])),
-                        project.bundle('pkg2', '/helpers.ts', new Set([ 'format', 'parse' ]))
+                        bundleWithSurvivingBindings('pkg1', '/helpers.ts', new Set([ 'format', 'validate' ])),
+                        bundleWithSurvivingBindings('pkg2', '/helpers.ts', new Set([ 'format', 'parse' ]))
                     ];
                 },
                 settings: { noDuplicatedFiles: { enabled: true } },
@@ -293,8 +288,8 @@ suite('no-duplicated-files', function () {
                 name: 'does not report when surviving binding sets are fully disjoint',
                 bundles() {
                     return [
-                        project.bundle('pkg1', '/helpers.ts', new Set([ 'validate' ])),
-                        project.bundle('pkg2', '/helpers.ts', new Set([ 'parse' ]))
+                        bundleWithSurvivingBindings('pkg1', '/helpers.ts', new Set([ 'validate' ])),
+                        bundleWithSurvivingBindings('pkg2', '/helpers.ts', new Set([ 'parse' ]))
                     ];
                 },
                 settings: { noDuplicatedFiles: { enabled: true } },
@@ -304,8 +299,8 @@ suite('no-duplicated-files', function () {
                 name: 'lists every shared declaration in alphabetical order',
                 bundles() {
                     return [
-                        project.bundle('pkg1', '/util.ts', new Set([ 'zeta', 'alpha', 'parse' ])),
-                        project.bundle('pkg2', '/util.ts', new Set([ 'zeta', 'alpha', 'validate' ]))
+                        bundleWithSurvivingBindings('pkg1', '/util.ts', new Set([ 'zeta', 'alpha', 'parse' ])),
+                        bundleWithSurvivingBindings('pkg2', '/util.ts', new Set([ 'zeta', 'alpha', 'validate' ]))
                     ];
                 },
                 settings: { noDuplicatedFiles: { enabled: true } },
@@ -316,7 +311,7 @@ suite('no-duplicated-files', function () {
                     'does not report when one owner has no surviving bindings and the other has bindings that do not match',
                 bundles() {
                     return [
-                        project.bundle('pkg1', '/helpers.ts', new Set([ 'format' ])),
+                        bundleWithSurvivingBindings('pkg1', '/helpers.ts', new Set([ 'format' ])),
                         bundle('pkg2', '/helpers.ts')
                     ];
                 },
@@ -327,8 +322,8 @@ suite('no-duplicated-files', function () {
                 name: 'global allowList suppresses the symbol-level message',
                 bundles() {
                     return [
-                        project.bundle('pkg1', '/helpers.ts', new Set([ 'format' ])),
-                        project.bundle('pkg2', '/helpers.ts', new Set([ 'format' ]))
+                        bundleWithSurvivingBindings('pkg1', '/helpers.ts', new Set([ 'format' ])),
+                        bundleWithSurvivingBindings('pkg2', '/helpers.ts', new Set([ 'format' ]))
                     ];
                 },
                 settings: { noDuplicatedFiles: { enabled: true, allowList: [ '/helpers.ts' ] } },

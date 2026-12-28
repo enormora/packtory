@@ -35,7 +35,8 @@ async function runCheckerCommandLineInterface(extraArguments: readonly string[],
             ...extraArguments
         ], {
             cwd,
-            encoding: 'utf8'
+            encoding: 'utf8',
+            timeout: 120_000
         }, function (error, _standardOutput, standardError) {
             resolve({
                 exitCode: typeof error?.code === 'number' ? error.code : 0,

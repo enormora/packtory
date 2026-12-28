@@ -8,7 +8,7 @@ import {
     createConfigurationWithRegistry,
     createLinkedBundle,
     createPacktoryUnderTest,
-    createPureSideEffectsEliminator,
+    pureSideEffectsEliminator,
     twoPackageEntries,
     type PacktoryUnderTest,
     type ResolveOptionsInput
@@ -238,7 +238,7 @@ suite('packtory', function () {
 
             test('inspectPackageSideEffects() returns side effect inspection on success', async function () {
                 const { packtory } = createPacktoryUnderTest({
-                    deadCodeEliminator: createPureSideEffectsEliminator()
+                    deadCodeEliminator: pureSideEffectsEliminator
                 });
 
                 const { result } = await packtory.inspectPackageSideEffects(
