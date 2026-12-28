@@ -11,10 +11,8 @@ import { createUnusedValueResolver } from './evaluation/unused-value-effects.ts'
 function assertDiscardProof(content: string, discardable: boolean): void {
     const source = withSource(content);
     const expression = source.getVariableDeclarationOrThrow('unused').getInitializerOrThrow();
-    assert.strictEqual(isPureExpression(expression, undefined), discardable);
-    const resolveUnused = createUnusedValueResolver(source, function (candidate) {
-        return isPureExpression(candidate, undefined);
-    });
+    assert.strictEqual(isPureExpression(expression), discardable);
+    const resolveUnused = createUnusedValueResolver(source, isPureExpression);
     assert.deepStrictEqual(resolveUnused(expression), discardable ? [] : undefined);
 }
 

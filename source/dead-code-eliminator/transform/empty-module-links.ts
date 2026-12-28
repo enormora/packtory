@@ -8,8 +8,8 @@ import {
     indexArtifactReferences,
     type ArtifactReferenceIndex
 } from '../../dependency-scanner/artifact-module-reference.ts';
-import type { AnalyzedResourceOutput } from '../code-file-analyzer.ts';
-import type { LoadedResource } from '../load-resource.ts';
+import type { AnalyzedResourceOutput } from '../analyzed-bundle.ts';
+import type { LoadedResource } from '../loaded-resource.ts';
 import { runtimeSourceIsValid } from '../runtime-source-validity.ts';
 import { hasModuleSyntax } from './declaration-removal.ts';
 import { sourceReplacement } from './source-replacement.ts';

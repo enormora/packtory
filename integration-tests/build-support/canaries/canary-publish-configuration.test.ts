@@ -9,7 +9,7 @@ import {
     createShellCommandRunner,
     runSelectedCanary
 } from '../../../source/build-support/canaries/canary-runner.ts';
-import { createFileManager, type FileManager } from '../../../source/file-manager/file-manager.ts';
+import { createFileManager, type FileManager } from '../../../source/file-manager/node-file-manager.ts';
 import { createNativeCanaryInspector, executeNativeCanaryProcess } from './native-runtime.ts';
 
 const runShellCommand = createShellCommandRunner(10_000, executeNativeCanaryProcess);

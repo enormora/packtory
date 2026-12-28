@@ -4,10 +4,8 @@ import { SyntaxKind } from 'ts-morph';
 import { firstVariableInitializerExpression } from '../test-libraries/first-variable-initializer-expression.ts';
 import {
     arePureCallArguments,
-    originIsTrustedPureImport,
     resolveImportedExpressionPath,
-    resolveImportedExpressionPropertyPath,
-    type ImportedExpressionOrigin
+    resolveImportedExpressionPropertyPath
 } from './imported-expression-origin.ts';
 
 suite('imported-expression-origin', function () {
@@ -135,66 +133,5 @@ suite('imported-expression-origin', function () {
             false
         );
         assert.deepStrictEqual(checked, [ 'first', 'second' ]);
-    });
-
-    suite('trusted import matching', function () {
-        const origin: ImportedExpressionOrigin = { from: 'lib', path: [ 'foo', 'bar' ] };
-
-        test('originIsTrustedPureImport matches a module-wide trusted import', function () {
-            assert.strictEqual(
-                originIsTrustedPureImport(origin, [ { from: 'lib' } ]),
-                true
-            );
-        });
-
-        test('originIsTrustedPureImport matches the imported path head', function () {
-            assert.strictEqual(
-                originIsTrustedPureImport(origin, [ { from: 'lib', imports: [ 'foo' ] } ]),
-                true
-            );
-        });
-
-        test('originIsTrustedPureImport rejects a different path head', function () {
-            assert.strictEqual(
-                originIsTrustedPureImport(origin, [ { from: 'lib', imports: [ 'bar' ] } ]),
-                false
-            );
-        });
-
-        test('originIsTrustedPureImport rejects a namespace import without a path head', function () {
-            assert.strictEqual(
-                originIsTrustedPureImport(
-                    { from: 'lib', path: [] },
-                    [ { from: 'lib', imports: [ 'lib' ] } ]
-                ),
-                false
-            );
-        });
-
-        for (
-            const [ path, imports, expected ] of [
-                [ [ 'foo' ], [ 'other', 'foo' ], true ],
-                [ [ 'foo' ], [], false ],
-                [ [ 'lib' ], [ 'lib' ], false ],
-                [ [ { type: 'call-result' } ], [ 'foo' ], false ]
-            ] as const
-        ) {
-            test(`matches trusted names for ${JSON.stringify({ path, imports })}`, function () {
-                assert.strictEqual(
-                    originIsTrustedPureImport(
-                        { from: 'lib', path },
-                        [ { from: 'lib', imports } ]
-                    ),
-                    expected
-                );
-            });
-        }
-
-        test('originIsTrustedPureImport rejects a missing origin', function () {
-            assert.strictEqual(
-                originIsTrustedPureImport(undefined, [ { from: 'lib' } ]),
-                false
-            );
-        });
     });
 });

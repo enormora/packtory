@@ -1,4 +1,4 @@
-import type { LoadedResource } from '../load-resource.ts';
+import type { LoadedResource } from '../loaded-resource.ts';
 import { createPreparedModuleGraph } from './prepared-module-graph.ts';
 import { normalizeStarExports } from './star-export-preparation.ts';
 

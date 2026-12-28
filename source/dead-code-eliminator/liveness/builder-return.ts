@@ -41,7 +41,7 @@ export function builderReturnExpression(builder: BuilderFunction): Expression | 
     return TypeScriptMorphNode.isReturnStatement(first) ? first.getExpression() : undefined;
 }
 
-export function objectMember(property: TypeScriptMorphNode): ObjectMember | undefined {
+function objectMember(property: TypeScriptMorphNode): ObjectMember | undefined {
     return property.asKind(SyntaxKind.PropertyAssignment) ?? property.asKind(SyntaxKind.MethodDeclaration) ??
         property.asKind(SyntaxKind.GetAccessor) ?? property.asKind(SyntaxKind.SetAccessor);
 }
@@ -63,6 +63,14 @@ export function staticPropertyName(name: TypeScriptMorphNode): string | undefine
 
 export function objectMemberName(member: ObjectMember): string {
     return staticPropertyName(member.getNameNode()) ?? member.getName();
+}
+
+export function objectLiteralIsSpreadSafe(initializer: Expression): boolean {
+    return TypeScriptMorphNode.isObjectLiteralExpression(initializer) &&
+        initializer.getProperties().every(function (property) {
+            return !TypeScriptMorphNode.isGetAccessorDeclaration(property) &&
+                !TypeScriptMorphNode.isSetAccessorDeclaration(property);
+        });
 }
 
 function isStaticDataMember(
@@ -165,6 +173,11 @@ export function builderBodyIsPure(builder: BuilderFunction): boolean {
         : returnCreationIsPure(returned, new Set(builder.getParameters()));
 }
 
+function builderHeaderText(builder: BuilderFunction): string {
+    const headerEnd = builder.getBody()?.getStart() ?? builder.getEnd();
+    return builder.getSourceFile().getFullText().slice(builder.getPos(), headerEnd);
+}
+
 export function builderCallIsPure(builder: BuilderFunction): boolean {
-    return builder.getFullText().includes('@__NO_SIDE_EFFECTS__') || builderBodyIsPure(builder);
+    return builderHeaderText(builder).includes('@__NO_SIDE_EFFECTS__') || builderBodyIsPure(builder);
 }

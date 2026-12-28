@@ -12,28 +12,25 @@ import {
 } from '../vendor-materializer/vendor-materializer.ts';
 import type { VendorEntry } from '../vendor-materializer/vendor-entry.ts';
 import {
-    buildVersionedBundle,
     collectBundleDependencies,
     type BundleDependencyClosure,
-    type PackVersionManager
+    type PackWorkspace
 } from './pack-bundle-dependencies.ts';
 import { packPackageFailureType, type PackPackageFailure, type UnsatisfiedPeerDependency } from './packtory-results.ts';
 import type { ResolvedPackage } from './resolved-package.ts';
 
 export type ArtifactDependencies = {
-    readonly versionManager: PackVersionManager;
     readonly vendorMaterializer: VendorMaterializationSession;
 };
 
-export type BatchArtifactDependencies = Pick<ArtifactDependencies, 'versionManager'> & {
+export type BatchArtifactDependencies = {
     readonly vendorMaterializer: Pick<VendorMaterializer, 'createSession'>;
 };
 
 type VendoredInputs = {
     readonly target: ResolvedPackage;
-    readonly resolved: readonly ResolvedPackage[];
+    readonly workspace: PackWorkspace;
     readonly built: VersionedBundleWithManifest;
-    readonly version: string;
 };
 
 function mapMaterializerFailure(packageName: string, error: VendorMaterializerFailure): PackPackageFailure {
@@ -127,8 +124,8 @@ async function prepareVendoredArtifact(
     dependencies: ArtifactDependencies,
     inputs: VendoredInputs
 ): Promise<Result<PreparedArtifact, PackPackageFailure>> {
-    const { target, resolved, built, version } = inputs;
-    const bundleClosure = collectBundleDependencies(target, resolved, dependencies.versionManager, version);
+    const { target, workspace, built } = inputs;
+    const bundleClosure = collectBundleDependencies(target, workspace);
     const materializationResult = await dependencies.vendorMaterializer.materializeExternals({
         dependencySources: bundleClosure.externalDependencySources
     });
@@ -155,25 +152,19 @@ export type PreparedArtifact = {
     readonly extraFiles: readonly FileDescription[];
 };
 
-type PrepareArtifactOptions = {
-    readonly vendorDependencies: boolean;
-    readonly version: string;
-};
-
 export async function prepareArtifact(
     dependencies: ArtifactDependencies,
     target: ResolvedPackage,
-    resolved: readonly ResolvedPackage[],
-    options: PrepareArtifactOptions
+    workspace: PackWorkspace,
+    vendorDependencies: boolean
 ): Promise<Result<PreparedArtifact, PackPackageFailure>> {
-    const built = buildVersionedBundle(dependencies.versionManager, target, options.version, resolved);
+    const built = workspace.versionPackage(target);
 
-    if (options.vendorDependencies) {
+    if (vendorDependencies) {
         return await prepareVendoredArtifact(dependencies, {
             target,
-            resolved,
-            built,
-            version: options.version
+            workspace,
+            built
         });
     }
 

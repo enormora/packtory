@@ -1,7 +1,12 @@
-import { Node as TypeScriptMorphNode, type ClassExpression, type NewExpression } from 'ts-morph';
+import {
+    Node as TypeScriptMorphNode,
+    type ClassExpression,
+    type NewExpression,
+    type PropertyDeclaration
+} from 'ts-morph';
 import { computedClassKey } from '../class-purity.ts';
 import { primitiveResult } from './abstract-value.ts';
-import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import { resolveLocalConstruction } from './construction-target.ts';
 
 function evaluateMemberKey(member: TypeScriptMorphNode, context: EvaluationContext): boolean {
@@ -13,11 +18,8 @@ function evaluateMemberKey(member: TypeScriptMorphNode, context: EvaluationConte
     return value !== undefined && (!key.isStatic || String(value.value) !== 'prototype');
 }
 
-function evaluateStaticInitializer(member: TypeScriptMorphNode, context: EvaluationContext): boolean {
-    if (!TypeScriptMorphNode.isPropertyDeclaration(member) || !member.isStatic()) {
-        return true;
-    }
-    const initializer = member.getInitializer();
+function evaluateStaticInitializer(field: PropertyDeclaration, context: EvaluationContext): boolean {
+    const initializer = field.getInitializer();
     return initializer === undefined || context.evaluate(initializer, context) !== undefined;
 }
 
@@ -28,15 +30,12 @@ function evaluateDefinition(definition: ClassExpression, context: EvaluationCont
     }
     return members.every(function (member) {
         return evaluateMemberKey(member, context);
-    }) && members.every(function (member) {
-        return evaluateStaticInitializer(member, context);
+    }) && members.filter(TypeScriptMorphNode.isPropertyDeclaration).every(function (field) {
+        return evaluateStaticInitializer(field, context);
     });
 }
 
 export function evaluateConstructionEffects(expression: NewExpression, context: EvaluationContext): boolean {
-    if (context.depth >= maximumEvaluationDepth) {
-        return false;
-    }
     const construction = resolveLocalConstruction(expression);
     if (construction === undefined) {
         return false;

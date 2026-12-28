@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Result } from 'true-myth';
-import type { Packtory } from '../../packtory/packtory.ts';
+import type { Packtory } from '../../packtory/packtory-results.ts';
 import { createConfigurationLoaderStub } from '../../test-libraries/handler-stub-fixtures.ts';
 import {
     runPackageDependenciesHandler,

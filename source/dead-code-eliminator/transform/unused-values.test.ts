@@ -80,7 +80,6 @@ suite('unused values', function () {
             const source = createProject().createSourceFile('input.js', content);
             establishEvaluationEnvironment(
                 [ source ],
-                [],
                 resolveRuntimeModule
             );
             removeUnusedValues(

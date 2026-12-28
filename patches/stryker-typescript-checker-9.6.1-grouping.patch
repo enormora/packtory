@@ -1,0 +1,54 @@
+Cache the immutable dependency graph lookups while grouping mutants.
+--- a/node_modules/@stryker-mutator/typescript-checker/dist/src/grouping/create-groups.js
++++ b/node_modules/@stryker-mutator/typescript-checker/dist/src/grouping/create-groups.js
+@@ -38,18 +38,36 @@
+ export function createGroups(mutants, nodes) {
+     const groups = [];
+     const mutantsToGroup = new Set(mutants);
++    const nodesByFileName = new Map();
++    const parentsByNode = new Map();
++    function nodeFor(fileName) {
++        let node = nodesByFileName.get(fileName);
++        if (node === undefined) {
++            node = findNode(fileName, nodes);
++            nodesByFileName.set(fileName, node);
++        }
++        return node;
++    }
++    function parentsFor(node) {
++        let parents = parentsByNode.get(node);
++        if (parents === undefined) {
++            parents = node.getAllParentReferencesIncludingSelf();
++            parentsByNode.set(node, parents);
++        }
++        return parents;
++    }
+     while (mutantsToGroup.size) {
+         const group = [];
+         const groupNodes = new Set();
+         const nodesToIgnore = new Set();
+         for (const currentMutant of mutantsToGroup) {
+-            const currentNode = findNode(currentMutant.fileName, nodes);
++            const currentNode = nodeFor(currentMutant.fileName);
+             if (!nodesToIgnore.has(currentNode) &&
+-                !parentsHaveOverlapWith(currentNode, groupNodes)) {
++                !parentsHaveOverlapWith(parentsFor(currentNode), groupNodes)) {
+                 group.push(currentMutant.id);
+                 groupNodes.add(currentNode);
+                 mutantsToGroup.delete(currentMutant);
+-                addRangeOfNodesToSet(nodesToIgnore, currentNode.getAllParentReferencesIncludingSelf());
++                addRangeOfNodesToSet(nodesToIgnore, parentsFor(currentNode));
+             }
+         }
+         groups.push(group);
+@@ -68,8 +86,8 @@
+     }
+     return node;
+ }
+-function parentsHaveOverlapWith(currentNode, groupNodes) {
+-    for (const parentNode of currentNode.getAllParentReferencesIncludingSelf()) {
++function parentsHaveOverlapWith(parentReferences, groupNodes) {
++    for (const parentNode of parentReferences) {
+         if (groupNodes.has(parentNode)) {
+             return true;
+         }

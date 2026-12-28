@@ -1,7 +1,6 @@
 import { isDefined } from 'remeda';
 import { Octokit } from '@octokit/core';
 import { paginateRest } from '@octokit/plugin-paginate-rest';
-import { restEndpointMethods } from '@octokit/plugin-rest-endpoint-methods';
 import {
     selectPullRequestActivityAt,
     type MainContinuousIntegrationRunStatus,
@@ -100,7 +99,7 @@ export function createGitHubReleaseGateApplicationProgrammingInterface(
     fetchImplementation: typeof globalThis.fetch,
     context: GitHubRepositoryContext
 ): GitHubReleaseGateApplicationProgrammingInterface {
-    const GitHubWebClient = Octokit.plugin(restEndpointMethods, paginateRest);
+    const GitHubWebClient = Octokit.plugin(paginateRest);
     const requestContext: RepositoryRequestContext = {
         headers: createRequestHeaders(context),
         owner: context.owner,
@@ -115,10 +114,12 @@ export function createGitHubReleaseGateApplicationProgrammingInterface(
     });
 
     async function requireActiveWorkflow(workflowFile: string): Promise<void> {
-        const workflow = await resolveGitHubResponse(octokit.rest.actions.getWorkflow({
-            ...requestContext,
-            workflow_id: workflowFile
-        }));
+        const workflow = await resolveGitHubResponse(
+            octokit.request('GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}', {
+                ...requestContext,
+                workflow_id: workflowFile
+            })
+        );
         const expectedPath = `.github/workflows/${workflowFile}`;
         if (workflow.data.path !== expectedPath || workflow.data.state !== 'active') {
             const expectation = `Invalid CI workflow ${workflowFile}: expected active ${expectedPath}`;
@@ -129,7 +130,7 @@ export function createGitHubReleaseGateApplicationProgrammingInterface(
     return {
         async getMainBranchHeadHash() {
             const branch = await resolveGitHubResponse<{ readonly data: BranchResponse; }>(
-                octokit.rest.repos.getBranch({
+                octokit.request('GET /repos/{owner}/{repo}/branches/{branch}', {
                     ...requestContext,
                     branch: context.defaultBranch
                 })
@@ -141,7 +142,7 @@ export function createGitHubReleaseGateApplicationProgrammingInterface(
         async getMainContinuousIntegrationRunStatus(continuousIntegrationWorkflowFile, headHash) {
             await requireActiveWorkflow(continuousIntegrationWorkflowFile);
             const response = await resolveGitHubResponse<{ readonly data: WorkflowRunsResponse; }>(
-                octokit.rest.actions.listWorkflowRuns({
+                octokit.request('GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs', {
                     ...requestContext,
                     workflow_id: continuousIntegrationWorkflowFile,
                     branch: context.defaultBranch,
@@ -181,7 +182,7 @@ export function createGitHubReleaseGateApplicationProgrammingInterface(
         async getOpenPullRequestActivities() {
             const openPullRequests = await resolveGitHubResponse<readonly PullRequest[]>(
                 octokit.paginate(
-                    octokit.rest.pulls.list,
+                    'GET /repos/{owner}/{repo}/pulls',
                     {
                         ...requestContext,
                         state: 'open',
@@ -195,7 +196,7 @@ export function createGitHubReleaseGateApplicationProgrammingInterface(
                 openPullRequests.map(async function (pullRequest) {
                     const timeline = await resolveGitHubResponse<readonly RawTimelineEvent[]>(
                         octokit.paginate(
-                            octokit.rest.issues.listEventsForTimeline,
+                            'GET /repos/{owner}/{repo}/issues/{issue_number}/timeline',
                             {
                                 ...requestContext,
                                 issue_number: pullRequest.number,

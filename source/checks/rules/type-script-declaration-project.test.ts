@@ -41,7 +41,8 @@ function createFakeSourceFile(overrides: FakeSourceFileOverrides = {}): Declarat
     } = overrides;
     return {
         getImportDeclarations: fake.returns(imports),
-        getExportDeclarations: fake.returns(exports)
+        getExportDeclarations: fake.returns(exports),
+        getPreEmitDiagnostics: fake.returns([])
     };
 }
 
@@ -56,14 +57,13 @@ type ProjectFixture = {
 function createProjectFixture(overrides: FakeProjectOverrides = {}): ProjectFixture {
     const {
         getSourceFileOrThrow = fake.returns(createFakeSourceFile()),
-        getPreEmitDiagnostics = fake.returns([]),
         createSourceFile = fake()
     } = overrides;
     const createProjectCalls = fake<readonly [Readonly<ProjectOptions>], undefined>();
     return {
         createProject(options) {
             createProjectCalls(options);
-            return { createSourceFile, getPreEmitDiagnostics, getSourceFileOrThrow };
+            return { createSourceFile, getSourceFileOrThrow };
         },
         createProjectCalls,
         fileSystemHost: new InMemoryFileSystemHost()

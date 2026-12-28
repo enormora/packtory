@@ -15,8 +15,13 @@ import {
     type BatchOutputTarget,
     type PackOutputDependencies
 } from './pack-output-preflight.ts';
-import type { InternalResolveAndLinkFailure } from './packtory-resolve.ts';
-import { packPackageFailureType, type PackAllSuccess, type PackPackageFailure } from './packtory-results.ts';
+import { createPackWorkspace, type PackVersionManager, type PackWorkspace } from './pack-bundle-dependencies.ts';
+import {
+    packPackageFailureType,
+    type InternalResolveAndLinkFailure,
+    type PackAllSuccess,
+    type PackPackageFailure
+} from './packtory-results.ts';
 import type { ResolvedPackage } from './resolved-package.ts';
 
 export type PackOptions = {
@@ -39,7 +44,8 @@ type ResolveAndLinkAllValidated = (
     configuration: ValidConfigurationWithoutRegistryResult
 ) => Promise<Result<readonly ResolvedPackage[], InternalResolveAndLinkFailure>>;
 
-type PackDependencies = PackOutputDependencies & Pick<ArtifactDependencies, 'versionManager'> & {
+type PackDependencies = PackOutputDependencies & {
+    readonly versionManager: PackVersionManager;
     readonly packEmitter: PackEmitter;
 };
 
@@ -50,17 +56,17 @@ export type BatchPackDependencies = BatchArtifactDependencies & PackDependencies
 type PreparedPackageArtifact = PreparedArtifact & {
     readonly outputPath: string;
 };
+
 async function emitPreparedArtifact(
     dependencies: PackDependencies,
     artifact: PreparedArtifact,
-    options: PackOptions
+    format: PackFormat,
+    outputPath: string
 ): Promise<void> {
     await dependencies.packEmitter.pack({
-        bundle: artifact.bundle,
-        format: options.format,
-        outputPath: options.outputPath,
-        vendorEntries: artifact.vendorEntries,
-        extraFiles: artifact.extraFiles
+        ...artifact,
+        format,
+        outputPath
     });
 }
 
@@ -78,18 +84,18 @@ function targetByPackageName(
     return Result.ok(target);
 }
 
-async function prepareSinglePackageArtifact(
+async function selectPackTarget(
     dependencies: SinglePackagePackDependencies,
-    target: ResolvedPackage,
     resolved: readonly ResolvedPackage[],
     options: PackOptions
-): Promise<Result<PreparedArtifact, PackPackageFailure>> {
-    const outputPreflight = await preflightSingleOutput(dependencies, target, options);
-    if (outputPreflight.isErr) {
-        return Result.err(outputPreflight.error);
+): Promise<Result<ResolvedPackage, PackPackageFailure>> {
+    const targetResult = targetByPackageName(resolved, options.packageName);
+    if (targetResult.isErr) {
+        return targetResult;
     }
 
-    return prepareArtifact(dependencies, target, resolved, options);
+    const outputPreflight = await preflightSingleOutput(dependencies, targetResult.value, options);
+    return outputPreflight.isErr ? Result.err(outputPreflight.error) : targetResult;
 }
 
 async function packWithResolved(
@@ -97,36 +103,44 @@ async function packWithResolved(
     resolved: readonly ResolvedPackage[],
     options: PackOptions
 ): Promise<Result<undefined, InternalPackFailure>> {
-    const targetResult = targetByPackageName(resolved, options.packageName);
+    const targetResult = await selectPackTarget(dependencies, resolved, options);
     if (targetResult.isErr) {
         return Result.err(targetResult.error);
     }
 
-    const preparedResult = await prepareSinglePackageArtifact(dependencies, targetResult.value, resolved, options);
+    const workspace = createPackWorkspace(dependencies.versionManager, resolved, options.version);
+    const preparedResult = await prepareArtifact(
+        dependencies,
+        targetResult.value,
+        workspace,
+        options.vendorDependencies
+    );
     if (preparedResult.isErr) {
         return Result.err(preparedResult.error);
     }
-    await emitPreparedArtifact(dependencies, preparedResult.value, options);
+    await emitPreparedArtifact(dependencies, preparedResult.value, options.format, options.outputPath);
     return Result.ok(undefined);
 }
 
 async function prepareBatchArtifacts(
     dependencies: ArtifactDependencies,
-    resolved: readonly ResolvedPackage[],
+    workspace: PackWorkspace,
     targets: readonly BatchOutputTarget[],
     options: PackAllOptions
 ): Promise<Result<readonly PreparedPackageArtifact[], PackPackageFailure>> {
     const prepared: PreparedPackageArtifact[] = [];
     for (const outputTarget of targets) {
-        const targetResult = targetByPackageName(resolved, outputTarget.packageName);
+        const targetResult = targetByPackageName(workspace.packages, outputTarget.packageName);
         if (targetResult.isErr) {
             return Result.err(targetResult.error);
         }
 
-        const artifactResult = await prepareArtifact(dependencies, targetResult.value, resolved, {
-            version: options.version,
-            vendorDependencies: options.vendorDependencies
-        });
+        const artifactResult = await prepareArtifact(
+            dependencies,
+            targetResult.value,
+            workspace,
+            options.vendorDependencies
+        );
         if (artifactResult.isErr) {
             return Result.err(artifactResult.error);
         }
@@ -136,21 +150,6 @@ async function prepareBatchArtifacts(
     return Result.ok(prepared);
 }
 
-async function emitPreparedFolders(
-    dependencies: PackDependencies,
-    prepared: readonly PreparedPackageArtifact[]
-): Promise<void> {
-    for (const artifact of prepared) {
-        await dependencies.packEmitter.pack({
-            bundle: artifact.bundle,
-            format: 'folder',
-            outputPath: artifact.outputPath,
-            vendorEntries: artifact.vendorEntries,
-            extraFiles: artifact.extraFiles
-        });
-    }
-}
-
 async function packAllWithResolved(
     dependencies: BatchPackDependencies,
     resolved: readonly ResolvedPackage[],
@@ -158,11 +157,8 @@ async function packAllWithResolved(
     options: PackAllOptions
 ): Promise<Result<PackAllSuccess, InternalPackFailure>> {
     const prepared = await prepareBatchArtifacts(
-        {
-            ...dependencies,
-            vendorMaterializer: dependencies.vendorMaterializer.createSession()
-        },
-        resolved,
+        { vendorMaterializer: dependencies.vendorMaterializer.createSession() },
+        createPackWorkspace(dependencies.versionManager, resolved, options.version),
         outputTargets,
         options
     );
@@ -170,7 +166,9 @@ async function packAllWithResolved(
         return Result.err(prepared.error);
     }
 
-    await emitPreparedFolders(dependencies, prepared.value);
+    for (const artifact of prepared.value) {
+        await emitPreparedArtifact(dependencies, artifact, 'folder', artifact.outputPath);
+    }
     return Result.ok({
         packageNames: map(outputTargets, function (outputTarget) {
             return outputTarget.packageName;

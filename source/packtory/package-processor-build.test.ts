@@ -194,7 +194,7 @@ suite('package-processor-build', function () {
             {
                 bundle: createLinkedBundle(),
                 entryPointFilePaths: new Set([ 'entry.js' ]),
-                deadCodeElimination: { enabled: true, pureImports: [] }
+                deadCodeElimination: { enabled: true }
             }
         );
         assert.deepStrictEqual(
@@ -226,7 +226,7 @@ suite('package-processor-build', function () {
             {
                 bundle: createLinkedBundle(),
                 entryPointFilePaths: new Set([ 'entry.js' ]),
-                deadCodeElimination: { enabled: false, pureImports: [] }
+                deadCodeElimination: { enabled: false }
             }
         );
     });

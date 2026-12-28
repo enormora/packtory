@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import { Result } from 'true-myth';
-import type { Packtory } from '../../packtory/packtory.ts';
+import type { Packtory } from '../../packtory/packtory-results.ts';
 import { createConfigurationLoaderStub } from '../../test-libraries/handler-stub-fixtures.ts';
 import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';
 import { runPackageSideEffectsHandler } from './package-side-effects-handler.ts';

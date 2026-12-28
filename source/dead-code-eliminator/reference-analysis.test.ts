@@ -1,20 +1,39 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { SyntaxKind, type Identifier } from 'ts-morph';
+import { SyntaxKind, type Identifier, type SourceFile, type ts } from 'ts-morph';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import { bindingReferenceTargets } from './reference-target.ts';
 
 type ReferenceQueries = { readonly name: Identifier; readonly queries: () => number; };
 
 function observeReferenceQueries(name: Identifier): ReferenceQueries {
+    const source = name.getSourceFile();
+    const project = source.getProject();
+    const service = project.getLanguageService().compilerObject;
     let queries = 0;
+    const compilerObject: Pick<ts.LanguageService, 'getReferencesAtPosition'> = {
+        getReferencesAtPosition(filePath, position) {
+            queries += 1;
+            return service.getReferencesAtPosition(filePath, position);
+        }
+    };
+    const observedSource = {
+        getFilePath: source.getFilePath.bind(source),
+        getProject() {
+            return {
+                getSourceFileOrThrow: project.getSourceFileOrThrow.bind(project),
+                getLanguageService() {
+                    return { compilerObject };
+                }
+            };
+        }
+    };
     return {
         name: new Proxy(name, {
             get(target, property) {
-                if (property === 'findReferences') {
+                if (property === 'getSourceFile') {
                     return function () {
-                        queries += 1;
-                        return target.findReferences();
+                        return observedSource;
                     };
                 }
                 const value: unknown = Reflect.get(target, property, target);
@@ -32,24 +51,51 @@ function observeReferenceQueries(name: Identifier): ReferenceQueries {
     };
 }
 
+type CrossFileReferenceFixture = { readonly source: SourceFile; readonly consumer: SourceFile; };
+
+function createCrossFileReferenceFixture(): CrossFileReferenceFixture {
+    const project = createProject({
+        withFiles: [
+            { filePath: '/source/provider.js', content: 'export const value=1;' },
+            { filePath: '/source/index.js', content: 'import {value} from "./provider.js";value;' }
+        ]
+    });
+    return {
+        source: project.getSourceFileOrThrow('/source/provider.js'),
+        consumer: project.getSourceFileOrThrow('/source/index.js')
+    };
+}
+
 suite('binding reference analysis', function () {
-    test('queries unchanged programs once and observes edits in other sources', function () {
-        const project = createProject();
-        const source = project.createSourceFile('/source/provider.js', 'export const value=1;');
-        const consumer = project.createSourceFile('/source/index.js', 'import {value} from "./provider.js";value;');
+    test('resolves local calls from an async function declaration', function () {
+        const source = createProject().createSourceFile(
+            '/source/index.ts',
+            'export async function load() {}\nload();'
+        );
+        const declaration = source.getFunctionOrThrow('load');
+        const call = source.getFirstDescendantByKindOrThrow(SyntaxKind.CallExpression);
+        assert.deepStrictEqual(bindingReferenceTargets(declaration), [
+            declaration.getNameNodeOrThrow(),
+            call.getExpression()
+        ]);
+    });
+
+    test('reuses cross-file reference results and switches to local spans after the import is removed', function () {
+        const { source, consumer } = createCrossFileReferenceFixture();
         const observed = observeReferenceQueries(
             source
                 .getVariableDeclarationOrThrow('value')
                 .getNameNode()
                 .asKindOrThrow(SyntaxKind.Identifier)
         );
-        for (let iteration = 0; iteration < 64; iteration += 1) {
-            assert.deepStrictEqual(
-                bindingReferenceTargets(observed.name).map(function (reference) {
-                    return reference.getText();
-                }),
-                [ 'value', 'value', 'value' ]
-            );
+        const targets = bindingReferenceTargets(observed.name);
+        assert.deepStrictEqual(targets, [
+            source.getVariableDeclarationOrThrow('value').getNameNode(),
+            consumer.getImportDeclarations()[0]?.getNamedImports()[0]?.getNameNode(),
+            consumer.getFirstDescendantByKindOrThrow(SyntaxKind.ExpressionStatement).getExpression()
+        ]);
+        for (let iteration = 1; iteration < 64; iteration += 1) {
+            assert.strictEqual(bindingReferenceTargets(observed.name), targets);
         }
         assert.strictEqual(observed.queries(), 1);
         consumer.replaceWithText('export {};');
@@ -59,6 +105,14 @@ suite('binding reference analysis', function () {
                 .getNameNode()
         ]);
         assert.strictEqual(observed.queries(), 2);
+    });
+
+    test('returns no references for a name with no declaration', function () {
+        const source = createProject().createSourceFile('/source/index.js', 'export const observed = missing;');
+        const name = source.getVariableDeclarationOrThrow('observed').getInitializerIfKindOrThrow(
+            SyntaxKind.Identifier
+        );
+        assert.deepStrictEqual(bindingReferenceTargets(name), []);
     });
 
     test('refreshes references after editing the binding source', function () {

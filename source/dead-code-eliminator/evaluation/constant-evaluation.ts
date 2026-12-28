@@ -1,15 +1,10 @@
-import {
-    SyntaxKind,
-    type Node as TypeScriptMorphNode,
-    type Expression,
-    type SourceFile
-} from 'ts-morph';
+import type { Node as TypeScriptMorphNode, Expression, SourceFile } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { createConstantBindingValues, localReadHasNoEffects, type KnownConstants } from './constant-binding.ts';
-import { createBoundedEvaluator } from './local-call.ts';
+import { createBoundedEvaluator, createOptimisticBoundedEvaluator } from './bounded-evaluation.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
 import { primitiveResult, type AbstractValue } from './abstract-value.ts';
-import { createRuntimeBoundedEvaluator } from './runtime-evaluation.ts';
+import { createBundleRuntimeBoundedEvaluator, createRuntimeBoundedEvaluator } from './runtime-evaluation.ts';
 import { shareableConstantValue } from './shareable-constant.ts';
 
 export type PrimitiveEvaluator = (expression: Expression) => EvaluatedValue | undefined;
@@ -37,7 +32,7 @@ function evaluateSourceConstants(
     let bounded: SourceEvaluation['knownValue'] | null = null;
     const evaluation: { readonly values: KnownConstants; readonly evaluate: SourceEvaluation['knownValue']; } = {
         values: createConstantBindingValues(
-            sourceFile.getDescendantsOfKind(SyntaxKind.VariableDeclaration),
+            sourceFile,
             function (expression, declaration) {
                 return shareableConstantValue(declaration, expression, evaluation.evaluate(expression));
             }
@@ -82,6 +77,14 @@ export function createSourceEvaluation(sourceFile: SourceFile): SourceEvaluation
     return sourceEvaluation(sourceFile, createBoundedEvaluator);
 }
 
+export function createOptimisticSourceEvaluation(sourceFile: SourceFile): SourceEvaluation {
+    return sourceEvaluation(sourceFile, createOptimisticBoundedEvaluator);
+}
+
 export function createRuntimeSourceEvaluation(sourceFile: SourceFile): SourceEvaluation {
     return sourceEvaluation(sourceFile, createRuntimeBoundedEvaluator);
+}
+
+export function createBundleRuntimeSourceEvaluation(sourceFile: SourceFile): SourceEvaluation {
+    return sourceEvaluation(sourceFile, createBundleRuntimeBoundedEvaluator);
 }

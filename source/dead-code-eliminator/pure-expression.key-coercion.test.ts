@@ -55,7 +55,7 @@ suite('pure-expression key coercion', function () {
                 .getVariableDeclarationOrThrow('unused')
                 .getInitializerOrThrow();
 
-            assert.strictEqual(isPureExpression(expression, undefined), scenario.expected);
+            assert.strictEqual(isPureExpression(expression), scenario.expected);
         });
     }
 
@@ -70,6 +70,6 @@ suite('pure-expression key coercion', function () {
             .getSourceFileOrThrow('/source/index.js')
             .getFirstDescendantByKindOrThrow(SyntaxKind.ObjectLiteralExpression);
 
-        assert.strictEqual(isPureExpression(expression, undefined), false);
+        assert.strictEqual(isPureExpression(expression), false);
     });
 });

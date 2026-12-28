@@ -1,13 +1,13 @@
 import type { Project } from 'ts-morph';
 import { classifySideEffects, type SideEffectClassifier } from './side-effect-classifier.ts';
 import type { EliminationInput } from './analyzed-bundle.ts';
-import { buildReachabilityIndex, type ReachabilityIndex, type ReachabilityInput } from './reachability/reachability.ts';
+import { buildFileBindings, type LoadedResource } from './loaded-resource.ts';
+import type { FileBindings } from './reachability/binding-identifier.ts';
+import { buildReachabilityIndex, type ReachabilityIndex } from './reachability/reachability.ts';
 import type { DeadCodeEliminationTrace } from './trace.ts';
-import { loadResources, type LoadedResource } from './load-resource.ts';
+import { loadResources } from './load-resource.ts';
 import { prepareLoadedResources } from './prepare-loaded-resources.ts';
 import { locateSymbols, type SymbolLocation } from './symbol-inspection.ts';
-
-type FileBindings = ReachabilityInput['files'][number];
 
 export type CreateProject = () => Project;
 
@@ -23,24 +23,6 @@ type LoadedSymbolInspection<TInput extends EliminationInput> = {
     readonly loaded: LoadedBundle<TInput>;
     readonly locations: readonly SymbolLocation[];
 };
-
-function buildFileBindings(loaded: readonly LoadedResource[]): readonly FileBindings[] {
-    const result: FileBindings[] = [];
-    for (const entry of loaded) {
-        if (entry.sourceFile !== undefined) {
-            result.push({
-                inputFilePath: entry.resource.fileDescription.inputFilePath,
-                parsedInputFilePath: entry.sourceFile.getFilePath(),
-                targetFilePath: entry.resource.fileDescription.targetFilePath,
-                moduleReferences: entry.resource.moduleReferences,
-                sourceFile: entry.sourceFile,
-                originalLineFor: entry.originalLineFor,
-                bindings: entry.bindings
-            });
-        }
-    }
-    return result;
-}
 
 function prepareBundle<TInput extends EliminationInput>(
     resources: readonly LoadedResource[],
@@ -64,7 +46,7 @@ export function loadBundle<TInput extends EliminationInput>(
     input: TInput,
     trace: DeadCodeEliminationTrace
 ): LoadedBundle<TInput> {
-    const resources = loadResources(createProject, input.bundle.contents, input.deadCodeElimination.pureImports);
+    const resources = loadResources(createProject, input.bundle.contents);
     return prepareBundle(resources, input, trace);
 }
 
@@ -73,7 +55,7 @@ export function loadBundleForSymbolInspection<TInput extends EliminationInput>(
     input: TInput,
     trace: NonNullable<DeadCodeEliminationTrace>
 ): LoadedSymbolInspection<TInput> {
-    const resources = loadResources(createProject, input.bundle.contents, input.deadCodeElimination.pureImports);
+    const resources = loadResources(createProject, input.bundle.contents);
     const locations = locateSymbols(resources);
     return { loaded: prepareBundle(resources, input, trace), locations };
 }

@@ -1,23 +1,41 @@
-import { Node as TypeScriptMorphNode, type CallExpression, type ParameterDeclaration, type SourceFile } from 'ts-morph';
+import {
+    Node as TypeScriptMorphNode,
+    type CallExpression,
+    type SourceFile
+} from 'ts-morph';
 import { isDefined } from 'remeda';
-import { isPrimitiveResult, primitiveResult, type AbstractValue } from './abstract-value.ts';
+import {
+    annotatedPackageClosureValue,
+    applyIntrinsicCallee,
+    callsLocalBinding,
+    receivedCallee,
+    shortCircuitsOptionalCall
+} from './closure-context.ts';
+import {
+    distributedArguments,
+    distributedResult,
+    isClosureResult,
+    isPrimitiveResult,
+    primitiveResult,
+    type AbstractValue
+} from './abstract-value.ts';
 import {
     createCallTargetResolver,
-    parameterBindingIsStable,
-    runtimeParameters,
+    functionIsSynchronous,
+    sourceIsStrict,
     type CallTargetResolver,
+    type ExecutableFunction,
     type LocalFunction
 } from './call-target.ts';
 import {
     createLocalScope,
     maximumEvaluationDepth,
-    type Completion,
-    type EvaluationContext,
-    writableBinding
+    type EvaluationContext
 } from './evaluation-context.ts';
 import { evaluated, type EvaluatedValue, type PrimitiveValue } from './primitive-value.ts';
-import { initializeHoistedLocals } from './hoisted-locals.ts';
+import { evaluateFunctionInScope } from './function-scope-evaluation.ts';
 import { annotatedCallValue, nonLocalCallValue } from './opaque-call.ts';
+import { evaluateClosureCall } from './closure-call.ts';
 
 type CalleeEvaluation = (
     target: LocalFunction,
@@ -41,46 +59,11 @@ function createNumberIdentity(): NumberIdentity {
     };
 }
 
-function bindParameter(parameter: ParameterDeclaration, value: AbstractValue, context: EvaluationContext): boolean {
-    if (
-        !TypeScriptMorphNode.isIdentifier(parameter.getNameNode()) || parameter.isRestParameter() ||
-        parameter.getInitializer() !== undefined || !parameterBindingIsStable(parameter)
-    ) {
-        return false;
+function plainCallThis(target: ExecutableFunction, context: EvaluationContext): AbstractValue | undefined {
+    if (TypeScriptMorphNode.isArrowFunction(target)) {
+        return context.thisValue;
     }
-    context.locals.set(parameter, writableBinding(value));
-    return true;
-}
-
-function bindParameters(
-    target: LocalFunction,
-    values: readonly AbstractValue[],
-    context: EvaluationContext
-): boolean {
-    return runtimeParameters(target).every(function (parameter, index) {
-        return bindParameter(parameter, values[index] ?? evaluated(undefined), context);
-    });
-}
-
-function completionValue(completion: Completion | undefined): AbstractValue | undefined {
-    if (completion === undefined) {
-        return undefined;
-    }
-    if (completion.type === 'return') {
-        return completion.value;
-    }
-    return completion.type === 'normal' ? evaluated(undefined) : undefined;
-}
-
-export function evaluateFunctionBody(target: LocalFunction, context: EvaluationContext): AbstractValue | undefined {
-    if (!initializeHoistedLocals(target, context)) {
-        return undefined;
-    }
-    const body = target.getBody();
-    if (!TypeScriptMorphNode.isBlock(body)) {
-        return TypeScriptMorphNode.isExpression(body) ? context.evaluate(body, context) : undefined;
-    }
-    return completionValue(context.execute(body, context));
+    return sourceIsStrict(target.getSourceFile()) ? evaluated(undefined) : undefined;
 }
 
 export function evaluateFunctionCall(
@@ -88,10 +71,10 @@ export function evaluateFunctionCall(
     values: readonly AbstractValue[],
     context: EvaluationContext
 ): AbstractValue | undefined {
-    const local = { ...context, locals: createLocalScope(new Map()), depth: context.depth + 1 };
-    return bindParameters(target, values, local)
-        ? evaluateFunctionBody(target, local)
-        : undefined;
+    return evaluateFunctionInScope(target, values, context, {
+        scope: createLocalScope(new Map()),
+        thisValue: plainCallThis(target, context)
+    });
 }
 
 function primitiveArguments(values: readonly AbstractValue[]): readonly PrimitiveValue[] | undefined {
@@ -161,8 +144,26 @@ function createCalleeEvaluation(): CalleeEvaluation {
     };
 }
 
-export function functionIsSynchronous(target: LocalFunction): boolean {
-    return !target.isAsync() && (TypeScriptMorphNode.isArrowFunction(target) || !target.isGenerator());
+export const applyFunction: EvaluationContext['apply'] = function (invocation, context) {
+    return distributedResult(invocation.callee, function (alternative) {
+        if (!isClosureResult(alternative)) {
+            return applyIntrinsicCallee(alternative, invocation, context);
+        }
+        return evaluateClosureCall(alternative.value, invocation, context) ??
+            annotatedPackageClosureValue(alternative.value);
+    });
+};
+
+function calleeValueCall(
+    call: CallExpression,
+    values: readonly AbstractValue[],
+    context: EvaluationContext
+): AbstractValue | undefined {
+    const target = receivedCallee(call.getExpression(), context);
+    const closureValue = target === undefined
+        ? undefined
+        : applyFunction({ callee: target.callee, thisValue: target.thisValue, values, site: call }, context);
+    return closureValue ?? nonLocalCallValue(call, values, context);
 }
 
 function evaluateCall(
@@ -174,16 +175,21 @@ function evaluateCall(
     if (context.depth >= maximumEvaluationDepth) {
         return undefined;
     }
+    if (shortCircuitsOptionalCall(call, context)) {
+        return evaluated(undefined);
+    }
     const values = call.getArguments().map(function (argument) {
         return context.evaluate(argument, context);
     });
     if (!values.every(isDefined)) {
         return undefined;
     }
-    const target = resolveTarget(call);
-    return target === undefined
-        ? nonLocalCallValue(call, values, context)
-        : evaluateResult(target, values, context) ?? annotatedCallValue(call);
+    const target = callsLocalBinding(call, context) ? undefined : resolveTarget(call);
+    return distributedArguments(values, function (argumentValues) {
+        return target === undefined
+            ? calleeValueCall(call, argumentValues, context)
+            : evaluateResult(target, argumentValues, context) ?? annotatedCallValue(call);
+    });
 }
 
 export function createCallEvaluator(sourceFile: SourceFile): () => EvaluationContext['call'] {

@@ -7,7 +7,7 @@ import {
     type SourceFile
 } from 'ts-morph';
 import { createSourceEvaluation } from '../dead-code-eliminator/evaluation/constant-evaluation.ts';
-import { createBoundedEvaluator } from '../dead-code-eliminator/evaluation/local-call.ts';
+import { createBoundedEvaluator } from '../dead-code-eliminator/evaluation/bounded-evaluation.ts';
 import { primitiveResult } from '../dead-code-eliminator/evaluation/abstract-value.ts';
 import type { EvaluatedValue } from '../dead-code-eliminator/evaluation/primitive-value.ts';
 import { assertDefined } from './deep-subset-assertion.ts';

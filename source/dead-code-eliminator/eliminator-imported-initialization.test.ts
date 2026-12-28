@@ -68,7 +68,7 @@ const cases: readonly InitializationCase[] = [ {
     modules: {
         'other.js': 'console.log("initialize");'
     },
-    remainingKeys: 1,
+    remainingKeys: 0,
     nativeError: null
 }, {
     name: 'evaluated initializer',

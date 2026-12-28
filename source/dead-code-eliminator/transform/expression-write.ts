@@ -1,4 +1,10 @@
-import { Node as TypeScriptMorphNode, SyntaxKind, type Node as TypeScriptMorphNodeType } from 'ts-morph';
+import {
+    Node as TypeScriptMorphNode,
+    SyntaxKind,
+    type Expression,
+    type Node as TypeScriptMorphNodeType
+} from 'ts-morph';
+import { expressionWithWrappers, unwrapExpression } from '../expression-unwrapping.ts';
 import { isAssignmentOperator } from '../assignment-operator.ts';
 
 function containsWriteTarget(parent: TypeScriptMorphNodeType): boolean {
@@ -51,4 +57,15 @@ export function expressionIsWriteTarget(node: TypeScriptMorphNodeType): boolean 
     return TypeScriptMorphNode.isPrefixUnaryExpression(parent) || TypeScriptMorphNode.isPostfixUnaryExpression(parent)
         ? [ SyntaxKind.PlusPlusToken, SyntaxKind.MinusMinusToken ].includes(parent.getOperatorToken())
         : false;
+}
+
+export function expressionNeedsReference(expression: Expression): boolean {
+    const parent = expressionWithWrappers(expression).getParentOrThrow();
+    if (TypeScriptMorphNode.isDeleteExpression(parent)) {
+        return true;
+    }
+    if (TypeScriptMorphNode.isCallExpression(parent) || TypeScriptMorphNode.isNewExpression(parent)) {
+        return unwrapExpression(parent.getExpression()) === expression;
+    }
+    return TypeScriptMorphNode.isTaggedTemplateExpression(parent);
 }

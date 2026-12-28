@@ -5,7 +5,6 @@ import type {
     ArtifactModuleReference,
     IndexedArtifactReferences
 } from '../../dependency-scanner/artifact-module-reference.ts';
-import type { SideEffectClassifier } from '../side-effect-classifier.ts';
 import type { BindingDescriptor } from './binding-extractor.ts';
 
 type FileBindingSet = {
@@ -29,20 +28,6 @@ export type IndexedFileBindings = IndexedArtifactReferences & SourceFileBindings
 export type ClassifiedFileBindings = IndexedFileBindings & {
     readonly effectStatements: ReadonlySet<Statement>;
 };
-
-export function classifyFileBindings(
-    files: readonly IndexedFileBindings[],
-    classifySideEffects: SideEffectClassifier
-): readonly ClassifiedFileBindings[] {
-    return files.map(function (file) {
-        const effectStatements = new Set(
-            classifySideEffects(file.sourceFile).map(function (effect) {
-                return effect.statement;
-            })
-        );
-        return { ...file, effectStatements };
-    });
-}
 
 type BoundFile = IndexedArtifactReferences & Pick<FileBindingSet, 'targetFilePath'>;
 export type IndexedFileBindingSet = FileBindingSet & IndexedArtifactReferences;

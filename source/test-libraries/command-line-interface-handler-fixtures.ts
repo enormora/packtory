@@ -1,6 +1,6 @@
 import { fake } from 'sinon';
 import { Result } from 'true-myth';
-import type { Packtory } from '../packtory/packtory.ts';
+import type { Packtory } from '../packtory/packtory-results.ts';
 import type { ConfigurationLoader } from '../command-line-interface/configuration-loader.ts';
 import type { TerminalSpinnerRenderer } from '../command-line-interface/spinner/terminal-spinner-renderer.ts';
 import { createFakeFileManager, type FakeFileManager } from './fake-file-manager.ts';

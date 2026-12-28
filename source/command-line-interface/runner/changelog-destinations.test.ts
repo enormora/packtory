@@ -1,7 +1,8 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
-import type { GeneratedChangelog } from '../../packtory/packtory-changelog.ts';
+import type { GeneratedChangelog } from '../../packtory/packtory-results.ts';
+import type { ChangelogConfiguration } from '../../configuration/changelog-settings.ts';
 import { createFakeFileManager } from '../../test-libraries/fake-file-manager.ts';
 import {
     collectChangelogSourceFileRoots,
@@ -9,8 +10,7 @@ import {
     createChangelogGenerationOptions,
     parseValidConfiguration,
     shouldPageGroupedChangelog,
-    writeConfiguredChangelogs,
-    type ChangelogConfiguration
+    writeConfiguredChangelogs
 } from './changelog-destinations.ts';
 
 const dependencies = { workingDirectory: '/repo' } as const;

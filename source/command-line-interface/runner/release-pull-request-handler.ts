@@ -6,11 +6,7 @@ import {
     type PlannedRelease,
     type ReleasePreparationDependencies
 } from './release-preparation.ts';
-import {
-    authorizeReleasePublishFromCommit,
-    authorizeReleasePublishFromPullRequest,
-    type ReleasePublishAuthorization
-} from './release-publish-authorization.ts';
+import { writeReleasePublishAuthorization } from './release-publish-output.ts';
 import {
     parseCommandLineInterfacePacktoryConfiguration,
     resolveReleasePullRequestConfiguration,
@@ -18,13 +14,9 @@ import {
 } from './release-pull-request-configuration.ts';
 import { runConfiguredGitHubActionsContinuousIntegration } from './release-pull-request-continuous-integration.ts';
 import type { ReleasePullRequestGitHubClient } from './release-pull-request-github-client.ts';
-import {
-    validateReleaseMergeGroupPolicy,
-    validateReleasePullRequestPolicy,
-    type ReleasePullRequestPolicyConfiguration,
-    type ReleasePullRequestPolicyInput
-} from './release-pull-request-policy.ts';
+import type { ReleasePullRequestPolicyConfiguration } from './release-pull-request-policy.ts';
 import { formatTerminalFailure, formatTerminalFailureTrace } from './terminal-error-chain.ts';
+import { validateReleasePullRequestEvent } from './release-pull-request-validation.ts';
 
 type Logger = (message: string) => void;
 type EnvironmentReader = (name: string) => string | undefined;
@@ -83,17 +75,6 @@ type PreparedReleaseCommit = {
     readonly files: readonly PreparedReleaseFile[];
 };
 
-type GitHubMergeGroupEvent = {
-    readonly base_sha?: string | undefined;
-    readonly head_sha?: string | undefined;
-};
-type GitHubPullRequestEvent = {
-    readonly number?: number | undefined;
-};
-type GitHubEvent = {
-    readonly merge_group?: GitHubMergeGroupEvent | undefined;
-    readonly pull_request?: GitHubPullRequestEvent | undefined;
-};
 type GitHubContext = {
     readonly client: ReleasePullRequestGitHubClient;
     readonly repository: string;
@@ -154,12 +135,6 @@ async function createGitHubClient(dependencies: ReleasePullRequestHandlerDepende
         repository: repository.name
     };
 }
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-    return typeof value === 'object' && value !== null;
-}
-
-const isGitHubEvent: (value: unknown) => value is GitHubEvent = isRecord;
 
 function parseReleasePullRequestConfiguration(
     dependencies: Pick<ReleasePullRequestHandlerDependencies, 'workingDirectory'>,
@@ -311,185 +286,30 @@ function readRequiredEnvironmentVariable(dependencies: ReleasePullRequestHandler
     return value;
 }
 
-function parseJavaScriptObjectNotationString(content: string): unknown {
-    return JSON.parse(content) as unknown;
-}
-
-async function readGitHubEvent(dependencies: ReleasePullRequestHandlerDependencies): Promise<GitHubEvent> {
-    const eventPath = readRequiredEnvironmentVariable(dependencies, 'GITHUB_EVENT_PATH');
-    const parsedEvent = parseJavaScriptObjectNotationString(await dependencies.fileManager.readFile(eventPath));
-    if (!isGitHubEvent(parsedEvent)) {
-        throw new Error('GitHub event payload must be an object');
-    }
-    return parsedEvent;
-}
-
-async function toPolicyInput(
-    client: ReleasePullRequestGitHubClient,
-    expectedBaseHash: string,
-    pullRequestNumber: number
-): Promise<ReleasePullRequestPolicyInput> {
-    const pullRequest = await client.getPullRequestHead(pullRequestNumber);
-    return {
-        author: pullRequest.author,
-        changedFiles: pullRequest.changedFiles,
-        expectedBaseHash,
-        headReference: pullRequest.headReference,
-        labels: pullRequest.labels,
-        parentHashes: pullRequest.parentHashes,
-        subject: pullRequest.subject,
-        title: pullRequest.title
-    };
-}
-
-async function runPullRequestValidation(
-    client: ReleasePullRequestGitHubClient,
-    configuration: LoadedReleasePullRequestConfiguration,
-    event: GitHubEvent
-): Promise<void> {
-    const pullRequestNumber = event.pull_request?.number;
-    if (pullRequestNumber === undefined) {
-        throw new Error('GitHub pull_request event payload is missing pull_request.number');
-    }
-    const expectedBaseHash = await client.getBranchHeadHash(configuration.configuration.defaultBranch);
-    const policyInput = await toPolicyInput(client, expectedBaseHash, pullRequestNumber);
-    if (policyInput.labels.includes(configuration.configuration.label)) {
-        validateReleasePullRequestPolicy(policyInput, configuration.policyConfiguration);
-    }
-}
-
-async function runMergeGroupValidation(
-    client: ReleasePullRequestGitHubClient,
-    configuration: LoadedReleasePullRequestConfiguration,
-    event: GitHubEvent
-): Promise<void> {
-    const headHash = event.merge_group?.head_sha;
-    const expectedBaseHash = event.merge_group?.base_sha;
-    if (headHash === undefined || expectedBaseHash === undefined) {
-        throw new Error('GitHub merge_group event payload is missing merge group SHAs');
-    }
-    const pullRequests = await client.listCommitPullRequests(headHash);
-    const policyInputs = await Promise.all(
-        pullRequests.map(async function (pullRequest) {
-            return toPolicyInput(client, expectedBaseHash, pullRequest.number);
-        })
-    );
-    validateReleaseMergeGroupPolicy({ pullRequests: policyInputs }, configuration.policyConfiguration);
-}
-
-async function validateGitHubEvent(
-    client: ReleasePullRequestGitHubClient,
-    configuration: LoadedReleasePullRequestConfiguration,
-    event: GitHubEvent,
-    eventName: string
-): Promise<void> {
-    if (eventName === 'pull_request') {
-        await runPullRequestValidation(client, configuration, event);
-        return;
-    }
-    if (eventName === 'merge_group') {
-        await runMergeGroupValidation(client, configuration, event);
-        return;
-    }
-    throw new Error('release-pull-request validate only supports pull_request and merge_group events');
-}
-
 async function runValidate(dependencies: ReleasePullRequestHandlerDependencies): Promise<number> {
     const loadedConfiguration = await loadReleasePullRequestConfiguration(dependencies);
     const { client } = await createGitHubClient(dependencies);
     const eventName = readRequiredEnvironmentVariable(dependencies, 'GITHUB_EVENT_NAME');
-    const event = await readGitHubEvent(dependencies);
-    await validateGitHubEvent(client, loadedConfiguration, event, eventName);
+    const eventPath = readRequiredEnvironmentVariable(dependencies, 'GITHUB_EVENT_PATH');
+    const eventJson = await dependencies.fileManager.readFile(eventPath);
+    await validateReleasePullRequestEvent(client, loadedConfiguration.policyConfiguration, eventName, eventJson);
     dependencies.log('Release PR policy passed.');
     return 0;
-}
-
-function formatAuthorizationOutput(authorization: ReleasePublishAuthorization): readonly string[] {
-    if (!authorization.shouldPublish) {
-        return [ 'should_publish=false' ];
-    }
-    return [
-        'should_publish=true',
-        `publish_commit_sha=${authorization.publishCommitHash}`,
-        `release_commit_sha=${authorization.releaseCommitHash}`,
-        `release_pull_request_number=${authorization.releasePullRequestNumber}`
-    ];
-}
-
-async function readExistingOutput(
-    dependencies: ReleasePullRequestHandlerDependencies,
-    githubOutputPath: string
-): Promise<string> {
-    try {
-        return await dependencies.fileManager.readFile(githubOutputPath);
-    } catch {
-        return '';
-    }
-}
-
-async function writeAuthorizationOutput(
-    dependencies: ReleasePullRequestHandlerDependencies,
-    authorization: ReleasePublishAuthorization
-): Promise<void> {
-    const output = `${formatAuthorizationOutput(authorization).join('\n')}\n`;
-    const githubOutputPath = dependencies.readEnvironmentVariable('GITHUB_OUTPUT');
-    if (githubOutputPath === undefined) {
-        dependencies.log(output.trimEnd());
-        return;
-    }
-    await dependencies.fileManager.writeFile(
-        githubOutputPath,
-        `${await readExistingOutput(dependencies, githubOutputPath)}${output}`
-    );
-}
-
-async function authorizeManualPublish(
-    configuration: LoadedReleasePullRequestConfiguration,
-    dependencies: ReleasePullRequestHandlerDependencies,
-    github: GitHubContext,
-    releasePullRequestNumber: string
-): Promise<ReleasePublishAuthorization> {
-    const referenceName = readRequiredEnvironmentVariable(dependencies, 'GITHUB_REF_NAME');
-    if (referenceName !== configuration.configuration.defaultBranch) {
-        throw new Error(`Manual release publish retries must run from ${configuration.configuration.defaultBranch}`);
-    }
-    return authorizeReleasePublishFromPullRequest({
-        configuration: configuration.policyConfiguration,
-        pullRequest: await github.client.getPullRequest(Number(releasePullRequestNumber)),
-        repository: github.repository
-    });
-}
-
-async function authorizePushPublish(
-    configuration: LoadedReleasePullRequestConfiguration,
-    dependencies: ReleasePullRequestHandlerDependencies,
-    github: GitHubContext
-): Promise<ReleasePublishAuthorization> {
-    const commitHash = readRequiredEnvironmentVariable(dependencies, 'GITHUB_SHA');
-    return authorizeReleasePublishFromCommit({
-        commitHash,
-        configuration: configuration.policyConfiguration,
-        pullRequests: await github.client.listCommitPullRequests(commitHash),
-        repository: github.repository
-    });
-}
-
-async function authorizePublish(
-    configuration: LoadedReleasePullRequestConfiguration,
-    dependencies: ReleasePullRequestHandlerDependencies,
-    github: GitHubContext
-): Promise<ReleasePublishAuthorization> {
-    const { releasePullRequestNumber } = dependencies.flags;
-    if (releasePullRequestNumber !== undefined) {
-        return authorizeManualPublish(configuration, dependencies, github, releasePullRequestNumber);
-    }
-    return authorizePushPublish(configuration, dependencies, github);
 }
 
 async function runAuthorizePublish(dependencies: ReleasePullRequestHandlerDependencies): Promise<number> {
     const configuration = await loadReleasePullRequestConfiguration(dependencies);
     const github = await createGitHubClient(dependencies);
-    await writeAuthorizationOutput(dependencies, await authorizePublish(configuration, dependencies, github));
+    await writeReleasePublishAuthorization({
+        ...dependencies,
+        readRequiredEnvironmentVariable(name) {
+            return readRequiredEnvironmentVariable(dependencies, name);
+        }
+    }, {
+        ...github,
+        configuration: configuration.policyConfiguration,
+        releasePullRequestNumber: dependencies.flags.releasePullRequestNumber
+    });
     return 0;
 }
 

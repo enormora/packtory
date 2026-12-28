@@ -9,19 +9,30 @@ import { resolvedPackagesByName, versionOptionsForResolvedPackage, type Resolved
 
 export type PackVersionManager = Pick<VersionManager, 'addVersion'>;
 
-export function buildVersionedBundle(
+export type PackWorkspace = {
+    readonly packages: readonly ResolvedPackage[];
+    readonly packagesByName: ReadonlyMap<string, ResolvedPackage>;
+    readonly versionPackage: (target: ResolvedPackage) => VersionedBundleWithManifest;
+};
+
+export function createPackWorkspace(
     versionManager: PackVersionManager,
-    target: ResolvedPackage,
-    version: string,
-    resolvedPackages: readonly ResolvedPackage[]
-): VersionedBundleWithManifest {
-    return versionManager.addVersion({
-        ...versionOptionsForResolvedPackage(target, version),
-        substitutionPublicModuleSourcePaths: collectPublicModuleUsage(resolvedPackages.map(function (entry) {
-            return entry.analyzedBundle;
-        }))
-            .get(target.resolveOptions.name)
-    });
+    packages: readonly ResolvedPackage[],
+    version: string
+): PackWorkspace {
+    const publicModuleUsage = collectPublicModuleUsage(packages.map(function (entry) {
+        return entry.analyzedBundle;
+    }));
+    return {
+        packages,
+        packagesByName: resolvedPackagesByName(packages),
+        versionPackage(target) {
+            return versionManager.addVersion({
+                ...versionOptionsForResolvedPackage(target, version),
+                substitutionPublicModuleSourcePaths: publicModuleUsage.get(target.resolveOptions.name)
+            });
+        }
+    };
 }
 
 export type BundleDependencyClosure = {
@@ -45,11 +56,8 @@ function externalDependencySourcesFor(packages: readonly ResolvedPackage[]): rea
 
 export function collectBundleDependencies(
     target: ResolvedPackage,
-    resolvedPackages: readonly ResolvedPackage[],
-    versionManager: PackVersionManager,
-    fallbackVersion: string
+    workspace: PackWorkspace
 ): BundleDependencyClosure {
-    const resolvedByName = resolvedPackagesByName(resolvedPackages);
     const extraFiles: FileDescription[] = [];
     const closure = {
         extraFiles,
@@ -60,7 +68,7 @@ export function collectBundleDependencies(
     };
 
     function appendBundleDependency(resolvedPackage: ResolvedPackage): void {
-        const versioned = buildVersionedBundle(versionManager, resolvedPackage, fallbackVersion, resolvedPackages);
+        const versioned = workspace.versionPackage(resolvedPackage);
         closure.packageNames.add(resolvedPackage.resolveOptions.name);
         closure.extraFiles.push({
             filePath: bundledInstalledDependencyPath(versioned.name, versioned.manifestFile.filePath),
@@ -84,7 +92,7 @@ export function collectBundleDependencies(
     }
 
     closure.pendingDependencyNames.forEach(function (dependencyName) {
-        const resolvedPackage = resolvedByName.get(dependencyName);
+        const resolvedPackage = workspace.packagesByName.get(dependencyName);
         if (resolvedPackage !== undefined) {
             appendBundleDependency(resolvedPackage);
         }

@@ -1,14 +1,6 @@
 import { z } from 'zod/mini';
-import { nonEmptyStringSchema } from './base-validations.ts';
 
-const trustedImportNames = z.readonly(z.array(nonEmptyStringSchema));
-const pureImportTrustFields = { from: nonEmptyStringSchema, imports: z.optional(trustedImportNames) };
-const pureImportTrustSchema = z.readonly(z.strictObject(pureImportTrustFields));
-
-export type PureImportTrust = z.infer<typeof pureImportTrustSchema>;
-
-const trustedImports = z.readonly(z.array(pureImportTrustSchema));
-const deadCodeEliminationSettingsFields = { enabled: z.boolean(), pureImports: z.optional(trustedImports) };
+const deadCodeEliminationSettingsFields = { enabled: z.boolean() };
 export const deadCodeEliminationSettingsSchema = z.readonly(z.strictObject(deadCodeEliminationSettingsFields));
 
 export type DeadCodeEliminationSettings = z.infer<typeof deadCodeEliminationSettingsSchema>;
@@ -22,8 +14,5 @@ export function resolveDeadCodeEliminationSettings(
         return undefined;
     }
 
-    return {
-        enabled: selectedSettings.enabled,
-        pureImports: packageSettings?.pureImports ?? commonSettings?.pureImports
-    };
+    return { enabled: selectedSettings.enabled };
 }

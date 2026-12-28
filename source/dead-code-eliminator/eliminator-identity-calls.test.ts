@@ -63,7 +63,7 @@ const cases = [ {
     name: 'rest parameter result',
     content:
         'function identity(...value){return value;}export function probe(){return identity({answer:42})[0].answer;}',
-    calls: 1
+    calls: 0
 }, {
     name: 'parameter default',
     content:

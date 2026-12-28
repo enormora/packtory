@@ -136,7 +136,7 @@ suite('imported constant evaluation', function () {
             const key = object.getFirstDescendantByKindOrThrow(SyntaxKind.ComputedPropertyName).getExpression();
 
             assert.deepStrictEqual(evaluateImportedConstant(key, resolveRuntimeModule), expected);
-            assert.strictEqual(isPureExpression(object, undefined), expected !== undefined);
+            assert.strictEqual(isPureExpression(object), expected !== undefined);
         });
     }
 

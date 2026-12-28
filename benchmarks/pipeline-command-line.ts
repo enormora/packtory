@@ -4,7 +4,7 @@ import { fileURLToPath as fileUrlToPath } from 'node:url';
 import { z } from 'zod/mini';
 import type { FileManager } from '../source/file-manager/file-manager.ts';
 import type { PipelineExecution } from './pipeline-execution.ts';
-import type { WorkMetrics } from './performance-benchmark-types.ts';
+import type { CommandLineWork, WorkMetrics } from './performance-benchmark-types.ts';
 
 const commandTimeoutMilliseconds = 120_000;
 const entryPoint = new URL('./command-line-benchmark.entry-point.ts', import.meta.url);
@@ -82,7 +82,7 @@ async function measurePublication(execution: PipelineExecution): Promise<number>
 
 export async function executeCommandLinePipeline(execution: PipelineExecution): Promise<{
     readonly metrics: WorkMetrics;
-    readonly workMilliseconds: number;
+    readonly work: CommandLineWork;
 }> {
     const helpMilliseconds = execution.scenario.mode === 'analysis' ? await measureHelp(execution) : 0;
     const packingMilliseconds = [ 'batch', 'pack-then-publish' ].includes(execution.scenario.mode)
@@ -93,6 +93,9 @@ export async function executeCommandLinePipeline(execution: PipelineExecution): 
         : 0;
     return {
         metrics: { ...execution.pipeline.metrics(), phaseCountersAvailable: false },
-        workMilliseconds: helpMilliseconds + packingMilliseconds + publicationMilliseconds
+        work: {
+            packingMilliseconds,
+            totalMilliseconds: helpMilliseconds + packingMilliseconds + publicationMilliseconds
+        }
     };
 }

@@ -10,7 +10,7 @@ import {
     type ShorthandPropertyAssignment,
     type SourceFile
 } from 'ts-morph';
-import type { ExportGraph } from '../exports/export-graph.ts';
+import type { ExportGraph } from '../exports/module-export-model.ts';
 import { visitBindingDependencies } from '../exports/binding-dependencies.ts';
 import { callsEvalIdentifier } from '../dynamic-scope.ts';
 import { hasTypeAncestor } from '../../source-transformation/type-ancestors.composition.ts';

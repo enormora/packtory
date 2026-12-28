@@ -19,7 +19,8 @@ import {
     createCompilerInputValidator,
     type CompilerInputValidator
 } from '../dependency-scanner/compiler-input-validator.ts';
-import { createFileManager, type FileManager } from '../file-manager/file-manager.ts';
+import type { FileManager } from '../file-manager/file-manager.ts';
+import { createFileManager } from '../file-manager/node-file-manager.ts';
 import { linkBundle } from '../linker/linker.ts';
 import { createPackageProcessor, type PackageProcessor } from '../packtory/package-processor.ts';
 import type { VersionSourceResolver } from '../packtory/map-configuration.ts';

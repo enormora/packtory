@@ -3,8 +3,8 @@ import type {
     PullRequestLogEngine,
     PullRequestLogEngineOptions
 } from '../../changelog/pull-request-log.ts';
-import type { Packtory, ReleasePlanPackage } from '../../packtory/packtory-results.ts';
-import { generateChangelogOutputs, type GeneratedChangelog } from '../../packtory/packtory-changelog.ts';
+import type { GeneratedChangelog, Packtory, ReleasePlanPackage } from '../../packtory/packtory-results.ts';
+import { generateChangelogOutputs } from '../../packtory/packtory-changelog.ts';
 import {
     collectChangelogSourceFileRoots,
     collectGeneratedAttributionPaths,

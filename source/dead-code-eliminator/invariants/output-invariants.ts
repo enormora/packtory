@@ -7,20 +7,11 @@ import {
     type SourceFile,
     type StringLiteral
 } from 'ts-morph';
-import { getModuleReferenceLiterals } from '../../dependency-scanner/source-file-references.ts';
+import { getModuleReferenceLiterals } from '../../dependency-scanner/module-reference-literals.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../analyzed-bundle.ts';
-import type { CreateProject } from '../load-bundle.ts';
-import {
-    isCodeTargetPath,
-    isDeclarationCodeTargetPath
-} from '../liveness/runtime-code.ts';
-import {
-    hasDeadCodeEliminationExportedName,
-    type DeadCodeEliminationExportCheckMode
-} from './export-resolution.ts';
+import { isCodeTargetPath, isDeclarationCodeTargetPath, type CodeTargetMode } from '../liveness/runtime-code.ts';
+import { hasDeadCodeEliminationExportedName } from './export-resolution.ts';
 import { candidatesFor, declarationCandidates } from './target-candidates.ts';
-
-type CheckMode = DeadCodeEliminationExportCheckMode;
 
 type IssueRecorder = {
     readonly add: (issue: string) => void;
@@ -49,23 +40,13 @@ export type BundleForOutputValidation = Pick<
 type BundleIndex = {
     readonly bundle: BundleForOutputValidation;
     readonly resourcesByTargetPath: ReadonlyMap<string, IndexedResource>;
-    readonly targetPaths: ReadonlySet<string>;
 };
 
 type ModuleCheck = {
     readonly issues: IssueRecorder;
     readonly index: BundleIndex;
-    readonly mode: CheckMode;
+    readonly mode: CodeTargetMode;
     readonly importerTargetPath: string;
-};
-
-type IndexBuild = {
-    readonly issues: IssueRecorder;
-    readonly bundle: BundleForOutputValidation;
-    readonly project: Project;
-    readonly addTargetPath: (targetFilePath: string) => void;
-    readonly hasTargetPath: (targetPath: string) => boolean;
-    readonly setResource: (targetPath: string, resource: IndexedResource) => void;
 };
 
 type MissingTargetPathCheck = {
@@ -105,19 +86,19 @@ function resolveTargetPath(importerTargetPath: string, specifier: string): strin
     return normalizeTargetPath(path.posix.join(path.posix.dirname(importerTargetPath), specifier));
 }
 
-function isTargetAllowedInMode(mode: CheckMode, targetPath: string): boolean {
+function isTargetAllowedInMode(mode: CodeTargetMode, targetPath: string): boolean {
     return mode === 'declaration' ? isDeclarationCodeTargetPath(targetPath) : !isDeclarationCodeTargetPath(targetPath);
 }
 
 function resolveLocalTarget(context: ModuleCheck, specifier: string): ResolvedTarget | undefined {
     const targetPath = resolveTargetPath(context.importerTargetPath, specifier);
-    return candidatesFor(context.mode, targetPath)
-        .flatMap(function (candidate): readonly ResolvedTarget[] {
-            const resource = context.index.resourcesByTargetPath.get(candidate);
-            return resource !== undefined && isTargetAllowedInMode(context.mode, candidate)
-                ? [ { targetPath: candidate, resource } ]
-                : [];
-        })[0];
+    for (const candidate of candidatesFor(context.mode, targetPath)) {
+        const resource = context.index.resourcesByTargetPath.get(candidate);
+        if (resource !== undefined && isTargetAllowedInMode(context.mode, candidate)) {
+            return { targetPath: candidate, resource };
+        }
+    }
+    return undefined;
 }
 
 function runtimeDeclarationOnlyCandidates(context: ModuleCheck, specifier: string): readonly string[] {
@@ -127,7 +108,7 @@ function runtimeDeclarationOnlyCandidates(context: ModuleCheck, specifier: strin
     });
 }
 
-function isNamedExportActive(mode: CheckMode, exportDeclaration: ExportDeclaration): boolean {
+function isNamedExportActive(mode: CodeTargetMode, exportDeclaration: ExportDeclaration): boolean {
     return mode === 'declaration' || !exportDeclaration.isTypeOnly();
 }
 
@@ -198,7 +179,7 @@ function checkImportedExport(
 }
 
 function activeNamedImports(
-    mode: CheckMode,
+    mode: CodeTargetMode,
     declaration: ImportDeclaration
 ): ReturnType<ImportDeclaration['getNamedImports']> {
     return mode === 'declaration'
@@ -357,7 +338,7 @@ function checkStaticModuleGraph(
 }
 
 function addMissingTargetPathIssue(input: MissingTargetPathCheck): void {
-    if (!input.index.targetPaths.has(input.targetFilePath)) {
+    if (!input.index.resourcesByTargetPath.has(input.targetFilePath)) {
         const source = `${input.index.bundle.name}: ${input.label} ${input.dependencyName}`;
         input.issues.add(`${source} references pruned target file ${input.targetFilePath}`);
     }
@@ -393,7 +374,7 @@ function directDependencyIssue(index: BundleIndex, resource: AnalyzedBundleResou
 function checkDirectDependencies(issues: IssueRecorder, index: BundleIndex, resource: AnalyzedBundleResource): void {
     if (isCodeTargetPath(resource.fileDescription.targetFilePath)) {
         for (const targetFilePath of resource.directDependencies) {
-            if (!targetFilePath.endsWith('.map') && !index.targetPaths.has(targetFilePath)) {
+            if (!targetFilePath.endsWith('.map') && !index.resourcesByTargetPath.has(targetFilePath)) {
                 issues.add(directDependencyIssue(index, resource, targetFilePath));
             }
         }
@@ -421,60 +402,23 @@ function checkMetadata(issues: IssueRecorder, index: BundleIndex): void {
     }
 }
 
-function sourceFileForResource(
-    build: IndexBuild,
-    resource: AnalyzedBundleResource,
-    targetPath: string
-): SourceFile | undefined {
-    return isCodeTargetPath(targetPath)
-        ? build.project.createSourceFile(
-            `/${build.bundle.name}/${targetPath}`,
-            resource.fileDescription.content,
-            { overwrite: true }
-        )
-        : undefined;
-}
-
-function indexResource(build: IndexBuild, resource: AnalyzedBundleResource): void {
-    const targetPath = normalizeTargetPath(resource.fileDescription.targetFilePath);
-    if (build.hasTargetPath(targetPath)) {
-        build.issues.add(`${build.bundle.name}: duplicate emitted target path ${targetPath}`);
-    }
-    build.addTargetPath(targetPath);
-    build.setResource(targetPath, {
-        resource,
-        sourceFile: sourceFileForResource(build, resource, targetPath)
-    });
-}
-
 function createBundleIndex(issues: IssueRecorder, bundle: BundleForOutputValidation, project: Project): BundleIndex {
     const resourcesByTargetPath = new Map<string, IndexedResource>();
-    const targetPaths = new Set<string>();
-    const build: IndexBuild = {
-        issues,
-        bundle,
-        project,
-        addTargetPath(targetFilePath) {
-            targetPaths.add(targetFilePath);
-        },
-        hasTargetPath(targetPath) {
-            return resourcesByTargetPath.has(targetPath);
-        },
-        setResource(targetPath, resource) {
-            resourcesByTargetPath.set(targetPath, resource);
-        }
-    };
     for (const resource of bundle.contents) {
-        indexResource(build, resource);
+        const { targetFilePath, content } = resource.fileDescription;
+        const targetPath = normalizeTargetPath(targetFilePath);
+        if (resourcesByTargetPath.has(targetPath)) {
+            issues.add(`${bundle.name}: duplicate emitted target path ${targetPath}`);
+        }
+        const sourceFile = isCodeTargetPath(targetPath)
+            ? project.createSourceFile(`/${bundle.name}/${targetPath}`, content, { overwrite: true })
+            : undefined;
+        resourcesByTargetPath.set(targetPath, { resource, sourceFile });
     }
-    return {
-        bundle,
-        resourcesByTargetPath,
-        targetPaths
-    };
+    return { bundle, resourcesByTargetPath };
 }
 
-function checkBundle(issues: IssueRecorder, bundle: BundleForOutputValidation, createProject: CreateProject): void {
+function checkBundle(issues: IssueRecorder, bundle: BundleForOutputValidation, createProject: () => Project): void {
     const index = createBundleIndex(issues, bundle, createProject());
     for (const [ targetPath, resource ] of index.resourcesByTargetPath) {
         const { sourceFile } = resource;
@@ -487,7 +431,7 @@ function checkBundle(issues: IssueRecorder, bundle: BundleForOutputValidation, c
 
 export function collectDeadCodeEliminationOutputIssues(
     bundles: readonly BundleForOutputValidation[],
-    createProject: CreateProject
+    createProject: () => Project
 ): readonly string[] {
     const issues: string[] = [];
     const recorder: IssueRecorder = {

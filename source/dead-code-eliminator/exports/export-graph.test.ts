@@ -3,7 +3,8 @@ import { suite, test } from 'mocha';
 import { SyntaxKind, type SourceFile } from 'ts-morph';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { classifyReachabilityFixture, multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
-import { createExportGraph, type ExportGraph } from './export-graph.ts';
+import { createExportGraph } from './export-graph.ts';
+import type { ExportGraph } from './module-export-model.ts';
 
 type GraphFixture = { readonly graph: ExportGraph; readonly source: (path: string) => SourceFile; };
 

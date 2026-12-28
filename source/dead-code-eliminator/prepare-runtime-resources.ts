@@ -3,7 +3,7 @@ import { createExpressionPurityChecker } from './expression-purity.ts';
 import { createRuntimeModuleResolver } from './runtime-module-resolution.ts';
 import { prepareBundleSources } from './transform/bundle-source-preparation.ts';
 import { bypassFunctionForwarding } from './transform/function-forwarding.ts';
-import type { LoadedResource, LoadedCodeResource } from './load-resource.ts';
+import type { LoadedResource, LoadedCodeResource } from './loaded-resource.ts';
 
 function isRuntimeCodeResource(entry: LoadedResource): entry is LoadedCodeResource {
     return entry.sourceFile !== undefined && !isDeclarationCodeFile(entry.sourceFile.getFilePath());

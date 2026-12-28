@@ -6,10 +6,8 @@ import type {
     PublishedArtifactSmokeGateDependencies,
     SmokeProbeInput
 } from '../packtory/published-artifact-smoke-probe.ts';
-import {
-    createPublishedArtifactSmokeGate,
-    type PublishedArtifactSmokeGate
-} from '../packtory/published-artifact-smoke-gate.ts';
+import { createPublishedArtifactSmokeGate } from '../packtory/published-artifact-smoke-gate.ts';
+import type { PublishedArtifactSmokeGate } from '../packtory/package-publication-options.ts';
 
 function outputErrorMessage(standardOutput: string, standardError: string): string | undefined {
     const standardErrorOutput = standardError.trim();

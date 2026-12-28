@@ -1,0 +1,13 @@
+Keep the dry run's coverage map separate from active mutant hit counting.
+--- a/node_modules/@stryker-mutator/instrumenter/dist/src/util/syntax-helpers.js
++++ b/node_modules/@stryker-mutator/instrumenter/dist/src/util/syntax-helpers.js
+@@ -29,6 +29,9 @@
+   var ns = ${STRYKER_NAMESPACE_HELPER}();
+   var cov = ns.${ID.MUTATION_COVERAGE_OBJECT} || (ns.${ID.MUTATION_COVERAGE_OBJECT} = { static: {}, perTest: {} });
+   function cover() {
++    if (ns.${ID.ACTIVE_MUTANT} !== void 0) {
++      return;
++    }
+     var c = cov.static;
+     if (ns.${ID.CURRENT_TEST_ID}) {
+       c = cov.perTest[ns.${ID.CURRENT_TEST_ID}] = cov.perTest[ns.${ID.CURRENT_TEST_ID}] || {};

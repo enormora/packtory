@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { collectChangelogOutputFilePaths, type ChangelogConfiguration } from './changelog-destinations.ts';
+import type { ChangelogConfiguration } from '../../configuration/changelog-settings.ts';
+import { collectChangelogOutputFilePaths } from './changelog-destinations.ts';
 
 type ReleaseOutputFilesInput = {
     readonly configuration: ChangelogConfiguration;

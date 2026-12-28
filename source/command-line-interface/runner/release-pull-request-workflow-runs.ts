@@ -7,10 +7,10 @@ export type ReleaseWorkflowRun = {
     readonly database_id?: number | undefined;
     readonly event: string;
     readonly head_sha: string;
-    readonly id?: number | undefined;
+    readonly id?: bigint | number | undefined;
     readonly name?: string | null | undefined;
     readonly path?: string | null | undefined;
-    readonly workflow_id?: number | null | undefined;
+    readonly workflow_id?: bigint | number | null | undefined;
 };
 
 export type WorkflowRunLookupResult = {
@@ -20,7 +20,9 @@ export type WorkflowRunLookupResult = {
 };
 
 export function readWorkflowRunIdentifier(workflowRun: ReleaseWorkflowRun): number | undefined {
-    return workflowRun.id ?? workflowRun.database_id ?? workflowRun.databaseId;
+    const identifier = workflowRun.id ?? workflowRun.database_id ?? workflowRun.databaseId;
+    const numericIdentifier = Number(identifier);
+    return Number.isSafeInteger(numericIdentifier) ? numericIdentifier : undefined;
 }
 
 function workflowRunPathMatches(run: ReleaseWorkflowRun, workflow: ReleaseWorkflow): boolean {
@@ -33,7 +35,10 @@ function workflowRunPathMatches(run: ReleaseWorkflowRun, workflow: ReleaseWorkfl
 }
 
 function workflowRunIdentifierMatches(run: ReleaseWorkflowRun, workflow: ReleaseWorkflow): boolean {
-    return [ undefined, null, workflow.identifier ].includes(run.workflow_id);
+    const identifier = run.workflow_id;
+    return typeof identifier === 'bigint'
+        ? Number.isSafeInteger(workflow.identifier) && identifier === BigInt(workflow.identifier)
+        : [ undefined, null, workflow.identifier ].includes(identifier);
 }
 
 function workflowRunNameMatches(run: ReleaseWorkflowRun, workflow: ReleaseWorkflow): boolean {

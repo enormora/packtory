@@ -37,10 +37,7 @@ function prepareWithEntryRoots(
     return {
         bundle,
         entryPointFilePaths: entryPointFilePathsFor(bundle, rootTargetPaths, substitutionPublicModuleInputFilePaths),
-        deadCodeElimination: {
-            enabled: settings?.enabled ?? true,
-            pureImports: settings?.pureImports ?? []
-        }
+        deadCodeElimination: { enabled: settings?.enabled ?? true }
     };
 }
 

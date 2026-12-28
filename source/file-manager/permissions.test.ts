@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import type { PermissionObject } from 'unix-permissions';
 import { isExecutableFileMode } from './permissions.ts';
 
 suite('permissions', function () {
@@ -55,10 +56,34 @@ suite('permissions', function () {
         });
     });
 
-    test('returns false when converted permissions are missing entries', function () {
+    test('accepts the largest file mode and rejects values outside the mode range', function () {
+        assert.strictEqual(isExecutableFileMode(0o17_7777), true);
+        assert.strictEqual(isExecutableFileMode(0o20_0111), false);
+        assert.strictEqual(isExecutableFileMode(0o111 + 0.5), false);
+    });
+
+    const executable = { execute: true } as const;
+    const cases: readonly (readonly [string, PermissionObject, boolean])[] = [
+        [ 'all classes executable', { user: executable, group: executable, others: executable }, true ],
+        [ 'user missing', { group: executable, others: executable }, false ],
+        [ 'group missing', { user: executable, others: executable }, false ],
+        [ 'others missing', { user: executable, group: executable }, false ]
+    ];
+    for (const [ description, permissions, expected ] of cases) {
+        test(`uses converted permissions when ${description}`, function () {
+            const result = isExecutableFileMode(0, {
+                convertObject() {
+                    return permissions;
+                }
+            });
+            assert.strictEqual(result, expected);
+        });
+    }
+
+    test('returns false when the permission reader rejects the mode', function () {
         const result = isExecutableFileMode(493, {
             convertObject() {
-                return { user: { execute: true } };
+                throw new Error('Rejected file mode');
             }
         });
         assert.strictEqual(result, false);

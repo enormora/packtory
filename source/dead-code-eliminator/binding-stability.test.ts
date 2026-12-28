@@ -6,11 +6,31 @@ import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import {
     bindingHasOnlyUses,
     bindingShapeIsStable,
+    bindingValueIsStable,
     expressionBindingShapeIsStable
 } from './binding-stability.ts';
 
 suite('binding stability', function () {
     suite('declaration proofs', function () {
+        test('proves a binding again after its source changed', function () {
+            const source = createProject().createSourceFile('input.ts', 'let value=1;use(value);');
+            const before = bindingValueIsStable(
+                source
+                    .getVariableDeclarationOrThrow('value')
+                    .getNameNode()
+                    .asKindOrThrow(SyntaxKind.Identifier)
+            );
+            source.addStatements('value=2;');
+            const after = bindingValueIsStable(
+                source
+                    .getVariableDeclarationOrThrow('value')
+                    .getNameNode()
+                    .asKindOrThrow(SyntaxKind.Identifier)
+            );
+
+            assert.deepStrictEqual([ before, after ], [ true, false ]);
+        });
+
         test('rejects property names as local identifier bindings', function () {
             const source = createProject().createSourceFile('input.ts', 'const object={"read":1};');
             const property = source.getFirstDescendantByKindOrThrow(SyntaxKind.PropertyAssignment);
