@@ -1,7 +1,7 @@
 import type { Node as TypeScriptMorphNode, Expression, SourceFile } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { createConstantBindingValues, localReadHasNoEffects, type KnownConstants } from './constant-binding.ts';
-import { createBoundedEvaluator, createOptimisticBoundedEvaluator } from './bounded-evaluation.ts';
+import { createConstantBindingValues, localReadHasNoEffects } from './constant-binding.ts';
+import { createBoundedEvaluator, createOptimisticBoundedEvaluator, type BoundedEvaluator } from './bounded-evaluation.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
 import { primitiveResult, type AbstractValue } from './abstract-value.ts';
 import { createBundleRuntimeBoundedEvaluator, createRuntimeBoundedEvaluator } from './runtime-evaluation.ts';
@@ -25,50 +25,27 @@ export function createSourceEvaluations<Value>(
     };
 }
 
-function evaluateSourceConstants(
+function sourceEvaluation(
     sourceFile: SourceFile,
     createEvaluator: typeof createBoundedEvaluator
 ): SourceEvaluation {
-    let bounded: SourceEvaluation['knownValue'] | null = null;
-    const evaluation: { readonly values: KnownConstants; readonly evaluate: SourceEvaluation['knownValue']; } = {
-        values: createConstantBindingValues(
+    let bounded: BoundedEvaluator | undefined;
+    function evaluate(expression: TypeScriptMorphNode): AbstractValue | undefined {
+        bounded ??= createEvaluator(sourceFile, createConstantBindingValues(
             sourceFile,
             function (expression, declaration) {
-                return shareableConstantValue(declaration, expression, evaluation.evaluate(expression));
+                return shareableConstantValue(declaration, expression, evaluate(expression));
             }
-        ),
-        get evaluate() {
-            bounded = bounded ?? createEvaluator(sourceFile, evaluation.values);
-            return bounded;
-        }
-    };
-    const { evaluate } = evaluation;
-    const primitiveValue: SourceEvaluation['primitiveValue'] = function (expression) {
-        return primitiveResult(evaluate(expression));
-    };
+        ));
+        return bounded(expression);
+    }
     return {
         knownValue: evaluate,
-        primitiveValue,
+        primitiveValue(expression) {
+            return primitiveResult(evaluate(expression));
+        },
         canDiscard(expression) {
             return localReadHasNoEffects(unwrapExpression(expression)) || evaluate(expression) !== undefined;
-        }
-    };
-}
-
-function sourceEvaluation(sourceFile: SourceFile, createEvaluator: typeof createBoundedEvaluator): SourceEvaluation {
-    let evaluation: SourceEvaluation | null = null;
-    return {
-        knownValue(expression) {
-            evaluation = evaluation ?? evaluateSourceConstants(sourceFile, createEvaluator);
-            return evaluation.knownValue(expression);
-        },
-        primitiveValue(expression) {
-            evaluation = evaluation ?? evaluateSourceConstants(sourceFile, createEvaluator);
-            return evaluation.primitiveValue(expression);
-        },
-        canDiscard(expression) {
-            evaluation = evaluation ?? evaluateSourceConstants(sourceFile, createEvaluator);
-            return evaluation.canDiscard(expression);
         }
     };
 }
