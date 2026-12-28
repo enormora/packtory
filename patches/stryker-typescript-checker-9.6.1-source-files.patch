@@ -22,7 +22,7 @@ Reuse the previous program per project and give every watch update a distinct ti
  export class TypescriptCompiler {
      log;
      options;
-@@ -29,8 +43,15 @@
+@@ -29,8 +43,19 @@
          guardTSVersion();
          this.guardTSConfigFileExists();
          const buildModeEnabled = determineBuildModeEnabled(this.tsconfigFile);
@@ -35,10 +35,14 @@ Reuse the previous program per project and give every watch update a distinct ti
          const host = ts.createSolutionBuilderWithWatchHost({
              ...ts.sys,
 +            now: nextTimestamp,
++            setTimeout(callback, delay, ...args) {
++                const buildDelay = args[0] === 'timerToBuildInvalidatedProject' ? 0 : delay;
++                return ts.sys.setTimeout(callback, buildDelay, ...args);
++            },
              readFile: (fileName) => {
                  if (this.fileNameIsBuildInfo(fileName)) {
                      return undefined;
-@@ -57,7 +78,7 @@
+@@ -57,7 +82,7 @@
              watchFile: (fileName, callback) => {
                  const file = this.fs.getFile(fileName);
                  if (file) {
@@ -47,7 +51,7 @@ Reuse the previous program per project and give every watch update a distinct ti
                  }
                  return {
                      close: () => {
-@@ -74,8 +95,15 @@
+@@ -74,8 +99,15 @@
                      close() { },
                  };
              },
