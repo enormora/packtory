@@ -5,7 +5,7 @@ import { fake } from 'sinon';
 import {
     executableTargetsFromExecutableField,
     runtimeExportsFromExportsField
-} from '../package-surface/published-artifact-targets.ts';
+} from '../../package-surface/published-artifact-targets.ts';
 import {
     assertRejectsWithMessages,
     bundle,
@@ -15,7 +15,7 @@ import {
     temporaryFolderPath,
     type SmokeGateContext,
     verify
-} from '../test-libraries/published-artifact-smoke-gate-fixtures.ts';
+} from '../../test-libraries/published-artifact-smoke-gate-fixtures.ts';
 
 function assertNoSmokeProbe(context: SmokeGateContext): void {
     assert.deepStrictEqual([ context.createTemporaryFolder.callCount, context.runImportProbe.callCount ], [ 0, 0 ]);

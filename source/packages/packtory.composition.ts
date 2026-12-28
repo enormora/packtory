@@ -3,7 +3,7 @@ import { createPacktoryAnalysisIdentityResolver } from '../software-bill-of-mate
 import { createPacktory, type Packtory } from '../packtory/packtory.ts';
 import { createScheduler } from '../packtory/scheduler.ts';
 import type { ProgressBroadcaster } from '../progress/progress-broadcaster.ts';
-import { buildCheckRunner } from './check-runner.composition.ts';
+import { createPackageChecks } from '../checks/checks.entry-point.ts';
 import {
     buildPackageProcessorComposition,
     importPackageManifest,
@@ -33,7 +33,7 @@ export function buildPacktoryComposition(options: PackageProcessorCompositionOpt
             fileManager: parts.fileManager,
             repositoryFolder: parts.repositoryFolder,
             versionManager: parts.versionManager,
-            runChecks: buildCheckRunner({
+            runChecks: createPackageChecks({
                 repositoryFolder: parts.repositoryFolder,
                 fileManager: parts.fileManager,
                 inputValidator: parts.inputValidator,

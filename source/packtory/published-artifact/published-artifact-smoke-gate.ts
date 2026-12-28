@@ -1,11 +1,11 @@
 import path from 'node:path';
 import { pMapSettled } from 'p-map';
-import { installedDependenciesFolderName } from '../common/package-layout.ts';
+import { installedDependenciesFolderName } from '../../common/package-layout.ts';
 import {
     collectDeadCodeEliminationOutputIssues
-} from '../dead-code-eliminator/invariants/output-invariants.ts';
-import type { FileDescription } from '../file-manager/file-description.ts';
-import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
+} from '../../dead-code-eliminator/invariants/output-invariants.ts';
+import type { FileDescription } from '../../file-manager/file-description.ts';
+import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
 
 import {
     executableTargetsFromExecutableField,
@@ -13,9 +13,9 @@ import {
     runtimeExportsFromExportsField,
     type ExecutableTarget,
     type RuntimeExportTarget
-} from '../package-surface/published-artifact-targets.ts';
+} from '../../package-surface/published-artifact-targets.ts';
 import { collectProbeIssues, type PublishedArtifactSmokeGateDependencies } from './published-artifact-smoke-probe.ts';
-import type { PublishedArtifactSmokeGate, PublishedArtifactSmokeGateInput } from './package-publication-options.ts';
+import type { PublishedArtifactSmokeGate, PublishedArtifactSmokeGateInput } from '../package-publication-options.ts';
 
 const maximumConcurrentArtifactWrites = 16;
 

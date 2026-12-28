@@ -1,25 +1,27 @@
 import { publish } from 'libnpmpublish';
 import npmFetch from 'npm-registry-fetch';
 import { getProxyForUrl as getProxyForAddress } from 'proxy-from-env';
-import type { Clock } from '../common/clock.ts';
+import type { Clock } from '../../common/clock.ts';
 import {
     createNpmOpenIdentityConnectIdentifierTokenResolver,
     type NpmOpenIdentityConnectIdentifierTokenResolverDependencies
-} from '../npm-open-identity-connect-identifier-token-resolver.ts';
-import { createRegistryClient, type RegistryClient } from '../bundle-emitter/registry/registry-client.ts';
+} from '../../npm-open-identity-connect-identifier-token-resolver.ts';
+import { createRegistryClient, type RegistryClient as RegistryClientContract } from './registry-client.ts';
 import {
     createRegistryJavaScriptObjectNotationFetch,
     withRegistryTransport
-} from '../bundle-emitter/registry/registry-transport.ts';
+} from './registry-transport.ts';
 
-type RegistryCompositionOptions = {
+export type RegistryClient = RegistryClientContract;
+
+type NpmRegistryClientOptions = {
     readonly clock: Clock;
     readonly getEnvironmentVariable:
         NpmOpenIdentityConnectIdentifierTokenResolverDependencies['getEnvironmentVariable'];
     readonly promptForOneTimePassword: (() => Promise<string | undefined>) | undefined;
 };
 
-export function composeRegistryClient(options: RegistryCompositionOptions): RegistryClient {
+export function createNpmRegistryClient(options: NpmRegistryClientOptions): RegistryClient {
     const { clock, getEnvironmentVariable, promptForOneTimePassword } = options;
     return createRegistryClient({
         npmFetch: createRegistryJavaScriptObjectNotationFetch({ npmFetch, resolveProxy: getProxyForAddress, clock }),

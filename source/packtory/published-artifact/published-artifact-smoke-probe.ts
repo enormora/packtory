@@ -1,9 +1,9 @@
 import type { Project } from 'ts-morph';
-import { errorMessage } from '../common/error-normalization.ts';
-import type { ArtifactsBuilder } from '../artifacts/artifacts-builder.ts';
-import type { FileManager } from '../file-manager/file-manager.ts';
+import { errorMessage } from '../../common/error-normalization.ts';
+import type { ArtifactsBuilder } from '../../artifacts/artifacts-builder.ts';
+import type { FileManager } from '../../file-manager/file-manager.ts';
 
-import type { RuntimeExportTarget } from '../package-surface/published-artifact-targets.ts';
+import type { RuntimeExportTarget } from '../../package-surface/published-artifact-targets.ts';
 
 type LinkDirectoryType = 'dir' | 'junction';
 

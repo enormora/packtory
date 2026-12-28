@@ -46,8 +46,8 @@ import {
     createSoftwareBillOfMaterialsSerializer
 } from '../software-bill-of-materials/software-bill-of-materials-serializer.ts';
 import { createPacktoryToolVersionResolver } from '../software-bill-of-materials/tool-version.ts';
-import { composePublishedArtifactSmokeGate } from './published-artifact-smoke-gate.composition.ts';
-import { composeRegistryClient } from './registry-client.composition.ts';
+import { createNodeArtifactSmokeGate } from '../packtory/published-artifact/published-artifact.entry-point.ts';
+import { createNpmRegistryClient } from '../bundle-emitter/registry/registry.entry-point.ts';
 
 export async function importPackageManifest(specifier: string): Promise<unknown> {
     return await import(specifier, { with: { type: 'json' } });
@@ -107,7 +107,7 @@ function buildBundleEmitter(
     artifactsBuilder: ArtifactsBuilder,
     readCurrentGitHead: CurrentGitHeadReader
 ): BundleEmitter {
-    const registryClient = composeRegistryClient({
+    const registryClient = createNpmRegistryClient({
         clock: createClock(),
         getEnvironmentVariable,
         promptForOneTimePassword: options.promptForOneTimePassword
@@ -216,7 +216,7 @@ export function buildPackageProcessorComposition(
         softwareBillOfMaterialsFileBuilder: parts.softwareBillOfMaterialsFileBuilder,
         eliminateBundle: parts.deadCodeEliminator.eliminateBundle,
         fileManager: parts.fileManager,
-        publishedArtifactSmokeGate: composePublishedArtifactSmokeGate({
+        publishedArtifactSmokeGate: createNodeArtifactSmokeGate({
             createProject() {
                 return createDeadCodeEliminationProject(new InMemoryFileSystemHost());
             },

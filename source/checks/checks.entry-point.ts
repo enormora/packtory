@@ -8,14 +8,14 @@ import {
 import { RealFileSystemHost } from '@ts-morph/common';
 import type { Project } from 'ts-morph';
 import type { FileManager } from '../file-manager/file-manager.ts';
-import { createCheckRunner, type CheckRunner } from '../checks/check-runner.ts';
-import { createAllRules } from '../checks/rules/registry.ts';
-import { createDeclarationValidation } from '../checks/rules/declaration-validation.ts';
-import { createPackageResolutionAnalyzer } from '../checks/rules/type-script-package-resolution.ts';
-import { createAnalysisStorage } from '../checks/analysis-storage.ts';
+import { createCheckRunner, type CheckRunner } from './check-runner.ts';
+import { createAllRules } from './rules/registry.ts';
+import { createDeclarationValidation } from './rules/declaration-validation.ts';
+import { createPackageResolutionAnalyzer } from './rules/type-script-package-resolution.ts';
+import { createAnalysisStorage } from './analysis-storage.ts';
 import type { CompilerInputValidator } from '../dependency-scanner/compiler-input-validator.ts';
 
-type CheckRunnerCompositionOptions = {
+type PackageChecksOptions = {
     readonly repositoryFolder: string;
     readonly fileManager: FileManager;
     readonly inputValidator: CompilerInputValidator;
@@ -23,7 +23,7 @@ type CheckRunnerCompositionOptions = {
     readonly toolIdentity: () => Promise<string>;
 };
 
-export function buildCheckRunner(options: CheckRunnerCompositionOptions): CheckRunner {
+export function createPackageChecks(options: PackageChecksOptions): CheckRunner {
     const { repositoryFolder, fileManager, inputValidator, Project, toolIdentity } = options;
     const resolutionVersions: unknown = createRequire(import.meta.url)('@arethetypeswrong/core/versions');
     const storage = createAnalysisStorage({
