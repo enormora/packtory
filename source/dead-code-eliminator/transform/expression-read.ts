@@ -1,5 +1,5 @@
 import { Node as TypeScriptMorphNode, SyntaxKind, type Expression } from 'ts-morph';
-import { hasTypeAncestor } from '../../source-transformation/type-ancestors.ts';
+import { hasTypeAncestor } from '../../source-transformation/type-ancestor-cache.ts';
 import { expressionIsWriteTarget, expressionNeedsReference } from './expression-write.ts';
 
 function parentReadsValue(parent: TypeScriptMorphNode): boolean {
