@@ -7,7 +7,7 @@ import {
     baseOptions,
     createDependencies,
     makeResolvedPackage,
-    validatedConfiguration,
+    validatePackFixtureConfiguration,
     type ResolvedPackageOverrides
 } from '../test-libraries/packtory-pack-test-support.ts';
 import { createRunPackValidated } from './packtory-pack.ts';
@@ -65,7 +65,7 @@ suite('packtory-pack bundled externals', function () {
                 resolveResult: Result.ok(scenario.packages.map(makeResolvedPackage))
             });
             const result = await createRunPackValidated(dependencies)(
-                validatedConfiguration,
+                validatePackFixtureConfiguration(),
                 { ...baseOptions, vendorDependencies: true },
                 fakes.resolveAndLinkAll
             );

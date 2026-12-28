@@ -4,7 +4,7 @@ import path from 'node:path';
 import { suite, test } from 'mocha';
 import { parse } from 'yaml';
 import { z } from 'zod/mini';
-import { createFileManager } from '../../source/file-manager/file-manager.ts';
+import { createFileManager } from '../../source/file-manager/node-file-manager.ts';
 import {
     createBaseRoutes,
     runEntryPointScript,

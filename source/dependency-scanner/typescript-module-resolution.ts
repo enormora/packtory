@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { ts as typeScript, type SourceFile } from 'ts-morph';
+import { ts as typeScript, type Project, type SourceFile } from 'ts-morph';
 
 type TypescriptModuleFilePathResolution = {
     readonly moduleSpecifier: string;
@@ -112,12 +112,29 @@ function parsePackageManifest(content: string): Readonly<Record<string, unknown>
     return isRecord(parsed) ? parsed : undefined;
 }
 
+type ParsedManifest = { readonly manifest: Readonly<Record<string, unknown>> | undefined; };
+
+const parsedManifestsByProject = new WeakMap<Project, Map<string, ParsedManifest>>();
+
+function parsedManifestAt(
+    containingSourceFile: Readonly<SourceFile>,
+    filePath: string
+): Readonly<Record<string, unknown>> | undefined {
+    const project = containingSourceFile.getProject();
+    const parsedManifests = parsedManifestsByProject.get(project) ?? new Map<string, ParsedManifest>();
+    parsedManifestsByProject.set(project, parsedManifests);
+    const known = parsedManifests.get(filePath) ?? {
+        manifest: parsePackageManifest(readPackageManifestContent(containingSourceFile, filePath))
+    };
+    parsedManifests.set(filePath, known);
+    return known.manifest;
+}
+
 function readPackageManifest(
     packageRoot: string,
     containingSourceFile: Readonly<SourceFile>
 ): PackageManifest | undefined {
-    const filePath = path.join(packageRoot, 'package.json');
-    const parsed = parsePackageManifest(readPackageManifestContent(containingSourceFile, filePath));
+    const parsed = parsedManifestAt(containingSourceFile, path.join(packageRoot, 'package.json'));
     if (parsed === undefined) {
         return undefined;
     }
@@ -138,9 +155,7 @@ export function packageTypeForResolvedFilePath(input: PackageTypeLookup): string
     const { containingSourceFile, filePath } = input;
     for (const packageManifestPath of packageManifestPathsFor(filePath)) {
         if (hostFileExists(containingSourceFile, packageManifestPath)) {
-            const manifest = parsePackageManifest(
-                readPackageManifestContent(containingSourceFile, packageManifestPath)
-            );
+            const manifest = parsedManifestAt(containingSourceFile, packageManifestPath);
             return manifest === undefined ? undefined : stringProperty(manifest, 'type');
         }
     }

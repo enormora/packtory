@@ -1,26 +1,11 @@
 import type { Project } from 'ts-morph';
-import { createSourcePreparation, type SourcePreparation } from '../source-transformation/source-preparation.ts';
+import { createSourcePreparation } from '../source-transformation/source-preparation.ts';
 import { isCodeFile, isDeclarationCodeFile } from '../common/code-files.ts';
-import type { LinkedBundleResource, LinkedDiscoveredResource } from '../linker/linked-bundle.ts';
-import type { PureImportTrust } from '../configuration/dead-code-elimination-settings.ts';
+import type { LinkedBundleResource } from '../linker/linked-bundle.ts';
+import type { CodeResourceSource, LoadedNonCodeResource, LoadedResource } from './loaded-resource.ts';
 import { establishEvaluationEnvironment } from './evaluation/evaluation-environment-establishment.ts';
 import { createRuntimeModuleResolver } from './runtime-module-resolution.ts';
-import { extractTopLevelBindings, type BindingDescriptor } from './reachability/binding-extractor.ts';
-
-type CodeResourceSource = SourcePreparation & {
-    readonly resource: LinkedDiscoveredResource;
-};
-
-export type LoadedCodeResource = CodeResourceSource & {
-    readonly bindings: readonly BindingDescriptor[];
-};
-
-type LoadedNonCodeResource = {
-    readonly resource: LinkedBundleResource;
-    readonly sourceFile: undefined;
-};
-
-export type LoadedResource = LoadedCodeResource | LoadedNonCodeResource;
+import { extractTopLevelBindings } from './reachability/binding-extractor.ts';
 
 function parseFilePathFor(resource: LinkedBundleResource): string {
     return `/.packtory-artifacts/${resource.fileDescription.targetFilePath}`;
@@ -58,10 +43,7 @@ function loadResource(
     return { resource, ...createSourcePreparation(sourceFile) };
 }
 
-function establishBundleEnvironment(
-    loaded: readonly (CodeResourceSource | LoadedNonCodeResource)[],
-    pureImports: readonly PureImportTrust[]
-): void {
+function establishBundleEnvironment(loaded: readonly (CodeResourceSource | LoadedNonCodeResource)[]): void {
     const origins = loaded.flatMap(function (entry) {
         return entry.sourceFile === undefined ? [] : {
             sourceFile: entry.sourceFile,
@@ -73,21 +55,19 @@ function establishBundleEnvironment(
         origins.map(function (origin) {
             return origin.sourceFile;
         }),
-        pureImports,
         createRuntimeModuleResolver(origins)
     );
 }
 
 export function loadResources(
     createProject: () => Project,
-    resources: readonly LinkedBundleResource[],
-    pureImports: readonly PureImportTrust[]
+    resources: readonly LinkedBundleResource[]
 ): readonly LoadedResource[] {
     const projectForResource = projectsForResources(createProject);
     const loaded = resources.map(function (resource) {
         return loadResource(projectForResource, resource);
     });
-    establishBundleEnvironment(loaded, pureImports);
+    establishBundleEnvironment(loaded);
     return loaded.map(function (entry) {
         if (entry.sourceFile === undefined) {
             return entry;

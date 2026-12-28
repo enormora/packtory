@@ -1,5 +1,5 @@
 import type { FileManager } from '../file-manager/file-manager.ts';
-import type { ReleaseAnalysisOutcome } from '../packages/packtory/packtory.entry-point.ts';
+import type { ReleaseAnalysisOutcome } from '../packtory/packtory-results.ts';
 import { createGitHubReleaseGateApplicationProgrammingInterface } from './github-application-programming-interface.ts';
 import { applyPacktoryReleasePolicy } from './release-policy.ts';
 import { type GitHubReleaseGateDecision, evaluateGitHubReleaseGate } from './release-gate.ts';

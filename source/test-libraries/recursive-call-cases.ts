@@ -190,7 +190,7 @@ export const recursiveCallCases: readonly RecursiveCallCase[] = [
         declarations: 'function compute(...values){return typeof values;}',
         expression: 'compute(1)',
         value: 'object',
-        remainingCalls: 1
+        remainingCalls: 0
     },
     {
         name: 'default parameter effects',

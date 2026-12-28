@@ -24,6 +24,7 @@ async function configureRepository(repositoryPath: string): Promise<void> {
     await git(repositoryPath, [ 'init', '--initial-branch=main' ]);
     await git(repositoryPath, [ 'config', 'user.name', 'Packtory Test' ]);
     await git(repositoryPath, [ 'config', 'user.email', 'packtory@example.test' ]);
+    await git(repositoryPath, [ 'config', 'commit.gpgSign', 'false' ]);
 }
 
 async function commitBase(repositoryPath: string): Promise<void> {

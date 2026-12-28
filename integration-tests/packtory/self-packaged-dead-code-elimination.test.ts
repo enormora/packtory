@@ -3,7 +3,7 @@ import fileSystem from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL as pathToFileAddress } from 'node:url';
 import { suite, test } from 'mocha';
-import { createFileManager } from '../../source/file-manager/file-manager.ts';
+import { createFileManager } from '../../source/file-manager/node-file-manager.ts';
 import {
     resolveAndLinkAll,
     type PacktoryConfiguration as PublicPacktoryConfiguration,
@@ -23,9 +23,12 @@ const selfPackageNames = [
     'packtory'
 ];
 
+const nodeFileManagerTarget = 'file-manager/node-file-manager.js';
+
 const selfPackageImportTargets = [
     'packages/packtory/packtory.entry-point.js',
     'file-manager/file-manager.js',
+    nodeFileManagerTarget,
     'dead-code-eliminator/imported-expression-origin.js'
 ];
 
@@ -62,11 +65,20 @@ function packageWithoutChecks(packageConfiguration: PackageConfiguration): Packa
     return projectedPackageConfiguration;
 }
 
+type CommonPackageSettings = PublicPacktoryConfiguration['commonPackageSettings'];
+
+function withoutPinnedCommandLineSettings(settings: CommonPackageSettings): CommonPackageSettings {
+    const deadCodeElimination = settings?.deadCodeElimination;
+    return deadCodeElimination === undefined
+        ? settings
+        : { ...settings, deadCodeElimination: { enabled: deadCodeElimination.enabled } };
+}
+
 function selfDeadCodeEliminationConfiguration(
     configuration: PublicPacktoryConfiguration
 ): PacktoryConfigurationWithoutRegistry {
     return {
-        commonPackageSettings: configuration.commonPackageSettings,
+        commonPackageSettings: withoutPinnedCommandLineSettings(configuration.commonPackageSettings),
         packages: configuration.packages.map(packageWithoutChecks)
     };
 }
@@ -130,7 +142,7 @@ function assertSelfPackageNames(packages: readonly ResolvedPackage[]): void {
 
 function assertFileManagerPermissionExportRemains(packtory: ResolvedPackage): void {
     const permissions = findResource(packtory, 'file-manager/permissions.js');
-    const fileManager = findResource(packtory, 'file-manager/file-manager.js');
+    const fileManager = findResource(packtory, nodeFileManagerTarget);
 
     assert.ok(
         permissions.fileDescription.content.includes('function isExecutableFileMode'),

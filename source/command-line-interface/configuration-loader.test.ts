@@ -117,21 +117,21 @@ suite('config-loader', function () {
 
     suite('published configuration exports', function () {
         for (
-            const moduleValue of [
-                { config: { commonPackageSettings: { mainPackageJson: { name: 'sample' } } } },
-                {
+            const [ exportDescription, moduleValue ] of [
+                [ 'config value', { config: { commonPackageSettings: { mainPackageJson: { name: 'sample' } } } } ],
+                [ 'synchronous buildConfig function', {
                     buildConfig() {
                         return { commonPackageSettings: { mainPackageJson: { name: 'sample' } } };
                     }
-                },
-                {
+                } ],
+                [ 'asynchronous buildConfig function', {
                     async buildConfig() {
                         return { commonPackageSettings: { mainPackageJson: { name: 'sample' } } };
                     }
-                }
-            ]
+                } ]
+            ] as const
         ) {
-            test('loads and translates a published configuration export', async function () {
+            test(`loads and translates a published ${exportDescription}`, async function () {
                 const loader = configurationLoaderFactory({ importModule: fake.resolves(moduleValue) });
                 assert.deepStrictEqual(await loader.load(), {
                     commonPackageSettings: { mainPackageManifest: { name: 'sample' } }

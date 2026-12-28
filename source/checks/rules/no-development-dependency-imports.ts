@@ -8,22 +8,11 @@ import {
     type RuleRunInput
 } from '../rule.ts';
 
-function ruleName(): 'noDevelopmentDependencyImports' {
-    return 'noDevelopmentDependencyImports';
-}
+const ruleName = 'noDevelopmentDependencyImports';
 
-function globalSchema(): typeof enabledOnlyGlobalSchema {
-    return enabledOnlyGlobalSchema;
-}
-
-function perPackageSchema(): typeof emptyPerPackageSchema {
-    return emptyPerPackageSchema;
-}
-
-type RuleName = ReturnType<typeof ruleName>;
-type GlobalConfiguration = Readonly<z.infer<ReturnType<typeof globalSchema>>>;
-type PerPackageConfiguration = Readonly<z.infer<ReturnType<typeof perPackageSchema>>>;
-type RunInput = RuleRunInput<RuleName, GlobalConfiguration, PerPackageConfiguration>;
+type GlobalConfiguration = Readonly<z.infer<typeof enabledOnlyGlobalSchema>>;
+type PerPackageConfiguration = Readonly<z.infer<typeof emptyPerPackageSchema>>;
+type RunInput = RuleRunInput<typeof ruleName, GlobalConfiguration, PerPackageConfiguration>;
 
 function findLeakedDevelopmentDependencies(
     bundle: AnalyzedBundle,
@@ -62,18 +51,12 @@ async function run(input: RunInput): Promise<readonly string[]> {
 }
 
 export const noDevelopmentDependencyImportsRule: CheckRuleDefinition<
-    RuleName,
+    typeof ruleName,
     GlobalConfiguration,
     PerPackageConfiguration
 > = {
-    get name() {
-        return ruleName();
-    },
-    get globalSchema() {
-        return globalSchema();
-    },
-    get perPackageSchema() {
-        return perPackageSchema();
-    },
+    name: ruleName,
+    globalSchema: enabledOnlyGlobalSchema,
+    perPackageSchema: emptyPerPackageSchema,
     run
 };

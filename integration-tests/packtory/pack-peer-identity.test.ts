@@ -4,7 +4,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { suite, test } from 'mocha';
 import { ModuleKind, Project, ScriptTarget } from 'ts-morph';
-import { createFileManager } from '../../source/file-manager/file-manager.ts';
+import { createFileManager } from '../../source/file-manager/node-file-manager.ts';
 import { packAllPackages, type PacktoryConfiguration } from '../../source/packages/packtory/packtory.entry-point.ts';
 import { createPackageConfiguration } from './publish-fixture-support.ts';
 

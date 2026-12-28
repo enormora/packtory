@@ -3,7 +3,7 @@ import fileSystem from 'node:fs';
 import path from 'node:path';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import { serializeStableJavaScriptObjectNotation } from '../common/stable-structured-data.ts';
-import { createFileManager, type FileManager } from '../file-manager/file-manager.ts';
+import { createFileManager } from '../file-manager/node-file-manager.ts';
 import type { LinkedBundle, LinkedBundleResource } from '../linker/linked-bundle.ts';
 import { bundleResource, linkedBundle } from './bundle-fixtures.ts';
 import { createTestEliminator } from './eliminator-fixtures.ts';
@@ -70,9 +70,8 @@ export type DeadCodeEliminationRegressionCase =
 
 type RegressionCaseAssertionPayload = Readonly<Record<string, unknown>>;
 
-type DirectoryEntry = Awaited<ReturnType<FileManager['listDirectoryEntries']>>[number];
-
 const fileManager = createFileManager({ hostFileSystem: fileSystem.promises });
+type DirectoryEntry = Awaited<ReturnType<typeof fileManager.listDirectoryEntries>>[number];
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);

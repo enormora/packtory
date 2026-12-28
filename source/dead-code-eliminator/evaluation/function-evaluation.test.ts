@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { createPackageBundle } from '../../test-libraries/package-evaluation-fixtures.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { createFunctionEvaluation } from './function-evaluation.ts';
 
@@ -37,6 +38,19 @@ suite('isolated function call evaluation', function () {
             );
         });
     }
+
+    test('interprets package code that a function body reads', function () {
+        const source = createPackageBundle({
+            analyzed: 'all',
+            bundle: { 'index.js': 'import { answer } from "color-lib";\nfunction compute() { return answer; }' },
+            dependency: { 'index.js': 'function make() { return 42; }\nexport const answer = make();' },
+            entry: 'index.js'
+        });
+        assert.deepStrictEqual(
+            createFunctionEvaluation(source).bodyValue(source.getFunctionOrThrow('compute')),
+            { value: 42 }
+        );
+    });
 
     test('gives each body a fresh budget within one source evaluation', function () {
         const source = createProject().createSourceFile(

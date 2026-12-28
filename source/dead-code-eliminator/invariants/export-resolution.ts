@@ -1,13 +1,16 @@
 import {
     Node as TypeScriptMorphNode,
+    type EnumDeclaration,
     type ExportDeclaration,
+    type InterfaceDeclaration,
+    type ModuleDeclaration,
     type SourceFile,
-    type Statement
+    type Statement,
+    type TypeAliasDeclaration
 } from 'ts-morph';
 import { collectVariableDeclarationBindings } from '../variable-declaration-bindings.ts';
 import { isOrdinaryStarExport } from '../exports/module-export-model.ts';
-
-export type DeadCodeEliminationExportCheckMode = 'declaration' | 'runtime';
+import type { CodeTargetMode } from '../liveness/runtime-code.ts';
 
 type DeadCodeEliminationExportTarget = {
     readonly targetPath: string;
@@ -18,14 +21,14 @@ type DeadCodeEliminationExportTarget = {
 type DeadCodeEliminationExportResolver = {
     readonly resolve: (
         importerTargetPath: string,
-        mode: DeadCodeEliminationExportCheckMode,
+        mode: CodeTargetMode,
         specifier: string
     ) => DeadCodeEliminationExportTarget | undefined;
 };
 
 export type DeadCodeEliminationExportSearch = {
     readonly maximumDepth: number;
-    readonly mode: DeadCodeEliminationExportCheckMode;
+    readonly mode: CodeTargetMode;
     readonly targetPath: string;
     readonly exportName: string;
     readonly sourceFile: SourceFile;
@@ -53,10 +56,6 @@ function exportedName(namedExport: ReturnType<ExportDeclaration['getNamedExports
     return namedExport.getAliasNode()?.getText() ?? namedExport.getName();
 }
 
-function exportAssignmentNames(statement: Statement): readonly string[] {
-    return TypeScriptMorphNode.isExportAssignment(statement) && !statement.isExportEquals() ? [ 'default' ] : [];
-}
-
 function exportedDeclarationName(declaration: ExportableDeclaration): readonly string[] {
     if (!declaration.isExported()) {
         return [];
@@ -64,37 +63,20 @@ function exportedDeclarationName(declaration: ExportableDeclaration): readonly s
     return [ String(declaration.getName()) ];
 }
 
-function functionExportNames(statement: Statement): readonly string[] {
-    if (!TypeScriptMorphNode.isFunctionDeclaration(statement)) {
-        return [];
+function isNamedTypeOrModuleDeclaration(
+    statement: Statement
+): statement is EnumDeclaration | InterfaceDeclaration | ModuleDeclaration | TypeAliasDeclaration {
+    return TypeScriptMorphNode.isInterfaceDeclaration(statement) ||
+        TypeScriptMorphNode.isTypeAliasDeclaration(statement) ||
+        TypeScriptMorphNode.isEnumDeclaration(statement) ||
+        TypeScriptMorphNode.isModuleDeclaration(statement);
+}
+
+function namedTypeOrVariableExportNames(statement: Statement): readonly string[] {
+    if (isNamedTypeOrModuleDeclaration(statement)) {
+        return exportedDeclarationName(statement);
     }
-    return statement.isDefaultExport() ? [ 'default' ] : exportedDeclarationName(statement);
-}
 
-function classExportNames(statement: Statement): readonly string[] {
-    if (!TypeScriptMorphNode.isClassDeclaration(statement)) {
-        return [];
-    }
-    return statement.isDefaultExport() ? [ 'default' ] : exportedDeclarationName(statement);
-}
-
-function interfaceExportNames(statement: Statement): readonly string[] {
-    return TypeScriptMorphNode.isInterfaceDeclaration(statement) ? exportedDeclarationName(statement) : [];
-}
-
-function typeAliasExportNames(statement: Statement): readonly string[] {
-    return TypeScriptMorphNode.isTypeAliasDeclaration(statement) ? exportedDeclarationName(statement) : [];
-}
-
-function enumExportNames(statement: Statement): readonly string[] {
-    return TypeScriptMorphNode.isEnumDeclaration(statement) ? exportedDeclarationName(statement) : [];
-}
-
-function moduleExportNames(statement: Statement): readonly string[] {
-    return TypeScriptMorphNode.isModuleDeclaration(statement) ? exportedDeclarationName(statement) : [];
-}
-
-function variableExportNames(statement: Statement): readonly string[] {
     if (!TypeScriptMorphNode.isVariableStatement(statement) || !statement.hasExportKeyword()) {
         return [];
     }
@@ -106,16 +88,13 @@ function variableExportNames(statement: Statement): readonly string[] {
 }
 
 function statementExportNames(statement: Statement): readonly string[] {
-    return [
-        ...exportAssignmentNames(statement),
-        ...functionExportNames(statement),
-        ...classExportNames(statement),
-        ...interfaceExportNames(statement),
-        ...typeAliasExportNames(statement),
-        ...enumExportNames(statement),
-        ...moduleExportNames(statement),
-        ...variableExportNames(statement)
-    ];
+    if (TypeScriptMorphNode.isExportAssignment(statement) && !statement.isExportEquals()) {
+        return [ 'default' ];
+    }
+    if (TypeScriptMorphNode.isFunctionDeclaration(statement) || TypeScriptMorphNode.isClassDeclaration(statement)) {
+        return statement.isDefaultExport() ? [ 'default' ] : exportedDeclarationName(statement);
+    }
+    return namedTypeOrVariableExportNames(statement);
 }
 
 function localExportNames(sourceFile: SourceFile): readonly string[] {
@@ -141,7 +120,7 @@ function searchKey(input: DeadCodeEliminationExportSearch): string {
 }
 
 function isNamedExportActive(
-    mode: DeadCodeEliminationExportCheckMode,
+    mode: CodeTargetMode,
     exportDeclaration: ExportDeclaration
 ): boolean {
     return mode === 'declaration' || !exportDeclaration.isTypeOnly();

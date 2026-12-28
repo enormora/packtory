@@ -1,6 +1,6 @@
 import { Node as TypeScriptMorphNode, type Expression, type SourceFile } from 'ts-morph';
-import type { ImportedExpressionOrigin } from '../imported-expression-origin.ts';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
+import type { ImportedExpressionOrigin } from './abstract-value.ts';
 import { evaluateImportedConstant } from './imported-constant.ts';
 import {
     createSourceEvaluation,

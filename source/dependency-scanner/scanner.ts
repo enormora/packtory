@@ -10,7 +10,7 @@ import {
     type ScannedDependencyNodeData
 } from './dependency-graph.ts';
 import type { SourceMapFileLocator } from './source-map-file-locator.ts';
-import { moduleReferenceKind } from './source-file-references.ts';
+import { moduleReferenceKind } from './module-reference.ts';
 import type { TypescriptProject, TypescriptProjectAnalyzer } from './typescript-project-analyzer.ts';
 
 type ScanOptions = {

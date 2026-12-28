@@ -6,7 +6,7 @@ import { execFile as executeFile } from 'node:child_process';
 import { suite, test } from 'mocha';
 import { z } from 'zod/mini';
 import { omit } from 'remeda';
-import { createFileManager } from '../../source/file-manager/file-manager.ts';
+import { createFileManager } from '../../source/file-manager/node-file-manager.ts';
 import {
     packPackage,
     resolveAndLinkAll,

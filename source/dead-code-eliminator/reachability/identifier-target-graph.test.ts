@@ -3,7 +3,8 @@ import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
-import { createExportGraph, type ExportGraph } from '../exports/export-graph.ts';
+import { createExportGraph } from '../exports/export-graph.ts';
+import type { ExportGraph } from '../exports/module-export-model.ts';
 import { buildDeclarationNodeIndex } from './binding-identifier.ts';
 import { collectIdentifierTargets } from './identifier-target-collector.ts';
 

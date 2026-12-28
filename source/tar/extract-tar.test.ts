@@ -10,20 +10,6 @@ function rejectUnregisteredSourceError(error: unknown): never {
     throw new Error(`expected the source error listener to be registered before piping: ${String(error)}`);
 }
 
-async function expectFailure(action: () => Promise<unknown>, expectedError: RegExp | 'error'): Promise<void> {
-    try {
-        await action();
-        assert.fail('Expected the action to throw an error');
-    } catch (error: unknown) {
-        if (expectedError === 'error') {
-            assert.ok(error instanceof Error);
-            return;
-        }
-
-        assert.match(String(error), expectedError);
-    }
-}
-
 function expectedSingleFileEntry(mode: number): unknown[] {
     return [
         {
@@ -179,7 +165,7 @@ async function runWithThrowingStream(thrown: () => never, expectedError: RegExp)
             };
         }
     };
-    await expectFailure(async function () {
+    await assert.rejects(async function () {
         await withPromiseDeadline(
             extractTarEntries(Buffer.from('unused'), {
                 createSource() {
@@ -194,7 +180,7 @@ async function runWithThrowingStream(thrown: () => never, expectedError: RegExp)
 suite('extract-tar', function () {
     test('rejects tar chunks without a numeric length or callable toString method', async function () {
         for (const chunk of [ undefined, null, 0, 'unexpected', {}, { length: '3' }, { length: 3, toString: null } ]) {
-            await expectFailure(async function () {
+            await assert.rejects(async function () {
                 const extraction = extractTarEntries(Buffer.from('unused'), {
                     createSource() {
                         return createFakeTarSource(malformedTarEntries(chunk));
@@ -253,13 +239,11 @@ suite('extract-tar', function () {
 
     suite('limits', function () {
         test('rejects when the given buffer is not a valid gzip tarball', async function () {
-            await expectFailure(async function () {
-                await withPromiseDeadline(extractTarEntries(Buffer.from('not-a-tarball')), 'invalid tar extraction');
-            }, 'error');
+            await assert.rejects(extractTarEntries(Buffer.from('not-a-tarball')), { code: 'Z_DATA_ERROR' });
         });
 
         test('rejects when the tar entry count reaches the configured limit', async function () {
-            await expectFailure(async function () {
+            await assert.rejects(async function () {
                 await extractFakeTarEntries([
                     { name: 'first.txt', chunks: [] },
                     { name: 'second.txt', chunks: [] }
@@ -279,7 +263,7 @@ suite('extract-tar', function () {
         });
 
         test('rejects paths longer than the configured path length limit', async function () {
-            await expectFailure(async function () {
+            await assert.rejects(async function () {
                 await extractFakeTarEntries(
                     [ { name: 'a'.repeat(5), chunks: [] } ],
                     { maximumEntryCount: 2, maximumEntryPathLength: 4, maximumExtractedBytes: 10 }
@@ -288,7 +272,7 @@ suite('extract-tar', function () {
         });
 
         test('rejects when extracted bytes across entries exceed the configured limit', async function () {
-            await expectFailure(async function () {
+            await assert.rejects(async function () {
                 await extractFakeTarEntries([
                     { name: 'first.txt', chunks: [ { length: 3, content: 'abc' } ] },
                     { name: 'second.txt', chunks: [ { length: 3, content: 'def' } ] }
@@ -309,7 +293,7 @@ suite('extract-tar', function () {
         });
 
         test('applies the default extracted-byte limit', async function () {
-            await expectFailure(async function () {
+            await assert.rejects(async function () {
                 await extractFakeTarEntries([
                     {
                         name: 'huge.txt',
@@ -412,7 +396,7 @@ suite('extract-tar', function () {
                 }
             };
 
-            await expectFailure(async function () {
+            await assert.rejects(async function () {
                 await withPromiseDeadline(
                     extractTarEntries(Buffer.from('unused'), {
                         createSource() {

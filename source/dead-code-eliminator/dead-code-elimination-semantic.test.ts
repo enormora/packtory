@@ -92,10 +92,11 @@ suite('dead code elimination semantic regressions', function () {
             ...bundleResource('/source/index.js', { targetFilePath: 'index.js', content: 'export const api = 7;' }),
             isSubstituted: false
         };
+        const effectContent = 'globalThis.events.push("orphan");\nouter: { globalThis.events.push("labeled"); }';
         const effect = {
             ...bundleResource('/source/orphan.js', {
                 targetFilePath: 'orphan.js',
-                content: 'globalThis.events.push("orphan");'
+                content: effectContent
             }),
             isSubstituted: false
         };
@@ -116,7 +117,8 @@ suite('dead code elimination semantic regressions', function () {
                     files: output.contents.map(function (resource) {
                         return {
                             path: resource.fileDescription.targetFilePath,
-                            content: resource.fileDescription.content
+                            content: resource.fileDescription.content,
+                            sideEffects: resource.analysis.sideEffectStatements
                         };
                     })
                 };
@@ -124,8 +126,15 @@ suite('dead code elimination semantic regressions', function () {
             [ {
                 sideEffects: [ './orphan.js' ],
                 files: [
-                    { path: 'index.js', content: 'export const api = 7;' },
-                    { path: 'orphan.js', content: 'globalThis.events.push("orphan");' }
+                    { path: 'index.js', content: 'export const api = 7;', sideEffects: [] },
+                    {
+                        path: 'orphan.js',
+                        content: effectContent,
+                        sideEffects: [
+                            { line: 1, kind: 'expression statement' },
+                            { line: 2, kind: 'labeled statement' }
+                        ]
+                    }
                 ]
             } ]
         );

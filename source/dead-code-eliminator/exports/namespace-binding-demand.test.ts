@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { referenceTarget } from '../reference-target.ts';
+import { bindingReferenceTargets } from '../reference-target.ts';
 import { namespaceBindingDemand } from './namespace-binding-demand.ts';
 import { allNamespaceProperties, namespaceMemberDemand, noNamespaceProperties } from './namespace-demand.ts';
 
@@ -74,11 +74,7 @@ suite('namespace binding reference forms', function () {
         const declaration = source.getVariableDeclarationOrThrow('ns');
         const demand = namespaceBindingDemand(declaration, {
             analyzedFiles: new Set([ source ]),
-            references(name) {
-                return name.findReferences().flatMap(function (group) {
-                    return group.getReferences().map(referenceTarget);
-                });
-            },
+            references: bindingReferenceTargets,
             isObserved() {
                 return true;
             },

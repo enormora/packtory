@@ -4,7 +4,7 @@ import { unwrapExpression } from '../expression-unwrapping.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import type { AbstractValue } from './abstract-value.ts';
 import { evaluateArray } from './array-evaluation.ts';
-import { evaluateIdentifier, evaluateMember } from './reference-evaluation.ts';
+import { evaluateIdentifier, evaluateMember, packageInterpretationValue } from './reference-evaluation.ts';
 import { evaluateRecordExpression } from './record-evaluation.ts';
 import { evaluateLiteral } from './literal-evaluation.ts';
 import { evaluateBinary, evaluateConditional, evaluateKeywordUnary, evaluateUnary } from './operator-evaluation.ts';
@@ -46,11 +46,28 @@ function expressionValue(node: Expression, context: EvaluationContext): Abstract
         });
 }
 
+const unknownExpressions = new WeakMap<EvaluationContext, WeakSet<Expression>>();
+
+function evaluateWithPackageFallback(node: Expression, context: EvaluationContext): AbstractValue | undefined {
+    const value = expressionValue(node, context) ?? packageInterpretationValue(node, context, expressionValue);
+    if (value === undefined) {
+        const expressions = unknownExpressions.get(context) ?? new WeakSet<Expression>();
+        expressions.add(node);
+        unknownExpressions.set(context, expressions);
+    }
+    return value;
+}
+
 export function evaluateExpression(
     expression: TypeScriptMorphNodeType,
     context: EvaluationContext
 ): AbstractValue | undefined {
-    return context.consume() && TypeScriptMorphNode.isExpression(expression)
-        ? expressionValue(unwrapExpression(expression), context)
-        : undefined;
+    if (!context.consume() || !TypeScriptMorphNode.isExpression(expression)) {
+        return undefined;
+    }
+    const node = unwrapExpression(expression);
+    if (unknownExpressions.get(context)?.has(node) === true) {
+        return undefined;
+    }
+    return evaluateWithPackageFallback(node, context);
 }

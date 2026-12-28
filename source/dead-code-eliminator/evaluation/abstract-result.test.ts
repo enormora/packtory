@@ -2,26 +2,33 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
-import { isRecordResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
+import { isClassResult, isRecordResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
 import { evaluated } from './primitive-value.ts';
 
-type ExpectedResult = AbstractValue | 'record' | undefined;
+type ExpectedResult = AbstractValue | 'class' | 'record' | undefined;
 
-function knownValueOf(content: string): AbstractValue | 'record' | undefined {
+function alternativesOf(alternatives: readonly [AbstractValue, ...AbstractValue[]]): AbstractValue {
+    return { value: { alternatives } };
+}
+
+function knownValueOf(content: string): ExpectedResult {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
-    establishEvaluationEnvironment([ source ], [], resolveRuntimeModule);
+    establishEvaluationEnvironment([ source ], resolveRuntimeModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     const value = createSourceEvaluation(source).knownValue(expression);
+    if (value !== undefined && isClassResult(value)) {
+        return 'class';
+    }
     return value !== undefined && isRecordResult(value) ? 'record' : value;
 }
 
 const operatorCases: readonly (readonly [string, ExpectedResult])[] = [
-    [ 'const value = /x/ || 1;', opaqueResult('value') ],
-    [ 'const value = typeof /x/ || 1;', opaqueResult('primitive') ],
-    [ 'const value = typeof /x/ || /y/;', opaqueResult('value') ],
-    [ 'const value = /x/ && 1 + 2;', opaqueResult('value') ],
+    [ 'const value = /x/ || 1;', alternativesOf([ opaqueResult('value'), evaluated(1) ]) ],
+    [ 'const value = typeof /x/ || 1;', alternativesOf([ opaqueResult('primitive'), evaluated(1) ]) ],
+    [ 'const value = typeof /x/ || /y/;', alternativesOf([ opaqueResult('primitive'), opaqueResult('value') ]) ],
+    [ 'const value = /x/ && 1 + 2;', alternativesOf([ opaqueResult('value'), evaluated(3) ]) ],
     [ 'const value = !/x/;', opaqueResult('primitive') ],
     [ 'const value = -(typeof /x/);', opaqueResult('primitive') ],
     [ 'function probe() { let a = 0; /x/ && (a = 1); return a; }\nconst value = probe();', undefined ],
@@ -38,14 +45,14 @@ const literalCases: readonly (readonly [string, ExpectedResult])[] = [
     [ 'const base = { a: 1 };\nconst value = base;', opaqueResult('object') ],
     [ 'const base = { get a() { return 1; } };\nconst value = base;', opaqueResult('value') ],
     [ 'const base = { a: 1 };\nbase.a = 2;\nconst value = base;', opaqueResult('value') ],
-    [ 'const value = class { static x = 1; };', opaqueResult('value') ],
-    [ 'const key = "a";\nconst value = class { static [key] = 1; };', opaqueResult('value') ],
+    [ 'const value = class { static x = 1; };', 'class' ],
+    [ 'const key = "a";\nconst value = class { static [key] = 1; };', 'class' ],
     [ 'const value = class { static x = compute(); };', undefined ]
 ];
 
 const callCases: readonly (readonly [string, ExpectedResult])[] = [
     [ 'const value = /*#__PURE__*/ make();', opaqueResult('value') ],
-    [ 'const value = /x/ || Symbol();', opaqueResult('value') ],
+    [ 'const value = /x/ || typeof Symbol();', alternativesOf([ opaqueResult('value'), evaluated('symbol') ]) ],
     [ 'const value = /x/ || Symbol(compute());', undefined ],
     [ 'const value = /x/ || Symbol(/y/);', undefined ],
     [ 'const value = /*#__PURE__*/ new Holder(1);', 'record' ],
@@ -94,7 +101,7 @@ suite('abstract results', function () {
     test('creates a symbol through a computed global key', function () {
         const value = knownValueOf('const value = globalThis["Symbol"]("a");');
 
-        assert.ok(value !== undefined && value !== 'record');
+        assert.ok(value !== undefined && value !== 'record' && value !== 'class');
         assert.strictEqual(typeof value.value, 'symbol');
     });
 

@@ -1,5 +1,5 @@
 import fileSystem from 'node:fs';
-import { createFileManager } from '../../file-manager/file-manager.ts';
+import { createFileManager } from '../../file-manager/node-file-manager.ts';
 import { runMutationTimeoutCheck } from './mutation-timeout-command-line-interface-runner.ts';
 
 process.exitCode = await runMutationTimeoutCheck(process.argv, {

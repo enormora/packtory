@@ -126,11 +126,9 @@ async function collectTarEntries(stream: AsyncIterable<TarStreamEntry>, limits: 
 }
 
 async function waitForStreamError(stream: ErrorEmitter): Promise<never> {
-    return new Promise<never>(function (_resolve, reject) {
-        stream.once('error', function (error: unknown) {
-            reject(ensureError(error));
-        });
-    });
+    const { promise, reject } = Promise.withResolvers<never>();
+    stream.once('error', reject);
+    return promise;
 }
 
 type ExtractionOutcomes = readonly [

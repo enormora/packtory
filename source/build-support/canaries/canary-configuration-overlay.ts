@@ -6,18 +6,25 @@ const originalConfigurationFileName = 'packtory.config.canary-original.js';
 type OverlayFileManager = Pick<FileManager, 'copyFile' | 'writeFile'>;
 
 export type CanaryConfigurationOverlayInput = {
+    readonly canaryName: string;
     readonly cloneFolder: string;
     readonly fileManager: OverlayFileManager;
+    readonly mode: 'baseline' | 'candidate';
 };
 
 export async function writeCanaryConfigurationOverlay(input: CanaryConfigurationOverlayInput): Promise<void> {
     const configurationPath = path.join(input.cloneFolder, 'packtory.config.js');
     const originalConfigurationPath = path.join(input.cloneFolder, originalConfigurationFileName);
+    const obsoleteSideEffectExemption = input.mode === 'candidate' && input.canaryName === 'packtory'
+        ? path.join(input.cloneFolder, 'target/build/source/dead-code-eliminator/statement-classifiers.js')
+        : null;
     await input.fileManager.copyFile(configurationPath, originalConfigurationPath);
     await input.fileManager.writeFile(
         configurationPath,
         [
             `import * as original from './${originalConfigurationFileName}';`,
+            `const usesLegacyPuritySettings = ${input.mode === 'baseline'};`,
+            `const obsoleteSideEffectExemption = ${JSON.stringify(obsoleteSideEffectExemption)};`,
             '',
             'function withPublishSettings(settings, billOfMaterialsField) {',
             '    const { sbom, softwareBillOfMaterials, ...rest } = settings;',
@@ -26,7 +33,9 @@ export async function writeCanaryConfigurationOverlay(input: CanaryConfiguration
             '}',
             '',
             'function withDeadCodeElimination(settings) {',
-            '    return { ...settings, enabled: true };',
+            '    const enabledSettings = { ...settings, enabled: true };',
+            '    if (!usesLegacyPuritySettings) delete enabledSettings.pureImports;',
+            '    return enabledSettings;',
             '}',
             '',
             'function withExistingPublishSettings(settings, billOfMaterialsField) {',
@@ -57,9 +66,22 @@ export async function writeCanaryConfigurationOverlay(input: CanaryConfiguration
             '    };',
             '}',
             '',
+            'function withCanaryChecks(configuration) {',
+            '    const noSideEffects = configuration.checks?.noSideEffects;',
+            '    if (obsoleteSideEffectExemption === null || noSideEffects?.allowList === undefined) return {};',
+            '    return { checks: {',
+            '        ...configuration.checks,',
+            '        noSideEffects: {',
+            '            ...noSideEffects,',
+            '            allowList: noSideEffects.allowList.filter(file => file !== obsoleteSideEffectExemption)',
+            '        }',
+            '    } };',
+            '}',
+            '',
             'function withCanarySettings(configuration, billOfMaterialsField) {',
             '    return {',
             '        ...configuration,',
+            '        ...withCanaryChecks(configuration),',
             '        commonPackageSettings: withCommonSettings(',
             '            configuration.commonPackageSettings, billOfMaterialsField',
             '        ),',

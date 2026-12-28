@@ -14,7 +14,7 @@ import {
     inputs
 } from '../test-libraries/eliminator-test-support.ts';
 import type { AnalyzedBundle } from './analyzed-bundle.ts';
-import { createDeadCodeEliminator } from './eliminator.ts';
+import { createDeadCodeEliminator, type InspectableDeadCodeEliminator } from './eliminator.ts';
 
 function assertDefined<T>(value: T | undefined): asserts value is T {
     if (value === undefined) {
@@ -30,6 +30,25 @@ function packageNamesFor(bundles: readonly NamedBundle[]): readonly string[] {
     return Array.from(bundles, function (bundle) {
         return bundle.packageName;
     });
+}
+
+type EliminationProgress = {
+    readonly eliminator: InspectableDeadCodeEliminator;
+    readonly received: readonly (readonly string[])[];
+};
+
+function observeEliminationProgress(): EliminationProgress {
+    const broadcaster = createProgressBroadcaster();
+    const received: (readonly string[])[] = [];
+    broadcaster.consumer.on('eliminationCompleted', function (payload) {
+        received.push(packageNamesFor(payload.perBundle));
+    });
+    const eliminator = createDeadCodeEliminator({
+        createProject,
+        progressBroadcaster: broadcaster.provider,
+        trace: undefined
+    });
+    return { eliminator, received };
 }
 
 function originalIndexMap(): string {
@@ -81,25 +100,14 @@ suite('eliminator bundle analysis', function () {
             assert.strictEqual(analyzed?.name, 'package');
         });
 
-        test('eliminate returns no bundles when given no input', async function () {
-            const eliminator = createTestEliminator();
-            const result = await eliminator.eliminate([]);
-            assert.deepStrictEqual(result, []);
+        test('eliminate reports an empty result when given no input', async function () {
+            const { eliminator, received } = observeEliminationProgress();
+            assert.deepStrictEqual(await eliminator.eliminate([]), []);
+            assert.deepStrictEqual(received, [ [] ]);
         });
 
         test('eliminate emits elimination progress for the original input bundles', async function () {
-            const broadcaster = createProgressBroadcaster();
-            const received: string[][] = [];
-            broadcaster.consumer.on('eliminationCompleted', function (payload) {
-                received.push(Array.from(packageNamesFor(payload.perBundle)));
-            });
-            const eliminator = createDeadCodeEliminator({
-                createProject() {
-                    return createProject();
-                },
-                progressBroadcaster: broadcaster.provider,
-                trace: undefined
-            });
+            const { eliminator, received } = observeEliminationProgress();
 
             await eliminator.eliminate(
                 inputs(linkedBundle({ name: 'package-a' }), linkedBundle({ name: 'package-b' }))

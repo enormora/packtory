@@ -5,7 +5,7 @@ import {
     expectModuleReferenceResolutionFailure,
     moduleReferenceShapes
 } from '../test-libraries/module-reference-shapes.ts';
-import { createProject } from '../test-libraries/typescript-project.ts';
+import { createObservedProject, createProject } from '../test-libraries/typescript-project.ts';
 import { getReferencedModules } from './source-file-references.ts';
 
 const packageManifestPath = '/package.json';
@@ -80,6 +80,12 @@ function createNode16Project(files: readonly SourceFileFixture[]): Project {
 
 suite('source-file-references', function () {
     suite('empty and failing imports', function () {
+        test('ignores an empty module specifier', function () {
+            const source = createProject().createSourceFile('/main.ts', 'import "";');
+
+            assert.deepStrictEqual(getReferencedModules(source, packageManifestPath), []);
+        });
+
         test('returns an empty array when the given source file doesn’t has any imports', function () {
             const files = [ { filePath: 'main.ts', content: '' } ];
             const project = createProject({ withFiles: files });
@@ -129,6 +135,24 @@ suite('source-file-references', function () {
         });
     });
 
+    suite('static reference analysis', function () {
+        test('resolves a static import without reading the imported file', async function () {
+            const dependencyPath = '/project/dependency.js';
+            const { project, assertUnread } = await createObservedProject([
+                { filePath: dependencyPath, content: 'export const value = 42;' }
+            ]);
+            const source = project.createSourceFile(
+                '/project/index.js',
+                'import { value } from "./dependency.js"; consume(value);'
+            );
+
+            assert.deepStrictEqual(moduleReferenceShapes(getReferencedModules(source, packageManifestPath)), [
+                { kind: 'local-code', filePath: dependencyPath }
+            ]);
+            assertUnread(dependencyPath);
+        });
+    });
+
     suite('local code references', function () {
         test('returns array with the resolved source file using an import from statement', function () {
             expectMainResolvesToFoo([
@@ -157,7 +181,7 @@ suite('source-file-references', function () {
         test('returns array with the resolved source file using import equals syntax', function () {
             expectMainResolvesToFoo(
                 [
-                    { filePath: 'main.ts', content: 'import foo = require("./foo");' },
+                    { filePath: 'main.ts', content: 'import foo = require("./foo"); export { foo };' },
                     { filePath: 'foo.ts', content: 'export const foo = "";' }
                 ],
                 { module: ModuleKind.CommonJS }

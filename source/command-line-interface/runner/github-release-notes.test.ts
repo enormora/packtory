@@ -1,8 +1,8 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
-import type { GeneratedChangelog } from '../../packtory/packtory-changelog.ts';
-import type { ChangelogConfiguration } from './changelog-destinations.ts';
+import type { GeneratedChangelog } from '../../packtory/packtory-results.ts';
+import type { ChangelogConfiguration } from '../../configuration/changelog-settings.ts';
 import { collectGitHubReleaseNotes } from './github-release-notes.ts';
 
 const target = {

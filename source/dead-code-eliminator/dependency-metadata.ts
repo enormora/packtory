@@ -1,14 +1,15 @@
+import type { SourceFile } from 'ts-morph';
 import { uniqueBy } from 'remeda';
 import type {
     DependencyReference,
     ExternalDependencies,
     ExternalDependency
 } from '../dependency-scanner/external-dependencies.ts';
-import { getModuleReferenceLiterals } from '../dependency-scanner/source-file-references.ts';
+import { getModuleReferenceLiterals } from '../dependency-scanner/module-reference-literals.ts';
 import type { ArtifactModuleReference } from '../dependency-scanner/artifact-module-reference.ts';
 import type { AnalyzedBundleResource } from './analyzed-bundle.ts';
-import type { LoadedBundle } from './load-bundle.ts';
 import { isCodeTargetPath } from './liveness/runtime-code.ts';
+import type { FileBindings } from './reachability/binding-identifier.ts';
 
 type MetadataBundle = {
     readonly externalDependencies: ExternalDependencies;
@@ -20,7 +21,6 @@ type AnalyzedDiscoveredResource = Extract<
     AnalyzedBundleResource,
     { readonly isExplicitlyIncluded: false; readonly isGeneratedManifest?: never; }
 >;
-type LoadedSourceFile = NonNullable<LoadedBundle['loaded'][number]['sourceFile']>;
 type LocalDependencyReference = Extract<
     ArtifactModuleReference,
     { readonly type: 'generated-manifest' | 'local-asset' | 'local-code'; }
@@ -30,7 +30,10 @@ type PackageDependencyReference = Extract<
     { readonly type: 'external-package' | 'linked-code'; }
 >;
 
-export type SourceFileByPath = ReadonlyMap<string, Readonly<LoadedSourceFile>>;
+export type SourceFileByPath = ReadonlyMap<string, Readonly<SourceFile>>;
+type BundleSourceFiles = {
+    readonly fileBindings: readonly Pick<FileBindings, 'sourceFile' | 'targetFilePath'>[];
+};
 
 function isPackageDependencyReference(reference: ArtifactModuleReference): reference is PackageDependencyReference {
     return reference.type === 'external-package' || reference.type === 'linked-code';
@@ -178,7 +181,7 @@ function filterSubstitutedSourcePaths(
     );
 }
 
-export function indexSourceFiles(loaded: LoadedBundle): SourceFileByPath {
+export function indexSourceFiles(loaded: BundleSourceFiles): SourceFileByPath {
     return new Map(loaded.fileBindings.map(function (binding) {
         return [ binding.targetFilePath, binding.sourceFile ];
     }));

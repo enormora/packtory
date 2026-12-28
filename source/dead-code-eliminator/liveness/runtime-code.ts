@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+export type CodeTargetMode = 'declaration' | 'runtime';
+
 export function isDeclarationCodeTargetPath(targetFilePath: string): boolean {
     return [ '.d.ts', '.d.cts', '.d.mts' ].some(function (extension) {
         return targetFilePath.endsWith(extension);

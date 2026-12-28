@@ -22,7 +22,7 @@ suite('literal creation purity', function () {
     ) {
         test(`classifies ${expression}`, function () {
             assert.strictEqual(
-                isPureExpression(variableInitializer(`const value=${expression};`, 'value'), undefined),
+                isPureExpression(variableInitializer(`const value=${expression};`, 'value')),
                 expected
             );
         });
@@ -30,6 +30,6 @@ suite('literal creation purity', function () {
 
     test('requires explicit constructor trust when settings omit constructor names', function () {
         const initializer = variableInitializer('const value=new Untrusted();', 'value');
-        assert.strictEqual(isPureExpression(initializer, { enabled: true }), false);
+        assert.strictEqual(isPureExpression(initializer), false);
     });
 });
