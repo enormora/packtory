@@ -22,7 +22,7 @@ export function prepareBundleSources(
     });
     for (const pass of passes) {
         const importers = new Set(pass.filter(function ({ sourceFile }) {
-            return sourceFile.compilerNode.statements.some(ts.isImportDeclaration);
+            return sourceFile.compilerNode.statements.find(ts.isImportDeclaration) !== undefined;
         }));
         const evaluateImport = importers.size > 0
             ? createBundleConstantEvaluator(createModuleConstantSnapshot(modules, resolveImport), resolveImport)
