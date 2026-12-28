@@ -105,6 +105,25 @@ function createRunnerDependencies(
 }
 
 suite('canary-runner', function () {
+    test('reports a shared install failure as baseline rot', async function () {
+        const dependencies = createRunnerDependencies({ buildCommand: 'compile' }, new Set(), []);
+        const installCommand = 'npm clean-install --ignore-scripts';
+        const result = await runSelectedCanary('canaries.json', 'sample', {
+            ...dependencies,
+            async runCommand(command, cwd) {
+                if (command === installCommand) {
+                    throw new Error('inconsistent lockfile');
+                }
+                return await dependencies.runCommand(command, cwd);
+            }
+        });
+
+        assert.deepStrictEqual(result.issues, [ {
+            kind: 'baseline-rot',
+            message: `Shared downstream install failed while running "${installCommand}":\ninconsistent lockfile`
+        } ]);
+    });
+
     test('reports a shared build failure once and skips both packaging runs', async function () {
         const dependencies = createRunnerDependencies({ buildCommand: 'compile' }, new Set([ 'baseline' ]), []);
         const result = await runSelectedCanary('canaries.json', 'sample', dependencies);
