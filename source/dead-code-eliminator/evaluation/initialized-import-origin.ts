@@ -1,3 +1,4 @@
+import { constant } from 'remeda';
 import {
     Node as TypeScriptMorphNode,
     type ElementAccessExpression,
@@ -14,9 +15,9 @@ import { constantDominatesRead } from './constant-binding.ts';
 import { declarationOf, maximumEvaluationDepth } from './evaluation-context.ts';
 import type { PrimitiveEvaluator } from './constant-evaluation.ts';
 
-type FollowOrigin = (expression: Expression, depth: number) => ImportedExpressionOrigin | undefined;
+type FollowOrigin = (expression: Expression) => ImportedExpressionOrigin | undefined;
 
-function aliasOrigin(value: Identifier, depth: number, follow: FollowOrigin): ImportedExpressionOrigin | undefined {
+function aliasOrigin(value: Identifier, follow: FollowOrigin): ImportedExpressionOrigin | undefined {
     const binding = declarationOf(value);
     if (
         !TypeScriptMorphNode.isVariableDeclaration(binding) ||
@@ -24,16 +25,15 @@ function aliasOrigin(value: Identifier, depth: number, follow: FollowOrigin): Im
     ) {
         return undefined;
     }
-    return follow(binding.getInitializerOrThrow(), depth + 1);
+    return follow(binding.getInitializerOrThrow());
 }
 
 function memberOrigin(
     value: ElementAccessExpression | PropertyAccessExpression,
-    depth: number,
     follow: FollowOrigin,
     evaluate: PrimitiveEvaluator
 ): ImportedExpressionOrigin | undefined {
-    const base = follow(value.getExpression(), depth + 1);
+    const base = follow(value.getExpression());
     if (base === undefined) {
         return undefined;
     }
@@ -48,30 +48,28 @@ function memberOrigin(
 
 function projectedOrigin(
     expression: Expression,
-    depth: number,
     follow: FollowOrigin,
     evaluate: PrimitiveEvaluator
 ): ImportedExpressionOrigin | undefined {
     const value = unwrapExpression(expression);
     if (TypeScriptMorphNode.isIdentifier(value)) {
-        return aliasOrigin(value, depth, follow);
+        return aliasOrigin(value, follow);
     }
     return TypeScriptMorphNode.isPropertyAccessExpression(value) || TypeScriptMorphNode.isElementAccessExpression(value)
-        ? memberOrigin(value, depth, follow, evaluate)
+        ? memberOrigin(value, follow, evaluate)
         : undefined;
 }
 
 export function createInitializedImportOrigin(
     evaluate: PrimitiveEvaluator
 ): (expression: Expression) => ImportedExpressionOrigin | undefined {
-    const follow: FollowOrigin = function resolve(expression, depth) {
-        if (depth >= maximumEvaluationDepth) {
-            return undefined;
-        }
-        return resolveImportedExpressionPropertyPath(expression) ??
-            projectedOrigin(expression, depth, resolve, evaluate);
-    };
-    return function (expression) {
-        return follow(expression, 0);
-    };
+    return Array.from({ length: maximumEvaluationDepth }).reduce<FollowOrigin>(
+        function allowProjection(follow) {
+            return function (expression) {
+                return resolveImportedExpressionPropertyPath(expression) ??
+                    projectedOrigin(expression, follow, evaluate);
+            };
+        },
+        constant(undefined)
+    );
 }
