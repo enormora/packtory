@@ -14,8 +14,8 @@ import {
     type ExecutableTarget,
     type RuntimeExportTarget
 } from '../../package-surface/published-artifact-targets.ts';
-import { collectProbeIssues, type PublishedArtifactSmokeGateDependencies } from './published-artifact-smoke-probe.ts';
 import type { PublishedArtifactSmokeGate, PublishedArtifactSmokeGateInput } from '../package-publication-options.ts';
+import { collectProbeIssues, type PublishedArtifactSmokeGateDependencies } from './published-artifact-smoke-probe.ts';
 
 const maximumConcurrentArtifactWrites = 16;
 

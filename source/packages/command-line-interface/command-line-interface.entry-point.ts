@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 
-import type {
-    CommandLineInterfacePacktoryConfiguration
-} from '../../command-line-interface/runner/release-pull-request-configuration.ts';
 import fileSystem from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createPrLogEngine as createLibraryEngine } from '@pr-log/core';
+import type {
+    CommandLineInterfacePacktoryConfiguration
+} from '../../command-line-interface/runner/release-pull-request-configuration.ts';
 import { isTerminal } from '../../common/terminal.ts';
 import { createPullRequestLogEngineFactory } from '../../changelog/pull-request-log.ts';
 import { createClock } from '../../common/clock.ts';
@@ -166,11 +166,11 @@ function createCommandLineInterface(
     };
 }
 
-async function importModule(modulePath: string): Promise<unknown> {
+async function importPacktoryConfiguration(modulePath: string): Promise<unknown> {
     return import(modulePath);
 }
 
-const commandLineInterface = createCommandLineInterface(importModule);
+const commandLineInterface = createCommandLineInterface(importPacktoryConfiguration);
 try {
     await commandLineInterface.run();
 } catch (error: unknown) {

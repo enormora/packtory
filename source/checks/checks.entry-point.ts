@@ -8,12 +8,12 @@ import {
 import { RealFileSystemHost } from '@ts-morph/common';
 import type { Project } from 'ts-morph';
 import type { FileManager } from '../file-manager/file-manager.ts';
+import type { CompilerInputValidator } from '../dependency-scanner/compiler-input-validator.ts';
 import { createCheckRunner, type CheckRunner } from './check-runner.ts';
 import { createAllRules } from './rules/registry.ts';
 import { createDeclarationValidation } from './rules/declaration-validation.ts';
 import { createPackageResolutionAnalyzer } from './rules/type-script-package-resolution.ts';
 import { createAnalysisStorage } from './analysis-storage.ts';
-import type { CompilerInputValidator } from '../dependency-scanner/compiler-input-validator.ts';
 
 type PackageChecksOptions = {
     readonly repositoryFolder: string;

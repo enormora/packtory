@@ -2,12 +2,12 @@ import fileSystem from 'node:fs';
 import { execFile as executeFile, type ExecException as ExecuteFileException } from 'node:child_process';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import path from 'node:path';
+import type { PublishedArtifactSmokeGate } from '../package-publication-options.ts';
 import type {
     PublishedArtifactSmokeGateDependencies,
     SmokeProbeInput
 } from './published-artifact-smoke-probe.ts';
 import { createPublishedArtifactSmokeGate } from './published-artifact-smoke-gate.ts';
-import type { PublishedArtifactSmokeGate } from '../package-publication-options.ts';
 
 function outputErrorMessage(standardOutput: string, standardError: string): string | undefined {
     const standardErrorOutput = standardError.trim();
