@@ -140,6 +140,32 @@ suite('compiler input validation scopes', function () {
         });
     });
 
+    test('validates the same compiler snapshot once per operation', async function () {
+        await withInMemoryCompilerWorkspace(async function (workspace) {
+            const input = {
+                operation: 'directoryExists',
+                filePath: workspace.folder,
+                value: JSON.stringify(true)
+            } satisfies CompilerInputs[number];
+            let validations = 0;
+            const snapshot = Object.assign([ input ], {
+                *[Symbol.iterator]() {
+                    validations += 1;
+                    yield input;
+                }
+            });
+
+            await workspace.inputValidator.run(async function () {
+                await Promise.all([
+                    workspace.inputValidator.isCurrent(snapshot),
+                    workspace.inputValidator.isCurrent(snapshot)
+                ]);
+            });
+
+            assert.strictEqual(validations, 1);
+        });
+    });
+
     test('does not retain observations outside an operation', async function () {
         await withInMemoryCompilerWorkspace(async function (workspace) {
             const filePath = await workspace.write('source.js', 'first');
