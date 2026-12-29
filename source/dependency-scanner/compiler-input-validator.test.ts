@@ -148,11 +148,12 @@ suite('compiler input validation scopes', function () {
                 value: JSON.stringify(true)
             } as const;
             let validations = 0;
+            function* readSnapshot(): Generator<typeof input, void, void> {
+                validations += 1;
+                yield input;
+            }
             const snapshot = Object.assign([ input ], {
-                * [Symbol.iterator]() {
-                    validations += 1;
-                    yield input;
-                }
+                [Symbol.iterator]: readSnapshot
             });
 
             await workspace.inputValidator.run(async function () {
