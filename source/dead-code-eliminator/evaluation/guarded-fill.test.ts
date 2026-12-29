@@ -1,21 +1,24 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { valueWithPackage } from '../../test-libraries/package-evaluation-fixtures.ts';
+import type { Except } from 'type-fest';
+import { valueWithPackage, type PackageFiles } from '../../test-libraries/package-evaluation-fixtures.ts';
 import { evaluated } from './primitive-value.ts';
 
 type FillParts = {
     readonly guard: string;
     readonly fill: string;
     readonly extra: string;
+    readonly files: PackageFiles;
 };
 
 const standardFill: FillParts = {
     guard: 'const target = Object.getPrototypeOf(inst);\nif (!initialized.has(target)) {\ninitialized.add(target);',
     fill: 'Object.defineProperty(target, "read", { value() { return this.value; } });\n}',
-    extra: ''
+    extra: '',
+    files: {}
 };
 
-function packageWith(parts: FillParts): string {
+function packageWith(parts: Except<FillParts, 'files'>): string {
     return [
         'const initialized = new WeakSet();',
         'function Thing(value) { init(this, value); }',
@@ -33,10 +36,7 @@ function packageWith(parts: FillParts): string {
 function filledValue(parts: FillParts, bundle: string): unknown {
     return valueWithPackage('all', `import { make } from "color-lib";\n${bundle}\nconst value = make(1).read();`, {
         'index.js': packageWith(parts),
-        'types.js': 'export {};',
-        'types.d.ts': 'export declare const key: "prototype";',
-        '../other-lib/package.json': '{"type":"module","exports":"./index.js"}',
-        '../other-lib/index.js': 'function Foreign() {}\nexport const foreign = Foreign.prototype;'
+        ...parts.files
     });
 }
 
@@ -96,11 +96,25 @@ suite('guarded fills', function () {
             ],
             [
                 'a prototype read in another package',
-                { ...standardFill, extra: 'import "other-lib";' }
+                {
+                    ...standardFill,
+                    extra: 'import "other-lib";',
+                    files: {
+                        '../other-lib/package.json': '{"type":"module","exports":"./index.js"}',
+                        '../other-lib/index.js': 'function Foreign() {}\nexport const foreign = Foreign.prototype;'
+                    }
+                }
             ],
             [
                 'a prototype literal in a declaration file',
-                { ...standardFill, extra: 'import "./types.js";' }
+                {
+                    ...standardFill,
+                    extra: 'import "./types.js";',
+                    files: {
+                        'types.js': 'export {};',
+                        'types.d.ts': 'export declare const key: "prototype";'
+                    }
+                }
             ],
             [
                 'an enumeration of the prototype before a non-enumerable fill',
