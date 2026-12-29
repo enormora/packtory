@@ -75,16 +75,19 @@ function declaredDependencyNames(bundle: PublishedPackageWithManifest): Readonly
 }
 
 function sourceFileParentFolders(inputFilePath: string, boundary: string): readonly string[] {
+    let folder = path.dirname(inputFilePath);
+    const candidates = Iterator.from(inputFilePath).map(function () {
+        const candidate = folder;
+        folder = path.dirname(folder);
+        return { candidate, parent: folder };
+    });
     const parents: string[] = [];
-    function collect(folder: string): void {
-        const parent = path.dirname(folder);
-        if (folder === boundary || folder === parent) {
-            return;
+    for (const { candidate, parent } of candidates) {
+        if (candidate === boundary || candidate === parent) {
+            break;
         }
-        parents.push(folder);
-        collect(parent);
+        parents.push(candidate);
     }
-    collect(path.dirname(inputFilePath));
     return parents;
 }
 
