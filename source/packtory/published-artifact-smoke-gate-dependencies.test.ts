@@ -138,6 +138,25 @@ suite('published artifact smoke gate dependency staging', function () {
             assertReadabilityPaths(checkReadability, paths);
             assert.strictEqual(context.linkDirectory.firstCall.args[0], dependencyPath);
         });
+
+        test('checks a shared installed dependency once across staged packages', async function () {
+            const targetBundle = withPackageManifest(bundle(), {
+                dependencies: { external: '^2.0.0' }
+            });
+            const dependencyBundle = withPackageManifest(bundle({ name: 'package-b' }), {
+                peerDependencies: { external: '^2.0.0' }
+            });
+            const context = createContext();
+
+            await context.gate.verify({
+                analyzedBundle: matchingAnalyzedBundle(targetBundle),
+                bundle: targetBundle,
+                extraFiles: [],
+                dependencyBundles: [ dependencyBundle ]
+            });
+
+            assertReadabilityPaths(context.checkReadability, [ path.join('/repo', 'node_modules', 'external') ]);
+        });
     });
 
     test('stages bundle dependencies and symlinks generated external dependencies', async function () {
@@ -267,6 +286,19 @@ suite('published artifact smoke gate dependency staging', function () {
             path.join(temporaryFolderPath, 'node_modules', 'external'),
             'dir'
         ]);
+    });
+
+    test('stops relative source lookup before the working directory', async function () {
+        const workingDirectoryDependency = path.join('node_modules', 'external');
+        const { context, targetBundle } = createPackageSourceDependencyContext(
+            path.join('packages', 'app', 'source', 'index.js'),
+            workingDirectoryDependency
+        );
+
+        await assert.rejects(verify(context.gate, targetBundle), {
+            message: 'Package "package-a" published artifact smoke check failed:\n' +
+                '- Package "package-a" dependency "external" is not installed at "node_modules/external"'
+        });
     });
 
     test('stops package source dependency lookup at the repository root', async function () {

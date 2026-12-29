@@ -75,11 +75,16 @@ function declaredDependencyNames(bundle: PublishedPackageWithManifest): Readonly
 }
 
 function sourceFileParentFolders(inputFilePath: string, boundary: string): readonly string[] {
-    const stopFolders = new Set([ path.parse(inputFilePath).root, boundary, '.' ]);
     const parents: string[] = [];
-    for (let folder = path.dirname(inputFilePath); !stopFolders.has(folder); folder = path.dirname(folder)) {
+    function collect(folder: string): void {
+        const parent = path.dirname(folder);
+        if (folder === boundary || folder === parent) {
+            return;
+        }
         parents.push(folder);
+        collect(parent);
     }
+    collect(path.dirname(inputFilePath));
     return parents;
 }
 
