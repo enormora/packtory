@@ -7,6 +7,7 @@ import {
     runGitHubReleaseGate,
     type GitHubReleaseGateRunnerDependencies
 } from '../../github-release-gate/command-line-interface-runner.ts';
+import { composeGitCheckoutHeadReader } from './git-checkout-head.composition.ts';
 
 type UnknownFunction = (...inputArguments: readonly unknown[]) => unknown;
 
@@ -54,18 +55,26 @@ async function loadPacktoryConfigurationFromCwd(): Promise<unknown> {
 }
 
 function createDependencies(): GitHubReleaseGateRunnerDependencies {
+    const fileManager = createFileManager({ hostFileSystem: fileSystem.promises });
+    const executableSearchPath = process.env.PATH ?? (process.platform === 'win32' ? '' : '/usr/bin:/bin');
     return {
         async analyzeReleaseAgainstLatestPublished(configuration) {
             const { analyzeReleaseAgainstLatestPublished } = await import('../packtory/packtory.entry-point.ts');
             return analyzeReleaseAgainstLatestPublished(configuration);
         },
         fetch,
-        fileManager: createFileManager({ hostFileSystem: fileSystem.promises }),
+        fileManager,
         getEnvironmentVariable,
         loadPacktoryConfiguration: loadPacktoryConfigurationFromCwd,
         now() {
             return new Date();
         },
+        readCurrentGitHead: composeGitCheckoutHeadReader(
+            fileManager,
+            process.cwd(),
+            process.platform,
+            executableSearchPath
+        ),
         standardOutputWrite(message) {
             process.stdout.write(`${message}\n`);
         }

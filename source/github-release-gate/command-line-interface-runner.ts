@@ -1,4 +1,5 @@
 import type { FileManager } from '../file-manager/file-manager.ts';
+import type { CurrentGitHeadReader } from '../git/current-git-head.ts';
 import type { ReleaseAnalysisOutcome } from '../packtory/packtory-results.ts';
 import { createGitHubReleaseGateApplicationProgrammingInterface } from './github-application-programming-interface.ts';
 import { applyPacktoryReleasePolicy } from './release-policy.ts';
@@ -23,6 +24,7 @@ export type GitHubReleaseGateRunnerDependencies = {
     readonly getEnvironmentVariable: (variableName: string) => string | undefined;
     readonly loadPacktoryConfiguration: () => Promise<unknown>;
     readonly now: () => Date;
+    readonly readCurrentGitHead: CurrentGitHeadReader;
     readonly standardOutputWrite: StandardOutputWriter;
 };
 
@@ -90,13 +92,19 @@ async function evaluatePacktoryPolicy(
 
 async function loadGitHubTimeGateDecision(
     dependencies: Pick<GitHubReleaseGateRunnerDependencies, 'fetch' | 'now'>,
-    configuration: Readonly<GitHubReleaseGateRunnerConfiguration>
+    configuration: Readonly<GitHubReleaseGateRunnerConfiguration>,
+    checkedOutHeadHash: string
 ): Promise<{ readonly decision: GitHubReleaseGateDecision; readonly mainHeadHash: string; readonly now: Date; }> {
     const githubApplicationProgrammingInterface = createGitHubReleaseGateApplicationProgrammingInterface(
         dependencies.fetch,
         createGitHubRepositoryContext(configuration)
     );
     const mainHeadHash = await githubApplicationProgrammingInterface.getMainBranchHeadHash();
+    const { defaultBranch } = configuration;
+    if (checkedOutHeadHash !== mainHeadHash) {
+        const mismatch = `Checked-out commit ${checkedOutHeadHash} differs from ${defaultBranch} HEAD ${mainHeadHash}.`;
+        throw new Error(`${mismatch} Retry from ${defaultBranch}.`);
+    }
     const mainContinuousIntegrationRunStatus = await githubApplicationProgrammingInterface
         .getMainContinuousIntegrationRunStatus(configuration.continuousIntegrationWorkflowFile, mainHeadHash);
     const pullRequestActivities = await githubApplicationProgrammingInterface.getOpenPullRequestActivities();
@@ -107,7 +115,7 @@ async function loadGitHubTimeGateDecision(
         now,
         decision: evaluateGitHubReleaseGate({
             continuousIntegrationWorkflowFile: configuration.continuousIntegrationWorkflowFile,
-            mainBranch: configuration.defaultBranch,
+            mainBranch: defaultBranch,
             mainContinuousIntegrationRunStatus,
             mainHeadHash,
             maximumLatencyHours: configuration.maximumLatencyHours,
@@ -118,18 +126,32 @@ async function loadGitHubTimeGateDecision(
     };
 }
 
-export async function runGitHubReleaseGate(dependencies: GitHubReleaseGateRunnerDependencies): Promise<void> {
-    const configuration = readGitHubReleaseGateRunnerConfiguration(dependencies.getEnvironmentVariable);
-    const { decision: timeGateDecision, mainHeadHash, now } = await loadGitHubTimeGateDecision(
-        dependencies,
-        configuration
-    );
-    const checkedOutHeadHash = dependencies.getEnvironmentVariable('CHECKED_OUT_HEAD_HASH');
-    if (checkedOutHeadHash !== undefined && checkedOutHeadHash !== mainHeadHash) {
+async function readCheckedOutHeadHash(
+    dependencies: Pick<GitHubReleaseGateRunnerDependencies, 'getEnvironmentVariable' | 'readCurrentGitHead'>
+): Promise<string> {
+    const checkedOutHeadHash = await dependencies.readCurrentGitHead();
+    if (checkedOutHeadHash === undefined) {
+        throw new Error('Cannot read Git HEAD. Run the release gate from a repository checkout.');
+    }
+
+    const assertedHeadHash = dependencies.getEnvironmentVariable('CHECKED_OUT_HEAD_HASH');
+    if (assertedHeadHash !== undefined && assertedHeadHash !== checkedOutHeadHash) {
         throw new Error(
-            `Checked-out commit ${checkedOutHeadHash} differs from main HEAD ${mainHeadHash}; retry from main`
+            `CHECKED_OUT_HEAD_HASH ${assertedHeadHash} differs from checked-out commit ${checkedOutHeadHash}`
         );
     }
+
+    return checkedOutHeadHash;
+}
+
+export async function runGitHubReleaseGate(dependencies: GitHubReleaseGateRunnerDependencies): Promise<void> {
+    const configuration = readGitHubReleaseGateRunnerConfiguration(dependencies.getEnvironmentVariable);
+    const checkedOutHeadHash = await readCheckedOutHeadHash(dependencies);
+    const { decision: timeGateDecision, mainHeadHash, now } = await loadGitHubTimeGateDecision(
+        dependencies,
+        configuration,
+        checkedOutHeadHash
+    );
 
     if (!timeGateDecision.shouldPublish) {
         await writeDecision(
