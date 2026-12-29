@@ -35,6 +35,34 @@ async function checkDirectoryStatus(
     }
 }
 
+function createFolderPreparation(
+    checkReadability: FileManager['checkReadability'],
+    hostFileSystem: Pick<FileManagerDependencies['hostFileSystem'], 'mkdir'>
+): (filePath: string) => Promise<void> {
+    const pendingFolderPreparation = new Map<string, Promise<void>>();
+    async function ensureFolderExists(folderPath: string): Promise<void> {
+        const readability = await checkReadability(folderPath);
+        if (!readability.isReadable) {
+            await hostFileSystem.mkdir(folderPath, { recursive: true });
+        }
+    }
+
+    async function prepareFolder(folderPath: string): Promise<void> {
+        try {
+            await ensureFolderExists(folderPath);
+        } finally {
+            pendingFolderPreparation.delete(folderPath);
+        }
+    }
+
+    return async function ensureContainingFolder(filePath) {
+        const folderPath = path.dirname(filePath);
+        const preparation = pendingFolderPreparation.get(folderPath) ?? prepareFolder(folderPath);
+        pendingFolderPreparation.set(folderPath, preparation);
+        await preparation;
+    };
+}
+
 export function createFileManager(dependencies: FileManagerDependencies): FileManager {
     const { hostFileSystem } = dependencies;
 
@@ -47,14 +75,7 @@ export function createFileManager(dependencies: FileManagerDependencies): FileMa
         }
     }
 
-    async function ensureContainingFolder(filePath: string): Promise<void> {
-        const containingFolder = path.dirname(filePath);
-        const parentReadability = await checkReadability(containingFolder);
-
-        if (!parentReadability.isReadable) {
-            await hostFileSystem.mkdir(containingFolder, { recursive: true });
-        }
-    }
+    const ensureContainingFolder = createFolderPreparation(checkReadability, hostFileSystem);
 
     async function writeFile(filePath: string, content: string): Promise<void> {
         await ensureContainingFolder(filePath);
