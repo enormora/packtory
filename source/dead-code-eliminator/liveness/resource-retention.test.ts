@@ -39,4 +39,41 @@ suite('resource retention', function () {
             [ map ]
         );
     });
+
+    test('traces why each resource was pruned', function () {
+        const events: unknown[] = [];
+        pruneContents(
+            analyzedBundle({ name: 'package' }),
+            [
+                analyzedBundleResource('/source/index.js'),
+                analyzedBundleResource('/source/unused.js'),
+                analyzedBundleResource('/source/unused.js.map')
+            ],
+            true,
+            {
+                retention: undefined,
+                collector: {
+                    record(event: unknown) {
+                        events.push(event);
+                    }
+                }
+            }
+        );
+        assert.deepStrictEqual(events, [
+            {
+                type: 'file-pruned',
+                bundleName: 'package',
+                inputFilePath: '/source/unused.js',
+                targetFilePath: 'unused.js',
+                pruneKind: 'unreachable-resource'
+            },
+            {
+                type: 'file-pruned',
+                bundleName: 'package',
+                inputFilePath: '/source/unused.js.map',
+                targetFilePath: 'unused.js.map',
+                pruneKind: 'paired-map-of-pruned-resource'
+            }
+        ]);
+    });
 });

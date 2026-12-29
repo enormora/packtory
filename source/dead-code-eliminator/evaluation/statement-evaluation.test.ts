@@ -9,17 +9,26 @@ import { readOnlyBinding, type EvaluationContext, writableBinding } from './eval
 import { evaluated } from './primitive-value.ts';
 
 suite('return completion proofs', function () {
-    test('does not evaluate a loop condition after exhausting its budget', function () {
-        const source = createProject().createSourceFile('index.ts', 'while(true){}');
-        const statement = source.getFirstDescendantByKindOrThrow(SyntaxKind.WhileStatement);
-        const context = {
-            ...createBoundedEvaluationContext(0, 1),
-            evaluate() {
-                assert.fail('The loop must charge a step before evaluating its condition');
-            }
-        };
-        assert.strictEqual(evaluateStatement(statement, context), undefined);
+    suite('exhausted budgets', function () {
+        test('does not evaluate a loop condition after exhausting its budget', function () {
+            const source = createProject().createSourceFile('index.ts', 'while(true){}');
+            const statement = source.getFirstDescendantByKindOrThrow(SyntaxKind.WhileStatement);
+            const context = {
+                ...createBoundedEvaluationContext(0, 1),
+                evaluate() {
+                    assert.fail('The loop must charge a step before evaluating its condition');
+                }
+            };
+            assert.strictEqual(evaluateStatement(statement, context), undefined);
+        });
+
+        test('rejects a known statement after exhausting its budget', function () {
+            const source = createProject().createSourceFile('index.ts', ';');
+            const statement = source.getFirstDescendantByKindOrThrow(SyntaxKind.EmptyStatement);
+            assert.strictEqual(evaluateStatement(statement, createBoundedEvaluationContext(0, 0)), undefined);
+        });
     });
+
     for (
         const [ content, kind ] of [
             [ 'break target;', SyntaxKind.BreakStatement ],

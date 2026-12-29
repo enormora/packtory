@@ -18,11 +18,12 @@ type SnapshotFixture = {
 function snapshotFixture(content: string): SnapshotFixture {
     const project = createProject();
     const importer = project.createSourceFile('index.ts', content);
-    const provider = project.createSourceFile('provider.ts', 'export {};');
+    const provider = project.createSourceFile('provider.ts', 'export function answer(){return 42;}');
     const outside = project.createSourceFile('outside.ts', 'import * as ns from "./provider.js";ns.value;');
     const exports = new Map<string, ModuleValue>([
         [ 'value', { kind: 'constant', value: { value: 42 } } ],
         [ 'make', { kind: 'namespace', source: provider } ],
+        [ 'answer', { kind: 'callable', source: provider, name: 'answer' } ],
         [ 'outside', { kind: 'namespace', source: outside } ]
     ]);
     const modules = new Map([
@@ -51,6 +52,9 @@ suite('bundle constant snapshot queries', function () {
     for (
         const [ content, expected ] of [
             [ 'import * as ns from "./provider.js";ns.value;', { value: 42 } ],
+            [ 'import * as ns from "./provider.js";ns["val"+"ue"];', { value: 42 } ],
+            [ 'import * as ns from "./provider.js";ns.answer();', { value: 42 } ],
+            [ 'import * as ns from "./provider.js";ns.value.nested;', undefined ],
             [ 'import * as ns from "./provider.js";ns.make().value;', undefined ],
             [ 'import * as ns from "./provider.js";ns.outside.value;', undefined ],
             [ 'import * as ns from "./missing.js";ns.value;', undefined ]

@@ -89,24 +89,35 @@ suite('unused values', function () {
             assert.strictEqual(source.getFullText(), ';export{};');
         });
 
-        for (
-            const content of [
-                '({...unknown});',
-                '({[unknown]:effect()});',
-                '({named:class{static{effect(this.name);}}});'
-            ]
-        ) {
-            test(`keeps stable retained creation unchanged for ${content}`, function () {
-                const source = createProject().createSourceFile('input.js', content);
-                const preparation = createSourcePreparation(source);
+        suite('retained object creation', function () {
+            test('retains a spread effect while removing its unused siblings', function () {
+                const source = createProject().createSourceFile('input.js', '({unused:42,...unknown});');
                 removeUnusedValues(
-                    preparation,
+                    createSourcePreparation(source),
                     createExpressionPurityChecker()
                 );
-                assert.strictEqual(source.getFullText(), content);
-                assert.deepStrictEqual(preparation.transformations, []);
+                assert.strictEqual(source.getFullText(), '({...unknown});');
             });
-        }
+
+            for (
+                const content of [
+                    '({...unknown});',
+                    '({[unknown]:effect()});',
+                    '({named:class{static{effect(this.name);}}});'
+                ]
+            ) {
+                test(`keeps stable retained creation unchanged for ${content}`, function () {
+                    const source = createProject().createSourceFile('input.js', content);
+                    const preparation = createSourcePreparation(source);
+                    removeUnusedValues(
+                        preparation,
+                        createExpressionPurityChecker()
+                    );
+                    assert.strictEqual(source.getFullText(), content);
+                    assert.deepStrictEqual(preparation.transformations, []);
+                });
+            }
+        });
 
         test('does not plan edits inside a removed function initializer', function () {
             const source = createProject().createSourceFile(

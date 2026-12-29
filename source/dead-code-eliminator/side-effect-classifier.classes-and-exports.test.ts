@@ -23,6 +23,22 @@ suite('side-effect-classifier classes and exports', function () {
             ]);
         });
 
+        suite('static class keys', function () {
+            for (const key of [ '1 + 1', '"first" + "Second"' ]) {
+                test(`treats a class with the static key ${key} as pure`, function () {
+                    assert.deepStrictEqual(classify(`class Foo { static [${key}]() {} }`), []);
+                });
+            }
+
+            for (const key of [ 'missing', '"proto" + "type"' ]) {
+                test(`treats a class with the static key ${key} as impure`, function () {
+                    assert.deepStrictEqual(classify(`class Foo { static [${key}]() {} }`), [
+                        { line: 1, kind: 'class declaration' }
+                    ]);
+                });
+            }
+        });
+
         test('treats a class with a static block as impure', function () {
             assert.deepStrictEqual(classify('class Foo { static { console.log("init"); } }'), [
                 { line: 1, kind: 'class declaration' }

@@ -32,6 +32,8 @@ suite('builder object shapes', function () {
             [ '{answer:1,answer:2}', false ],
             [ '{1:1,"1":2}', false ],
             [ '{answer,answer}', false ],
+            [ '{get answer(){return 1;},answer:2}', false ],
+            [ '{set answer(value){},answer:2}', false ],
             [ '{[name]:42}', false ]
         ] as const
     ) {
@@ -45,6 +47,9 @@ suite('builder object shapes', function () {
     for (
         const [ content, expected ] of [
             [ '{value:1,method(){return 2;}}', true ],
+            [ '{get value(){return missing;}}', true ],
+            [ '{set value(next){missing(next);}}', true ],
+            [ '{...value}', false ],
             [ '{[name]:1}', false ],
             [ '{value:missing}', false ]
         ] as const

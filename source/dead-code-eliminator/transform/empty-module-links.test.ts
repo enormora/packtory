@@ -43,6 +43,11 @@ suite('empty module link proofs', function () {
         assert.deepStrictEqual(emittedModules(files), new Map(Object.entries(files)));
     });
 
+    test('preserves requests whose attributes constrain the loaded module', function () {
+        const files = { 'index.js': 'import "./dep.js" with {type:"json"};', 'dep.js': 'export {};' };
+        assert.deepStrictEqual(emittedModules(files), new Map(Object.entries(files)));
+    });
+
     test('preserves namespace exports from empty modules', function () {
         const files = { 'index.js': 'export * as api from "./dep.js";', 'dep.js': 'export {};' };
         assert.deepStrictEqual(emittedModules(files), new Map(Object.entries(files)));

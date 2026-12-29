@@ -12,7 +12,8 @@ suite('function body specialization', function () {
             'function value(){return 42;}',
             'function value(){"use strict";return 42;}',
             'function value(){"one";"two";}',
-            'const value=()=>42;'
+            'const value=()=>42;',
+            'function value(){const result=unknown();return result;}'
         ]
     ) {
         test(`preserves trivial bodies and their source mappings in ${content}`, function () {
