@@ -25,6 +25,12 @@ suite('function body specialization', function () {
         });
     }
 
+    test('closes a body whose computation has no result', function () {
+        const source = createProject().createSourceFile('input.js', 'function value(){42;}');
+        specializeExpressions(createSourcePreparation(source));
+        assert.strictEqual(source.getFullText(), 'function value(){}');
+    });
+
     for (
         const [ body, statements ] of [
             [ '42;', [] ],

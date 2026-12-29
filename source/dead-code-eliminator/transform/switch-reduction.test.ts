@@ -28,6 +28,7 @@ suite('switch reduction convergence', function () {
             [ 'switch(3){case 1:first();break;default:other();}', '{other();}' ],
             [ 'switch(2){default:other();case 1:first();break;case 2:second();break;}', '{second();}' ],
             [ 'switch(3){case 1:first();break;}', '{}' ],
+            [ 'switch(2){case 1:first();break;case 2:while(run()){break;}}', '{while(run()){break;}}' ],
             [
                 'outer:{switch(2){case 1:first();break;case 2:break outer;}second();}',
                 'outer:{{break outer;}}'

@@ -78,6 +78,11 @@ suite('export removal', function () {
         });
     }
 
+    test('keeps a live named declaration when the module has no live default export', function () {
+        const content = 'export function live() {}';
+        assert.strictEqual(removeExports(content, [ 'live' ], [ 'live' ]), content);
+    });
+
     test('removes anonymous default declarations and preserves module status', function () {
         assert.strictEqual(removeExports('export default function() {}', [], []).trim(), 'export {};');
     });

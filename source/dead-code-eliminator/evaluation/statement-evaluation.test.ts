@@ -109,6 +109,8 @@ suite('return completion proofs', function () {
         for (
             const [ content, expected ] of [
                 [ 'for(let i=0;i<3;i++){return 42;}', { type: 'return', value: { value: 42 } } ],
+                [ 'for(;;){return 42;}', { type: 'return', value: { value: 42 } } ],
+                [ 'let i=0;for(i=1;i<3;i++){return i;}', { type: 'return', value: { value: 1 } } ],
                 [ 'while(true){return 42;}', { type: 'return', value: { value: 42 } } ],
                 [ 'while(true){break;}', { type: 'normal' } ],
                 [ 'for(let i=0;i<3;i++){continue;}', { type: 'normal' } ]

@@ -32,6 +32,24 @@ suite('unused argument proofs', function () {
                 'function effect(value){console.log(value);}export const value=effect(42,);',
                 null
             ],
+            [
+                'an argument that replaces a default with an effect',
+                'index.js',
+                'function effect(unused=console.log(1)){console.log(2);}export const value=effect(42);',
+                null
+            ],
+            [
+                'a function that reads its argument list',
+                'index.js',
+                'function effect(unused){console.log(arguments.length);}export const value=effect(42);',
+                null
+            ],
+            [
+                'an unused argument with an effect',
+                'index.js',
+                `${effect}export const value=effect(compute());`,
+                null
+            ],
             [ 'a script call', 'index.cjs', `${effect}effect(42);`, null ],
             [
                 'an inline function expression',
