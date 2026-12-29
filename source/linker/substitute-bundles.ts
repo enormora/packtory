@@ -109,8 +109,13 @@ export function substituteDependencies(
         data: DiscoveredResourceData,
         adjacentNodeIdentifiers: ReadonlySet<string>
     ): OutstandingConnections {
-        const sourceFile = data.project?.getSourceFile(data.fileDescription.inputFilePath);
-        const replacements = findPathReplacements(collectImportRequirements(sourceFile, adjacentNodeIdentifiers));
+        const requests = bundleDependencies.length > 0 || bundlePeerDependencies.length > 0
+            ? collectImportRequirements(
+                data.project?.getSourceFile(data.fileDescription.inputFilePath),
+                adjacentNodeIdentifiers
+            )
+            : [];
+        const replacements = findPathReplacements(requests);
         const connectTo = addNodeWithReplacements(substitutedGraph, filePath, data, replacements);
         const targets = Array.from(adjacentNodeIdentifiers).filter(function (file) {
             return !replacements.importPathReplacements.has(file);
