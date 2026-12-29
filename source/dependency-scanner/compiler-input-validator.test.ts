@@ -146,10 +146,10 @@ suite('compiler input validation scopes', function () {
                 operation: 'directoryExists',
                 filePath: workspace.folder,
                 value: JSON.stringify(true)
-            } satisfies CompilerInputs[number];
+            } as const;
             let validations = 0;
             const snapshot = Object.assign([ input ], {
-                *[Symbol.iterator]() {
+                * [Symbol.iterator]() {
                     validations += 1;
                     yield input;
                 }
