@@ -12,6 +12,7 @@ import {
 } from 'ts-morph';
 import type { ExpressionPurityChecker } from './imported-expression-origin.ts';
 import { hasClassImpurity, type ClassPropertyKeyResolver } from './class-purity.ts';
+import { describeControlFlowStatementKind } from './control-flow-statement-description.ts';
 import { sideEffectAssetImportKind } from './liveness/asset-side-effects.ts';
 import { createRuntimeSourceEvaluation } from './evaluation/constant-evaluation.ts';
 import { resourceDeclarationIsHarmless } from './evaluation/resource-binding.ts';
@@ -101,7 +102,7 @@ export function classifyStatement(
     isPure: ExpressionPurityChecker,
     propertyKeyFor: ClassPropertyKeyResolver
 ): string | undefined {
-    return match(statement)
+    return describeControlFlowStatementKind(statement.getKind()) ?? match(statement)
         .when(TypeScriptMorphNode.isImportDeclaration, classifyImportDeclaration)
         .when(TypeScriptMorphNode.isExportAssignment, function (assignment) {
             return classifyExportAssignment(assignment, isPure);
