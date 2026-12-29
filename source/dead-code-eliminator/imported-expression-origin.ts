@@ -1,6 +1,6 @@
 import { isDefined } from 'remeda';
 import { Node as TypeScriptMorphNode, SyntaxKind, type Expression, type Identifier, type SourceFile } from 'ts-morph';
-import { createSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-transformation/syntax-analysis.ts';
+import { readSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-transformation/syntax-analysis.ts';
 import { unwrapExpression } from './expression-unwrapping.ts';
 import { referencedSymbol } from './evaluation/global-reference.ts';
 
@@ -38,8 +38,6 @@ function importedOriginForDeclaration(declaration: TypeScriptMorphNode): Importe
     };
 }
 
-const importedBindingResults: SyntaxAnalysisResults<ReadonlySet<string | undefined>> = new WeakMap();
-
 function readImportedBindingNames(source: SourceFile): ReadonlySet<string | undefined> {
     return new Set(
         source.getDescendantsOfKind(SyntaxKind.ImportDeclaration).flatMap(function (declaration) {
@@ -54,8 +52,10 @@ function readImportedBindingNames(source: SourceFile): ReadonlySet<string | unde
     );
 }
 
+const importedBindingNamesResults: SyntaxAnalysisResults<ReadonlySet<string | undefined>> = new WeakMap();
+
 function importedBindingNames(source: SourceFile): ReadonlySet<string | undefined> {
-    return createSyntaxAnalysis(readImportedBindingNames, importedBindingResults)(source);
+    return readSyntaxAnalysis(source, readImportedBindingNames, importedBindingNamesResults);
 }
 
 function importedOriginForIdentifier(identifier: Identifier): ImportedBindingOrigin | undefined {

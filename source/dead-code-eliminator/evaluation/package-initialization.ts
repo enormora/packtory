@@ -47,7 +47,7 @@ function readBundlePackageEntries(
 ): (root: string) => readonly SourceFile[] {
     const entriesByRoot = createSyntaxAnalysis(function (source) {
         return Map.groupBy(resolvedDependencies(source, resolve), packageRootOf);
-    }, new WeakMap());
+    });
     return function (root) {
         return sources.flatMap(function (source) {
             return entriesByRoot(source).get(root) ?? [];

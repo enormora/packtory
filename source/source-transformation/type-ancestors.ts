@@ -1,28 +1,26 @@
 import { Node as TypeScriptMorphNode, type ts } from 'ts-morph';
 
-export type TypeAncestry = WeakMap<ts.Node, boolean>;
+type TypeAncestry = WeakMap<ts.Node, boolean>;
 type ReadParent = (node: TypeScriptMorphNode) => TypeScriptMorphNode | undefined;
-type AncestryResult = {
-    readonly pending: readonly TypeScriptMorphNode[];
-    readonly result: boolean;
-};
 
-function* ancestorChain(node: TypeScriptMorphNode, parentFor: ReadParent): Iterable<TypeScriptMorphNode> {
-    for (let parent = parentFor(node); parent !== undefined; parent = parentFor(parent)) {
-        yield parent;
+function rememberAncestry(results: TypeAncestry, pending: readonly ts.Node[], inTypePosition: boolean): boolean {
+    for (const ancestor of pending) {
+        results.set(ancestor, inTypePosition);
     }
+    return inTypePosition;
 }
 
-function readTypeAncestry(node: TypeScriptMorphNode, parentFor: ReadParent, results: TypeAncestry): AncestryResult {
-    const pending = [ node ];
-    for (const parent of ancestorChain(node, parentFor)) {
-        const ancestry = TypeScriptMorphNode.isTypeNode(parent) || results.get(parent.compilerNode);
+function readTypeAncestry(node: TypeScriptMorphNode, parentFor: ReadParent, results: TypeAncestry): boolean {
+    const pending = [ node.compilerNode ];
+    for (let parent = parentFor(node); parent !== undefined; parent = parentFor(parent)) {
+        const parentNode = parent.compilerNode;
+        const ancestry = TypeScriptMorphNode.isTypeNode(parent) || results.get(parentNode);
         if (ancestry !== undefined) {
-            return { pending, result: ancestry };
+            return rememberAncestry(results, pending, ancestry);
         }
-        pending.push(parent);
+        pending.push(parentNode);
     }
-    return { pending, result: false };
+    return rememberAncestry(results, pending, false);
 }
 
 export function createTypeAncestorAnalysis(
@@ -30,14 +28,6 @@ export function createTypeAncestorAnalysis(
     results: TypeAncestry
 ): (node: TypeScriptMorphNode) => boolean {
     return function (node) {
-        const found = results.get(node.compilerNode);
-        if (found !== undefined) {
-            return found;
-        }
-        const ancestry = readTypeAncestry(node, parentFor, results);
-        for (const ancestor of ancestry.pending) {
-            results.set(ancestor.compilerNode, ancestry.result);
-        }
-        return ancestry.result;
+        return results.get(node.compilerNode) ?? readTypeAncestry(node, parentFor, results);
     };
 }

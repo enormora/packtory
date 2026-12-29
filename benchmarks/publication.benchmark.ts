@@ -12,7 +12,7 @@ import { measurePreparedAsynchronousTask } from './tinybench-measurement.ts';
 
 const maximumMilliseconds = 250;
 const dependencySourceFileCount = 64;
-const maximumDependencyReadabilityChecks = 2;
+const expectedDependencyReadabilityChecks = 1;
 
 export async function runPublishedDependencyBenchmark(
     thresholdMultiplier: number,
@@ -31,7 +31,7 @@ export async function runPublishedDependencyBenchmark(
             await verify(context.gate, target);
             assert.strictEqual(
                 context.checkReadability.callCount,
-                maximumDependencyReadabilityChecks,
+                expectedDependencyReadabilityChecks,
                 'Source files must not multiply dependency lookups'
             );
             assert.deepStrictEqual(context.linkDirectory.firstCall.args, [
@@ -46,7 +46,7 @@ export async function runPublishedDependencyBenchmark(
             measurement
                 .medianMilliseconds
                 .toFixed(1)
-        }ms, readability checks 2, samples ${measurement.sampleCount}`
+        }ms, readability checks ${expectedDependencyReadabilityChecks}, samples ${measurement.sampleCount}`
     );
     assert.ok(
         measurement.medianMilliseconds <= maximumMilliseconds * thresholdMultiplier,
