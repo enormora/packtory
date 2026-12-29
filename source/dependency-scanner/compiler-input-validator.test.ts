@@ -116,6 +116,30 @@ suite('compiler input validation scopes', function () {
         });
     });
 
+    test('validates different expected contents for the same file within one operation', async function () {
+        await withInMemoryCompilerWorkspace(async function (workspace) {
+            const filePath = await workspace.write('source.js', 'current content');
+            const current: CompilerInputs = [ {
+                operation: 'readFile',
+                filePath,
+                value: contentDigest('current content')
+            } ];
+            const outdated: CompilerInputs = [ {
+                operation: 'readFile',
+                filePath,
+                value: contentDigest('previous content')
+            } ];
+            const matches = await workspace.inputValidator.run(async function () {
+                return Promise.all([
+                    workspace.inputValidator.isCurrent(current),
+                    workspace.inputValidator.isCurrent(outdated)
+                ]);
+            });
+
+            assert.deepStrictEqual(matches, [ true, false ]);
+        });
+    });
+
     test('does not retain observations outside an operation', async function () {
         await withInMemoryCompilerWorkspace(async function (workspace) {
             const filePath = await workspace.write('source.js', 'first');
