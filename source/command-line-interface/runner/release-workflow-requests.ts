@@ -1,5 +1,4 @@
-import { toGitHubRequest } from '../../common/github-request.ts';
-import type { GitHubProvider } from './github-provider.ts';
+import { toGitHubRequest, type GitHubEndpoints } from '../../common/github-request.ts';
 import type { RequestContext } from './release-pull-request-requests.ts';
 import type {
     CancelActiveDispatchedWorkflowRunsInput,
@@ -34,7 +33,7 @@ type ReleaseWorkflowRequests =
     };
 
 export function createReleaseWorkflowRequests(
-    octokit: GitHubProvider,
+    octokit: GitHubEndpoints,
     requestContext: RequestContext
 ): ReleaseWorkflowRequests {
     const repositoryRequest = toGitHubRequest(requestContext);

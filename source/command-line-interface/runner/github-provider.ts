@@ -1,7 +1,7 @@
 import { Octokit } from '@octokit/core';
 import { paginateRest as paginateRequests } from '@octokit/plugin-paginate-rest';
 import { isDefined } from 'remeda';
-import { toGitHubRequest } from '../../common/github-request.ts';
+import { toGitHubRequest, type PaginatedGitHubEndpoints } from '../../common/github-request.ts';
 
 type GitHubLabel = { readonly name?: string | null | undefined; };
 
@@ -25,11 +25,9 @@ export type GitHubCommit = {
     readonly parents: readonly { readonly sha: string; }[];
 };
 
-type GitHubProviderConstructor = ReturnType<
-    typeof Octokit.plugin<typeof Octokit, [typeof paginateRequests]>
->;
-
-export type GitHubProvider = InstanceType<GitHubProviderConstructor>;
+export type GitHubProvider = PaginatedGitHubEndpoints & {
+    readonly graphql: <Response>(query: string, parameters: Readonly<Record<string, unknown>>) => Promise<Response>;
+};
 
 export function readLabelNames(labels: readonly GitHubLabel[]): readonly string[] {
     return labels

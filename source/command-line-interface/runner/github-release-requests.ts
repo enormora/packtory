@@ -1,5 +1,5 @@
 import { Octokit } from '@octokit/core';
-import { toGitHubRequest } from '../../common/github-request.ts';
+import { toGitHubRequest, type GitHubEndpoints } from '../../common/github-request.ts';
 import {
     createGitHubJavaScriptObjectNotationRequestHeaders
 } from './github-application-programming-interface-request.ts';
@@ -30,7 +30,7 @@ type GitHubReleaseRequests = {
 };
 
 export function createGitHubReleaseRequests(dependencies: GitHubReleaseClientDependencies): GitHubReleaseRequests {
-    const octokit = new Octokit({
+    const octokit: GitHubEndpoints = new Octokit({
         request: {
             fetch: dependencies.fetch
         }

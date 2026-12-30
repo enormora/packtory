@@ -1,5 +1,6 @@
 import { Octokit } from '@octokit/core';
 import { paginateRest } from '@octokit/plugin-paginate-rest';
+import type { PaginatedGitHubEndpoints } from '../common/github-request.ts';
 import type { GitHubRepositoryContext } from './runner-configuration.ts';
 
 type WorkflowRunsResponse = {
@@ -95,7 +96,7 @@ export function createGitHubRepositoryClient(
         owner: context.owner,
         repo: context.repository
     };
-    const octokit = new GitHubWebClient({
+    const octokit: PaginatedGitHubEndpoints = new GitHubWebClient({
         baseUrl: context.applicationProgrammingInterfaceBaseAddress,
         request: {
             fetch: fetchImplementation,
