@@ -66,7 +66,7 @@ jobs:
             - name: Evaluate GitHub release gate
               id: release-gate
               if: ${{ !inputs.publish_now }}
-              run: node ./target/build/source/packages/github-release-gate/github-release-gate.entry-point.js
+              run: npx just release-gate
               env:
                   CHECKED_OUT_HEAD_HASH: ${{ steps.main-head.outputs.main_head_sha }}
                   CI_WORKFLOW_FILE: continuous-integration.yml
@@ -120,7 +120,7 @@ jobs:
               run: |
                   set -o pipefail
                   mkdir -p target/release
-                  npx packtory publish --no-dry-run 2>&1 | tee target/release/publish.log
+                  npx just publish 2>&1 | tee target/release/publish.log
             # The `sigstore` wrapper used by `libnpmpublish` hardcodes
             # `fetchOnConflict: false`, so a retried Rekor POST after a
             # transient blip surfaces as
@@ -135,4 +135,4 @@ jobs:
                       exit 1
                   fi
                   sleep 10
-                  npx packtory publish --no-dry-run
+                  npx just publish
