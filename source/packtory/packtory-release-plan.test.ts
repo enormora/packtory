@@ -100,6 +100,7 @@ function registerPlanningTests(): void {
                 changedArtifactFiles: [ 'index.js', 'package.json', 'readme.md' ],
                 releaseClassification: 'first-publish',
                 sourceFiles: [ '/source/package-a.js' ],
+                changelogManifestFields: [],
                 changelogDependencyNames: [],
                 changelogDependencyUpdates: [],
                 changelogSourceFiles: [ 'source/package-a.js' ]
@@ -136,6 +137,7 @@ function registerPlanningTests(): void {
             changedArtifactFiles: [ 'extra.js', 'index.js', 'removed.js' ],
             releaseClassification: 'substantive',
             sourceFiles: [ '/source/package-a.js' ],
+            changelogManifestFields: [],
             changelogDependencyNames: [],
             changelogDependencyUpdates: [],
             changelogSourceFiles: [ 'source/package-a.js' ]
@@ -168,6 +170,7 @@ function registerPlanningTests(): void {
             changedArtifactFiles: [],
             releaseClassification: 'unchanged',
             sourceFiles: [ '/source/package-a.js' ],
+            changelogManifestFields: [],
             changelogDependencyNames: [],
             changelogDependencyUpdates: [],
             changelogSourceFiles: [ 'source/package-a.js' ]

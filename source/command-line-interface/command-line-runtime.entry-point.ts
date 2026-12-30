@@ -2,9 +2,8 @@ import fileSystem from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createPrLogEngine as createLibraryEngine } from '@pr-log/core';
 import { isTerminal } from '../common/terminal.ts';
-import { createPullRequestLogEngineFactory } from '../changelog/pull-request-log.ts';
+import { createNodePullRequestLogEngine } from '../changelog/changelog.entry-point.ts';
 import { createClock } from '../common/clock.ts';
 import { createFileManager } from '../file-manager/node-file-manager.ts';
 import { readContinuousIntegrationEnvironment } from '../bundle-emitter/repository-coherence.ts';
@@ -63,8 +62,6 @@ function setExitCode(exitCode: number): void {
 export function createCommandLineInterface(
     importModule: (modulePath: string) => Promise<unknown>
 ): CommandLineInterface {
-    const createPullRequestLogEngine = createPullRequestLogEngineFactory(createLibraryEngine);
-
     const spinnerRenderer = createSpinnerRenderer();
 
     const clock = createClock();
@@ -105,7 +102,7 @@ export function createCommandLineInterface(
         }),
         continuousIntegrationEnvironment: readContinuousIntegrationEnvironment(process.env),
         resolveVersionSource: createPullRequestLabelVersionSourceResolver({
-            createPullRequestLogEngine,
+            createPullRequestLogEngine: createNodePullRequestLogEngine,
             readEnvironmentVariable(name) {
                 return process.env[name];
             },
@@ -115,7 +112,7 @@ export function createCommandLineInterface(
     }, createDiskEliminationDecorator(fileManager, workingDirectory));
 
     const commandLinerInterfaceRunner = createCommandLineInterfaceRunner({
-        createPullRequestLogEngine,
+        createPullRequestLogEngine: createNodePullRequestLogEngine,
         createGitHubReleaseClient(context) {
             return createGitHubReleaseClient({ ...context, fetch });
         },

@@ -174,8 +174,22 @@ suite('packtory-release-plan changelog attribution', function () {
 
         assert.partialDeepStrictEqual(result, {
             changedArtifactFiles: [ 'package.json' ],
+            changelogManifestFields: [ 'engines' ],
             changelogSourceFiles: [ 'package.json' ]
         });
+    });
+
+    test('names every manifest field of a package without a published manifest', async function () {
+        const result = await releasePlanFor({
+            additionalChangelogSourceFiles: [],
+            bundleContents: [],
+            previousArtifactFiles: [],
+            currentArtifactFiles: [
+                artifactFile('package/package.json', '{"name":"package-a","dependencies":{"react":"19.0.0"}}')
+            ]
+        });
+
+        assert.deepStrictEqual(result.changelogManifestFields, [ 'dependencies.react', 'name' ]);
     });
 
     test('attributes shared generated package manifest metadata inputs to multiple changed packages', async function () {

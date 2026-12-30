@@ -288,6 +288,7 @@ export type ReleasePlanPackage = ReleasePlanArtifacts & {
     readonly currentGitHead: string | undefined;
     readonly artifactFiles: readonly string[];
     readonly sourceFiles: readonly string[];
+    readonly changelogManifestFields: readonly string[];
     readonly changelogDependencyNames: readonly string[];
     readonly changelogDependencyUpdates: readonly ReleasePlanDependencyUpdate[];
     readonly changelogSourceFiles: readonly string[];
