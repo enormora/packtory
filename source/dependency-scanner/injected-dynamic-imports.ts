@@ -297,8 +297,7 @@ function callSiteImportsArgument(
 
 function projectHasImportingCallSite(input: Readonly<InjectedImportCall>): boolean {
     return bindingReferenceTargets(input.functionDeclaration).some(function (reference) {
-        const containingCall = reference.asKind(SyntaxKind.CallExpression) ??
-            reference.getFirstAncestorByKind(SyntaxKind.CallExpression);
+        const containingCall = reference.getFirstAncestorByKind(SyntaxKind.CallExpression);
         const calls = containingCall === undefined
             ? reference.getDescendantsOfKind(SyntaxKind.CallExpression)
             : [ containingCall ];
