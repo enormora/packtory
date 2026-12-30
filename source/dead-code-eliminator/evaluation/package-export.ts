@@ -30,14 +30,16 @@ function importedBinding(
     declaration: TypeScriptMorphNode | undefined,
     lookupModuleExport: ModuleExportLookup
 ): PackageBinding | undefined {
-    if (TypeScriptMorphNode.isNamespaceImport(declaration)) {
-        return importedModule(declaration);
+    const namespace = declaration?.asKind(SyntaxKind.NamespaceImport);
+    if (namespace !== undefined) {
+        return importedModule(namespace);
     }
-    if (!TypeScriptMorphNode.isImportSpecifier(declaration)) {
+    const specifier = declaration?.asKind(SyntaxKind.ImportSpecifier);
+    if (specifier === undefined) {
         return undefined;
     }
-    const target = importedModule(declaration);
-    return target === undefined ? undefined : lookupModuleExport(target, declaration.getName());
+    const target = importedModule(specifier);
+    return target === undefined ? undefined : lookupModuleExport(target, specifier.getName());
 }
 
 function isNamedDeclaration(node: TypeScriptMorphNode | undefined): node is ClassDeclaration | FunctionDeclaration {

@@ -130,7 +130,7 @@ function objectLiteralArgument(
     parameterIndex: number
 ): ObjectLiteralExpression | undefined {
     const argument = callExpression.getArguments()[parameterIndex];
-    return argument === undefined ? undefined : argument.asKind(SyntaxKind.ObjectLiteralExpression);
+    return TypeScriptMorphNode.isObjectLiteralExpression(argument) ? argument : undefined;
 }
 
 function directFunctionInitializer(initializer: TypeScriptMorphNodeType): readonly ImportingFunction[] {

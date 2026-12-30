@@ -24,17 +24,21 @@ export function callResultOrigin(origin: ImportedExpressionOrigin): ImportedExpr
 export type ExpressionPurityChecker = (expression: Expression) => boolean;
 
 function importedOriginForDeclaration(declaration: TypeScriptMorphNode): ImportedBindingOrigin | undefined {
-    if (TypeScriptMorphNode.isImportSpecifier(declaration)) {
+    const specifier = declaration.asKind(SyntaxKind.ImportSpecifier);
+    if (specifier !== undefined) {
         return {
-            from: declaration.getImportDeclaration().getModuleSpecifierValue(),
-            path: [ declaration.getName() ]
+            from: specifier.getImportDeclaration().getModuleSpecifierValue(),
+            path: [ specifier.getName() ]
         };
     }
 
-    const binding = declaration.asKind(SyntaxKind.NamespaceImport) ?? declaration.asKind(SyntaxKind.ImportClause);
-    return binding === undefined ? undefined : {
-        from: binding.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration).getModuleSpecifierValue(),
-        path: TypeScriptMorphNode.isNamespaceImport(binding) ? [] : [ 'default' ]
+    const kind = declaration.getKind();
+    if (kind !== SyntaxKind.NamespaceImport && kind !== SyntaxKind.ImportClause) {
+        return undefined;
+    }
+    return {
+        from: declaration.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration).getModuleSpecifierValue(),
+        path: kind === SyntaxKind.NamespaceImport ? [] : [ 'default' ]
     };
 }
 

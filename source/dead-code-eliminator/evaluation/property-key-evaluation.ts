@@ -1,6 +1,5 @@
 import {
     Node as TypeScriptMorphNode,
-    SyntaxKind,
     type ElementAccessExpression,
     type Expression,
     type PropertyAccessExpression
@@ -46,8 +45,13 @@ function memberAccessKey(
 export type MemberAccess = { readonly receiver: AbstractValue; readonly key: string; readonly optional: boolean; };
 
 function memberExpression(expression: Expression): ElementAccessExpression | PropertyAccessExpression | undefined {
-    return expression.asKind(SyntaxKind.PropertyAccessExpression) ??
-        expression.asKind(SyntaxKind.ElementAccessExpression);
+    if (
+        TypeScriptMorphNode.isPropertyAccessExpression(expression) ||
+        TypeScriptMorphNode.isElementAccessExpression(expression)
+    ) {
+        return expression;
+    }
+    return undefined;
 }
 
 export function evaluateMemberAccess(expression: Expression, context: EvaluationContext): MemberAccess | undefined {

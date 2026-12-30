@@ -90,8 +90,8 @@ export function getModuleReferenceLiterals(sourceFile: Readonly<SourceFile>): re
     const imports = directReferences ?? sourceFile.getImportStringLiterals();
     function resolveCallExpression(call: Readonly<ts.CallExpression>): CallExpression {
         const node = sourceFile.getDescendantAtStartWithWidth(call.getStart(source), call.getWidth(source));
-        assert.ok(node !== undefined);
-        return node.asKindOrThrow(SyntaxKind.CallExpression);
+        assert.ok(TypeScriptMorphNode.isCallExpression(node));
+        return node;
     }
     const importMetadata = calls.filter(isImportMetadataResolveCall).map(function (call) {
         return collectImportMetadataResolveLiteral(resolveCallExpression(call), sourceFile);
