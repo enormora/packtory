@@ -4,12 +4,11 @@ import {
     type CallExpression,
     type ExportDeclaration,
     type Identifier,
-    type ImportClause,
     type ImportDeclaration,
-    type ImportSpecifier,
     type ShorthandPropertyAssignment,
     type SourceFile
 } from 'ts-morph';
+import { isTypeOnlyImport } from '../import-binding.ts';
 import type { ExportGraph } from '../exports/module-export-model.ts';
 import { visitBindingDependencies } from '../exports/binding-dependencies.ts';
 import { callsEvalIdentifier } from '../dynamic-scope.ts';
@@ -62,7 +61,8 @@ function targetsByFileAndName(
 }
 
 function relativeImportBindingTargets(
-    declaration: ImportClause | ImportSpecifier,
+    declaration: TypeScriptMorphNode,
+    name: string,
     declarationIndex: IdentifierTargetIndex
 ): readonly string[] {
     const importDeclaration = declaration.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration);
@@ -73,19 +73,26 @@ function relativeImportBindingTargets(
     return targetsByFileAndName(
         declarationIndex.identifiersByTargetFileAndName,
         relativeImportTargetPath(importDeclaration, declarationIndex),
-        TypeScriptMorphNode.isImportClause(declaration) ? 'default' : declaration.getName()
+        name
     );
+}
+
+function importedName(declaration: TypeScriptMorphNode): string | undefined {
+    return declaration.getKind() === SyntaxKind.ImportClause
+        ? 'default'
+        : declaration.asKind(SyntaxKind.ImportSpecifier)?.getName();
 }
 
 function importBindingTargets(
     declaration: TypeScriptMorphNode,
     declarationIndex: IdentifierTargetIndex
 ): readonly string[] {
-    if (!TypeScriptMorphNode.isImportSpecifier(declaration) && !TypeScriptMorphNode.isImportClause(declaration)) {
+    const name = importedName(declaration);
+    if (name === undefined) {
         return [];
     }
     return declarationIndex.exportGraph?.importedTargets(declaration) ??
-        relativeImportBindingTargets(declaration, declarationIndex);
+        relativeImportBindingTargets(declaration, name, declarationIndex);
 }
 
 function declarationTargets(
@@ -157,9 +164,7 @@ function namespaceExportTargets(
     const declarations = symbol.getDeclarations();
     const graph = declarationIndex.exportGraph;
     const usesRuntimeGraph = graph !== undefined && declarations.every(function (declaration) {
-        return graph.owns(declaration.getSourceFile()) &&
-            declaration.getFirstAncestorByKind(SyntaxKind.ImportDeclaration)?.isTypeOnly() !== true &&
-            (!TypeScriptMorphNode.isImportSpecifier(declaration) || !declaration.isTypeOnly());
+        return graph.owns(declaration.getSourceFile()) && !isTypeOnlyImport(declaration);
     });
     if (usesRuntimeGraph) {
         return declarations.flatMap(graph.namespaceBindingTargets);
@@ -173,9 +178,8 @@ function namespaceExportTargets(
 }
 
 function observesNamespace(identifier: Identifier): boolean {
-    const parent = identifier.getParent();
-    return !TypeScriptMorphNode.isNamespaceImport(parent) &&
-        !TypeScriptMorphNode.isPropertyAccessExpression(parent);
+    const kind = identifier.getParent().getKind();
+    return kind !== SyntaxKind.NamespaceImport && kind !== SyntaxKind.PropertyAccessExpression;
 }
 
 function identifierSymbol(identifier: Identifier): SymbolReference | undefined {
