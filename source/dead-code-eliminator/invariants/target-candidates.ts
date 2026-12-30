@@ -1,6 +1,8 @@
-import { match } from 'ts-pattern';
-import { declarationCompanionCandidates } from '../../common/declaration-companion-paths.ts';
-import { isDeclarationCodeTargetPath, type CodeTargetMode } from '../liveness/runtime-code.ts';
+import {
+    declarationCompanionCandidates,
+    sourceDeclarationCandidates
+} from '../../common/declaration-companion-paths.ts';
+import type { CodeTargetMode } from '../liveness/runtime-code.ts';
 
 function runtimeCandidates(targetPath: string): readonly string[] {
     return [
@@ -16,27 +18,6 @@ function runtimeCandidates(targetPath: string): readonly string[] {
         `${targetPath}.json`,
         `${targetPath}.wasm`
     ];
-}
-
-function sourceDeclarationCandidates(targetPath: string): readonly string[] {
-    if (isDeclarationCodeTargetPath(targetPath)) {
-        return [];
-    }
-    const extension = targetPath.slice(targetPath.lastIndexOf('.'));
-    const targetPathWithoutExtension = targetPath.slice(0, -extension.length);
-    return match(extension)
-        .with('.mts', function () {
-            return [ `${targetPathWithoutExtension}.d.mts`, `${targetPathWithoutExtension}.d.ts` ];
-        })
-        .with('.cts', function () {
-            return [ `${targetPathWithoutExtension}.d.cts`, `${targetPathWithoutExtension}.d.ts` ];
-        })
-        .with('.tsx', '.ts', function () {
-            return [ `${targetPathWithoutExtension}.d.ts` ];
-        })
-        .otherwise(function () {
-            return [];
-        });
 }
 
 export function declarationCandidates(targetPath: string): readonly string[] {

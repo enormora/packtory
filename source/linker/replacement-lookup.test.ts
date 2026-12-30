@@ -419,6 +419,12 @@ suite('replacement-lookup', function () {
             assertPeerDeclarationSpecifier(bundle, 'package-b/entry.js');
         });
 
+        test('dependency lookup maps peer internals through declaration exports with a TypeScript specifier', function () {
+            const bundle = peerBundleWithEntryDeclaration('export type { Internal } from "./internal.ts";\n');
+
+            assertPeerDeclarationSpecifier(bundle, 'package-b/entry.js');
+        });
+
         test('dependency lookup maps peer internals through JavaScript declaration exports', function () {
             const bundle = peerBundleWithEntryJavaScriptExport(
                 'export { internal } from "./internal.js";\n'
