@@ -120,7 +120,7 @@
         "micromark-extension-math@^3.1.0": {
             "katex@<0.19.1": "0.19.1"
         },
-        "minimatch@>=11.0.6 <11.0.10": "11.0.10",
+        "minimatch@>=11.0.0 <11.0.25": "11.0.25",
         "mocha@11.8.0": {
             "diff@<8.0.3": "8.0.3",
             "serialize-javascript@<7.1.4": "7.1.4"
