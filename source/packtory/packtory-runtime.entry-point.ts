@@ -7,6 +7,7 @@ import { createScheduler } from './scheduler.ts';
 import {
     createPackageProcessing,
     importPackageManifest,
+    type DecorateElimination,
     type PackageProcessingOptions
 } from './package-processing/package-processing.entry-point.ts';
 
@@ -15,36 +16,26 @@ export type PacktoryRuntime = {
     readonly progressBroadcaster: ProgressBroadcaster;
 };
 
-export function createPacktoryRuntime(options: PackageProcessingOptions): PacktoryRuntime {
-    const parts = createPackageProcessing(options);
-    const scheduler = createScheduler({
-        progressBroadcastProvider: parts.progressBroadcaster.provider
+export function createPacktoryRuntime(
+    options: PackageProcessingOptions,
+    decorate: DecorateElimination | undefined
+): PacktoryRuntime {
+    const { inputValidator, ...parts } = createPackageProcessing(options, decorate);
+    const scheduler = createScheduler({ progressBroadcastProvider: parts.progressBroadcaster.provider });
+    const runChecks = createPackageChecks({
+        repositoryFolder: parts.repositoryFolder,
+        fileManager: parts.fileManager,
+        inputValidator,
+        Project,
+        toolIdentity: createPacktoryAnalysisIdentityResolver({ importPackageManifest })
     });
-
-    return {
-        packtory: createPacktory({
-            withAnalysisInputs: parts.inputValidator.run,
-            scheduler,
-            packageProcessor: parts.packageProcessor,
-            deadCodeEliminator: parts.deadCodeEliminator,
-            inspectSymbols: parts.deadCodeEliminator.inspectSymbolGenerations,
-            progressBroadcaster: parts.progressBroadcaster,
-            artifactsBuilder: parts.artifactsBuilder,
-            fileManager: parts.fileManager,
-            repositoryFolder: parts.repositoryFolder,
-            versionManager: parts.versionManager,
-            runChecks: createPackageChecks({
-                repositoryFolder: parts.repositoryFolder,
-                fileManager: parts.fileManager,
-                inputValidator: parts.inputValidator,
-                Project,
-                toolIdentity: createPacktoryAnalysisIdentityResolver({ importPackageManifest })
-            }),
-            packEmitter: parts.packEmitter,
-            vendorMaterializer: parts.vendorMaterializer,
-            readCurrentGitHead: parts.readCurrentGitHead,
-            resolveVersionSource: options.resolveVersionSource
-        }),
-        progressBroadcaster: parts.progressBroadcaster
-    };
+    const packtory = createPacktory({
+        ...parts,
+        withAnalysisInputs: inputValidator.run,
+        scheduler,
+        inspectSymbols: parts.deadCodeEliminator.inspectSymbolGenerations,
+        runChecks,
+        resolveVersionSource: options.resolveVersionSource
+    });
+    return { packtory, progressBroadcaster: parts.progressBroadcaster };
 }
