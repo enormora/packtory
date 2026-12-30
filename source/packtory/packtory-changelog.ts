@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { match, P } from 'ts-pattern';
 import type {
     PullRequestLogConfiguration,
     PullRequestChangedFile,
@@ -52,11 +51,8 @@ function dependencyUpdateTitleFor(update: ChangelogDependencyUpdate): string {
 }
 
 function dependencyUpdateTitle(packagePlan: ReleasePlanPackage): string {
-    return match(packagePlan.changelogDependencyUpdates)
-        .with([ P.select() ], dependencyUpdateTitleFor)
-        .otherwise(function () {
-            return 'Update dependencies';
-        });
+    const [ update, ...others ] = packagePlan.changelogDependencyUpdates;
+    return update === undefined || others.length > 0 ? 'Update dependencies' : dependencyUpdateTitleFor(update);
 }
 
 function syntheticDependencyPullRequestIdentifier(): 0 {
