@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { execFile as executeFile } from 'node:child_process';
 import fileSystem from 'node:fs';
 import path from 'node:path';
 import { createFileManager } from '../../file-manager/node-file-manager.ts';
@@ -7,7 +8,9 @@ import {
     runGitHubReleaseGate,
     type GitHubReleaseGateRunnerDependencies
 } from '../../github-release-gate/command-line-interface-runner.ts';
-import { composeGitCheckoutHeadReader } from './git-checkout-head.composition.ts';
+import { createGitCheckoutHeadReader } from '../../github-release-gate/git-checkout-head.ts';
+
+const gitCommandTimeoutMilliseconds = 5000;
 
 type UnknownFunction = (...inputArguments: readonly unknown[]) => unknown;
 
@@ -69,12 +72,26 @@ function createDependencies(): GitHubReleaseGateRunnerDependencies {
         now() {
             return new Date();
         },
-        readCurrentGitHead: composeGitCheckoutHeadReader(
+        readCurrentGitHead: createGitCheckoutHeadReader({
             fileManager,
-            process.cwd(),
-            process.platform,
+            async readGitOutput(gitExecutable, commandArguments) {
+                return await new Promise(function (resolve, reject) {
+                    executeFile(gitExecutable, commandArguments, {
+                        encoding: 'utf8',
+                        timeout: gitCommandTimeoutMilliseconds
+                    }, function (error, standardOutput) {
+                        if (error === null) {
+                            resolve(standardOutput);
+                            return;
+                        }
+                        reject(new Error('Git command failed', { cause: error }));
+                    });
+                });
+            },
+            repositoryFolder: process.cwd(),
+            platform: process.platform,
             executableSearchPath
-        ),
+        }),
         standardOutputWrite(message) {
             process.stdout.write(`${message}\n`);
         }
