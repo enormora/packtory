@@ -29,6 +29,7 @@ function providerOptions(provideVersion: ManualVersionProvider): VersionSelectio
 
 function providerContext(): VersionProviderContext {
     return {
+        changedManifestFields: [ 'engines' ],
         ignoredAttributionPaths: [ 'CHANGELOG.md' ],
         registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },
         stage: false,
@@ -81,6 +82,7 @@ function registerDetermineBuildVersionTests(): void {
             {
                 packageName: 'package-a',
                 currentVersion: '1.0.0',
+                changedManifestFields: [ 'engines' ],
                 ignoredAttributionPaths: [ 'CHANGELOG.md' ],
                 registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },
                 stage: false,

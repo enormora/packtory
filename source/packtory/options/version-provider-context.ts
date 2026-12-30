@@ -23,7 +23,7 @@ export async function createVersionProviderContext(
     dependencies: ChangelogSourceAttributionDependencies,
     analyzedBundle: AnalyzedBundle,
     options: VersionProviderOptions,
-    stage: boolean
+    release: Pick<VersionProviderContext, 'changedManifestFields' | 'stage'>
 ): Promise<VersionProviderContext> {
     let targetSourceFiles: readonly string[] = [];
     if (options.versioning.provideVersion !== undefined) {
@@ -44,7 +44,7 @@ export async function createVersionProviderContext(
     return {
         ignoredAttributionPaths: options.ignoredAttributionPaths,
         registrySettings: options.registrySettings,
-        stage,
-        targetSourceFiles
+        targetSourceFiles,
+        ...release
     };
 }

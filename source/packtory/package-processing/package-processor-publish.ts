@@ -4,12 +4,14 @@ import {
     publishedReleaseStatus
 } from '../../bundle-emitter/publication-outcome.ts';
 import type { VersionTrigger } from '../../progress/progress-broadcaster.ts';
+import { changedPublishedManifestFields } from '../changelog-source-attribution.ts';
 import type { BuildAndPublishOptions } from '../map-configuration.ts';
 import { createVersionProviderContext } from '../options/version-provider-context.ts';
 import {
     determineBuildVersion,
     inferVersionTriggerWithoutBump,
-    shouldIncreaseVersion
+    shouldIncreaseVersion,
+    type VersionProviderContext
 } from '../options/version-trigger.ts';
 import {
     siblingsFromOptions,
@@ -42,6 +44,13 @@ type VersionDeterminedInput = {
     readonly chosenVersion: string;
     readonly trigger: VersionTrigger;
 };
+type ChangedManifestFields = VersionProviderContext['changedManifestFields'];
+type CurrentProviderVersionCheck = {
+    readonly published: AlreadyPublishedBuildResult;
+} | {
+    readonly published: undefined;
+    readonly changedManifestFields: ChangedManifestFields;
+};
 type CurrentHeadPublishAttempt = AlreadyPublishedBuildResult | false | undefined;
 type BuildVersionedBundleForVersionInput = {
     readonly dependencies: PublishDependencies;
@@ -64,6 +73,7 @@ type ConfirmedPublishInput = PendingPublishInput & {
     readonly candidate: Exclude<CurrentHeadPublishedVersion, undefined>;
     readonly published: PublishedCheckResult;
 };
+const uncheckedProviderVersion = { published: undefined, changedManifestFields: undefined } as const;
 const unconfirmedPublishRecovery = Symbol('unconfirmedPublishRecovery');
 type PublishRecoveryAttempt = FinalizedBuildResult | typeof unconfirmedPublishRecovery;
 function buildVersionedBundleForVersion(input: BuildVersionedBundleForVersionInput): VersionedBundleWithManifest {
@@ -303,13 +313,14 @@ export type PublishOperations = {
 export function createPublishOperations(dependencies: PublishDependencies): PublishOperations {
     async function buildVersionedBundle(
         input: DetermineVersionAndPublishOptions,
-        currentVersion: CurrentVersion
+        currentVersion: CurrentVersion,
+        changedManifestFields: ChangedManifestFields
     ): Promise<VersionedBundleBuildContext> {
         const { analyzedBundle, buildOptions: options, stage, substitutionPublicModuleSourcePaths } = input;
         const version = await determineBuildVersion(
             currentVersion,
             options,
-            await createVersionProviderContext(dependencies, analyzedBundle, options, stage)
+            await createVersionProviderContext(dependencies, analyzedBundle, options, { changedManifestFields, stage })
         );
         const versionedBundle = buildVersionedBundleForVersion({
             dependencies,
@@ -379,12 +390,12 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
         return undefined;
     }
 
-    async function tryFinalizeCurrentProviderVersion(
+    async function checkCurrentProviderVersion(
         options: DetermineVersionAndPublishOptions,
         currentVersion: CurrentVersion
-    ): Promise<AlreadyPublishedBuildResult | undefined> {
+    ): Promise<CurrentProviderVersionCheck> {
         if (options.buildOptions.versioning.provideVersion === undefined || currentVersion.isNothing) {
-            return undefined;
+            return uncheckedProviderVersion;
         }
         const versionedBundle = buildVersionedBundleForVersion({
             dependencies,
@@ -400,22 +411,33 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
             options.buildOptions,
             extraFiles
         );
-        return alreadyPublished.alreadyPublishedAsLatest
-            ? {
-                bundle: versionedBundle,
-                status: publishedReleaseStatus.alreadyPublished,
-                publication: noPublication,
-                extraFiles,
-                previousReleaseArtifacts: alreadyPublished.previousReleaseArtifacts
-            }
-            : undefined;
+        if (alreadyPublished.alreadyPublishedAsLatest) {
+            return {
+                published: {
+                    bundle: versionedBundle,
+                    status: publishedReleaseStatus.alreadyPublished,
+                    publication: noPublication,
+                    extraFiles,
+                    previousReleaseArtifacts: alreadyPublished.previousReleaseArtifacts
+                }
+            };
+        }
+        const { previousReleaseArtifacts } = alreadyPublished;
+        return {
+            published: undefined,
+            changedManifestFields: changedPublishedManifestFields(
+                previousReleaseArtifacts.isJust ? previousReleaseArtifacts.value.files : [],
+                versionedBundle.manifestFile.content
+            )
+        };
     }
 
     async function buildPendingPublish(
         options: DetermineVersionAndPublishOptions,
-        currentVersion: CurrentVersion
+        currentVersion: CurrentVersion,
+        changedManifestFields: ChangedManifestFields
     ): Promise<PreparedBuildResult> {
-        const buildContext = await buildVersionedBundle(options, currentVersion);
+        const buildContext = await buildVersionedBundle(options, currentVersion, changedManifestFields);
         const preBumpExtraFiles = await generateExtraFiles(
             dependencies,
             buildContext.versionedBundle,
@@ -461,13 +483,17 @@ export function createPublishOperations(dependencies: PublishDependencies): Publ
             stage: options.stage,
             versioning: options.buildOptions.versioning
         });
-        const publishedProviderVersion = currentHeadPublishAttempt === false
-            ? undefined
-            : await tryFinalizeCurrentProviderVersion(options, currentVersion);
-        if (publishedProviderVersion !== undefined) {
-            return publishedProviderVersion;
+        const providerVersionCheck = currentHeadPublishAttempt === false
+            ? uncheckedProviderVersion
+            : await checkCurrentProviderVersion(options, currentVersion);
+        if (providerVersionCheck.published !== undefined) {
+            return providerVersionCheck.published;
         }
-        const result = await buildPendingPublish(options, currentVersion);
+        const result = await buildPendingPublish(
+            options,
+            currentVersion,
+            providerVersionCheck.changedManifestFields
+        );
         return verifyPreparedPublish({ dependencies, options, result });
     }
 

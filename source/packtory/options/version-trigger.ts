@@ -5,7 +5,7 @@ import { validateManualVersion, type VersionProviderInput } from '../../configur
 
 export type VersionProviderContext = Pick<
     VersionProviderInput,
-    'ignoredAttributionPaths' | 'registrySettings' | 'stage' | 'targetSourceFiles'
+    'changedManifestFields' | 'ignoredAttributionPaths' | 'registrySettings' | 'stage' | 'targetSourceFiles'
 >;
 
 export type VersionSelection = Pick<BuildAndPublishOptions, 'name' | 'versioning'>;

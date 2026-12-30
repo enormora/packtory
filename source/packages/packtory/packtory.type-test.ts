@@ -423,6 +423,7 @@ describe('VersionProviderInput', function () {
     test('exposes package attribution inputs', function () {
         expect<VersionProviderInput['packageName']>().type.toBe<string>();
         expect<VersionProviderInput['currentVersion']>().type.toBe<string | undefined>();
+        expect<VersionProviderInput['changedManifestFields']>().type.toBe<readonly string[] | undefined>();
         expect<VersionProviderInput['targetSourceFiles']>().type.toBe<readonly string[]>();
         expect<VersionProviderInput['ignoredAttributionPaths']>().type.toBe<readonly string[]>();
         expect<VersionProviderInput['registrySettings']>().type.toBe<

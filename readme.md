@@ -152,7 +152,7 @@ Packtory supports two versioning modes:
     - Provide the exact version number in the configuration with `{ automatic: false, version: '1.2.3' }`.
     - Or provide an async callback with `{ automatic: false, provideVersion }`.
     - Or derive the exact version with a named source, such as `{ automatic: false, source: 'pull-request-labels' }`.
-    - `provideVersion(input)` runs after Packtory has calculated the package attribution files. The input contains `packageName`, `currentVersion`, `targetSourceFiles`, `ignoredAttributionPaths`, `registrySettings`, and `stage`.
+    - `provideVersion(input)` runs after Packtory has calculated the package attribution files. The input contains `packageName`, `currentVersion`, `changedManifestFields`, `targetSourceFiles`, `ignoredAttributionPaths`, `registrySettings`, and `stage`. `changedManifestFields` names the generated `package.json` fields that differ from the published version, such as `engines` or `dependencies.react`. It is `undefined` when Packtory did not compare the package with a published version.
     - The returned version is validated like a static manual version. Returning `currentVersion` keeps the package on the current registry version when no release is needed.
     - Version sources are still manual versioning from Packtory's perspective because the source chooses the exact version. Packtory's automatic mode is reserved for artifact comparison plus patch bumps.
     - Before publishing, Packtory verifies the exact chosen version, then smoke-imports public runtime exports from changed generated artifacts. A version that already exists with different artifacts, or exists without being tagged `latest`, fails before any publish write starts.
@@ -178,7 +178,7 @@ versioning: {
 }
 ```
 
-This source uses the same pull request attribution files as changelog generation. It inspects merged pull request labels since the package's current version tag and applies `changelog.pullRequestLog.versionBumps`. If no attributed pull request has a matching label, it returns the current version.
+This source selects pull requests by the same published file and `package.json` field changes as changelog generation. It inspects their labels since the package's current version tag and applies `changelog.pullRequestLog.versionBumps`. If none of these labels causes a bump, it uses the labels of all pull requests that touch the package attribution files. If no attributed pull request has a matching label, it returns the current version.
 
 ### Pack (on-disk artifacts)
 
