@@ -5,9 +5,9 @@ import type { ConfigurationLoader } from '../configuration-loader.ts';
 import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';
 import {
     validateCommandLineInterfacePacktoryConfiguration,
-    type CommandLineInterfacePacktoryConfiguration,
     type CommandLineInterfacePacktoryConfigurationResult
 } from './release-pull-request-configuration.ts';
+import type { CommandLineInterfacePacktoryConfiguration } from './release-pull-request-configuration-schema.ts';
 import { getErrorSymbol, getSuccessSymbol } from './runner-symbols.ts';
 
 type Logger = (message: string) => void;

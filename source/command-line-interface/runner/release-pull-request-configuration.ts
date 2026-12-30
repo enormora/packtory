@@ -1,12 +1,13 @@
-import { z } from 'zod/mini';
 import { Result } from 'true-myth';
 import { safeParse } from '../../common/schema-validation.ts';
-import {
-    configurationWithRegistryAndPackageSourcesSchema,
-    packtoryConfigurationSchema
-} from '../../configuration/packtory-configuration-schema.ts';
 import type { ChangelogConfiguration } from '../../configuration/changelog-settings.ts';
-import { releasePullRequestSettingsSchema, type ReleasePullRequestSettings } from './release-pull-request-settings.ts';
+import {
+    commandLineInterfacePacktoryConfigurationSchema,
+    releasePullRequestWithSourcesSchema,
+    type CommandLineInterfacePacktoryConfiguration,
+    type ReleasePullRequestConfigurationContainer
+} from './release-pull-request-configuration-schema.ts';
+import type { ReleasePullRequestSettings } from './release-pull-request-settings.ts';
 
 type GitHubActionsContinuousIntegrationConfiguration = {
     readonly deleteActionRequiredPullRequestRuns: boolean;
@@ -25,23 +26,6 @@ export type ReleasePullRequestConfiguration = {
     readonly title: string;
 };
 
-const releasePullRequestConfigurationContainerSchema = z.readonly(
-    z.object({ releasePullRequest: z.optional(releasePullRequestSettingsSchema) })
-);
-const commandLineInterfacePacktoryConfigurationSchema = z.intersection(
-    packtoryConfigurationSchema,
-    releasePullRequestConfigurationContainerSchema
-);
-
-const releasePullRequestWithSourcesSchema = z.intersection(
-    configurationWithRegistryAndPackageSourcesSchema,
-    releasePullRequestConfigurationContainerSchema
-);
-
-export type ReleasePullRequestConfigurationContainer = z.infer<typeof releasePullRequestConfigurationContainerSchema>;
-export type CommandLineInterfacePacktoryConfiguration = Readonly<
-    z.infer<typeof commandLineInterfacePacktoryConfigurationSchema>
->;
 export type CommandLineInterfacePacktoryConfigurationResult = Result<
     CommandLineInterfacePacktoryConfiguration,
     readonly string[]

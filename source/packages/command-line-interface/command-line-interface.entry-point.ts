@@ -2,7 +2,7 @@
 
 import type {
     CommandLineInterfacePacktoryConfiguration
-} from '../../command-line-interface/runner/release-pull-request-configuration.ts';
+} from '../../command-line-interface/runner/release-pull-request-configuration-schema.ts';
 import { createCommandLineInterface } from './command-line-interface.composition.ts';
 
 async function importModule(modulePath: string): Promise<unknown> {
