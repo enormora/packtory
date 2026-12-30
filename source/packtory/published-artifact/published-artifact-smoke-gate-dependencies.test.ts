@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import path from 'node:path';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
-import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
+import type { VersionedBundleWithManifest } from '../../version-manager/versioned-bundle.ts';
 import {
     assertRejectsWithMessages,
     bundle,
@@ -15,7 +15,7 @@ import {
     temporaryFolderPath,
     verify,
     withPackageManifest
-} from '../test-libraries/published-artifact-smoke-gate-fixtures.ts';
+} from '../../test-libraries/published-artifact-smoke-gate-fixtures.ts';
 
 type PackageSourceDependencyContext = {
     readonly checkReadability: SinonSpy;
@@ -93,7 +93,7 @@ suite('published artifact smoke gate dependency staging', function () {
             assert.strictEqual(context.createTemporaryFolder.callCount, 0);
         });
 
-        test('checks repository dependencies twice regardless of source file count', async function () {
+        test('checks repository dependencies once regardless of source file count', async function () {
             const dependencyPath = path.join('/repo', 'node_modules', 'external');
             const { checkReadability, context, targetBundle } = createPackageSourceDependencyContext(
                 '/repo/packages/app/source/index.js',
@@ -104,12 +104,11 @@ suite('published artifact smoke gate dependency staging', function () {
                 contents: [ ...targetBundle.contents, ...sourceTreeResources(64) ]
             });
 
-            assert.strictEqual(checkReadability.callCount, 2);
-            assertReadabilityPaths(checkReadability, [ dependencyPath, dependencyPath ]);
+            assertReadabilityPaths(checkReadability, [ dependencyPath ]);
             assert.strictEqual(context.linkDirectory.firstCall.args[0], dependencyPath);
         });
 
-        test('checks each fallback folder once in each lookup phase', async function () {
+        test('checks each fallback folder once before staging', async function () {
             const dependencyPath = path.join('/repo', 'alternate', 'node_modules', 'external');
             const { checkReadability, context, targetBundle } = createPackageSourceDependencyContext(
                 '/repo/packages/app/source/index.js',
@@ -136,9 +135,27 @@ suite('published artifact smoke gate dependency staging', function () {
                     return path.join(folder, 'node_modules', 'external');
                 });
 
-            assert.strictEqual(checkReadability.callCount, paths.length * 2);
-            assertReadabilityPaths(checkReadability, [ ...paths, ...paths ]);
+            assertReadabilityPaths(checkReadability, paths);
             assert.strictEqual(context.linkDirectory.firstCall.args[0], dependencyPath);
+        });
+
+        test('checks a shared installed dependency once across staged packages', async function () {
+            const targetBundle = withPackageManifest(bundle(), {
+                dependencies: { external: '^2.0.0' }
+            });
+            const dependencyBundle = withPackageManifest(bundle({ name: 'package-b' }), {
+                peerDependencies: { external: '^2.0.0' }
+            });
+            const context = createContext();
+
+            await context.gate.verify({
+                analyzedBundle: matchingAnalyzedBundle(targetBundle),
+                bundle: targetBundle,
+                extraFiles: [],
+                dependencyBundles: [ dependencyBundle ]
+            });
+
+            assertReadabilityPaths(context.checkReadability, [ path.join('/repo', 'node_modules', 'external') ]);
         });
     });
 
@@ -262,9 +279,6 @@ suite('published artifact smoke gate dependency staging', function () {
         assertReadabilityPaths(checkReadability, [
             path.join('/repo', 'node_modules', 'external'),
             path.join('/fixture', 'source', 'node_modules', 'external'),
-            dependencyPath,
-            path.join('/repo', 'node_modules', 'external'),
-            path.join('/fixture', 'source', 'node_modules', 'external'),
             dependencyPath
         ]);
         assert.deepStrictEqual(context.linkDirectory.firstCall.args, [
@@ -272,6 +286,19 @@ suite('published artifact smoke gate dependency staging', function () {
             path.join(temporaryFolderPath, 'node_modules', 'external'),
             'dir'
         ]);
+    });
+
+    test('stops relative source lookup before the working directory', async function () {
+        const workingDirectoryDependency = path.join('node_modules', 'external');
+        const { context, targetBundle } = createPackageSourceDependencyContext(
+            path.join('packages', 'app', 'source', 'index.js'),
+            workingDirectoryDependency
+        );
+
+        await assert.rejects(verify(context.gate, targetBundle), {
+            message: 'Package "package-a" published artifact smoke check failed:\n' +
+                '- Package "package-a" dependency "external" is not installed at "node_modules/external"'
+        });
     });
 
     test('stops package source dependency lookup at the repository root', async function () {
@@ -286,10 +313,7 @@ suite('published artifact smoke gate dependency staging', function () {
         assertReadabilityPaths(checkReadability, [
             path.join('/repo', 'node_modules', 'external'),
             path.join('/repo', 'fixture', 'source', 'node_modules', 'external'),
-            dependencyPath,
-            path.join('/repo', 'node_modules', 'external'),
-            path.join('/repo', 'fixture', 'source', 'node_modules', 'external'),
-            path.join('/repo', 'fixture', 'node_modules', 'external')
+            dependencyPath
         ]);
         assert.deepStrictEqual(context.linkDirectory.firstCall.args, [
             dependencyPath,

@@ -1,6 +1,4 @@
-import {
-    createCommandLineInterface
-} from '../source/packages/command-line-interface/command-line-interface.composition.ts';
+import { createCommandLineInterface } from '../source/command-line-interface/command-line-runtime.entry-point.ts';
 
 async function importModule(modulePath: string): Promise<unknown> {
     return import(modulePath);

@@ -1,10 +1,10 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
-import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
-import type { LinkedBundle } from '../linker/linked-bundle.ts';
-import type { ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
-import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
+import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
+import type { LinkedBundle } from '../../linker/linked-bundle.ts';
+import type { ProgressBroadcastProvider } from '../../progress/progress-broadcaster.ts';
+import type { VersionedBundleWithManifest } from '../../version-manager/versioned-bundle.ts';
 import {
     createAnalyzedBundle,
     createBuildAndPublishOptions,
@@ -13,8 +13,8 @@ import {
     createResolvedBundle,
     createVersionedBundle,
     getCallArguments
-} from '../test-libraries/package-processor-test-support.ts';
-import type { ResolveAndLinkOptions } from './map-configuration.ts';
+} from '../../test-libraries/package-processor-test-support.ts';
+import type { ResolveAndLinkOptions } from '../map-configuration.ts';
 import {
     createResolveAndBuildOperations,
     type ResolveAndBuildDependencies

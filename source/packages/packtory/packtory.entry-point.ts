@@ -45,9 +45,9 @@ import type {
 import type { PublicResolvedPackage } from '../../packtory/resolved-package.ts';
 import { readContinuousIntegrationEnvironment } from '../../bundle-emitter/repository-coherence.ts';
 import type { PublicProgressBroadcastConsumer } from '../../progress/progress-broadcaster.ts';
-import { buildPacktoryComposition } from '../packtory.composition.ts';
+import { createPacktoryRuntime } from '../../packtory/packtory-runtime.entry-point.ts';
 
-const { packtory, progressBroadcaster } = buildPacktoryComposition({
+const { packtory, progressBroadcaster } = createPacktoryRuntime({
     continuousIntegrationEnvironment: readContinuousIntegrationEnvironment(process.env)
 });
 

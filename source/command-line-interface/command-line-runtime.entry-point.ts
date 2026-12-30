@@ -3,30 +3,33 @@ import path from 'node:path';
 import readline from 'node:readline/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createPrLogEngine as createLibraryEngine } from '@pr-log/core';
-import { isTerminal } from '../../common/terminal.ts';
-import { createPullRequestLogEngineFactory } from '../../changelog/pull-request-log.ts';
-import { createClock } from '../../common/clock.ts';
-import { createLineSpinnerRenderer } from '../../command-line-interface/spinner/line-spinner-renderer.ts';
-import { createOneTimePasswordPrompt } from '../../command-line-interface/one-time-password-prompt.ts';
-import { createFileManager } from '../../file-manager/node-file-manager.ts';
-import { createCommandLineInterfaceRunner } from '../../command-line-interface/runner/runner.ts';
+import { isTerminal } from '../common/terminal.ts';
+import { createPullRequestLogEngineFactory } from '../changelog/pull-request-log.ts';
+import { createClock } from '../common/clock.ts';
+import { createFileManager } from '../file-manager/node-file-manager.ts';
+import { readContinuousIntegrationEnvironment } from '../bundle-emitter/repository-coherence.ts';
+import { createPacktoryRuntime } from '../packtory/packtory-runtime.entry-point.ts';
+import {
+    awaitSpinnerWorkerTermination,
+    createBootedSpinnerRuntime
+} from '../packages/command-line-interface/spinner-boot.entry-point.ts';
+import { createLineSpinnerRenderer } from './spinner/line-spinner-renderer.ts';
+import { createOneTimePasswordPrompt } from './one-time-password-prompt.ts';
+import { createCommandLineInterfaceRunner } from './runner/runner.ts';
 import {
     createTerminalSpinnerRenderer,
     type TerminalSpinnerRenderer
-} from '../../command-line-interface/spinner/terminal-spinner-renderer.ts';
-import { createWorkerSpinnerBackend } from '../../command-line-interface/spinner/spinner-worker-backend.ts';
-import { createConfigurationLoader } from '../../command-line-interface/configuration-loader.ts';
+} from './spinner/terminal-spinner-renderer.ts';
+import { createWorkerSpinnerBackend } from './spinner/spinner-worker-backend.ts';
+import { createConfigurationLoader } from './configuration-loader.ts';
 import {
     createDefaultPreviewInputOutput
-} from '../../command-line-interface/preview-input-output/preview-input-output.ts';
-import { createGitHubReleaseClient } from '../../command-line-interface/runner/github-release-client.ts';
+} from './preview-input-output/preview-input-output.ts';
+import { createGitHubReleaseClient } from './runner/github-release-client.ts';
 import {
     createReleasePullRequestGitHubClient
-} from '../../command-line-interface/runner/release-pull-request-github-client.ts';
-import { readContinuousIntegrationEnvironment } from '../../bundle-emitter/repository-coherence.ts';
-import { buildPacktoryComposition } from '../packtory.composition.ts';
+} from './runner/release-pull-request-github-client.ts';
 import { createPullRequestLabelVersionSourceResolver } from './pull-request-label-versioning.ts';
-import { awaitSpinnerWorkerTermination, createBootedSpinnerRuntime } from './spinner-boot.entry-point.ts';
 
 type CommandLineInterface = { readonly run: () => Promise<void>; readonly fail: (error: unknown) => Promise<void>; };
 
@@ -83,7 +86,7 @@ export function createCommandLineInterface(
         return parsePackageInformation(await fileManager.readFile(path.join(workingDirectory, 'package.json')));
     }
 
-    const { packtory, progressBroadcaster } = buildPacktoryComposition({
+    const { packtory, progressBroadcaster } = createPacktoryRuntime({
         promptForOneTimePassword: createOneTimePasswordPrompt({
             clock,
             isInteractiveTerminal() {

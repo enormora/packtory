@@ -1,12 +1,16 @@
-import { noPublication, publishedToRegistry, publishedReleaseStatus } from '../bundle-emitter/publication-outcome.ts';
-import type { VersionTrigger } from '../progress/progress-broadcaster.ts';
-import type { BuildAndPublishOptions } from './map-configuration.ts';
-import { createVersionProviderContext } from './options/version-provider-context.ts';
+import {
+    noPublication,
+    publishedToRegistry,
+    publishedReleaseStatus
+} from '../../bundle-emitter/publication-outcome.ts';
+import type { VersionTrigger } from '../../progress/progress-broadcaster.ts';
+import type { BuildAndPublishOptions } from '../map-configuration.ts';
+import { createVersionProviderContext } from '../options/version-provider-context.ts';
 import {
     determineBuildVersion,
     inferVersionTriggerWithoutBump,
     shouldIncreaseVersion
-} from './options/version-trigger.ts';
+} from '../options/version-trigger.ts';
 import {
     siblingsFromOptions,
     type AnalyzedBundle,
@@ -15,7 +19,7 @@ import {
     type CurrentVersion,
     type DetermineVersionAndPublishOptions,
     type VersionedBundleWithManifest
-} from './package-publication-options.ts';
+} from '../package-publication-options.ts';
 import {
     type ExtraFiles,
     type FinalizedBuildResult,
@@ -23,8 +27,8 @@ import {
     type PreparedBuildResult,
     type PublishableBuildResult,
     wasAlreadyPublished
-} from './package-publication.ts';
-import { findPublishedTarget } from './publish-target-preflight.ts';
+} from '../package-publication.ts';
+import { findPublishedTarget } from '../publish-target-preflight.ts';
 
 type PublishedCheckResult = Awaited<ReturnType<PublishDependencies['bundleEmitter']['checkBundleAlreadyPublished']>>;
 type VersionedBundleBuildContext = {

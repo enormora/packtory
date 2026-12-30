@@ -49,7 +49,7 @@ It then evaluates the current repository state using the following rules:
 
 More concretely:
 
-1. Resolve the current `main` HEAD SHA.
+1. Read Git `HEAD` from the checkout and require it to match the current HEAD of the configured default branch.
 2. Look up the latest successful CI run for that exact SHA.
 3. Inspect all open PRs targeting the default branch.
 4. For each PR, derive its latest relevant branch activity from the PR timeline.
@@ -88,6 +88,7 @@ The configured CI workflow must exist at `.github/workflows/$CI_WORKFLOW_FILE` a
 Missing, renamed, or disabled workflows cause the command to exit with code `1`, failing the gate step.
 An active workflow with no successful run for the current commit still defers publishing normally.
 The gate needs `actions: read` permission to validate the workflow and inspect its runs.
+An unreadable or mismatched checkout causes the command to exit with code `1` before writing a decision.
 
 ## Installation
 
@@ -98,6 +99,9 @@ npm install -D @packtory/github-release-gate
 The package ships a `github-release-gate` executable that writes its decision to `$GITHUB_OUTPUT` when invoked from a GitHub Actions step.
 
 ## Usage in a Workflow
+
+Run the gate from a Git checkout of the configured default branch. When `should_publish` is `true`, check out the emitted `main_head_sha` for publication.
+For a manual override, use a separate workflow path with explicit confirmation and pin publication to the confirmed checkout.
 
 ```yaml
 - name: Install release gate
@@ -119,7 +123,7 @@ The package ships a `github-release-gate` executable that writes its decision to
 - `GITHUB_TOKEN` and `GITHUB_REPOSITORY` are required.
 - `GITHUB_OUTPUT` is required when used as a GitHub Actions step.
 - `CI_WORKFLOW_FILE` defaults to `continuous-integration.yml`.
-- `CHECKED_OUT_HEAD_HASH`, when set, must match the main HEAD checked by the gate. Pass the checked-out commit to prevent analysis and CI checks from using different commits.
+- `CHECKED_OUT_HEAD_HASH` is an optional additional assertion. When set, it must match Git `HEAD` in the working directory.
 - `DEFAULT_BRANCH` defaults to `main`.
 - `GITHUB_API_BASE_URL` defaults to `https://api.github.com`.
 - `DEPENDENCY_ONLY_MINIMUM_AGE_DAYS` defaults to `7`.

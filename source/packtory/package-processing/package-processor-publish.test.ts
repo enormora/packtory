@@ -2,9 +2,9 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Maybe } from 'true-myth';
-import { publishedReleaseArtifactsFixture } from '../test-libraries/published-release-artifact-fixtures.ts';
-import { noPublication, publishedToRegistry, stagedForApproval } from '../bundle-emitter/publication-outcome.ts';
-import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
+import { publishedReleaseArtifactsFixture } from '../../test-libraries/published-release-artifact-fixtures.ts';
+import { noPublication, publishedToRegistry, stagedForApproval } from '../../bundle-emitter/publication-outcome.ts';
+import type { VersionedBundleWithManifest } from '../../version-manager/versioned-bundle.ts';
 import {
     createAnalyzedBundle,
     createBuildAndPublishOptions,
@@ -14,9 +14,9 @@ import {
     getCallArguments,
     type ProcessorContext,
     type TransferableFile
-} from '../test-libraries/package-processor-test-support.ts';
+} from '../../test-libraries/package-processor-test-support.ts';
+import type { BuildAndPublishResult } from '../package-publication.ts';
 import type { PackageProcessor } from './package-processor.ts';
-import type { BuildAndPublishResult } from './package-publication.ts';
 
 type SoftwareBillOfMaterialsResult = readonly TransferableFile[] | undefined;
 type DetermineVersionAndPublishOptions = Parameters<PackageProcessor['tryBuildAndPublish']>[0];

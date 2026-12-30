@@ -17,7 +17,7 @@ import {
     resolvedPublishScheduleFixture,
     versionedPublishBundleFixture
 } from '../../test-libraries/publish-stage-fixtures.ts';
-import type { PackageProcessor } from '../package-processor.ts';
+import type { PackageProcessor } from '../package-processing/package-processor.ts';
 import { determineVersionAndPublishAll } from './publish-stage.ts';
 
 suite('publish-stage', function () {

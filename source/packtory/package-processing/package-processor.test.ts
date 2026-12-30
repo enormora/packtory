@@ -2,9 +2,9 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import { Maybe } from 'true-myth';
-import { publishedReleaseArtifactsFixture } from '../test-libraries/published-release-artifact-fixtures.ts';
-import { noPublication } from '../bundle-emitter/publication-outcome.ts';
-import type { EliminationInput } from '../dead-code-eliminator/analyzed-bundle.ts';
+import { publishedReleaseArtifactsFixture } from '../../test-libraries/published-release-artifact-fixtures.ts';
+import { noPublication } from '../../bundle-emitter/publication-outcome.ts';
+import type { EliminationInput } from '../../dead-code-eliminator/analyzed-bundle.ts';
 import {
     createAnalyzedBundle,
     createBuildAndPublishOptions,
@@ -14,9 +14,9 @@ import {
     createTransferableFile,
     createVersionedBundle,
     getCallArguments
-} from '../test-libraries/package-processor-test-support.ts';
+} from '../../test-libraries/package-processor-test-support.ts';
+import type { DetermineVersionAndPublishOptions } from '../package-publication-options.ts';
 import type { PackageProcessor } from './package-processor.ts';
-import type { DetermineVersionAndPublishOptions } from './package-publication-options.ts';
 
 function createDetermineVersionAndPublishOptions(): DetermineVersionAndPublishOptions {
     return {

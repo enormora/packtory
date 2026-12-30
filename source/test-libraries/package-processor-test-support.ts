@@ -8,7 +8,7 @@ import {
     createPackageProcessor,
     type PackageProcessor,
     type PackageProcessorDependencies
-} from '../packtory/package-processor.ts';
+} from '../packtory/package-processing/package-processor.ts';
 import { inspectWorkspace } from './workspace-inspector.ts';
 import { linkedBundle, versionedBundleWithManifest } from './bundle-fixtures.ts';
 

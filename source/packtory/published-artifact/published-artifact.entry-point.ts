@@ -2,12 +2,12 @@ import fileSystem from 'node:fs';
 import { execFile as executeFile, type ExecException as ExecuteFileException } from 'node:child_process';
 import { tmpdir as temporaryDirectory } from 'node:os';
 import path from 'node:path';
+import type { PublishedArtifactSmokeGate } from '../package-publication-options.ts';
 import type {
     PublishedArtifactSmokeGateDependencies,
     SmokeProbeInput
-} from '../packtory/published-artifact-smoke-probe.ts';
-import { createPublishedArtifactSmokeGate } from '../packtory/published-artifact-smoke-gate.ts';
-import type { PublishedArtifactSmokeGate } from '../packtory/package-publication-options.ts';
+} from './published-artifact-smoke-probe.ts';
+import { createPublishedArtifactSmokeGate } from './published-artifact-smoke-gate.ts';
 
 function outputErrorMessage(standardOutput: string, standardError: string): string | undefined {
     const standardErrorOutput = standardError.trim();
@@ -85,13 +85,13 @@ async function removeFolder(folderPath: string): Promise<void> {
     await fileSystem.promises.rm(folderPath, { recursive: true, force: true });
 }
 
-type SmokeGateCompositionOptions = Pick<
+type ArtifactSmokeGateOptions = Pick<
     PublishedArtifactSmokeGateDependencies,
     'collectContents' | 'createProject' | 'fileManager' | 'repositoryFolder'
 >;
 
-export function composePublishedArtifactSmokeGate(
-    options: SmokeGateCompositionOptions
+export function createNodeArtifactSmokeGate(
+    options: ArtifactSmokeGateOptions
 ): PublishedArtifactSmokeGate {
     return createPublishedArtifactSmokeGate({
         ...options,

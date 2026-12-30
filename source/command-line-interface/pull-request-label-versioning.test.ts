@@ -1,9 +1,9 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { PullRequestLogEngineOptions } from '../../changelog/pull-request-log.ts';
-import type { PacktoryConfiguration } from '../../configuration/configuration.ts';
-import type { VersionProvider } from '../../configuration/manual-versioning-settings.ts';
-import { pullRequestChangedFileFactory } from '../../test-libraries/pull-request-log-fixtures.ts';
+import type { PullRequestLogEngineOptions } from '../changelog/pull-request-log.ts';
+import type { PacktoryConfiguration } from '../configuration/configuration.ts';
+import type { VersionProvider } from '../configuration/manual-versioning-settings.ts';
+import { pullRequestChangedFileFactory } from '../test-libraries/pull-request-log-fixtures.ts';
 import {
     createPullRequestLabelVersionSourceResolver,
     type PullRequestLabelVersionSourceDependencies

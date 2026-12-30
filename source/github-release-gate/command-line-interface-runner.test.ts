@@ -54,6 +54,7 @@ async function expectReleaseAnalysisFailure(input: ReleaseAnalysisFailureExpecta
             now() {
                 return new Date('2026-05-20T12:00:00.000Z');
             },
+            readCurrentGitHead: fake.resolves('abc123'),
             standardOutputWrite() {
                 return undefined;
             }
@@ -62,6 +63,33 @@ async function expectReleaseAnalysisFailure(input: ReleaseAnalysisFailureExpecta
 }
 
 suite('github-release-gate-cli-runner', function () {
+    for (const checkout of [ {
+        name: 'Git HEAD is unavailable',
+        actual: undefined,
+        asserted: 'abc123',
+        error: /Cannot read Git HEAD\. Run the release gate from a repository checkout\./u
+    }, {
+        name: 'the asserted commit differs from Git HEAD',
+        actual: 'different-head',
+        asserted: 'abc123',
+        error: /CHECKED_OUT_HEAD_HASH abc123 differs from checked-out commit different-head/u
+    } ]) {
+        test(`rejects when ${checkout.name}`, async function () {
+            const environment = createBaseEnvironment({ CHECKED_OUT_HEAD_HASH: checkout.asserted });
+            const releaseGateRun = runGitHubReleaseGate({
+                analyzeReleaseAgainstLatestPublished: fake.rejects('Unexpected release analysis'),
+                fetch: fake.rejects('Unexpected GitHub request'),
+                fileManager: createFakeFileManager(),
+                getEnvironmentVariable: createEnvironmentVariableReader(environment),
+                loadPacktoryConfiguration: fake.rejects('Unexpected configuration load'),
+                now: fake.returns(new Date('2026-05-20T12:00:00.000Z')),
+                readCurrentGitHead: fake.resolves(checkout.actual),
+                standardOutputWrite: fake()
+            });
+            await assert.rejects(releaseGateRun, checkout.error);
+        });
+    }
+
     test('rejects a checkout that differs from the main commit checked by the gate', async function () {
         await withGitHubTransport(
             createBaseRoutes(),
@@ -75,18 +103,18 @@ suite('github-release-gate-cli-runner', function () {
                     fileManager,
                     getEnvironmentVariable: createEnvironmentVariableReader(createBaseEnvironment({
                         GITHUB_API_BASE_URL: applicationProgrammingInterfaceBaseAddress,
-                        CHECKED_OUT_HEAD_HASH: 'different-head',
                         QUIET_PERIOD_MINUTES: '0'
                     })),
                     loadPacktoryConfiguration,
                     now() {
                         return new Date('2026-05-20T12:00:00.000Z');
                     },
+                    readCurrentGitHead: fake.resolves('different-head'),
                     standardOutputWrite: fake()
                 });
                 await assert.rejects(
                     releaseGateRun,
-                    /^Error: Checked-out commit different-head differs from main HEAD abc123; retry from main$/u
+                    /^Error: Checked-out commit different-head differs from main HEAD abc123\. Retry from main\.$/u
                 );
                 assert.strictEqual(loadPacktoryConfiguration.callCount, 0);
                 assert.strictEqual(analyzeReleaseAgainstLatestPublished.callCount, 0);
@@ -115,6 +143,7 @@ suite('github-release-gate-cli-runner', function () {
                     now() {
                         return new Date('2026-05-19T11:00:00.000Z');
                     },
+                    readCurrentGitHead: fake.resolves('abc123'),
                     standardOutputWrite(message) {
                         logs.push(message);
                     }
@@ -162,6 +191,7 @@ suite('github-release-gate-cli-runner', function () {
                 now() {
                     return new Date('2026-05-20T12:00:00.000Z');
                 },
+                readCurrentGitHead: fake.resolves('abc123'),
                 standardOutputWrite() {
                     return undefined;
                 }

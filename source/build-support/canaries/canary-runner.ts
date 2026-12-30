@@ -355,6 +355,27 @@ async function compareCanaryClones(
     };
 }
 
+async function prepareSharedCheckout(
+    dependencies: CanaryRunnerDependencies,
+    checkout: string,
+    installCommand: string,
+    buildCommand: string
+): Promise<CanaryIssue | undefined> {
+    const commands = [ [ 'install', installCommand ], [ 'build', buildCommand ] ] as const;
+    for (const [ phase, command ] of commands) {
+        const failure = await captureCanaryFailure(async function () {
+            await dependencies.runCommand(command, checkout);
+        });
+        if (failure !== undefined) {
+            return {
+                kind: 'baseline-rot',
+                message: `Shared downstream ${phase} failed while running "${command}":\n${failure}`
+            };
+        }
+    }
+    return undefined;
+}
+
 async function runCanary(
     canary: Canary,
     dependencies: CanaryRunnerDependencies
@@ -362,21 +383,17 @@ async function runCanary(
     return await withCanaryClone(dependencies, canary.name, 'baseline', async function (baselineFolder) {
         const reference = await prepareCanaryRepository(dependencies, canary, baselineFolder);
         if (!hasPublishCommand(canary)) {
-            await dependencies.runCommand(canary.installCommand, baselineFolder);
-            try {
-                await dependencies.runCommand(canary.buildCommand, baselineFolder);
-            } catch (error: unknown) {
+            const issue = await prepareSharedCheckout(
+                dependencies,
+                baselineFolder,
+                canary.installCommand,
+                canary.buildCommand
+            );
+            if (issue !== undefined) {
                 return {
                     baselineResolvedReference: reference,
                     candidateResolvedReference: reference,
-                    issues: [ {
-                        kind: 'baseline-rot',
-                        message: [
-                            `Shared downstream build failed while running "${canary.buildCommand}":`,
-                            errorMessage(error)
-                        ]
-                            .join('\n')
-                    } ],
+                    issues: [ issue ],
                     name: canary.name
                 };
             }

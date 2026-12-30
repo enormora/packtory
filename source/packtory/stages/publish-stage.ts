@@ -8,7 +8,7 @@ import {
     type VersionSourceResolver
 } from '../map-configuration.ts';
 import { publicationProgressOf, type BuildAndPublishResult, type PreparedBuildResult } from '../package-publication.ts';
-import type { PackageProcessor } from '../package-processor.ts';
+import type { PackageProcessor } from '../package-processing/package-processor.ts';
 import type { BuildAndPublishAllOptions, ProgressBroadcaster } from '../packtory-results.ts';
 import {
     flattenScheduledResult,
