@@ -5,7 +5,7 @@ import { createProject } from '../../test-libraries/typescript-project.ts';
 import {
     bindingIdentifier,
     buildDeclarationNodeIndex,
-    buildNodeByIdentifier,
+    buildNodesByIdentifier,
     type IndexedFileBindingSet,
     type DeclarationNodeIndex
 } from './binding-identifier.ts';
@@ -161,10 +161,15 @@ suite('binding-id', function () {
         assert.strictEqual(index.boundFileByParsedPath.get('/authored/index.ts')?.targetFilePath, 'index.js');
     });
 
-    test('buildNodeByIdentifier maps every binding id back to its reference node', function () {
-        const bindingA = descriptor('/source/a.ts', 'a');
-        const map = buildNodeByIdentifier([ fileBindings('/source/a.ts', [ bindingA ]) ]);
+    test('buildNodesByIdentifier maps every binding id back to all of its reference nodes in order', function () {
+        const first = descriptor('/source/a.ts', 'a');
+        const second = descriptor('/source/a.ts', 'a');
+        const nodes = buildNodesByIdentifier([ fileBindings('/source/a.ts', [ first, second ]) ]).get(
+            '/source/a.ts::a'
+        );
 
-        assert.strictEqual(map.get('/source/a.ts::a'), bindingA.referenceNode);
+        assert.strictEqual(nodes?.length, 2);
+        assert.strictEqual(nodes[0], first.referenceNode);
+        assert.strictEqual(nodes[1], second.referenceNode);
     });
 });
