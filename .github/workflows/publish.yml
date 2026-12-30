@@ -33,7 +33,7 @@ jobs:
             reason: ${{ steps.force-publish.outputs.reason || steps.release-gate.outputs.reason }}
             main_head_sha: ${{ steps.main-head.outputs.main_head_sha }}
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/checkout@v7.0.1
               with:
                   ref: main
                   persist-credentials: false
@@ -54,7 +54,7 @@ jobs:
                   echo "reason=manual publish override confirmed" >> "$GITHUB_OUTPUT"
             - name: Use Node.js
               if: ${{ !inputs.publish_now }}
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@v7.1.0
               with:
                   node-version: 26.x
             - name: Install dependencies from the lockfile
@@ -90,12 +90,12 @@ jobs:
             contents: read # required for actions/checkout to read the workflow source
             id-token: write # required by npm trusted publishing to mint the OIDC token
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/checkout@v7.0.1
               with:
                   ref: ${{ needs.evaluate-gate.outputs.main_head_sha }}
                   persist-credentials: false
             - name: Use Node.js
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              uses: actions/setup-node@v7.1.0
               with:
                   node-version: 26.x
             - name: Install dependencies from the lockfile
