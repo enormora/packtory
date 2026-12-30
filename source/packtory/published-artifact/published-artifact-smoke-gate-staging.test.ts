@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
-import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
+import type { VersionedBundleWithManifest } from '../../version-manager/versioned-bundle.ts';
 import {
     bundle,
     createContext,
@@ -10,7 +10,7 @@ import {
     sourceTreeResources,
     type SmokeGateContext,
     verify
-} from '../test-libraries/published-artifact-smoke-gate-fixtures.ts';
+} from '../../test-libraries/published-artifact-smoke-gate-fixtures.ts';
 
 type PausedStaging = {
     readonly context: SmokeGateContext;

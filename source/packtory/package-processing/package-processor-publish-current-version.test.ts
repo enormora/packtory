@@ -2,14 +2,14 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import { Maybe } from 'true-myth';
-import type { VersionProviderInput } from '../configuration/manual-versioning-settings.ts';
+import type { VersionProviderInput } from '../../configuration/manual-versioning-settings.ts';
 import {
     createAnalyzedBundle,
     createBuildAndPublishOptions,
     createProcessor,
     createVersionedBundle
-} from '../test-libraries/package-processor-test-support.ts';
-import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
+} from '../../test-libraries/package-processor-test-support.ts';
+import type { VersionedBundleWithManifest } from '../../version-manager/versioned-bundle.ts';
 
 type VersionedBundleInput = { readonly version: string; };
 

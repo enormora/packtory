@@ -2,8 +2,8 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Maybe } from 'true-myth';
-import { publishedReleaseArtifactsFixture } from '../test-libraries/published-release-artifact-fixtures.ts';
-import { noPublication, publishedToRegistry } from '../bundle-emitter/publication-outcome.ts';
+import { publishedReleaseArtifactsFixture } from '../../test-libraries/published-release-artifact-fixtures.ts';
+import { noPublication, publishedToRegistry } from '../../bundle-emitter/publication-outcome.ts';
 import {
     createAnalyzedBundle,
     createBuildAndPublishOptions,
@@ -11,8 +11,8 @@ import {
     createTransferableFile,
     createVersionedBundle,
     type ProcessorContext
-} from '../test-libraries/package-processor-test-support.ts';
-import type { BuildAndPublishResult } from './package-publication.ts';
+} from '../../test-libraries/package-processor-test-support.ts';
+import type { BuildAndPublishResult } from '../package-publication.ts';
 
 type AutomaticBumpOverrides = {
     readonly generateSoftwareBillOfMaterials?: SinonSpy;

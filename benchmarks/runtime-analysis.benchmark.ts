@@ -12,7 +12,7 @@ import {
     namespaceSyntaxBudgetSize
 } from '../source/dead-code-eliminator/exports/namespace-demand-solver.ts';
 import { createTypeAncestorAnalysis } from '../source/source-transformation/type-ancestors.ts';
-import { hasTypeAncestor } from '../source/source-transformation/type-ancestors.composition.ts';
+import { hasTypeAncestor } from '../source/source-transformation/type-ancestor-cache.ts';
 import { measurePreparedAsynchronousTask } from './tinybench-measurement.ts';
 
 const maximumMilliseconds = 250;

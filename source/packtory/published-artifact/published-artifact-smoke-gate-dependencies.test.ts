@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import path from 'node:path';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
-import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
+import type { VersionedBundleWithManifest } from '../../version-manager/versioned-bundle.ts';
 import {
     assertRejectsWithMessages,
     bundle,
@@ -15,7 +15,7 @@ import {
     temporaryFolderPath,
     verify,
     withPackageManifest
-} from '../test-libraries/published-artifact-smoke-gate-fixtures.ts';
+} from '../../test-libraries/published-artifact-smoke-gate-fixtures.ts';
 
 type PackageSourceDependencyContext = {
     readonly checkReadability: SinonSpy;

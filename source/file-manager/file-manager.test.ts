@@ -102,6 +102,28 @@ suite('file-manager', function () {
     });
 
     suite('text writes', function () {
+        test('shares parent folder creation between overlapping writes', async function () {
+            const mkdir = fake.resolves(undefined);
+            const fileManager = fileManagerFactory({ access: fake.rejects(undefined), mkdir });
+
+            await Promise.all([
+                fileManager.writeFile('/dist/index.js', 'export {};'),
+                fileManager.writeFile('/dist/index.d.ts', 'export {};')
+            ]);
+
+            assert.deepStrictEqual(mkdir.args, [ [ '/dist', { recursive: true } ] ]);
+        });
+
+        test('checks the parent again after a write completes', async function () {
+            const access = fake.resolves(undefined);
+            const fileManager = fileManagerFactory({ access });
+
+            await fileManager.writeFile('/dist/index.js', 'export {};');
+            await fileManager.writeFile('/dist/index.d.ts', 'export {};');
+
+            assert.strictEqual(access.callCount, 2);
+        });
+
         test('writeFile() writes the given content to the given file when the parent folder exists', async function () {
             const access = fake.resolves(undefined);
             const writeFile = fake.resolves(undefined);

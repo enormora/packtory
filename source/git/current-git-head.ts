@@ -23,8 +23,18 @@ async function readGitHeadOutput(dependencies: CurrentGitHeadReaderDependencies)
 }
 
 export function createCurrentGitHeadReader(dependencies: CurrentGitHeadReaderDependencies): CurrentGitHeadReader {
+    let pending: Promise<string> | null = null;
+    async function readHead(): Promise<string> {
+        try {
+            return await readGitHeadOutput(dependencies);
+        } finally {
+            pending = null;
+        }
+    }
     return async function () {
-        const output = await readGitHeadOutput(dependencies);
+        const current = pending ?? readHead();
+        pending = current;
+        const output = await current;
         const commit = output.trim();
         return commit === '' ? undefined : commit;
     };

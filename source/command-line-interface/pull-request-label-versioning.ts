@@ -4,14 +4,14 @@ import type {
     PullRequestWithLabel,
     PullRequestLogEngine,
     PullRequestLogEngineOptions
-} from '../../changelog/pull-request-log.ts';
-import type { VersionProvider } from '../../configuration/manual-versioning-settings.ts';
-import type { PacktoryConfiguration } from '../../configuration/configuration.ts';
-import type { VersionSourceResolver } from '../../packtory/map-configuration.ts';
-import { formatGitHubRepositoryName } from '../../command-line-interface/runner/github-repository.ts';
+} from '../changelog/pull-request-log.ts';
+import type { VersionProvider } from '../configuration/manual-versioning-settings.ts';
+import type { PacktoryConfiguration } from '../configuration/configuration.ts';
+import type { VersionSourceResolver } from '../packtory/map-configuration.ts';
+import { formatGitHubRepositoryName } from './runner/github-repository.ts';
 import {
     createPullRequestLogConfiguration
-} from '../../command-line-interface/runner/changelog-pull-request-log-configuration.ts';
+} from './runner/changelog-pull-request-log-configuration.ts';
 
 type EnvironmentVariableName = 'GH_TOKEN' | 'GITHUB_TOKEN';
 

@@ -1,59 +1,59 @@
 import fileSystem from 'node:fs';
 import { InMemoryFileSystemHost, RealFileSystemHost, type FileSystemHost } from '@ts-morph/common';
 import { ModuleKind, ModuleResolutionKind, Project, ScriptTarget } from 'ts-morph';
-import { createWorkspaceInspector } from '../report/inspectors/inspect-workspace.ts';
-import { createArtifactsBuilder, type ArtifactsBuilder } from '../artifacts/artifacts-builder.ts';
-import { createBundleEmitter, type BundleEmitter } from '../bundle-emitter/emitter.ts';
-import { createPackEmitter, type PackEmitter } from '../pack-emitter/pack-emitter.ts';
-import { createVendorMaterializer, type VendorMaterializer } from '../vendor-materializer/vendor-materializer.ts';
+import { createWorkspaceInspector } from '../../report/inspectors/inspect-workspace.ts';
+import { createArtifactsBuilder, type ArtifactsBuilder } from '../../artifacts/artifacts-builder.ts';
+import { createBundleEmitter, type BundleEmitter } from '../../bundle-emitter/emitter.ts';
+import { createPackEmitter, type PackEmitter } from '../../pack-emitter/pack-emitter.ts';
+import { createVendorMaterializer, type VendorMaterializer } from '../../vendor-materializer/vendor-materializer.ts';
 import {
     getContinuousIntegrationRepositoryAddress,
     type ContinuousIntegrationEnvironment
-} from '../bundle-emitter/repository-coherence.ts';
-import { createDeadCodeEliminator, type InspectableDeadCodeEliminator } from '../dead-code-eliminator/eliminator.ts';
-import { createDependencyScanner, type DependencyScanner } from '../dependency-scanner/scanner.ts';
-import { getReferencedModules } from '../dependency-scanner/source-file-references.ts';
-import { createSourceMapFileLocator } from '../dependency-scanner/source-map-file-locator.ts';
-import { createSharedProjectAnalyzer } from '../dependency-scanner/shared-project-analyzer.ts';
+} from '../../bundle-emitter/repository-coherence.ts';
+import { createDeadCodeEliminator, type InspectableDeadCodeEliminator } from '../../dead-code-eliminator/eliminator.ts';
+import { createDependencyScanner, type DependencyScanner } from '../../dependency-scanner/scanner.ts';
+import { getReferencedModules } from '../../dependency-scanner/source-file-references.ts';
+import { createSourceMapFileLocator } from '../../dependency-scanner/source-map-file-locator.ts';
+import { createSharedProjectAnalyzer } from '../../dependency-scanner/shared-project-analyzer.ts';
 import {
     createCompilerInputValidator,
     type CompilerInputValidator
-} from '../dependency-scanner/compiler-input-validator.ts';
-import type { FileManager } from '../file-manager/file-manager.ts';
-import { createFileManager } from '../file-manager/node-file-manager.ts';
-import { linkBundle } from '../linker/linker.ts';
-import { createPackageProcessor, type PackageProcessor } from '../packtory/package-processor.ts';
-import type { VersionSourceResolver } from '../packtory/map-configuration.ts';
-import { createProgressBroadcaster, type ProgressBroadcaster } from '../progress/progress-broadcaster.ts';
-import { withStageTimings } from '../report/decorators.ts';
-import { createResourceResolver, type ResourceResolver } from '../resource-resolver/resource-resolver.ts';
-import { createTarballBuilder } from '../tar/tarball-builder.ts';
-import { createZipBuilder } from '../zip/zip-builder.ts';
-import { createVersionManager, type VersionManager } from '../version-manager/manager.ts';
-import { createClock } from '../common/clock.ts';
-import { createCurrentGitHeadReader, type CurrentGitHeadReader } from '../git/current-git-head.ts';
+} from '../../dependency-scanner/compiler-input-validator.ts';
+import type { FileManager } from '../../file-manager/file-manager.ts';
+import { createFileManager } from '../../file-manager/node-file-manager.ts';
+import { linkBundle } from '../../linker/linker.ts';
+import type { VersionSourceResolver } from '../map-configuration.ts';
+import { createProgressBroadcaster, type ProgressBroadcaster } from '../../progress/progress-broadcaster.ts';
+import { withStageTimings } from '../../report/decorators.ts';
+import { createResourceResolver, type ResourceResolver } from '../../resource-resolver/resource-resolver.ts';
+import { createTarballBuilder } from '../../tar/tarball-builder.ts';
+import { createZipBuilder } from '../../zip/zip-builder.ts';
+import { createVersionManager, type VersionManager } from '../../version-manager/manager.ts';
+import { createClock } from '../../common/clock.ts';
+import { createCurrentGitHeadReader, type CurrentGitHeadReader } from '../../git/current-git-head.ts';
 import {
     createChildProcessGitCommandExecutor,
     createGitCommandRunner,
     spawnChildProcessGitCommand
-} from '../git/git-command.ts';
-import { createLicenseResolver } from '../software-bill-of-materials/license-resolver.ts';
+} from '../../git/git-command.ts';
+import { createLicenseResolver } from '../../software-bill-of-materials/license-resolver.ts';
 import {
     createSoftwareBillOfMaterialsFileBuilder,
     type SoftwareBillOfMaterialsFileBuilder
-} from '../software-bill-of-materials/software-bill-of-materials-file.ts';
+} from '../../software-bill-of-materials/software-bill-of-materials-file.ts';
 import {
     createSoftwareBillOfMaterialsSerializer
-} from '../software-bill-of-materials/software-bill-of-materials-serializer.ts';
-import { createPacktoryToolVersionResolver } from '../software-bill-of-materials/tool-version.ts';
-import { composePublishedArtifactSmokeGate } from './published-artifact-smoke-gate.composition.ts';
-import { composeRegistryClient } from './registry-client.composition.ts';
+} from '../../software-bill-of-materials/software-bill-of-materials-serializer.ts';
+import { createPacktoryToolVersionResolver } from '../../software-bill-of-materials/tool-version.ts';
+import { createNodeArtifactSmokeGate } from '../published-artifact/published-artifact.entry-point.ts';
+import { createNpmRegistryClient } from '../../bundle-emitter/registry/registry.entry-point.ts';
+import { createPackageProcessor, type PackageProcessor } from './package-processor.ts';
 
 export async function importPackageManifest(specifier: string): Promise<unknown> {
     return await import(specifier, { with: { type: 'json' } });
 }
 
-export type PackageProcessorComposition = {
+export type PackageProcessingRuntime = {
     readonly inputValidator: CompilerInputValidator;
     readonly fileManager: FileManager;
     readonly packageProcessor: PackageProcessor;
@@ -67,7 +67,7 @@ export type PackageProcessorComposition = {
     readonly repositoryFolder: string;
 };
 
-export type PackageProcessorCompositionOptions = {
+export type PackageProcessingOptions = {
     readonly promptForOneTimePassword?: (() => Promise<string | undefined>) | undefined;
     readonly continuousIntegrationEnvironment: ContinuousIntegrationEnvironment;
     readonly repositoryFolder?: string | undefined;
@@ -103,11 +103,11 @@ function buildSoftwareBillOfMaterialsFileBuilder(fileManager: FileManager): Soft
 }
 
 function buildBundleEmitter(
-    options: PackageProcessorCompositionOptions,
+    options: PackageProcessingOptions,
     artifactsBuilder: ArtifactsBuilder,
     readCurrentGitHead: CurrentGitHeadReader
 ): BundleEmitter {
-    const registryClient = composeRegistryClient({
+    const registryClient = createNpmRegistryClient({
         clock: createClock(),
         getEnvironmentVariable,
         promptForOneTimePassword: options.promptForOneTimePassword
@@ -147,7 +147,7 @@ function buildDeadCodeEliminator(progressBroadcaster: ProgressBroadcaster): Insp
     });
 }
 
-type CompositionParts = {
+type PackageProcessingDependencies = {
     readonly inputValidator: CompilerInputValidator;
     readonly fileManager: FileManager;
     readonly progressBroadcaster: ProgressBroadcaster;
@@ -160,7 +160,7 @@ type CompositionParts = {
     readonly repositoryFolder: string;
 };
 
-function buildCompositionParts(options: PackageProcessorCompositionOptions): CompositionParts {
+function createPackageProcessingDependencies(options: PackageProcessingOptions): PackageProcessingDependencies {
     const repositoryFolder = options.repositoryFolder ?? process.cwd();
     const fileManager = createFileManager({ hostFileSystem: fileSystem.promises });
     const runGitCommand = createGitCommandRunner(createChildProcessGitCommandExecutor(spawnChildProcessGitCommand));
@@ -191,10 +191,10 @@ function buildCompositionParts(options: PackageProcessorCompositionOptions): Com
     };
 }
 
-export function buildPackageProcessorComposition(
-    options: PackageProcessorCompositionOptions
-): PackageProcessorComposition {
-    const parts = buildCompositionParts(options);
+export function createPackageProcessing(
+    options: PackageProcessingOptions
+): PackageProcessingRuntime {
+    const parts = createPackageProcessingDependencies(options);
     const inspectWorkspace = createWorkspaceInspector(function () {
         return new Project({
             useInMemoryFileSystem: true,
@@ -216,7 +216,7 @@ export function buildPackageProcessorComposition(
         softwareBillOfMaterialsFileBuilder: parts.softwareBillOfMaterialsFileBuilder,
         eliminateBundle: parts.deadCodeEliminator.eliminateBundle,
         fileManager: parts.fileManager,
-        publishedArtifactSmokeGate: composePublishedArtifactSmokeGate({
+        publishedArtifactSmokeGate: createNodeArtifactSmokeGate({
             createProject() {
                 return createDeadCodeEliminationProject(new InMemoryFileSystemHost());
             },

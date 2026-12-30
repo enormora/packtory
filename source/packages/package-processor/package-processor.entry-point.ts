@@ -1,6 +1,6 @@
 import type { DistributedOmit, Except } from 'type-fest';
 import { readContinuousIntegrationEnvironment } from '../../bundle-emitter/repository-coherence.ts';
-import type { PackageProcessor } from '../../packtory/package-processor.ts';
+import type { PackageProcessor } from '../../packtory/package-processing/package-processor.ts';
 import { bindPackageRootLayout } from '../../package-surface/manifest-surface.ts';
 import { exposeDeclaredRoots, type BundleWithDeclaredRoots } from '../../package-surface/declared-package-roots.ts';
 import type { PackageSurface } from '../../package-surface/surface.ts';
@@ -9,9 +9,9 @@ import {
     type PackageSurfaceRequest,
     type ResourceResolveOptions
 } from '../../resource-resolver/resource-resolve-options.ts';
-import { buildPackageProcessorComposition } from '../package-processor.composition.ts';
+import { createPackageProcessing } from '../../packtory/package-processing/package-processing.entry-point.ts';
 
-const { packageProcessor: operations } = buildPackageProcessorComposition({
+const { packageProcessor: operations } = createPackageProcessing({
     continuousIntegrationEnvironment: readContinuousIntegrationEnvironment(process.env)
 });
 

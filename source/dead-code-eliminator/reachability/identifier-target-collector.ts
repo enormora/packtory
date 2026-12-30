@@ -13,7 +13,7 @@ import {
 import type { ExportGraph } from '../exports/module-export-model.ts';
 import { visitBindingDependencies } from '../exports/binding-dependencies.ts';
 import { callsEvalIdentifier } from '../dynamic-scope.ts';
-import { hasTypeAncestor } from '../../source-transformation/type-ancestors.composition.ts';
+import { hasTypeAncestor } from '../../source-transformation/type-ancestor-cache.ts';
 import { readBindingSyntax } from './binding-syntax.ts';
 import { dynamicImportProperties } from './dynamic-import-properties.ts';
 import {
