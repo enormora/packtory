@@ -174,7 +174,7 @@ function variableExportNames(statement: Statement): ExportNames {
     }
     const names = statement.getDeclarations().map(function (declaration) {
         const name = declaration.getNameNode();
-        return TypeScriptMorphNode.isIdentifier(name) ? name.getText() : undefined;
+        return name.asKind(SyntaxKind.Identifier)?.getText();
     });
     return names.every(isString) ? names : undefined;
 }
