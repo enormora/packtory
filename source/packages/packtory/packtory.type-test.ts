@@ -433,6 +433,12 @@ describe('VersionProviderInput', function () {
 });
 
 describe('PacktoryConfiguration changelog structure', function () {
+    test('the changelog configuration accepts an optional boolean for dependency upgrade grouping', function () {
+        expect<NonNullable<ChangelogSettings['pullRequestLog']>['collapseDependencyUpgrades']>().type.toBe<
+            boolean | undefined
+        >();
+    });
+
     test('changelog exposes generation and output settings', function () {
         expect<ChangelogSettings['explicitBaseReference']>().type.toBe<string | undefined>();
         expect<NonNullable<ChangelogSettings['pullRequestLog']>['validLabels']>().type.toBe<
