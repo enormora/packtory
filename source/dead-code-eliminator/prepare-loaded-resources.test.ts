@@ -60,6 +60,28 @@ suite('loaded resource preparation', function () {
         assert.deepStrictEqual(events, []);
     });
 
+    test('reports bindings that preparation removes', function () {
+        const bundle = bundleForCodeFile({
+            name: 'package',
+            inputFilePath: '/source/index.js',
+            targetFilePath: 'index.js',
+            content: 'const unused=42;export const result=41;'
+        });
+        const input = inputs(bundle)[0];
+        assertDefined(input);
+        const { collector, events } = createDeadCodeEliminationTraceCollector();
+        prepareLoadedResources(loadResources(createProject, bundle.contents), input, {
+            collector,
+            retention: undefined
+        });
+        assert.deepStrictEqual(events, [ {
+            type: 'binding-removed',
+            bundleName: 'package',
+            inputFilePath: '/source/index.js',
+            bindingIdentifier: 'index.js::unused'
+        } ]);
+    });
+
     test('uses linked module origins to reduce imported computations', function () {
         const bundle = bundleForCodeFile({
             name: 'package',

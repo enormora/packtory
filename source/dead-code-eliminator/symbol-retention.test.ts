@@ -58,4 +58,11 @@ suite('symbol retention passes', function () {
             { binding: 'index.js::fresh', reason: 'identifier-reference', consumerPackage: undefined }
         ]);
     });
+
+    test('explains nothing for a seed without a recorded reason', function () {
+        const retention = createSymbolRetention();
+        completePass(retention, 'index.js::api', [ [ 'index.js::api', 'index.js::helper' ] ]);
+
+        assert.deepStrictEqual(retention.pathsForPackage('example'), new Map());
+    });
 });
