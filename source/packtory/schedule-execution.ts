@@ -1,10 +1,20 @@
-import type { PackageConfiguration } from '../configuration/configuration.ts';
+import type { PackageConfiguration, PackageForBuild } from '../configuration/configuration.ts';
+import type { PackageWithPlan } from '../configuration/package-graph-builder.ts';
 import type { ValidatedConfiguration } from '../configuration/validation.ts';
+import type { NonEmptyDependencyGenerations } from '../directed-graph/graph.ts';
 import type { PackagePublicationProgress } from '../progress/progress-broadcaster.ts';
-import type { ScheduledEntry } from './options/bundle-dependency-resolution.ts';
+import type {
+    CompletedBundleDependencies,
+    ResolvedBundleDependencies,
+    ScheduledEntry
+} from './options/bundle-dependency-resolution.ts';
+
+export type ConfigurationWithPackages = {
+    readonly packages: readonly PackageConfiguration[];
+};
 
 type PackageExecutionContext<
-    TConfiguration extends { readonly packages: readonly PackageConfiguration[]; },
+    TConfiguration extends ConfigurationWithPackages,
     TPackage
 > = {
     readonly entry: TPackage;
@@ -36,7 +46,7 @@ export type DependentOperation<
     TResult,
     TNext,
     TOptions,
-    TConfiguration extends { readonly packages: readonly PackageConfiguration[]; },
+    TConfiguration extends ConfigurationWithPackages,
     TPackage,
     TDependencies,
     TSchedule = unknown
@@ -52,7 +62,7 @@ export type DependentOperation<
 } & TSchedule;
 
 type DependentOptionsFactory<
-    TConfiguration extends { readonly packages: readonly PackageConfiguration[]; },
+    TConfiguration extends ConfigurationWithPackages,
     TPackage,
     TDependencies,
     TOptions
@@ -67,7 +77,7 @@ type ScheduledOptionsInput<TPackage, TDependencies> = Pick<
 >;
 
 export function optionsForScheduledEntry<
-    TConfiguration extends { readonly packages: readonly PackageConfiguration[]; },
+    TConfiguration extends ConfigurationWithPackages,
     TPackage,
     TDependencies,
     TOptions
@@ -82,3 +92,56 @@ export function optionsForScheduledEntry<
         completedDependencies: scheduled.completedDependencies()
     });
 }
+
+type DirectSchedule = { readonly dependencyScope: 'direct'; };
+
+type DirectDependencyOperation<
+    TResult,
+    TNext,
+    TOptions,
+    TConfiguration extends ConfigurationWithPackages
+> = DependentOperation<
+    TResult,
+    TNext,
+    TOptions,
+    TConfiguration,
+    PackageForBuild,
+    ResolvedBundleDependencies<TNext>,
+    DirectSchedule
+>;
+
+type ClosureSchedule<TPackage> = {
+    readonly dependencyScope: 'closure';
+    readonly packageGenerations: NonEmptyDependencyGenerations<PackageWithPlan & TPackage>;
+};
+
+type ClosureDependencyOperation<
+    TResult,
+    TNext,
+    TOptions,
+    TConfiguration extends ConfigurationWithPackages,
+    TPackage
+> = DependentOperation<
+    TResult,
+    TNext,
+    TOptions,
+    TConfiguration,
+    PackageWithPlan & TPackage,
+    CompletedBundleDependencies<TNext>,
+    ClosureSchedule<TPackage>
+>;
+
+export type IndependentOperation<TResult, TPackage> = PackageExecution<TResult, NoInfer<TPackage>> & {
+    readonly packageGenerations: NonEmptyDependencyGenerations<TPackage>;
+    readonly packageName: (entry: NoInfer<TPackage>) => string;
+};
+
+export type DependencyOperation<
+    TResult,
+    TNext,
+    TOptions,
+    TConfiguration extends ConfigurationWithPackages,
+    TPackage
+> =
+    ClosureDependencyOperation<TResult, TNext, TOptions, TConfiguration, TPackage> |
+    DirectDependencyOperation<TResult, TNext, TOptions, TConfiguration>;
