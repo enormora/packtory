@@ -1,16 +1,12 @@
-import { Node as TypeScriptMorphNode, SyntaxKind } from 'ts-morph';
+import { Node as TypeScriptMorphNode, type StringLiteral } from 'ts-morph';
+import type { BindingName } from '../binding-name.ts';
+import type { NamespaceDeclaration } from './namespace-declaration.ts';
 
-function importedBindingName(declaration: TypeScriptMorphNode): TypeScriptMorphNode | undefined {
-    const specifier = declaration.asKind(SyntaxKind.ImportSpecifier);
-    if (specifier !== undefined) {
-        return specifier.getAliasNode() ?? specifier.getNameNode();
+export function bindingName(declaration: NamespaceDeclaration): BindingName | StringLiteral | undefined {
+    if (TypeScriptMorphNode.isImportClause(declaration)) {
+        return declaration.getDefaultImport();
     }
-    return declaration.asKind(SyntaxKind.ImportClause)?.getDefaultImport() ??
-        declaration.asKind(SyntaxKind.NamespaceImport)?.getNameNode();
-}
-
-export function bindingName(declaration: TypeScriptMorphNode): TypeScriptMorphNode | undefined {
-    return TypeScriptMorphNode.isVariableDeclaration(declaration)
-        ? declaration.getNameNode()
-        : importedBindingName(declaration);
+    return TypeScriptMorphNode.isImportSpecifier(declaration)
+        ? declaration.getAliasNode() ?? declaration.getNameNode()
+        : declaration.getNameNode();
 }

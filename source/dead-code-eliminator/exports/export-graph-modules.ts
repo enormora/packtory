@@ -3,6 +3,7 @@ import { isDefined } from 'remeda';
 import { isTypeOnlyImport } from '../import-binding.ts';
 import type { ModuleGraphAnalysis } from './module-graph-analysis.ts';
 import { resolveImportedExport } from './module-export-resolver.ts';
+import { namespaceDeclarationOf } from './namespace-declaration.ts';
 import { resolveNamespaceImport } from './namespace-export-value.ts';
 import { createGraphModule, type GraphNodes, type GraphTargets, type GraphModule } from './export-graph-module.ts';
 
@@ -68,11 +69,14 @@ export function createExportGraphModules(analysis: ModuleGraphAnalysis): ExportG
                 : [ targets.exported(request.source, request.name) ].filter(isDefined);
         },
         namespaceBindingTargets(declaration) {
-            if (declaration.getSourceFile().isDeclarationFile() || isTypeOnlyImport(declaration)) {
+            const namespace = namespaceDeclarationOf(declaration);
+            if (
+                namespace === undefined || namespace.getSourceFile().isDeclarationFile() || isTypeOnlyImport(namespace)
+            ) {
                 return [];
             }
-            const source = resolveNamespaceImport(declaration, analysis.index.models, analysis.resolveModule);
-            return modules.get(source)?.namespaceTargets(analysis.demand.properties(declaration)) ?? [];
+            const source = resolveNamespaceImport(namespace, analysis.index.models, analysis.resolveModule);
+            return modules.get(source)?.namespaceTargets(analysis.demand.properties(namespace)) ?? [];
         },
         declarationTargets(declaration) {
             const module = modules.get(declaration.getSourceFile());

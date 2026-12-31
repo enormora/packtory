@@ -1,4 +1,4 @@
-import { Node as TypeScriptMorphNode, type ExportDeclaration, type ImportDeclaration } from 'ts-morph';
+import { Node as TypeScriptMorphNode, SyntaxKind, type ExportDeclaration, type ImportDeclaration } from 'ts-morph';
 import { expressionWithWrappers } from '../expression-unwrapping.ts';
 import type { NamespaceConsumer } from './namespace-consumers.ts';
 import {
@@ -26,11 +26,11 @@ function importDemand(declaration: ImportDeclaration, name: string, context: Nam
         .reduce<NamespaceDemand>(function (demand, specifier) {
             return mergeNamespaceDemand(demand, context.binding(specifier));
         }, initial);
-    const namespace = clause.getNamespaceImport();
+    const namespace = clause.getNamedBindings()?.asKind(SyntaxKind.NamespaceImport);
     if (namespace === undefined) {
         return named;
     }
-    const namespaceDemand = context.binding(namespace.getParent());
+    const namespaceDemand = context.binding(namespace);
     return mergeNamespaceDemand(named, namespacePropertyDemand(namespaceDemand, name));
 }
 
