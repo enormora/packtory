@@ -1,10 +1,8 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import {
-    createPackageBundle,
-    valueWithPackage,
-    type PackageFiles
-} from '../../test-libraries/package-evaluation-fixtures.ts';
+import { reexportChain } from '../../test-libraries/package-chain-fixtures.ts';
+import { valueWithPackage, type PackageFiles } from '../../test-libraries/package-evaluation-fixtures.ts';
+import { createPackageEntry } from '../../test-libraries/package-module-fixture.ts';
 import { objectOfResult } from './abstract-value.ts';
 import { packageExportNames } from './package-export-name.ts';
 
@@ -20,24 +18,7 @@ function spreadKeys(files: PackageFiles): readonly string[] | undefined {
 }
 
 function exportNamesOf(files: PackageFiles): readonly string[] | undefined {
-    const bundle = createPackageBundle({
-        analyzed: 'all',
-        bundle: { 'index.js': 'import "color-lib";\nexport {};' },
-        dependency: files,
-        entry: 'index.js'
-    });
-    return packageExportNames(bundle.getProject().getSourceFileOrThrow('/project/node_modules/color-lib/index.js'));
-}
-
-function starChain(length: number): PackageFiles {
-    const links = Array.from({ length }, function (_unused, index) {
-        const name = index === 0 ? 'index.js' : `link-${String(index)}.js`;
-        const content = index + 1 < length
-            ? `export * from "./link-${String(index + 1)}.js";`
-            : 'export const end = 1;';
-        return [ name, content ] as const;
-    });
-    return Object.fromEntries(links);
+    return packageExportNames(createPackageEntry(files));
 }
 
 const listed: readonly (readonly [string, PackageFiles, readonly string[]])[] = [
@@ -87,8 +68,7 @@ const listed: readonly (readonly [string, PackageFiles, readonly string[]])[] = 
         'explicit exports that shadow star re-exports',
         { 'index.js': 'export * from "./a.js";\nexport const fromA = 9;', 'a.js': 'export const fromA = 2;' },
         [ 'fromA' ]
-    ],
-    [ 'star re-export chains of up to 64 further modules', starChain(65), [ 'end' ] ]
+    ]
 ];
 
 const unknown: readonly (readonly [string, PackageFiles])[] = [
@@ -101,8 +81,7 @@ const unknown: readonly (readonly [string, PackageFiles])[] = [
     [ 'destructured exports', { 'index.js': 'const source = { value: 1 };\nexport const { value } = source;' } ],
     [ 'destructured exports next to plain ones', {
         'index.js': 'const source = { value: 1 };\nexport const { value } = source, other = 2;'
-    } ],
-    [ 'star re-export chains deeper than 64 further modules', starChain(66) ]
+    } ]
 ];
 
 const unreadable: readonly (readonly [string, PackageFiles, readonly string[]])[] = [
@@ -132,6 +111,17 @@ suite('package namespaces', function () {
     for (const [ name, files, names ] of unreadable) {
         test(`lists but does not spread ${name}`, function () {
             assert.deepStrictEqual([ exportNamesOf(files), spreadKeys(files) ], [ names, undefined ]);
+        });
+    }
+
+    for (
+        const [ hops, names ] of [
+            [ 64, [ 'end' ] ],
+            [ 65, undefined ]
+        ] as const
+    ) {
+        test(`lists the names behind ${hops} star re-exports only up to the limit`, function () {
+            assert.deepStrictEqual(exportNamesOf(reexportChain(hops, 'export const end = 1;')), names);
         });
     }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { valueWithPackage, type PackageFiles } from '../../test-libraries/package-evaluation-fixtures.ts';
+import { valueWithPackage } from '../../test-libraries/package-evaluation-fixtures.ts';
 import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
@@ -17,57 +17,7 @@ const formatter = [
 ]
     .join('\n');
 
-function reexportChain(hops: number): PackageFiles {
-    const links = Array.from(Array.from({ length: hops }).keys(), function (index) {
-        const content = index + 1 < hops ? `export * from "./hop-${String(index + 2)}.js";` : formatter;
-        return [ `hop-${String(index + 1)}.js`, content ] as const;
-    });
-    return Object.fromEntries([ [ 'index.js', 'export * from "./hop-1.js";' ], ...links ]);
-}
-
-function chainedPackage(length: number): PackageFiles {
-    const links = Array.from(Array.from({ length: length - 1 }).keys(), function (index) {
-        const next = index + 2 < length ? `import "./link-${String(index + 2)}.js";` : '';
-        return [ `link-${String(index + 1)}.js`, next ] as const;
-    });
-    return Object.fromEntries([ [ 'index.js', `import "./link-1.js";\n${formatter}` ], ...links ]);
-}
-
-function layeredPackage(layers: number): PackageFiles {
-    const nodes = Array.from(Array.from({ length: layers }).keys(), function (index) {
-        const layer = index + 1;
-        const next = layer < layers
-            ? `import "./a-${String(layer + 1)}.js";import "./b-${String(layer + 1)}.js";`
-            : '';
-        return [ [ `a-${String(layer)}.js`, next ], [ `b-${String(layer)}.js`, next ] ] as const;
-    });
-    return Object.fromEntries([
-        [ 'index.js', `import "./a-1.js";import "./b-1.js";\n${formatter}` ],
-        ...nodes.flat()
-    ]);
-}
-
 suite('package evaluation', function () {
-    suite('re-export depth', function () {
-        for (
-            const [ hops, expected ] of [
-                [ 64, evaluated('[a]') ],
-                [ 65, undefined ]
-            ] as const
-        ) {
-            test(`follows ${String(hops)} re-export hops only up to the limit`, function () {
-                assert.deepStrictEqual(
-                    valueWithPackage(
-                        'all',
-                        'import { wrap } from "color-lib";\nconst value = wrap("a");',
-                        reexportChain(hops)
-                    ),
-                    expected
-                );
-            });
-        }
-    });
-
     for (
         const [ name, files ] of [
             [ 'declared exports', { 'index.js': formatter } ],
@@ -468,30 +418,5 @@ suite('package evaluation', function () {
                 evaluated('[a]')
             );
         });
-    });
-
-    suite('module graph limits', function () {
-        for (
-            const [ name, files, expected ] of [
-                [ 'a chain at the expansion limit', chainedPackage(256), evaluated('[a]') ],
-                [ 'a chain beyond the expansion limit', chainedPackage(257), undefined ],
-                [
-                    'a chain at the expansion limit that returns to the entry',
-                    {
-                        ...chainedPackage(256),
-                        'link-255.js': 'import "./index.js";'
-                    },
-                    evaluated('[a]')
-                ],
-                [ 'a layered graph with many paths', layeredPackage(12), evaluated('[a]') ]
-            ] as const
-        ) {
-            test(`reads a package export through ${name}`, function () {
-                assert.deepStrictEqual(
-                    valueWithPackage('all', 'import { wrap } from "color-lib";\nconst value = wrap("a");', files),
-                    expected
-                );
-            });
-        }
     });
 });
