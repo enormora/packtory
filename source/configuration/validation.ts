@@ -1,4 +1,4 @@
-import { hasAtLeast, map } from 'remeda';
+import { map } from 'remeda';
 import { Result } from 'true-myth';
 import type { $ZodType } from 'zod/v4/core';
 import { safeParse } from '../common/schema-validation.ts';
@@ -11,7 +11,11 @@ import {
     type PackageSourceConfiguration,
     type PacktoryConfigurationSettings
 } from './configuration.ts';
-import { prependConfigurationIssues, type ConfigurationIssues } from './configuration-issues.ts';
+import {
+    hasConfigurationIssues,
+    prependConfigurationIssues,
+    type ConfigurationIssues
+} from './configuration-issues.ts';
 import { schedulePackageGenerations, type ScheduledPackageGraph } from './package-graph-builder.ts';
 import { configurationWithRegistryAndPackageSourcesSchema } from './packtory-configuration-schema.ts';
 import { configurationWithPackageSourcesSchema } from './packtory-configuration-without-registry-schema.ts';
@@ -125,7 +129,7 @@ function finalizeValidation<TConfiguration extends { readonly packages: readonly
     if (generations.isErr) {
         return Result.err(prependConfigurationIssues(duplicateIssues, generations.error));
     }
-    if (hasAtLeast(duplicateIssues, 1)) {
+    if (hasConfigurationIssues(duplicateIssues)) {
         return Result.err(duplicateIssues);
     }
 
