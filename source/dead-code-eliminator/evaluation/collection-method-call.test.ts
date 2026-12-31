@@ -12,8 +12,7 @@ import { createReadOnlyJournal } from './state-journal.ts';
 const persistent = {};
 
 function runValue(body: string): EvaluatedValue | undefined {
-    const prelude = 'const captured = (() => { const state = new Set(); return () => state; })();';
-    return functionBodyValue(prelude, `const shared = captured(); ${body}`);
+    return functionBodyValue('', body);
 }
 
 suite('collection methods', function () {
@@ -69,14 +68,29 @@ suite('collection methods', function () {
             'return new Set().size;',
             'return typeof new Set()[Symbol.iterator];',
             'return typeof new Map()[Symbol.iterator];',
-            'return new Set().has(Math);',
-            'shared.add(1); return 1;',
-            'return Set.prototype.has.call(shared, 1);',
-            'return shared.has(1);'
+            'return new Set().has(Math);'
         ]
     ) {
         test(`leaves ${body} unknown`, function () {
             assert.strictEqual(runValue(body), undefined);
+        });
+    }
+
+    for (
+        const body of [
+            'captured().add(1); return 1;',
+            'return Set.prototype.has.call(captured(), 1);',
+            'return captured().has(1);'
+        ]
+    ) {
+        test(`leaves ${body} unknown for a captured set`, function () {
+            assert.strictEqual(
+                functionBodyValue(
+                    'const captured = (() => { const state = new Set(); return () => state; })();',
+                    body
+                ),
+                undefined
+            );
         });
     }
 

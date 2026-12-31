@@ -3,9 +3,10 @@ import { suite, test } from 'mocha';
 import { functionBodyValue } from '../../test-libraries/function-body-evaluation.ts';
 import { evaluated, type EvaluatedValue } from './primitive-value.ts';
 
+const capturedArray = 'const capturedArray = (() => { const items = [ 1 ]; return () => items; })();';
+
 function runValue(body: string): EvaluatedValue | undefined {
-    const prelude = 'const capturedArray = (() => { const items = [ 1 ]; return () => items; })();';
-    return functionBodyValue(prelude, `const sharedArray = capturedArray(); ${body}`);
+    return functionBodyValue('', body);
 }
 
 suite('array methods', function () {
@@ -38,7 +39,6 @@ suite('array methods', function () {
             const body of [
                 'return Array.prototype.push.call({}, 1);',
                 'const push = [].push; return push(1);',
-                'sharedArray.push(1); return 1;',
                 'const values = []; values.push(compute()); return 1;',
                 'const values = []; values.length = 0; return 1;',
                 'const values = []; values.named = 1; return 1;'
@@ -48,6 +48,10 @@ suite('array methods', function () {
                 assert.strictEqual(runValue(body), undefined);
             });
         }
+
+        test('leaves push on a captured array unknown', function () {
+            assert.strictEqual(functionBodyValue(capturedArray, 'capturedArray().push(1); return 1;'), undefined);
+        });
 
         test('leaves push unknown once the bundle replaces it', function () {
             assert.strictEqual(
@@ -85,7 +89,6 @@ suite('array methods', function () {
                 'return [].map(1).length;',
                 'return [].map().length;',
                 'return [ 1 ].map(() => compute()).length;',
-                'return Array.prototype.map.call(sharedArray, (value) => value).length;',
                 'return Array.prototype.map.call(1, (value) => value).length;',
                 'return Array.prototype.map.call({}, (value) => value).length;',
                 'const map = [].map; return map(() => 1).length;',
@@ -98,6 +101,16 @@ suite('array methods', function () {
                 assert.strictEqual(runValue(body), undefined);
             });
         }
+
+        test('leaves map on a captured array unknown', function () {
+            assert.strictEqual(
+                functionBodyValue(
+                    capturedArray,
+                    'return Array.prototype.map.call(capturedArray(), (value) => value).length;'
+                ),
+                undefined
+            );
+        });
 
         test('leaves map unknown once the bundle adds an inherited index', function () {
             assert.strictEqual(
