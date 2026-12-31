@@ -17,9 +17,11 @@ export type DeclarationPromotions = readonly [
     ...(readonly DeclarationCompanionCandidates[])
 ];
 
+type JavaScriptExtension = `.${'' | 'c' | 'm'}js`;
+
 type DeclarationCompanionRule = {
     readonly declarationExtensions: readonly [DeclarationExtension, ...(readonly DeclarationExtension[])];
-    readonly javaScriptExtension: string;
+    readonly javaScriptExtension: JavaScriptExtension;
 };
 
 const declarationCompanionRules: readonly DeclarationCompanionRule[] = [
