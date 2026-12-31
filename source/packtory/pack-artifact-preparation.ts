@@ -1,7 +1,5 @@
 import { Result } from 'true-myth';
-import { hasAtLeast, omit } from 'remeda';
 import type { FileDescription } from '../file-manager/file-description.ts';
-import { serializePackageManifest } from '../version-manager/manifest/serialize.ts';
 import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
 import {
     vendorMaterializerFailureType,
@@ -11,6 +9,7 @@ import {
     type MaterializedExternals
 } from '../vendor-materializer/vendor-materializer.ts';
 import type { VendorEntry } from '../vendor-materializer/vendor-entry.ts';
+import { isNonEmpty } from '../common/non-empty.ts';
 import {
     collectBundleDependencies,
     type BundleDependencyClosure,
@@ -18,6 +17,7 @@ import {
 } from './pack-bundle-dependencies.ts';
 import { packPackageFailureType, type PackPackageFailure, type UnsatisfiedPeerDependency } from './packtory-results.ts';
 import type { ResolvedPackage } from './resolved-package.ts';
+import { slimManifestForVendoredArtifact } from './vendored-manifest.ts';
 
 export type ArtifactDependencies = {
     readonly vendorMaterializer: VendorMaterializationSession;
@@ -99,15 +99,6 @@ function unsatisfiedPeersForVendoredClosure(
     return buildUnsatisfiedPeers(allPeerRequirements, closurePackageNames);
 }
 
-function slimManifestForVendoredArtifact(bundle: VersionedBundleWithManifest): VersionedBundleWithManifest {
-    const packageManifest = omit(bundle.packageManifest, [ 'dependencies' ]);
-    return {
-        ...bundle,
-        packageManifest,
-        manifestFile: { ...bundle.manifestFile, content: serializePackageManifest(packageManifest) }
-    };
-}
-
 function prepareVendoredArtifactSuccess(
     built: VersionedBundleWithManifest,
     bundleClosure: BundleDependencyClosure,
@@ -135,7 +126,7 @@ async function prepareVendoredArtifact(
 
     const materializedExternals = materializationResult.value;
     const unsatisfiedPeers = unsatisfiedPeersForVendoredClosure(bundleClosure, built, target, materializedExternals);
-    if (hasAtLeast(unsatisfiedPeers, 1)) {
+    if (isNonEmpty(unsatisfiedPeers)) {
         return Result.err({
             type: packPackageFailureType.peerDependenciesUnsatisfied,
             packageName: target.resolveOptions.name,
