@@ -1,8 +1,8 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { fileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
+import { fileBindingsFor, reportNoSideEffects } from '../../test-libraries/reachability-test-support.ts';
 import { createExportGraph } from '../exports/export-graph.ts';
-import { classifyFileBindings, classifySideEffects } from '../side-effect-classifier.ts';
+import { classifyFileBindings } from '../side-effect-classifier.ts';
 import { buildDeclarationNodeIndex } from './binding-identifier.ts';
 import { gatherLocalSeeds } from './local-seed-gathering.ts';
 
@@ -11,7 +11,7 @@ function gatherSeedsForSingleBinding(
     inputFilePath: string,
     entryPoints: ReadonlySet<string>
 ): Set<string> {
-    const files = classifyFileBindings([ fileBindingsFor(inputFilePath, content) ], classifySideEffects);
+    const files = classifyFileBindings([ fileBindingsFor(inputFilePath, content) ], reportNoSideEffects);
     const graph = createExportGraph({
         files,
         publicPaths: entryPoints,

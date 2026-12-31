@@ -1,7 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
-import { classifySideEffects } from '../side-effect-classifier.ts';
+import { multiFileBindingsFor, reportNoSideEffects } from '../../test-libraries/reachability-test-support.ts';
 import { survivingDeclarationExports } from './identifier-target-collector.ts';
 import { buildReachabilityIndex } from './reachability.ts';
 
@@ -84,7 +83,7 @@ suite('declaration export liveness', function () {
                 bundleName: 'package',
                 files,
                 entryPointFilePaths: new Set([ 'index.d.ts' ]),
-                classifySideEffects,
+                classifySideEffects: reportNoSideEffects,
                 trace: undefined
             });
 

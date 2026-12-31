@@ -9,13 +9,28 @@ import {
     type FileBindings,
     type IndexedFileBindings
 } from '../dead-code-eliminator/reachability/binding-identifier.ts';
-import { classifyFileBindings, classifySideEffects } from '../dead-code-eliminator/side-effect-classifier.ts';
+import { classifyFileBindings, type SideEffectClassifier } from '../dead-code-eliminator/side-effect-classifier.ts';
 import { buildReachabilityIndex, type ReachabilityIndex } from '../dead-code-eliminator/reachability/reachability.ts';
 import {
     indexArtifactReferences,
     type ArtifactModuleReference
 } from '../dependency-scanner/artifact-module-reference.ts';
 import { createProject } from './typescript-project.ts';
+
+export const reportNoSideEffects: SideEffectClassifier = function () {
+    return [];
+};
+
+const reportDefaultExportEffects: SideEffectClassifier = function (source) {
+    return source
+        .getStatements()
+        .filter(function (statement) {
+            return statement.getText().startsWith('export default');
+        })
+        .map(function (statement) {
+            return { statement, kind: 'default export' };
+        });
+};
 
 function localModuleReferences(
     filePath: string,
@@ -72,7 +87,7 @@ export function multiFileBindingsFor(
 }
 
 export function classifyReachabilityFixture(files: readonly IndexedFileBindings[]): readonly ClassifiedFileBindings[] {
-    return classifyFileBindings(files, classifySideEffects);
+    return classifyFileBindings(files, reportDefaultExportEffects);
 }
 
 export function reachabilityForReExportTarget(entryPointExportDeclaration: string): ReachabilityIndex {
@@ -95,7 +110,7 @@ export function reachabilityForReExportTarget(entryPointExportDeclaration: strin
         bundleName: 'package',
         files,
         entryPointFilePaths: new Set([ 'entry.ts' ]),
-        classifySideEffects,
+        classifySideEffects: reportNoSideEffects,
         trace: undefined
     });
 }
@@ -117,7 +132,7 @@ export function reachabilityForLocalValueExport(entryPointExportDeclaration: str
         bundleName: 'package',
         files,
         entryPointFilePaths: new Set([ 'entry.ts' ]),
-        classifySideEffects,
+        classifySideEffects: reportNoSideEffects,
         trace: undefined
     });
 }

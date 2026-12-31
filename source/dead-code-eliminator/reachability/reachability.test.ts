@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { classifySideEffects } from '../side-effect-classifier.ts';
+import { SyntaxKind } from 'ts-morph';
 import {
     assertLocalValueExportIsReachable,
     assertReExportTargetIsReachable,
@@ -8,7 +8,8 @@ import {
     fileBindingsFor,
     multiFileBindingsFor,
     reachabilityForLocalValueExport,
-    reachabilityForReExportTarget
+    reachabilityForReExportTarget,
+    reportNoSideEffects
 } from '../../test-libraries/reachability-test-support.ts';
 import { bindingIdentifier } from './binding-identifier.ts';
 import { buildReachabilityIndex, type ReachabilityInput } from './reachability.ts';
@@ -21,7 +22,7 @@ function reachabilityInput(
         bundleName: 'package',
         files,
         entryPointFilePaths,
-        classifySideEffects,
+        classifySideEffects: reportNoSideEffects,
         trace: undefined
     };
 }
@@ -34,7 +35,7 @@ suite('reachability', function () {
             ...reachabilityInput(files, new Set([ 'entry.ts' ])),
             classifySideEffects(source) {
                 classifications += 1;
-                return classifySideEffects(source);
+                return reportNoSideEffects(source);
             }
         });
         assert.deepStrictEqual(index.localReachable, new Set([ 'entry.ts::publicValue' ]));
@@ -223,7 +224,15 @@ suite('reachability', function () {
 
         test('keeps every binding reachable that an impure top-level statement references', function () {
             const files = [ fileBindingsFor('entry.ts', 'function setup() {}\nfunction unused() {}\nsetup();') ];
-            const index = buildReachabilityIndex(reachabilityInput(files, new Set([ 'entry.ts' ])));
+            const index = buildReachabilityIndex({
+                ...reachabilityInput(files, new Set([ 'entry.ts' ])),
+                classifySideEffects(source) {
+                    return [ {
+                        statement: source.getStatementByKindOrThrow(SyntaxKind.ExpressionStatement),
+                        kind: 'expression statement'
+                    } ];
+                }
+            });
 
             assert.ok(index.localReachable.has(bindingIdentifier('entry.ts', 'setup')));
             assert.strictEqual(index.localReachable.has(bindingIdentifier('entry.ts', 'unused')), false);

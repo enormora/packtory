@@ -1,7 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
-import { classifySideEffects } from '../side-effect-classifier.ts';
+import { multiFileBindingsFor, reportNoSideEffects } from '../../test-libraries/reachability-test-support.ts';
 import { buildReachabilityIndex } from './reachability.ts';
 
 suite('declaration type demand', function () {
@@ -23,7 +22,7 @@ suite('declaration type demand', function () {
                 bundleName: 'package',
                 files,
                 entryPointFilePaths: new Set([ '/index.js', '/index.d.ts' ]),
-                classifySideEffects,
+                classifySideEffects: reportNoSideEffects,
                 trace: undefined
             })
                 .localReachable;
@@ -41,7 +40,7 @@ suite('declaration type demand', function () {
             bundleName: 'package',
             files,
             entryPointFilePaths: new Set([ '/index.d.ts' ]),
-            classifySideEffects,
+            classifySideEffects: reportNoSideEffects,
             trace: undefined
         })
             .localReachable;
