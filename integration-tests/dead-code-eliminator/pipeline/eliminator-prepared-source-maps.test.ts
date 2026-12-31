@@ -1,13 +1,13 @@
 import assert from 'node:assert';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { suite, test } from 'mocha';
-import type { LinkedBundle } from '../linker/linked-bundle.ts';
-import { buildLineIndex, offsetToLineColumn } from '../source-transformation/line-index.ts';
-import { bundleForCodeFile, inputs } from '../test-libraries/eliminator-test-support.ts';
-import { bundleResource } from '../test-libraries/bundle-fixtures.ts';
-import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
-import { createTestEliminator } from '../test-libraries/eliminator-fixtures.ts';
-import { readSourceMapFixture } from '../test-libraries/source-map-fixtures.ts';
+import type { LinkedBundle } from '../../../source/linker/linked-bundle.ts';
+import { buildLineIndex, offsetToLineColumn } from '../../../source/source-transformation/line-index.ts';
+import { bundleForCodeFile, inputs } from '../../../source/test-libraries/eliminator-test-support.ts';
+import { bundleResource } from '../../../source/test-libraries/bundle-fixtures.ts';
+import { assertDefined } from '../../../source/test-libraries/deep-subset-assertion.ts';
+import { createTestEliminator } from '../../../source/test-libraries/eliminator-fixtures.ts';
+import { readSourceMapFixture } from '../../../source/test-libraries/source-map-fixtures.ts';
 
 async function repeatedEffectBundle(): Promise<LinkedBundle> {
     const content =
@@ -28,7 +28,7 @@ async function repeatedEffectBundle(): Promise<LinkedBundle> {
     });
 }
 
-suite('prepared source maps', function () {
+suite('eliminator prepared source maps', function () {
     test('maps repeated retained effects to their original occurrence', async function () {
         const [ output ] = await createTestEliminator().eliminate(inputs(await repeatedEffectBundle()));
         assertDefined(output);
