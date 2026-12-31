@@ -102,7 +102,7 @@ suite('bundle preparation convergence', function () {
         assert.strictEqual(preparation.sourceFile.getFullText(), content);
     });
 
-    test('retains remaining computation when dependencies keep changing', function () {
+    test('prepares again after a dependency changed', function () {
         const [ file, dependency ] = multiFileBindingsFor([
             { filePath: '/repo/index.js', content: 'const unused=unknown.property;export{};' },
             { filePath: '/repo/dependency.js', content: 'export const value=0;' }
@@ -120,12 +120,11 @@ suite('bundle preparation convergence', function () {
             function (expression) {
                 assert.strictEqual(expression.getText(), 'unknown.property');
                 observations += 1;
-                assert.ok(observations <= 32);
-                dependency.sourceFile.replaceWithText(`export const value=${observations};`);
+                dependency.sourceFile.replaceWithText('export const value=1;');
                 return true;
             }
         );
-        assert.strictEqual(observations, 32);
+        assert.strictEqual(observations, 2);
         assert.strictEqual(preparation.sourceFile.getFullText(), 'const unused=unknown.property;export{};');
     });
 

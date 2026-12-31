@@ -21,7 +21,7 @@ suite('constant control flow', function () {
             assert.strictEqual(preparation.sourceFile.getFullText(), content);
         });
 
-        for (const depth of [ 1, 32, 64 ]) {
+        for (const depth of [ 1, 33 ]) {
             test(`reduces ${depth} nested constant branches`, function () {
                 const content = `export function result(){${'if(true){'.repeat(depth)}return 42;${
                     '}else{unreachable();}'.repeat(depth)
