@@ -1,13 +1,15 @@
 import { randomUUID as createUniqueIdentifier } from 'node:crypto';
 import fileSystem from 'node:fs/promises';
 import {
-    attachEliminationOutputs,
-    collectEliminationOutputs,
     createEliminationCache,
     type CachedEliminationRequest,
     type EliminationCache,
     type ObservedElimination
 } from '../../dead-code-eliminator/elimination-cache.ts';
+import {
+    attachEliminationOutputs,
+    collectEliminationOutputs
+} from '../../dead-code-eliminator/elimination-outputs.ts';
 import {
     createEliminationStorage,
     type EliminationStorage

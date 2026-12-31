@@ -10,8 +10,6 @@ import {
     type InMemoryCompilerWorkspace
 } from '../test-libraries/in-memory-compiler-workspace.ts';
 import {
-    attachEliminationOutputs,
-    collectEliminationOutputs,
     createEliminationCache,
     type CachedEliminationRequest,
     type EliminationCache
@@ -79,26 +77,6 @@ function requestFor(dependencyPath: string): CachedAnalysisRequest {
 }
 
 suite('elimination cache', function () {
-    test('reattaches a restored bundle to the current scheduled input', function () {
-        const currentInput = { ...input, requestedBy: 'current schedule' };
-        const bundle = analyzedBundle({ ...input.bundle, contents: [], sideEffectsField: false });
-
-        assert.deepStrictEqual(
-            attachEliminationOutputs([ [ currentInput ] ], [ [ bundle ] ]),
-            [ [ { input: currentInput, bundle } ] ]
-        );
-    });
-
-    test('collects output bundles in generation order', function () {
-        const first = analyzedBundle({ name: 'dependency' });
-        const second = analyzedBundle({ name: 'consumer' });
-
-        assert.deepStrictEqual(
-            collectEliminationOutputs([ [ { input, bundle: first } ], [ { input, bundle: second } ] ]),
-            [ [ first ], [ second ] ]
-        );
-    });
-
     test('restores a matching result in a separate cache instance', async function () {
         await withInMemoryCompilerWorkspace(async function (workspace) {
             const dependency = await workspace.write('dependency.js', 'export const dependency = 7;');

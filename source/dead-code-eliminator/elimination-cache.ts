@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { map, zip } from 'remeda';
 import { z } from 'zod/mini';
 import type { NonEmptyDependencyGenerations } from '../directed-graph/graph.ts';
-import type { AnalyzedBundle, BundleAnalysis, EliminationInput } from './analyzed-bundle.ts';
+import type { EliminationInput } from './analyzed-bundle.ts';
 import { captureEliminationDelta, eliminationDeltaSchema, restoreEliminationDelta } from './elimination-delta.ts';
+import type { EliminationOutputs } from './elimination-outputs.ts';
 import type { EliminationStorage } from './elimination-storage.ts';
 
 const storedEliminationSchema = z.object({
@@ -13,7 +14,6 @@ const storedEliminationSchema = z.object({
 });
 type StoredElimination = Readonly<z.output<typeof storedEliminationSchema>>;
 type EliminationInputs = NonEmptyDependencyGenerations<EliminationInput>;
-type EliminationOutputs = NonEmptyDependencyGenerations<AnalyzedBundle>;
 export type ObservedElimination = {
     readonly outputs: EliminationOutputs;
     readonly inputs: unknown;
@@ -29,27 +29,6 @@ type EliminationCacheDependencies = {
     readonly storage: EliminationStorage;
     readonly validate: (inputs: unknown) => Promise<boolean>;
 };
-
-export function attachEliminationOutputs<TInput extends EliminationInput>(
-    generations: NonEmptyDependencyGenerations<TInput>,
-    results: EliminationOutputs
-): NonEmptyDependencyGenerations<BundleAnalysis<TInput>> {
-    return map(zip(generations, results), function ([ inputs, bundles ]) {
-        return map(zip(inputs, bundles), function ([ input, bundle ]) {
-            return { input, bundle };
-        });
-    });
-}
-
-export function collectEliminationOutputs(
-    analyzed: NonEmptyDependencyGenerations<BundleAnalysis<EliminationInput>>
-): EliminationOutputs {
-    return map(analyzed, function (generation) {
-        return map(generation, function (entry) {
-            return entry.bundle;
-        });
-    });
-}
 
 function restoreCachedOutputs(inputs: EliminationInputs, stored: StoredElimination): EliminationOutputs | undefined {
     try {
