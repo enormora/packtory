@@ -1,4 +1,5 @@
 import ssri from 'ssri';
+import { z } from 'zod/mini';
 import { errorMessage } from '../../common/error-normalization.ts';
 
 export type TarballIntegrity = {
@@ -6,7 +7,7 @@ export type TarballIntegrity = {
     readonly shasum: string | undefined;
 };
 
-const hash1HexPattern = /^[a-f0-9]{40}$/u;
+const shasumSchema = z.hash('sha1').check(z.lowercase());
 
 function assertIntegrityMetadataMatches(tarball: Buffer, integrity: string): void {
     try {
@@ -18,7 +19,7 @@ function assertIntegrityMetadataMatches(tarball: Buffer, integrity: string): voi
 }
 
 function assertShasumMetadataMatches(tarball: Buffer, shasum: string): void {
-    if (!hash1HexPattern.test(shasum)) {
+    if (!shasumSchema.safeParse(shasum).success) {
         throw new Error(`Registry returned invalid dist.shasum "${shasum}"`);
     }
 
