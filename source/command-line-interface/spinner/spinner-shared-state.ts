@@ -21,35 +21,17 @@ const controlIdleValue = 0;
 const maximumReadSlotAttempts = 1024;
 const maximumRenderedMutationWaitAttempts = 256;
 
-const slotStateEmpty = 0;
-const slotStateRunning = 1;
-const slotStateSucceeded = 2;
-const slotStateFailed = 3;
-const slotStateCanceled = 4;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
-export type SlotState = 'canceled' | 'empty' | 'failed' | 'running' | 'succeeded';
+type SlotStatesByByte = readonly ['empty', 'running', 'succeeded', 'failed', 'canceled'];
+const slotStatesByByte: SlotStatesByByte = [ 'empty', 'running', 'succeeded', 'failed', 'canceled' ];
+
+export type SlotState = SlotStatesByByte[number];
 type SpinnerSlotSnapshot = {
     readonly state: SlotState;
     readonly label: string;
     readonly message: string;
-};
-
-const stateToByteMap: Readonly<Record<SlotState, number>> = {
-    empty: slotStateEmpty,
-    running: slotStateRunning,
-    succeeded: slotStateSucceeded,
-    failed: slotStateFailed,
-    canceled: slotStateCanceled
-};
-
-const byteToStateMap: Readonly<Record<number, SlotState>> = {
-    [slotStateEmpty]: 'empty',
-    [slotStateRunning]: 'running',
-    [slotStateSucceeded]: 'succeeded',
-    [slotStateFailed]: 'failed',
-    [slotStateCanceled]: 'canceled'
 };
 
 export type SpinnerSharedLayout = {
@@ -105,11 +87,11 @@ type SpinnerSharedDependencies = {
 };
 
 function stateToByte(state: SlotState): number {
-    return stateToByteMap[state];
+    return slotStatesByByte.indexOf(state);
 }
 
 function byteToState(byte: number): SlotState {
-    const state = byteToStateMap[byte];
+    const state = slotStatesByByte[byte];
     if (state === undefined) {
         throw new Error(`Unknown spinner slot state byte ${byte}`);
     }
