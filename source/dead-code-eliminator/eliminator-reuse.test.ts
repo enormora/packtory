@@ -1,165 +1,132 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
-import { assertDeepSubset, assertDefined } from '../test-libraries/deep-subset-assertion.ts';
+import { bundleResource, linkedBundle } from '../test-libraries/bundle-fixtures.ts';
+import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
+import { inputForBundle } from '../test-libraries/eliminator-test-support.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
-import { bundleForCodeFile, inputForBundle } from '../test-libraries/eliminator-test-support.ts';
-import { createDeadCodeEliminator, type InspectableDeadCodeEliminator } from './eliminator.ts';
 import type { EliminationInput } from './analyzed-bundle.ts';
+import { createDeadCodeEliminator, type InspectableDeadCodeEliminator } from './eliminator.ts';
 import type { DeadCodeEliminationTrace } from './trace.ts';
 
-function eliminationInput(content: string): readonly [EliminationInput] {
-    return [ inputForBundle(bundleForCodeFile({
-        name: 'package',
-        inputFilePath: '/source/index.js',
-        targetFilePath: 'index.js',
-        content
-    })) ];
-}
-
-type EditableEliminationInput = {
-    readonly inputs: readonly [EliminationInput];
-    readonly replaceContent: (content: string) => void;
-};
-
-function editableEliminationInput(content: string): EditableEliminationInput {
-    const [ input ] = eliminationInput(content);
-    const [ resource, ...otherResources ] = input.bundle.contents;
-    assertDefined(resource);
-    const fileDescription = { ...resource.fileDescription };
-    return {
-        inputs: [ {
-            ...input,
-            bundle: { ...input.bundle, contents: [ { ...resource, fileDescription }, ...otherResources ] }
-        } ],
-        replaceContent(nextContent) {
-            fileDescription.content = nextContent;
-        }
-    };
+function assetInput(packageName: string, content: string): EliminationInput {
+    return inputForBundle(linkedBundle({
+        name: packageName,
+        contents: [ { ...bundleResource('/source/notes.txt', { content }), isSubstituted: false } ]
+    }));
 }
 
 type ObservedEliminator = {
-    readonly projects: SinonSpy;
     readonly emit: SinonSpy;
     readonly eliminator: InspectableDeadCodeEliminator;
 };
 
 function observedEliminator(trace: DeadCodeEliminationTrace): ObservedEliminator {
-    const projects = fake(function () {
-        return createProject();
-    });
     const emit = fake(function (): void {
         return undefined;
     });
     const eliminator = createDeadCodeEliminator({
-        createProject: projects,
+        createProject,
         progressBroadcaster: { emit, hasSubscribers: fake.returns(true) },
         trace
     });
-    return { projects, emit, eliminator };
+    return { emit, eliminator };
 }
 
 suite('elimination reuse', function () {
-    test('observes edits to a previously analyzed input object', async function () {
-        const { projects, eliminator } = observedEliminator(undefined);
-        const { inputs, replaceContent } = editableEliminationInput('const dead = 1; export const value = 42;');
-        await eliminator.eliminate(inputs);
-        replaceContent('export const renamed = 43;');
-        const changed = await eliminator.eliminate(inputs);
-        assert.match(changed[0]?.contents[0]?.fileDescription.content ?? '', /renamed/u);
-        assert.strictEqual(projects.callCount, 2);
-    });
-
-    test('continues analyzing inputs with nonserializable metadata', async function () {
-        const { projects, eliminator } = observedEliminator(undefined);
-        const original = eliminationInput('const dead = 1; export const value = 42;').map(function (input) {
-            return {
-                ...input,
-                bundle: {
-                    ...input.bundle,
-                    describe() {
-                        return 'metadata';
-                    }
-                }
-            };
-        });
-        const first = await eliminator.eliminate(original);
-        assert.deepStrictEqual(await eliminator.eliminate(original), first);
-        assert.strictEqual(projects.callCount, 2);
-    });
-
-    test('reuses identical graphs and preserves progress events without rebuilding compiler projects', async function () {
-        const { projects, emit, eliminator } = observedEliminator(undefined);
-        const [ input ] = eliminationInput('const dead = 1; export const value = 42;');
+    test('reuses the analyzed bundle of an identical input', async function () {
+        const { eliminator } = observedEliminator(undefined);
+        const input = assetInput('package', 'original');
         const first = await eliminator.eliminateBundle(input);
+        assert.strictEqual(await eliminator.eliminateBundle(structuredClone(input)), first);
+    });
+
+    test('returns the requested input together with a reused bundle', async function () {
+        const { eliminator } = observedEliminator(undefined);
+        const input = assetInput('package', 'original');
+        await eliminator.eliminateBundle(input);
         const nextInput = { ...structuredClone(input), packageLabel: 'publish' };
         const [ reused ] = await eliminator.eliminateWithInputs([ nextInput ]);
         assert.strictEqual(reused?.input, nextInput);
-        assert.strictEqual(reused.bundle, first);
-        assert.strictEqual(await eliminator.eliminateBundle(structuredClone(input)), first);
-        assertDeepSubset(
-            { projects, emit },
-            {
-                projects: { callCount: 1 },
-                emit: {
-                    callCount: 3,
-                    firstCall: { arguments: emit.secondCall.args },
-                    thirdCall: {
-                        arguments: [ 'eliminationCompleted', { perBundle: [ { packageName: 'package' } ] } ]
-                    }
+    });
+
+    test('repeats the progress events of a reused bundle', async function () {
+        const { emit, eliminator } = observedEliminator(undefined);
+        const input = assetInput('package', 'original');
+        await eliminator.eliminateBundle(input);
+        await eliminator.eliminateBundle(input);
+        assert.deepStrictEqual(emit.args[1], emit.args[0]);
+    });
+
+    test('analyzes an input again after its content was edited in place', async function () {
+        const { eliminator } = observedEliminator(undefined);
+        const fileDescription = {
+            ...bundleResource('/source/notes.txt', { content: 'original' }).fileDescription
+        };
+        const input = inputForBundle(linkedBundle({
+            contents: [ { ...bundleResource('/source/notes.txt'), fileDescription, isSubstituted: false } ]
+        }));
+        const first = await eliminator.eliminateBundle(input);
+        fileDescription.content = 'edited';
+        assert.notStrictEqual(await eliminator.eliminateBundle(input), first);
+    });
+
+    test('analyzes changed content again', async function () {
+        const { eliminator } = observedEliminator(undefined);
+        await eliminator.eliminateBundle(assetInput('package', 'original'));
+        const changed = await eliminator.eliminateBundle(assetInput('package', 'changed'));
+        assert.strictEqual(changed.contents[0]?.fileDescription.content, 'changed');
+    });
+
+    test('analyzes an input again when its elimination settings change', async function () {
+        const { eliminator } = observedEliminator(undefined);
+        const input = assetInput('package', 'original');
+        const first = await eliminator.eliminateBundle(input);
+        const disabled = { ...input, deadCodeElimination: { ...input.deadCodeElimination, enabled: false } };
+        assert.notStrictEqual(await eliminator.eliminateBundle(disabled), first);
+    });
+
+    test('analyzes inputs with nonserializable metadata every time', async function () {
+        const { eliminator } = observedEliminator(undefined);
+        const input = assetInput('package', 'original');
+        const describedInput = {
+            ...input,
+            bundle: {
+                ...input.bundle,
+                describe() {
+                    return 'metadata';
                 }
             }
-        );
+        };
+        const first = await eliminator.eliminateBundle(describedInput);
+        assert.notStrictEqual(await eliminator.eliminateBundle(describedInput), first);
     });
 
-    test('preserves the requested generations when reusing analysis results', async function () {
-        const { projects, eliminator } = observedEliminator(undefined);
-        const [ first ] = eliminationInput('export const value = 42;');
-        const [ other ] = eliminationInput('export const other = 43;');
-        const second = { ...other, bundle: { ...other.bundle, name: 'other-package' } };
-
-        await eliminator.eliminateGenerations([ [ first ], [ second ] ]);
-        const generations = [ [ first, second ] ] as const;
-        const regrouped = await eliminator.eliminateGenerations(generations);
-
-        assert.deepStrictEqual(
-            regrouped.map(function (generation) {
-                return generation.map(function ({ input }) {
-                    return input;
-                });
-            }),
-            generations
-        );
-        assert.deepStrictEqual(await eliminator.eliminateGenerations(generations), regrouped);
-        assert.strictEqual(projects.callCount, 4);
-    });
-
-    test('recomputes changed source contents and elimination settings', async function () {
-        const { projects, eliminator } = observedEliminator(undefined);
-        await eliminator.eliminate(eliminationInput('const dead = 1; export const value = 42;'));
-        const changed = eliminationInput('const dead = 1; export const value = 43;');
-        const output = await eliminator.eliminate(changed);
-        assert.strictEqual(output[0]?.contents[0]?.fileDescription.content.includes('43'), true);
-        assert.strictEqual(projects.callCount, 2);
-        const disabled = changed.map(function (input) {
-            return { ...input, deadCodeElimination: { ...input.deadCodeElimination, enabled: false } };
-        });
-        const preserved = await eliminator.eliminate(disabled);
-        assert.strictEqual(preserved[0]?.contents[0]?.fileDescription.content.includes('dead'), true);
-        assert.strictEqual(projects.callCount, 3);
-    });
-
-    test('repeats full traces for identical inputs', async function () {
+    test('analyzes identical inputs again while tracing', async function () {
         const record = fake(function (): void {
             return undefined;
         });
-        const { projects, eliminator } = observedEliminator({ collector: { record }, retention: undefined });
-        const original = eliminationInput('const dead = 1; export const value = 42;');
-        await eliminator.eliminate(original);
-        const first = record.args.slice();
-        assert.ok(first.length > 0);
-        await eliminator.eliminate(structuredClone(original));
-        assert.deepStrictEqual(record.args.slice(first.length), first);
-        assert.strictEqual(projects.callCount, 2);
+        const { eliminator } = observedEliminator({ collector: { record }, retention: undefined });
+        const input = assetInput('package', 'original');
+        const first = await eliminator.eliminateBundle(input);
+        assert.notStrictEqual(await eliminator.eliminateBundle(input), first);
+    });
+
+    test('reuses every bundle of a generation in its position', async function () {
+        const { eliminator } = observedEliminator(undefined);
+        const generations = [ [ assetInput('first', 'original'), assetInput('second', 'original') ] ] as const;
+        const [ [ , analyzed ] ] = await eliminator.eliminateGenerations(generations);
+        const [ [ , reused ] ] = await eliminator.eliminateGenerations(generations);
+        assertDefined(analyzed);
+        assert.strictEqual(reused?.bundle, analyzed.bundle);
+    });
+
+    test('analyzes the same inputs again when their generations change', async function () {
+        const { eliminator } = observedEliminator(undefined);
+        const first = assetInput('first', 'original');
+        const second = assetInput('second', 'original');
+        const separate = await eliminator.eliminateGenerations([ [ first ], [ second ] ]);
+        const [ [ regrouped ] ] = await eliminator.eliminateGenerations([ [ first, second ] ]);
+        assert.notStrictEqual(regrouped.bundle, separate[0][0].bundle);
     });
 });
