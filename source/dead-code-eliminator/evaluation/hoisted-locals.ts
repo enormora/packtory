@@ -7,6 +7,7 @@ import {
     type Statement,
     type VariableDeclaration
 } from 'ts-morph';
+import { identifierOf } from '../binding-name.ts';
 import type { ExecutableFunction } from './call-target.ts';
 import { declarationOf, type EvaluationContext, writableBinding } from './evaluation-context.ts';
 import { createClosureValue } from './function-object.ts';
@@ -31,9 +32,9 @@ function hoistedDeclarations(scope: TypeScriptMorphNodeType | undefined): readon
 
 function initializeHoistedVariables(scope: TypeScriptMorphNodeType | undefined, context: EvaluationContext): boolean {
     return hoistedDeclarations(scope).every(function (declaration) {
-        const name = declaration.getNameNode();
+        const name = identifierOf(declaration.getNameNode());
         if (
-            !TypeScriptMorphNode.isIdentifier(name) || name.getText() === 'arguments' ||
+            name === undefined || name.getText() === 'arguments' ||
             declarationOf(name) !== declaration
         ) {
             return false;

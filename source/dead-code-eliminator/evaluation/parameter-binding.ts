@@ -1,4 +1,5 @@
-import { Node as TypeScriptMorphNode, type ParameterDeclaration } from 'ts-morph';
+import type { ParameterDeclaration } from 'ts-morph';
+import { identifierOf } from '../binding-name.ts';
 import type { AbstractValue } from './abstract-value.ts';
 import { parameterBindingIsStable, runtimeParameters, type ExecutableFunction } from './call-target.ts';
 import { writableBinding, type EvaluationContext } from './evaluation-context.ts';
@@ -23,7 +24,7 @@ function parameterValue(
 }
 
 function bindParameter(parameter: ParameterDeclaration, received: AbstractValue, context: EvaluationContext): boolean {
-    if (!TypeScriptMorphNode.isIdentifier(parameter.getNameNode()) || !parameterBindingIsStable(parameter)) {
+    if (identifierOf(parameter.getNameNode()) === undefined || !parameterBindingIsStable(parameter)) {
         return false;
     }
     const value = parameterValue(parameter, received, context);

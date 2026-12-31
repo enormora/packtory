@@ -5,6 +5,7 @@ import {
 } from 'ts-morph';
 import { expressionWithWrappers, unwrapExpression } from '../expression-unwrapping.ts';
 import { bindingReferenceTargets, referenceAliasName, referenceDeclaresBinding } from '../reference-target.ts';
+import { identifierOf } from '../binding-name.ts';
 import { opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { constantDominatesRead } from './constant-availability.ts';
 import { bindingDeclarationsOf } from './global-reference.ts';
@@ -22,12 +23,9 @@ function constantArrayName(identifier: Identifier): Identifier | undefined {
     if (!TypeScriptMorphNode.isVariableDeclaration(declaration)) {
         return undefined;
     }
-    const name = declaration.getNameNode();
     const initializer = unwrapExpression(declaration.getInitializer());
-    const arrayBinding = TypeScriptMorphNode.isIdentifier(name) &&
-        TypeScriptMorphNode.isArrayLiteralExpression(initializer);
-    return arrayBinding && constantDominatesRead(declaration, identifier)
-        ? name
+    return TypeScriptMorphNode.isArrayLiteralExpression(initializer) && constantDominatesRead(declaration, identifier)
+        ? identifierOf(declaration.getNameNode())
         : undefined;
 }
 

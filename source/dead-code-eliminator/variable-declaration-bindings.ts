@@ -1,4 +1,5 @@
 import { Node as TypeScriptMorphNode, type BindingElement, type VariableDeclaration } from 'ts-morph';
+import { identifierOf, type BindingName } from './binding-name.ts';
 
 export type VariableDeclarationBinding = {
     readonly name: string;
@@ -9,9 +10,8 @@ export type VariableDeclarationBinding = {
 export function collectVariableDeclarationBindings(
     declarator: VariableDeclaration
 ): readonly VariableDeclarationBinding[] {
-    type BindingNameNode = ReturnType<BindingElement['getNameNode']>;
     type BindingCollector = (
-        nameNode: BindingNameNode,
+        nameNode: BindingName,
         declarationNode: BindingElement | VariableDeclaration
     ) => readonly VariableDeclarationBinding[];
     const collectBindingsFromNameNode: BindingCollector = function (nameNode, declarationNode) {
@@ -33,7 +33,7 @@ export function variableDeclarationSurvives(
     declarator: VariableDeclaration,
     survivingNames: ReadonlySet<string>
 ): boolean {
-    if (!TypeScriptMorphNode.isIdentifier(declarator.getNameNode())) {
+    if (identifierOf(declarator.getNameNode()) === undefined) {
         return true;
     }
     return survivingNames.has(declarator.getName());

@@ -9,6 +9,7 @@ import {
     type SourceFile,
     type ts
 } from 'ts-morph';
+import { identifierOf } from './binding-name.ts';
 
 export type BindingReference = {
     readonly isWriteAccess: boolean;
@@ -142,6 +143,5 @@ export function referenceAliasName(reference: TypeScriptMorphNodeType): Identifi
     ) {
         return undefined;
     }
-    const name = parent.getNameNode();
-    return TypeScriptMorphNode.isIdentifier(name) ? name : undefined;
+    return identifierOf(parent.getNameNode());
 }

@@ -1,5 +1,4 @@
 import {
-    Node as TypeScriptMorphNode,
     SyntaxKind,
     VariableDeclarationKind,
     type Expression,
@@ -16,6 +15,7 @@ import {
     objectReadShape,
     type ObjectReadShape
 } from '../evaluation/object-read-shape.ts';
+import { objectPatternOf } from '../binding-name.ts';
 import { sourceReplacement, type SourcePart } from './source-replacement.ts';
 import { elementCanDisappear } from './binding-element-removal.ts';
 
@@ -36,11 +36,9 @@ function objectBindingDeclaration(statement: VariableStatement): VariableDeclara
 
 function statementPattern(statement: VariableStatement): ObjectBinding | undefined {
     const declaration = objectBindingDeclaration(statement);
-    const pattern = declaration?.getNameNode();
+    const pattern = objectPatternOf(declaration?.getNameNode());
     const initializer = declaration?.getInitializer();
-    return TypeScriptMorphNode.isObjectBindingPattern(pattern)
-        ? { pattern, initializer }
-        : undefined;
+    return pattern === undefined ? undefined : { pattern, initializer };
 }
 
 function creationSource(origin: ObjectOrigin, shape: ObjectReadShape): readonly SourcePart[] {
