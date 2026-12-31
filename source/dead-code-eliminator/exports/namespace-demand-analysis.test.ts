@@ -3,6 +3,7 @@ import { suite, test } from 'mocha';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { createExportModuleFixture } from '../../test-libraries/export-module-fixture.ts';
 import { allNamespaceProperties, type NamespaceDemand } from './namespace-demand.ts';
+import { namespaceDeclarationOf } from './namespace-declaration.ts';
 import { createNamespaceDemandAnalysis } from './namespace-demand-analysis.ts';
 
 type DemandFixture = {
@@ -30,7 +31,9 @@ function analyze(files: Readonly<Record<string, string>>, publicFiles: readonly 
     );
     return {
         properties(file, name) {
-            const declaration = fixture.models.get(fixture.source(file))?.locals.get(name)?.declarationNode;
+            const declaration = namespaceDeclarationOf(
+                fixture.models.get(fixture.source(file))?.locals.get(name)?.declarationNode
+            );
             assertDefined(declaration);
             return analysis.properties(declaration);
         },
@@ -297,10 +300,6 @@ suite('namespace demand analysis', function () {
             });
         }
 
-        test('rejects declarations that do not bind namespace values', function () {
-            const graph = analyze({ 'index.js': 'export function factory(){return 42;}' }, [ 'index.js' ]);
-            assert.strictEqual(graph.properties('index.js', 'factory'), undefined);
-        });
         for (const statement of [ 'import "./library.js";', 'export {} from "./library.js";' ]) {
             test(`does not observe export values through ${statement}`, function () {
                 const graph = analyze({ 'index.js': statement, 'library.js': library }, [ 'index.js' ]);
@@ -331,7 +330,9 @@ suite('namespace demand analysis', function () {
                 fixture.resolveModule,
                 conservativeReceivers
             );
-            const declaration = fixture.models.get(fixture.source('producer.js'))?.locals.get('ns')?.declarationNode;
+            const declaration = namespaceDeclarationOf(
+                fixture.models.get(fixture.source('producer.js'))?.locals.get('ns')?.declarationNode
+            );
             assertDefined(declaration);
             assert.strictEqual(analysis.properties(declaration), undefined);
             assert.strictEqual(analysis.exportProperties(fixture.source('outside.js'), 'alias'), undefined);
