@@ -236,6 +236,14 @@ suite('state journal', function () {
             assert.strictEqual(journal.isRestored(), true);
         });
 
+        test('commits defined slots', function () {
+            const record = recordWith({});
+            const journal = createStateJournal();
+            journal.defineSlot(record, 'added', dataSlot({ value: 1 }));
+            journal.commit(record);
+            assert.deepStrictEqual(record.ownSlot('added'), dataSlot({ value: 1 }));
+        });
+
         test('commits recorded collection entries', function () {
             const collection = createCollectionRecord(persistent, 'Set');
             collection.defineEntry('removed', { value: 'removed' });
