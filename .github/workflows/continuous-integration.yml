@@ -3,7 +3,7 @@ name: Continuous integration
 
 on:
     push:
-        branches: [main]
+        branches: [main, verify-mutation-limit-1, verify-mutation-limit-2]
     pull_request:
         types: [opened, reopened, synchronize]
     merge_group:
