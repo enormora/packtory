@@ -1,20 +1,14 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { SourceFile } from 'ts-morph';
 import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
-import { createProject } from '../../test-libraries/typescript-project.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
-import type { AbstractValue, Allocation, PropertySlot } from './abstract-value.ts';
+import { createEvaluableSource } from '../../test-libraries/evaluable-source.ts';
+import { accessorSlot, dataSlot, type AbstractValue, type Allocation, type PropertySlot } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
-import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
 import {
-    accessorSlot,
-    createOrdinaryRecord,
-    dataSlot,
     propertyReference,
-    readProperty,
-    wasInstalledAsPrototype
+    readProperty
 } from './object-model.ts';
+import { createOrdinaryRecord } from './allocated-record.ts';
 
 const getterResult = { value: 'from getter' };
 
@@ -25,12 +19,6 @@ function accessorContext(): EvaluationContext {
             return invocation.values.length === 0 ? getterResult : invocation.values[0];
         }
     };
-}
-
-function site(): SourceFile {
-    const source = createProject().createSourceFile('input.js', 'export {};');
-    establishEvaluationEnvironment([ source ], resolveRuntimeModule);
-    return source;
 }
 
 function recordWith(
@@ -68,53 +56,40 @@ function earlierEvaluationSlots(): Readonly<Record<string, PropertySlot>> {
 }
 
 suite('object model', function () {
-    test('lists array index keys first in ascending order', function () {
-        const record = createOrdinaryRecord({}, null);
-        for (const key of [ 'b', '2', '01', '4294967295', 'a', '10', '1a', '4294967294', '1' ]) {
-            record.defineSlot(key, dataSlot({ value: key }));
-        }
-        assert.deepStrictEqual(
-            record.ownEntries()?.map(function ([ key ]) {
-                return key;
-            }),
-            [ '1', '2', '10', '4294967294', 'b', '01', '4294967295', 'a', '1a' ]
-        );
-    });
-
-    for (
-        const [ name, owner, key, expected ] of [
-            [ 'the prototype of a function', 'function', 'prototype', true ],
-            [ 'another slot of a function', 'function', 'registry', false ],
-            [ 'the prototype key of a plain object', 'object', 'prototype', false ]
-        ] as const
-    ) {
-        test(`decides whether an object stored in ${name} is an installed prototype`, function () {
-            const stored = createOrdinaryRecord({}, 'object');
-            createOrdinaryRecord({}, owner).defineSlot(key, dataSlot({ value: stored }));
-            assert.strictEqual(wasInstalledAsPrototype(stored), expected);
-        });
-    }
-
     suite('objects from an earlier evaluation', function () {
         test('reads fixed data, unknown writable data and fixed getters', function () {
             const context = accessorContext();
             const record = recordWith({}, earlierEvaluationSlots());
-            assert.deepStrictEqual(readProperty(record, 'fixed', site(), context), { value: 1 });
-            assert.deepStrictEqual(readProperty(record, 'writable', site(), context), {
+            assert.deepStrictEqual(readProperty(record, 'fixed', createEvaluableSource('export {};'), context), {
+                value: 1
+            });
+            assert.deepStrictEqual(readProperty(record, 'writable', createEvaluableSource('export {};'), context), {
                 value: { opaque: 'value', origin: undefined }
             });
-            assert.strictEqual(readProperty(record, 'configurable', site(), context), undefined);
-            assert.deepStrictEqual(readProperty(record, 'getter', site(), context), getterResult);
-            assert.strictEqual(readProperty(record, 'missing', site(), context), undefined);
-            assert.strictEqual(readProperty(record, 'plain', site(), context), undefined);
-            assert.strictEqual(readProperty(record, 'plainGetter', site(), context), undefined);
+            assert.strictEqual(
+                readProperty(record, 'configurable', createEvaluableSource('export {};'), context),
+                undefined
+            );
+            assert.deepStrictEqual(
+                readProperty(record, 'getter', createEvaluableSource('export {};'), context),
+                getterResult
+            );
+            assert.strictEqual(
+                readProperty(record, 'missing', createEvaluableSource('export {};'), context),
+                undefined
+            );
+            assert.strictEqual(readProperty(record, 'plain', createEvaluableSource('export {};'), context), undefined);
+            assert.strictEqual(
+                readProperty(record, 'plainGetter', createEvaluableSource('export {};'), context),
+                undefined
+            );
         });
 
         test('refuses writes', function () {
             const reference = propertyReference(
                 recordWith({}, earlierEvaluationSlots()),
                 'writable',
-                site(),
+                createEvaluableSource('export {};'),
                 accessorContext()
             );
             assert.strictEqual(reference?.assign?.({ value: 2 }), undefined);
@@ -128,8 +103,13 @@ suite('object model', function () {
                 setter: accessorSlot(undefined, { value: 'set' }),
                 getter: accessorSlot({ value: 'get' }, undefined)
             });
-            assert.deepStrictEqual(readProperty(record, 'setter', site(), context), { value: undefined });
-            assert.deepStrictEqual(readProperty(record, 'getter', site(), context), getterResult);
+            assert.deepStrictEqual(readProperty(record, 'setter', createEvaluableSource('export {};'), context), {
+                value: undefined
+            });
+            assert.deepStrictEqual(
+                readProperty(record, 'getter', createEvaluableSource('export {};'), context),
+                getterResult
+            );
         });
 
         for (
@@ -143,7 +123,12 @@ suite('object model', function () {
         ) {
             test(`writes ${key} only through a setter or writable data`, function () {
                 const context = accessorContext();
-                const reference = propertyReference(accessorRecord(context), key, site(), context);
+                const reference = propertyReference(
+                    accessorRecord(context),
+                    key,
+                    createEvaluableSource('export {};'),
+                    context
+                );
                 assert.deepStrictEqual(reference?.assign?.({ value: 2 }), expected);
             });
         }
@@ -155,7 +140,12 @@ suite('object model', function () {
                 context.allocation,
                 createOrdinaryRecord(context.allocation, grandparent)
             );
-            const reference = propertyReference({ value: record }, 'added', site(), context);
+            const reference = propertyReference(
+                { value: record },
+                'added',
+                createEvaluableSource('export {};'),
+                context
+            );
             assert.deepStrictEqual(reference?.assign?.({ value: 2 }), { value: 2 });
             assert.deepStrictEqual(record.ownSlot('added'), dataSlot({ value: 2 }));
         });
@@ -164,7 +154,12 @@ suite('object model', function () {
             const context = accessorContext();
             const fixed = { ...createOrdinaryRecord({}, null), mutable: false };
             const record = createOrdinaryRecord(context.allocation, fixed);
-            const reference = propertyReference({ value: record }, 'added', site(), context);
+            const reference = propertyReference(
+                { value: record },
+                'added',
+                createEvaluableSource('export {};'),
+                context
+            );
             assert.deepStrictEqual(reference?.value, { value: undefined });
             assert.deepStrictEqual(reference.assign?.({ value: 2 }), { value: 2 });
         });
@@ -174,7 +169,12 @@ suite('object model', function () {
             const prototype = createOrdinaryRecord({}, null);
             prototype.defineSlot('shared', { ...dataSlot({ value: 1 }), configurable: false });
             const record = createOrdinaryRecord(context.allocation, prototype);
-            const reference = propertyReference({ value: record }, 'shared', site(), context);
+            const reference = propertyReference(
+                { value: record },
+                'shared',
+                createEvaluableSource('export {};'),
+                context
+            );
             assert.deepStrictEqual(reference?.value, { value: { opaque: 'value', origin: undefined } });
             assert.strictEqual(reference.assign?.({ value: 2 }), undefined);
         });
@@ -182,7 +182,10 @@ suite('object model', function () {
         test('refuses new properties below a prototype from an earlier evaluation', function () {
             const context = accessorContext();
             const record = createOrdinaryRecord(context.allocation, createOrdinaryRecord({}, null));
-            assert.strictEqual(propertyReference({ value: record }, 'added', site(), context), undefined);
+            assert.strictEqual(
+                propertyReference({ value: record }, 'added', createEvaluableSource('export {};'), context),
+                undefined
+            );
         });
     });
 });

@@ -1,16 +1,17 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import type { AbstractValue, AllocatedRecord, PropertySlot } from './abstract-value.ts';
-import { readOnlyBinding, writableBinding } from './evaluation-context.ts';
 import {
     accessorSlot,
-    createArrayRecord,
-    createCollectionRecord,
-    createOrdinaryRecord,
-    dataSlot
-} from './object-model.ts';
-import { createReadOnlyJournal, createStateJournal } from './state-journal.ts';
+    dataSlot,
+    type AbstractValue,
+    type AllocatedRecord,
+    type PropertySlot
+} from './abstract-value.ts';
+import { readOnlyBinding, writableBinding } from './evaluation-context.ts';
+import { createArrayRecord, createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';
+import { createReadOnlyJournal } from './state-journal.ts';
+import { createStateJournal } from './journal-creation.ts';
 
 const persistent = {};
 

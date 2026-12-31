@@ -9,7 +9,7 @@ import {
 import { collectionKinds, collectionMethodNames, type CollectionMethodName } from './collection-kind.ts';
 import type { EvaluationContext, Invocation } from './evaluation-context.ts';
 import { fillGuardAt } from './guarded-fill.ts';
-import { slotStore, type SlotStore } from './object-model.ts';
+import { slotStore, type SlotStore } from './slot-store.ts';
 import { evaluated } from './primitive-value.ts';
 
 export type IntrinsicFunction = (invocation: Invocation, context: EvaluationContext) => AbstractValue | undefined;

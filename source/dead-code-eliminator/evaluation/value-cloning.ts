@@ -3,41 +3,28 @@ import {
     isClosureResult,
     isPrimitiveResult,
     isRecordResult,
-    mapAlternatives,
+    isRecordKey,
     type AbstractValue,
     type Allocation,
     type AllocatedRecord,
     type BindingCell,
     type ClassValue,
     type Closure,
-    type EntryKey,
     type LocalScope,
     type PropertySlot
 } from './abstract-value.ts';
 import { createLocalScope, readOnlyBinding, writableBinding } from './evaluation-context.ts';
-import { createArrayRecord, createCollectionRecord, createOrdinaryRecord } from './object-model.ts';
-
-type IdentitiesByKind = {
-    readonly cell: BindingCell;
-    readonly class: ClassValue;
-    readonly closure: Closure;
-    readonly record: AllocatedRecord;
-    readonly scope: LocalScope;
-};
-type IdentityKind = keyof IdentitiesByKind;
-type IdentityOfKind<Kind extends IdentityKind> = {
-    readonly [Each in Kind]: { readonly kind: Each; readonly identity: IdentitiesByKind[Each]; };
-}[Kind];
-export type ValueIdentity = IdentityOfKind<IdentityKind>;
-export type IdentityCorrespondence = readonly [original: ValueIdentity, clone: ValueIdentity];
-
-export type ValueCloning = {
-    readonly value: (value: AbstractValue) => AbstractValue;
-    readonly slot: (slot: PropertySlot) => PropertySlot;
-    readonly key: (key: EntryKey) => EntryKey;
-    readonly record: (record: AllocatedRecord) => AllocatedRecord;
-    readonly identity: (identity: ValueIdentity) => ValueIdentity;
-};
+import { createArrayRecord, createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';
+import { mapAlternatives } from './value-alternatives.ts';
+import {
+    isOfKind,
+    type IdentitiesByKind,
+    type IdentityKind,
+    type IdentityOfKind,
+    type ValueIdentity,
+    type IdentityCorrespondence,
+    type ValueCloning
+} from './value-identity.ts';
 
 type Identities<Identity> = {
     readonly mapped: (identity: Identity, create: () => Identity) => Identity;
@@ -65,10 +52,6 @@ function createIdentities<Identity>(): Identities<Identity> {
             clones.set(identity, clone);
         }
     };
-}
-
-export function isRecordKey(key: EntryKey): key is AllocatedRecord {
-    return typeof key === 'object' && key !== null;
 }
 
 function clonedOptionalValue(value: AbstractValue | undefined, cloning: Cloning): AbstractValue | undefined {
@@ -223,13 +206,6 @@ function clonedIdentity<Kind extends IdentityKind>(
 ): IdentityOfKind<Kind> {
     const { kind, identity } = original;
     return { kind, identity: cloneByKind[kind](identity, cloning) };
-}
-
-function isOfKind<Kind extends IdentityKind>(
-    identity: ValueIdentity,
-    kind: Kind
-): identity is IdentityOfKind<Kind> & ValueIdentity {
-    return identity.kind === kind;
 }
 
 function seedIdentity<Kind extends IdentityKind>(

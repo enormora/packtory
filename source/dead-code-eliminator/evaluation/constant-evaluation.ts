@@ -1,6 +1,6 @@
 import type { Node as TypeScriptMorphNode, Expression, SourceFile } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { createConstantBindingValues, localReadHasNoEffects } from './constant-binding.ts';
+import { createConstantBindingValues } from './constant-binding.ts';
 import {
     createBoundedEvaluator,
     createOptimisticBoundedEvaluator,
@@ -10,6 +10,7 @@ import type { EvaluatedValue } from './primitive-value.ts';
 import { primitiveResult, type AbstractValue } from './abstract-value.ts';
 import { createBundleRuntimeBoundedEvaluator, createRuntimeBoundedEvaluator } from './runtime-evaluation.ts';
 import { shareableConstantValue } from './shareable-constant.ts';
+import { localReadHasNoEffects } from './constant-availability.ts';
 
 export type PrimitiveEvaluator = (expression: Expression) => EvaluatedValue | undefined;
 export type SourceEvaluation = {

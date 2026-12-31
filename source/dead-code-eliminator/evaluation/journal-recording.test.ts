@@ -13,17 +13,12 @@ import {
     trusting,
     type JournalAction
 } from '../../test-libraries/journal-recording-fixtures.ts';
-import type { AbstractValue } from './abstract-value.ts';
+import { accessorSlot, dataSlot, type AbstractValue } from './abstract-value.ts';
 import { readOnlyBinding, writableBinding } from './evaluation-context.ts';
 import { createJournalRecording } from './journal-recording.ts';
-import {
-    accessorSlot,
-    createArrayRecord,
-    createCollectionRecord,
-    createOrdinaryRecord,
-    dataSlot
-} from './object-model.ts';
-import { createReadOnlyJournal, createStateJournal } from './state-journal.ts';
+import { createArrayRecord, createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';
+import { createReadOnlyJournal } from './state-journal.ts';
+import { createStateJournal } from './journal-creation.ts';
 
 suite('journal recording', function () {
     suite('recorded operations', function () {

@@ -1,12 +1,13 @@
 import { Node as TypeScriptMorphNode, type CallExpression, type Expression } from 'ts-morph';
 import { builderCallIsPure } from '../liveness/builder-return.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { isIntrinsicResult, nullishOf, opaqueResult, type AbstractValue, type Closure } from './abstract-value.ts';
+import { isIntrinsicResult, opaqueResult, type AbstractValue, type Closure } from './abstract-value.ts';
 import { applyIntrinsicFunction } from './intrinsic-function-call.ts';
 import { isPackageSource } from './package-export.ts';
 import { readProperty } from './object-model.ts';
 import { evaluateMemberAccess } from './property-key-evaluation.ts';
 import { bindingReference, type EvaluationContext, type Invocation } from './evaluation-context.ts';
+import { nullishOf } from './value-outcome.ts';
 
 export function annotatedPackageClosureValue(closure: Closure): AbstractValue | undefined {
     const declaration = closure.closure;

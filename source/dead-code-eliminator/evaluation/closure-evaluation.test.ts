@@ -1,9 +1,10 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { eitherResult, type AbstractValue } from './abstract-value.ts';
+import type { AbstractValue } from './abstract-value.ts';
 import { createOptimisticSourceEvaluation, createSourceEvaluation } from './constant-evaluation.ts';
 import { evaluated, type EvaluatedValue } from './primitive-value.ts';
+import { eitherResult } from './value-distribution.ts';
 
 function evaluatedValue(content: string): EvaluatedValue | undefined {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);

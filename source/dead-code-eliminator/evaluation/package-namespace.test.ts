@@ -6,7 +6,7 @@ import {
     type PackageFiles
 } from '../../test-libraries/package-evaluation-fixtures.ts';
 import { objectOfResult } from './abstract-value.ts';
-import { packageExportNames } from './package-export.ts';
+import { packageExportNames } from './package-export-name.ts';
 
 function spreadKeys(files: PackageFiles): readonly string[] | undefined {
     const value = valueWithPackage(

@@ -1,16 +1,15 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { createProject } from '../../test-libraries/typescript-project.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
-import { eitherResult, typeOfResult, type AbstractValue } from './abstract-value.ts';
+import { createEvaluableSource } from '../../test-libraries/evaluable-source.ts';
+import type { AbstractValue } from './abstract-value.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
-import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
 import { evaluated } from './primitive-value.ts';
+import { eitherResult } from './value-distribution.ts';
+import { typeOfResult } from './value-outcome.ts';
 
 function knownValue(content: string): AbstractValue | undefined {
-    const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
-    establishEvaluationEnvironment([ source ], resolveRuntimeModule);
+    const source = createEvaluableSource(`${content}\nexport {};`);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).knownValue(expression);
 }
@@ -92,8 +91,7 @@ suite('string method calls', function () {
             'const value = bold(bold("x"));'
         ]
             .join('\n');
-        const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
-        establishEvaluationEnvironment([ source ], resolveRuntimeModule);
+        const source = createEvaluableSource(`${content}\nexport {};`);
         const evaluation = createSourceEvaluation(source);
         const single = evaluation.knownValue(source.getVariableDeclarationOrThrow('single').getInitializerOrThrow());
         const nested = evaluation.knownValue(source.getVariableDeclarationOrThrow('value').getInitializerOrThrow());

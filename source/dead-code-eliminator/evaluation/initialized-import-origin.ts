@@ -11,7 +11,7 @@ import {
 } from '../imported-expression-origin.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import type { ImportedExpressionOrigin } from './abstract-value.ts';
-import { constantDominatesRead } from './constant-binding.ts';
+import { constantDominatesRead } from './constant-availability.ts';
 import { declarationOf, maximumEvaluationDepth } from './evaluation-context.ts';
 import type { PrimitiveEvaluator } from './constant-evaluation.ts';
 

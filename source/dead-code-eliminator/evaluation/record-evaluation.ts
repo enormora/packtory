@@ -1,51 +1,19 @@
 import {
     Node as TypeScriptMorphNode,
-    type Expression,
-    type ObjectLiteralExpression
+    type Expression
 } from 'ts-morph';
 import { constant } from 'remeda';
-import {
-    isSpreadSafeObjectResult,
-    nullishOf,
-    opaqueResult,
-    type AbstractValue,
-    type EvaluationReference
+import type {
+    AbstractValue,
+    EvaluationReference
 } from './abstract-value.ts';
 import { evaluated } from './primitive-value.ts';
-import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluateMemberAccess, type MemberAccess } from './property-key-evaluation.ts';
 import { constructionValue } from './construction-value.ts';
-import { createOrdinaryRecord, propertyReference } from './object-model.ts';
-import { defineMember, evaluateRecordLayout, type MemberEntry } from './record-entries.ts';
-
-function spreadObjectShape(members: readonly MemberEntry[]): AbstractValue | undefined {
-    const safe = members.every(function (entry) {
-        return entry.kind !== 'spread' || isSpreadSafeObjectResult(entry.value);
-    });
-    if (!safe) {
-        return undefined;
-    }
-    const hasAccessors = members.some(function isAccessorEntry(entry) {
-        return entry.kind === 'getter' || entry.kind === 'setter';
-    });
-    return opaqueResult(hasAccessors ? 'value' : 'object');
-}
-
-function allocateRecord(object: ObjectLiteralExpression, context: EvaluationContext): AbstractValue | undefined {
-    if (context.depth >= maximumEvaluationDepth) {
-        return undefined;
-    }
-    const local = { ...context, depth: context.depth + 1 };
-    const layout = evaluateRecordLayout(object, local);
-    if (layout === undefined || layout.prototype === 'invalid') {
-        return undefined;
-    }
-    const record = createOrdinaryRecord(context.allocation, layout.prototype);
-    const complete = layout.members.every(function (entry) {
-        return defineMember(record, entry, object, local);
-    });
-    return complete ? { value: record } : spreadObjectShape(layout.members);
-}
+import { propertyReference } from './object-model.ts';
+import { nullishOf } from './value-outcome.ts';
+import { allocateRecord } from './record-allocation.ts';
 
 function shortCircuitedReference(access: MemberAccess): EvaluationReference | undefined {
     return access.optional && nullishOf(access.receiver) === true

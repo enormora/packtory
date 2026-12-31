@@ -17,6 +17,8 @@ import {
     isPrimitiveResult,
     objectOfResult,
     opaqueResult,
+    accessorSlot,
+    dataSlot,
     type AbstractValue,
     type AllocatedRecord,
     type ClassNode,
@@ -27,9 +29,10 @@ import {
 } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { createClosureValue } from './function-object.ts';
-import { accessorSlot, createOrdinaryRecord, dataSlot, readProperty } from './object-model.ts';
+import { readProperty } from './object-model.ts';
 import { evaluated } from './primitive-value.ts';
 import { evaluateComputedKey, evaluatePropertyKey } from './property-key-evaluation.ts';
+import { createOrdinaryRecord } from './allocated-record.ts';
 
 type ClassParent = { readonly value: AbstractValue | undefined; readonly prototype: ObjectPrototype; };
 

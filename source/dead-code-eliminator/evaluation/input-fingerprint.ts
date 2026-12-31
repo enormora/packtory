@@ -1,11 +1,11 @@
 import { match, P } from 'ts-pattern';
 import {
-    alternativesOf,
     isClassResult,
     isClosureResult,
     isIntrinsicResult,
     isPrimitiveResult,
     isRecordResult,
+    isRecordKey,
     type AbstractValue,
     type Allocation,
     type AllocatedRecord,
@@ -16,7 +16,8 @@ import {
     type PropertySlot
 } from './abstract-value.ts';
 import type { PrimitiveValue } from './primitive-value.ts';
-import { isRecordKey, type ValueIdentity } from './value-cloning.ts';
+import type { ValueIdentity } from './value-identity.ts';
+import { alternativesOf } from './value-alternatives.ts';
 
 export type InputFingerprint = { readonly key: string; readonly identities: readonly ValueIdentity[]; };
 

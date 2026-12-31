@@ -3,8 +3,9 @@ import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { constantDominatesRead, constantValueFor, createConstantBindingValues } from './constant-binding.ts';
+import { createConstantBindingValues } from './constant-binding.ts';
 import { evaluated } from './primitive-value.ts';
+import { constantDominatesRead, constantValueFor } from './constant-availability.ts';
 
 suite('constant-binding', function () {
     suite('captured and intrinsic bindings', function () {

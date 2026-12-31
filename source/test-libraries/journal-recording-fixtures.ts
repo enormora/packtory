@@ -1,25 +1,22 @@
 import type { Identifier } from 'ts-morph';
-import type {
-    AbstractValue,
-    AllocatedRecord,
-    Allocation,
-    BindingCell,
-    PropertySlot
+import {
+    dataSlot,
+    type AbstractValue,
+    type AllocatedRecord,
+    type Allocation,
+    type BindingCell,
+    type PropertySlot
 } from '../dead-code-eliminator/evaluation/abstract-value.ts';
 import {
     createJournalRecording,
-    type DependencySources,
-    type JournalOperation,
     type JournalRecording
 } from '../dead-code-eliminator/evaluation/journal-recording.ts';
 import { checksHold, dependencyChecks, replayStepOf } from '../dead-code-eliminator/evaluation/journal-replay.ts';
-import {
-    createCollectionRecord,
-    createOrdinaryRecord,
-    dataSlot
-} from '../dead-code-eliminator/evaluation/object-model.ts';
-import { createStateJournal, type StateJournal } from '../dead-code-eliminator/evaluation/state-journal.ts';
+import { createCollectionRecord, createOrdinaryRecord } from '../dead-code-eliminator/evaluation/allocated-record.ts';
+import type { StateJournal } from '../dead-code-eliminator/evaluation/state-journal.ts';
 import { createValueCloning } from '../dead-code-eliminator/evaluation/value-cloning.ts';
+import { createStateJournal } from '../dead-code-eliminator/evaluation/journal-creation.ts';
+import type { DependencySources, JournalOperation } from '../dead-code-eliminator/evaluation/journal-operation.ts';
 import { createProject } from './typescript-project.ts';
 
 export const preexisting: Allocation = {};

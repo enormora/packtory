@@ -1,8 +1,7 @@
 import {
-    Node as TypeScriptMorphNode,
     SyntaxKind,
+    Node as TypeScriptMorphNode,
     type BinaryExpression,
-    type ConditionalExpression,
     type PostfixUnaryExpression,
     type PrefixUnaryExpression,
     type TypeOfExpression,
@@ -11,30 +10,12 @@ import {
 import { isAssignmentOperator } from '../assignment-operator.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
-import {
-    eitherResult,
-    isPrimitiveResult,
-    opaqueResult,
-    truthinessOf,
-    typeOfResult,
-    type AbstractValue
-} from './abstract-value.ts';
+import { isPrimitiveResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { evaluateAbstractBinary, evaluateAbstractUnary } from './abstract-operation.ts';
 import { evaluateAssignment, evaluateUpdate } from './assignment-evaluation.ts';
-import { evaluateLogicalOperands, speculativeValue } from './short-circuit-evaluation.ts';
-import { propertyPresence } from './object-model.ts';
-
-export function evaluateUnary(
-    expression: PostfixUnaryExpression | PrefixUnaryExpression,
-    context: EvaluationContext
-): AbstractValue | undefined {
-    const operator = expression.getOperatorToken();
-    if (operator === SyntaxKind.PlusPlusToken || operator === SyntaxKind.MinusMinusToken) {
-        return evaluateUpdate(expression, context);
-    }
-    const operand = context.evaluate(expression.getOperand(), context);
-    return operand === undefined ? undefined : evaluateAbstractUnary(operator, operand);
-}
+import { evaluateLogicalOperands } from './short-circuit-evaluation.ts';
+import { propertyPresence } from './property-presence.ts';
+import { typeOfResult } from './value-outcome.ts';
 
 function presenceValue(
     key: AbstractValue,
@@ -84,25 +65,16 @@ export function evaluateBinary(expression: BinaryExpression, context: Evaluation
         : binaryOperandsValue(expression, context);
 }
 
-function eitherBranchValue(expression: ConditionalExpression, context: EvaluationContext): AbstractValue | undefined {
-    const whenTrue = speculativeValue(expression.getWhenTrue(), context);
-    const whenFalse = speculativeValue(expression.getWhenFalse(), context);
-    return whenTrue === undefined || whenFalse === undefined ? undefined : eitherResult(whenTrue, whenFalse);
-}
-
-export function evaluateConditional(
-    expression: ConditionalExpression,
+export function evaluateUnary(
+    expression: PostfixUnaryExpression | PrefixUnaryExpression,
     context: EvaluationContext
 ): AbstractValue | undefined {
-    const condition = context.evaluate(expression.getCondition(), context);
-    if (condition === undefined) {
-        return undefined;
+    const operator = expression.getOperatorToken();
+    if (operator === SyntaxKind.PlusPlusToken || operator === SyntaxKind.MinusMinusToken) {
+        return evaluateUpdate(expression, context);
     }
-    const truthy = truthinessOf(condition);
-    if (truthy === undefined) {
-        return eitherBranchValue(expression, context);
-    }
-    return context.evaluate(truthy ? expression.getWhenTrue() : expression.getWhenFalse(), context);
+    const operand = context.evaluate(expression.getOperand(), context);
+    return operand === undefined ? undefined : evaluateAbstractUnary(operator, operand);
 }
 
 export function evaluateKeywordUnary(

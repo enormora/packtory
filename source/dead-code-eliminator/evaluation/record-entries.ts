@@ -14,15 +14,18 @@ import {
     isPrimitiveResult,
     isRecordResult,
     objectOfResult,
+    accessorSlot,
+    dataSlot,
     type AbstractValue,
     type AccessorSlot,
     type AllocatedRecord,
     type ObjectPrototype
 } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
-import { accessorSlot, dataSlot, ownEntriesOf, readProperty } from './object-model.ts';
+import { readProperty } from './object-model.ts';
 import { createClosureValue } from './function-object.ts';
 import { evaluatePropertyKey } from './property-key-evaluation.ts';
+import { ownEntriesOf } from './slot-store.ts';
 
 type DataEntry = { readonly kind: 'data'; readonly key: string; readonly value: AbstractValue; };
 type AccessorEntry = { readonly kind: 'getter' | 'setter'; readonly key: string; readonly value: AbstractValue; };

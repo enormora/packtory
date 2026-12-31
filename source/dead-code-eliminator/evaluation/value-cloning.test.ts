@@ -5,6 +5,9 @@ import { createProject } from '../../test-libraries/typescript-project.ts';
 import {
     objectOfResult,
     opaqueResult,
+    isRecordKey,
+    accessorSlot,
+    dataSlot,
     type AbstractValue,
     type AllocatedRecord,
     type Allocation,
@@ -15,14 +18,9 @@ import {
 } from './abstract-value.ts';
 import { readOnlyBinding, writableBinding, createLocalScope } from './evaluation-context.ts';
 import { createBoundClosureValue, createClosureValue } from './function-object.ts';
-import {
-    accessorSlot,
-    createArrayRecord,
-    createCollectionRecord,
-    createOrdinaryRecord,
-    dataSlot
-} from './object-model.ts';
-import { createValueCloning, isRecordKey, type ValueIdentity } from './value-cloning.ts';
+import { createArrayRecord, createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';
+import { createValueCloning } from './value-cloning.ts';
+import type { ValueIdentity } from './value-identity.ts';
 
 const from: Allocation = {};
 const to: Allocation = {};

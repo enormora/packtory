@@ -7,7 +7,7 @@ import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
 import { evaluateExpression } from './expression-evaluation.ts';
 import { evaluateRecordExpression, recordPropertyReference } from './record-evaluation.ts';
-import { typeOfResult } from './abstract-value.ts';
+import { typeOfResult } from './value-outcome.ts';
 
 suite('record evaluation limits', function () {
     test('charges each field even when its initializer has an independent proof', function () {

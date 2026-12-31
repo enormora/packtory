@@ -3,7 +3,7 @@ import { unwrapExpression } from '../expression-unwrapping.ts';
 import { shortCircuitOperators } from '../syntax-kind-sets.ts';
 import type { SourceEvaluation } from './constant-evaluation.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
-import { knownConditionOf } from './abstract-value.ts';
+import { knownConditionOf } from './value-outcome.ts';
 
 type ConditionFacts<TTruthy, TNullish> = {
     readonly truthy: TTruthy;

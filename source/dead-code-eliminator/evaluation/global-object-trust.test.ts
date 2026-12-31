@@ -1,9 +1,10 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
+import { dataSlot } from './abstract-value.ts';
+import { createOrdinaryRecord } from './allocated-record.ts';
 import type { GlobalObjectWriters } from './global-object.ts';
 import { globalObjectWriters } from './global-object-trust.ts';
-import { createOrdinaryRecord, dataSlot } from './object-model.ts';
 
 const bundlePath = '/project/source/index.js';
 const packagePath = '/project/node_modules/color-lib/index.js';

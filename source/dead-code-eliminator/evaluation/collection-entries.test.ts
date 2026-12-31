@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { createArrayRecord, createCollectionRecord, createFixedRecord, dataSlot } from './object-model.ts';
+import { createArrayRecord, createCollectionRecord, createFixedRecord } from './allocated-record.ts';
+import { dataSlot } from './abstract-value.ts';
 
 suite('collection entries', function () {
     test('lists the entries of a collection in insertion order, including deleted ones', function () {

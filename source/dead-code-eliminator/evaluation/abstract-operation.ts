@@ -1,14 +1,10 @@
 import { SyntaxKind } from 'ts-morph';
 import {
-    distributedPairResult,
-    distributedResult,
     isCoercionSafe,
     isOpaqueResult,
     isPrimitiveResult,
     objectOfResult,
     opaqueResult,
-    strictlyEqualResults,
-    truthinessOf,
     type AbstractValue
 } from './abstract-value.ts';
 import {
@@ -17,6 +13,9 @@ import {
     evaluatePrimitiveUnary
 } from './primitive-operators.ts';
 import { evaluated } from './primitive-value.ts';
+import { distributedPairResult, distributedResult } from './value-distribution.ts';
+import { truthinessOf } from './value-outcome.ts';
+import { strictlyEqualResults } from './value-equality.ts';
 
 function oversizedBigIntResult(
     operator: SyntaxKind,

@@ -4,10 +4,9 @@ import { SyntaxKind, type ArrayLiteralExpression } from 'ts-morph';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
 import { variableInitializer } from '../pure-expression-test-support.ts';
-import { isRecordResult, type AllocatedRecord } from './abstract-value.ts';
+import { isRecordResult, dataSlot, type AllocatedRecord } from './abstract-value.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
 import { evaluateArray } from './array-evaluation.ts';
-import { dataSlot } from './object-model.ts';
 
 function arrayExpression(content: string): ArrayLiteralExpression {
     return variableInitializer(`const value=${content};`, 'value').asKindOrThrow(SyntaxKind.ArrayLiteralExpression);

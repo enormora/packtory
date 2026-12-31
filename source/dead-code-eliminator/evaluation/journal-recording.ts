@@ -1,113 +1,26 @@
-import type { Identifier } from 'ts-morph';
 import {
-    alternativesOf,
     objectOfResult,
+    isRecordKey,
     type AbstractValue,
     type Allocation,
     type AllocatedRecord,
     type BindingCell,
     type EntryKey,
     type BindingReference,
-    type PropertySlot,
-    type SlotEntries
+    type PropertySlot
 } from './abstract-value.ts';
-import type { FillGuard, StateJournal } from './state-journal.ts';
-import { isRecordKey } from './value-cloning.ts';
-
-type SlotAccess<Kind extends string> = {
-    readonly kind: Kind;
-    readonly record: AllocatedRecord;
-    readonly key: string;
-    readonly slot: PropertySlot | undefined;
-    readonly dependency: boolean;
-};
-
-type SlotRead = SlotAccess<'slot-peek'> | SlotAccess<'slot-read'>;
-
-type PresenceTest = {
-    readonly kind: 'presence';
-    readonly record: AllocatedRecord;
-    readonly key: string;
-    readonly present: boolean;
-    readonly dependency: boolean;
-};
-
-type EnumerationOf<Kind extends string> = {
-    readonly kind: Kind;
-    readonly record: AllocatedRecord;
-    readonly entries: SlotEntries | undefined;
-    readonly dependency: boolean;
-};
-
-type Enumeration = EnumerationOf<'enumeration'> | EnumerationOf<'enumeration-peek'>;
-
-type EntryRead = {
-    readonly kind: 'entry-read';
-    readonly record: AllocatedRecord;
-    readonly key: EntryKey;
-    readonly value: AbstractValue | undefined;
-    readonly dependency: boolean;
-};
-
-type CellRead = {
-    readonly kind: 'cell-read';
-    readonly cell: BindingCell;
-    readonly value: AbstractValue;
-    readonly dependency: boolean;
-};
-
-type TrustDecision = {
-    readonly kind: 'trust';
-    readonly allocation: Allocation;
-    readonly trusted: boolean;
-    readonly dependency: true;
-};
-
-type ConstantRead = {
-    readonly kind: 'constant';
-    readonly identifier: Identifier;
-    readonly value: AbstractValue | undefined;
-    readonly dependency: true;
-};
-
-type SlotWrite = {
-    readonly kind: 'slot-write';
-    readonly record: AllocatedRecord;
-    readonly key: string;
-    readonly slot: PropertySlot;
-};
-
-type EntryWrite = {
-    readonly kind: 'entry-write';
-    readonly record: AllocatedRecord;
-    readonly key: EntryKey;
-    readonly value: AbstractValue | undefined;
-};
-
-type FillGuardNote = {
-    readonly kind: 'fill-guard';
-    readonly record: AllocatedRecord;
-    readonly key: EntryKey;
-    readonly guard: FillGuard | undefined;
-};
-
-type CellWrite = { readonly kind: 'cell-write'; readonly cell: BindingCell; readonly value: AbstractValue; };
-
-type ValueRead = CellRead | ConstantRead | EntryRead;
-
-export type JournalRead = CellRead | EntryRead | Enumeration | PresenceTest | SlotRead;
-
-export type Dependency = ConstantRead | JournalRead | TrustDecision;
-
-export type JournalWrite = CellWrite | EntryWrite | FillGuardNote | SlotWrite;
-
-export type JournalOperation = Dependency | JournalWrite;
-
-export type DependencySources = {
-    readonly journal: StateJournal;
-    readonly trust: (allocation: Allocation) => boolean;
-    readonly readConstant: (identifier: Identifier) => AbstractValue | undefined;
-};
+import type { StateJournal } from './state-journal.ts';
+import { alternativesOf } from './value-alternatives.ts';
+import type {
+    SlotRead,
+    Enumeration,
+    FillGuardNote,
+    ValueRead,
+    Dependency,
+    JournalWrite,
+    JournalOperation,
+    DependencySources
+} from './journal-operation.ts';
 
 export type JournalRecording = DependencySources & {
     readonly operations: () => readonly JournalOperation[];

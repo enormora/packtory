@@ -3,9 +3,10 @@ import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
 import { schemaPackageFile, schemaPackageManifest, type ProjectFile } from '../pure-expression-test-support.ts';
-import { importedResult, isRecordResult, opaqueResult, typeOfResult, type AbstractValue } from './abstract-value.ts';
+import { importedResult, isRecordResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
+import { typeOfResult } from './value-outcome.ts';
 
 function canDiscardValue(content: string): boolean {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);

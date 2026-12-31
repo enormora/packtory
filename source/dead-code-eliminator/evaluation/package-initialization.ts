@@ -2,7 +2,7 @@ import type { SourceFile } from 'ts-morph';
 import { createSyntaxAnalysis } from '../../source-transformation/syntax-analysis.ts';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import type { AllocatedRecord, Allocation, LocalScope } from './abstract-value.ts';
-import { createOrdinaryRecord } from './object-model.ts';
+import { createOrdinaryRecord } from './allocated-record.ts';
 import { globalObjectRoot, type StateRoot } from './global-object.ts';
 import { createLocalScope } from './evaluation-context.ts';
 import {
@@ -11,7 +11,7 @@ import {
     type ModuleInitializationState
 } from './package-module-initialization.ts';
 import { packageRootOf, resolvedDependencies, staticDependencies } from './package-module-graph.ts';
-import { createStateJournal } from './state-journal.ts';
+import { createStateJournal } from './journal-creation.ts';
 
 type ModuleEvaluations = (source: SourceFile) => ModuleEvaluation;
 

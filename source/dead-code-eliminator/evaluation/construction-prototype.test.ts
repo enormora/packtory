@@ -5,9 +5,9 @@ import { createBoundedEvaluationContext } from '../../test-libraries/bounded-eva
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { constructionValue } from './construction-value.ts';
 import { readOnlyBinding } from './evaluation-context.ts';
-import { createOrdinaryRecord } from './object-model.ts';
-import { applyFunction, createCallEvaluator } from './callee-evaluation.ts';
-import { evaluated } from './primitive-value.ts';
+import { createOrdinaryRecord } from './allocated-record.ts';
+import { createCallEvaluator } from './callee-evaluation.ts';
+import { applyFunction } from './function-application.ts';
 
 suite('construction prototype', function () {
     test('fails to construct when the prototype of the constructor cannot be read', function () {
@@ -29,7 +29,7 @@ suite('construction prototype', function () {
         assert.strictEqual(constructionValue(construction, context), undefined);
     });
 
-    for (const [ depth, expected ] of [ [ 20, evaluated('object') ], [ 40, undefined ] ] as const) {
+    for (const [ depth, expected ] of [ [ 20, { value: 'object' } ], [ 40, undefined ] ] as const) {
         test(`bounds nested construction at depth ${String(depth)}`, function () {
             const nested = `${'new Empty('.repeat(depth)}0${')'.repeat(depth)}`;
             const source = createProject().createSourceFile(
