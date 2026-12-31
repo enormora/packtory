@@ -1,11 +1,12 @@
 import { Node as TypeScriptMorphNode } from 'ts-morph';
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import type { AbstractValue, Closure } from './abstract-value.ts';
-import { functionIsSynchronous, sourceIsStrict, type ExecutableFunction } from './call-target.ts';
+import { functionIsSynchronous, type ExecutableFunction } from './call-target.ts';
 import type { EvaluationContext, Invocation } from './evaluation-context.ts';
 import { evaluateFunctionInScope } from './function-scope-evaluation.ts';
 import { summarizedPackageCall } from './package-call-summary.ts';
 import { evaluated } from './primitive-value.ts';
+import { sourceIsStrict } from './declaration-binding-stability.ts';
 
 function closureIsCallable(closure: ExecutableFunction): boolean {
     return functionIsSynchronous(closure) && !hasDynamicScope(closure.getSourceFile());

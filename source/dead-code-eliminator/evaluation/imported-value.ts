@@ -13,7 +13,7 @@ import {
 import {
     exportHasPureObjectReturnForOrigin
 } from '../liveness/external-purity-summary.ts';
-import type { ExportPurity } from '../liveness/declaration-purity.ts';
+import type { ExportPurity } from '../liveness/object-export-purity.ts';
 import {
     importedResult,
     opaqueResult,

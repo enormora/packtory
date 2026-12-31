@@ -1,137 +1,22 @@
 import {
     Node as TypeScriptMorphNode,
-    SyntaxKind,
     type Expression,
-    type ObjectLiteralExpression,
-    type ObjectLiteralElementLike,
-    type ClassDeclaration,
-    type SourceFile,
-    type NewExpression
+    type SourceFile
 } from 'ts-morph';
 import { match } from 'ts-pattern';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { hasClassImpurity, type ClassPropertyKeyResolver } from '../class-purity.ts';
+import { hasClassImpurity } from '../class-purity.ts';
 import { arePureCallArguments, type ExpressionPurityChecker } from '../imported-expression-origin.ts';
-import { shortCircuitOperators } from '../syntax-kind-sets.ts';
+import type { ClassPropertyKeyResolver } from '../computed-class-key.ts';
 import { createRuntimeSourceEvaluation } from './constant-evaluation.ts';
 import { createPureCallResolver } from './pure-local-call.ts';
-import { resolveLocalConstruction } from './construction-target.ts';
-
-type UnusedValueEffect = Expression | ObjectLiteralElementLike;
-export type UnusedValueResolver = (
-    expression: ClassDeclaration | Expression
-) => readonly UnusedValueEffect[] | undefined;
-
-function unusedSequenceEffects(
-    expression: Expression,
-    resolveUnused: UnusedValueResolver
-): readonly UnusedValueEffect[] | undefined {
-    if (
-        !TypeScriptMorphNode.isBinaryExpression(expression) ||
-        expression.getOperatorToken().getKind() !== SyntaxKind.CommaToken
-    ) {
-        return undefined;
-    }
-    const left = expression.getLeft();
-    const right = expression.getRight();
-    return [ ...resolveUnused(left) ?? [ left ], ...resolveUnused(right) ?? [ right ] ];
-}
-
-function unusedLogicalEffects(
-    expression: Expression,
-    resolveUnused: UnusedValueResolver
-): readonly UnusedValueEffect[] | undefined {
-    if (
-        !TypeScriptMorphNode.isBinaryExpression(expression) ||
-        !shortCircuitOperators.has(expression.getOperatorToken().getKind())
-    ) {
-        return undefined;
-    }
-    const left = expression.getLeft();
-    return resolveUnused(expression.getRight())?.length === 0 ? resolveUnused(left) ?? [ left ] : undefined;
-}
-
-function unusedUnaryEffects(
-    expression: Expression,
-    resolveUnused: UnusedValueResolver
-): readonly UnusedValueEffect[] | undefined {
-    if (TypeScriptMorphNode.isVoidExpression(expression)) {
-        const operand = expression.getExpression();
-        return resolveUnused(operand) ?? [ operand ];
-    }
-    if (
-        TypeScriptMorphNode.isPrefixUnaryExpression(expression) &&
-        expression.getOperatorToken() === SyntaxKind.ExclamationToken
-    ) {
-        const operand = expression.getOperand();
-        return resolveUnused(operand) ?? [ operand ];
-    }
-    return undefined;
-}
-
-function unusedConstructionEffects(
-    expression: NewExpression,
-    isPure: ExpressionPurityChecker,
-    propertyKeyFor: ClassPropertyKeyResolver
-): readonly Expression[] | undefined {
-    const construction = resolveLocalConstruction(expression);
-    if (construction === undefined) {
-        return undefined;
-    }
-    const { definition } = construction;
-    return [
-        ...definition !== undefined && hasClassImpurity(definition, isPure, propertyKeyFor) ? [ definition ] : [],
-        ...construction.arguments
-    ];
-}
-
-function propertyInitializer(property: ObjectLiteralElementLike): Expression | undefined {
-    if (TypeScriptMorphNode.isPropertyAssignment(property)) {
-        return property.getInitializerOrThrow();
-    }
-    return TypeScriptMorphNode.isShorthandPropertyAssignment(property) ? property.getNameNode() : undefined;
-}
-
-function unusedInitializerEffects(
-    property: ObjectLiteralElementLike,
-    resolveUnused: UnusedValueResolver
-): readonly UnusedValueEffect[] {
-    const value = propertyInitializer(property);
-    if (value === undefined) {
-        return [];
-    }
-    const effects = resolveUnused(value) ?? [ value ];
-    return TypeScriptMorphNode.isClassExpression(unwrapExpression(value)) && effects.length > 0
-        ? [ property ]
-        : effects;
-}
-
-function unusedPropertyEffects(
-    property: ObjectLiteralElementLike,
-    resolveUnused: UnusedValueResolver,
-    propertyKeyFor: ClassPropertyKeyResolver
-): readonly UnusedValueEffect[] {
-    if (TypeScriptMorphNode.isSpreadAssignment(property)) {
-        return [ property ];
-    }
-    const name = property.getNameNode();
-    if (TypeScriptMorphNode.isComputedPropertyName(name) && propertyKeyFor(name.getExpression()) === undefined) {
-        return [ property ];
-    }
-    return unusedInitializerEffects(property, resolveUnused);
-}
-
-function unusedObjectEffects(
-    object: ObjectLiteralExpression,
-    resolveUnused: UnusedValueResolver,
-    propertyKeyFor: ClassPropertyKeyResolver
-): readonly UnusedValueEffect[] | undefined {
-    const properties = object.getProperties();
-    const effects = properties.flatMap(function (property) {
-        return unusedPropertyEffects(property, resolveUnused, propertyKeyFor);
-    });
-    return properties.length === 1 && effects[0] === properties[0] ? undefined : effects;
-}
+import {
+    unusedSequenceEffects,
+    unusedLogicalEffects,
+    unusedUnaryEffects,
+    type UnusedValueResolver
+} from './unused-operand-effects.ts';
+import { unusedObjectEffects, unusedConstructionEffects } from './unused-creation-effects.ts';
 
 function callCanDisappear(
     expression: Expression,

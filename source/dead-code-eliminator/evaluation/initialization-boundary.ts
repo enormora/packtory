@@ -7,7 +7,7 @@ import {
     type VariableStatement,
     type Expression
 } from 'ts-morph';
-import { returnCreationIsPure } from '../liveness/builder-return.ts';
+import { returnCreationIsPure } from '../liveness/returned-structure-purity.ts';
 import { pureDeclarationKinds } from '../syntax-kind-sets.ts';
 import { runtimeImportBindings } from './runtime-import-bindings.ts';
 import type { SourceEvaluation } from './constant-evaluation.ts';

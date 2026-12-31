@@ -8,7 +8,6 @@ import {
     type AbstractValue
 } from './abstract-value.ts';
 import {
-    bigintOverflowIsNonzeroAndEffectFree,
     evaluatePrimitiveBinary,
     evaluatePrimitiveUnary
 } from './primitive-operators.ts';
@@ -16,6 +15,7 @@ import { evaluated } from './primitive-value.ts';
 import { distributedPairResult, distributedResult } from './value-distribution.ts';
 import { truthinessOf } from './value-outcome.ts';
 import { strictlyEqualResults } from './value-equality.ts';
+import { bigintOverflowIsNonzeroAndEffectFree } from './bigint-operators.ts';
 
 function oversizedBigIntResult(
     operator: SyntaxKind,

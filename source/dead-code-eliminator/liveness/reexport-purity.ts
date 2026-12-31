@@ -1,6 +1,6 @@
 import type { ExportDeclaration, ExportSpecifier, SourceFile } from 'ts-morph';
 import { resolvePackageModule } from '../evaluation/package-resolution.ts';
-import type { ExportPurity, ExportPath } from './declaration-purity.ts';
+import type { ExportPurity, ExportPath } from './object-export-purity.ts';
 
 export type RequestedExportPath = readonly [string, ...ExportPath];
 
