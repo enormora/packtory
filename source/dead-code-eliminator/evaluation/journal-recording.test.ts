@@ -13,12 +13,16 @@ import {
     trusting,
     type JournalAction
 } from '../../test-libraries/journal-recording-fixtures.ts';
-import { accessorSlot, dataSlot, type AbstractValue } from './abstract-value.ts';
+import { accessorSlot, dataSlot, type AbstractValue, type Allocation } from './abstract-value.ts';
 import { readOnlyBinding, writableBinding } from './evaluation-context.ts';
 import { createJournalRecording } from './journal-recording.ts';
 import { createArrayRecord, createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';
 import { createReadOnlyJournal } from './state-journal.ts';
 import { createStateJournal } from './journal-creation.ts';
+
+function emptyRecordOwnedBy(allocation: Allocation): AbstractValue {
+    return { value: createOrdinaryRecord(allocation, null) };
+}
 
 suite('journal recording', function () {
     suite('recorded operations', function () {
@@ -177,8 +181,6 @@ suite('journal recording', function () {
             assert.strictEqual(createRecording(readOnly).isReplayable(), false);
         });
 
-        const owned: AbstractValue = { value: createOrdinaryRecord(fresh, null) };
-        const shared: AbstractValue = { value: createOrdinaryRecord(preexisting, null) };
         const rejections: readonly (readonly [string, JournalAction])[] = [
             [
                 'a refused slot write',
@@ -208,36 +210,38 @@ suite('journal recording', function () {
             [
                 'a slot read of a fresh object',
                 function (recorder) {
-                    return recorder.journal.ownSlot(recordWithValue(owned), 'value');
+                    return recorder.journal.ownSlot(recordWithValue(emptyRecordOwnedBy(fresh)), 'value');
                 }
             ],
             [
                 'a getter of a fresh object',
                 function (recorder) {
-                    return recorder.journal.peekSlot(recordWithSlot(accessorSlot(owned, undefined)), 'value');
+                    const getter = accessorSlot(emptyRecordOwnedBy(fresh), undefined);
+                    return recorder.journal.peekSlot(recordWithSlot(getter), 'value');
                 }
             ],
             [
                 'a setter of a fresh object',
                 function (recorder) {
-                    return recorder.journal.ownSlot(recordWithSlot(accessorSlot(undefined, owned)), 'value');
+                    const setter = accessorSlot(undefined, emptyRecordOwnedBy(fresh));
+                    return recorder.journal.ownSlot(recordWithSlot(setter), 'value');
                 }
             ],
             [ 'an enumeration of a fresh object', function (recorder) {
-                const record = recordWithValue(shared);
-                record.defineSlot('owned', dataSlot(owned));
+                const record = recordWithValue(emptyRecordOwnedBy(preexisting));
+                record.defineSlot('owned', dataSlot(emptyRecordOwnedBy(fresh)));
                 recorder.journal.ownEntries(record);
             } ],
             [
                 'an entry read of a fresh object',
                 function (recorder) {
-                    return recorder.journal.entry(collectionHolding(owned), 'key');
+                    return recorder.journal.entry(collectionHolding(emptyRecordOwnedBy(fresh)), 'key');
                 }
             ],
             [
                 'a cell read of a fresh object',
                 function (recorder) {
-                    return recorder.journal.cell(writableBinding(owned, preexisting)).value;
+                    return recorder.journal.cell(writableBinding(emptyRecordOwnedBy(fresh), preexisting)).value;
                 }
             ]
         ];
@@ -268,13 +272,13 @@ suite('journal recording', function () {
             [
                 'an entry read of a shared object',
                 function (recorder) {
-                    return recorder.journal.entry(collectionHolding(shared), 'key');
+                    return recorder.journal.entry(collectionHolding(emptyRecordOwnedBy(preexisting)), 'key');
                 }
             ],
             [
                 'a presence test of a fresh object',
                 function (recorder) {
-                    return recorder.journal.hasOwnSlot(recordWithValue(owned), 'value');
+                    return recorder.journal.hasOwnSlot(recordWithValue(emptyRecordOwnedBy(fresh)), 'value');
                 }
             ],
             [ 'a trust decision', function (recorder) {
@@ -282,7 +286,7 @@ suite('journal recording', function () {
             } ],
             [ 'a read back of an object it stored itself', function (recorder) {
                 const record = recordWithValue({ value: 1 });
-                recorder.journal.defineSlot(record, 'value', dataSlot(owned));
+                recorder.journal.defineSlot(record, 'value', dataSlot(emptyRecordOwnedBy(fresh)));
                 recorder.journal.ownSlot(record, 'value');
             } ]
         ];

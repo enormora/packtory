@@ -9,10 +9,15 @@ import { retryWithFallbackAuthentication } from './metadata-authentication-retry
 
 const tokenAuthentication = { type: 'bearer-token', token: 'abc' } as const;
 
-const anonymousRequest = resolveMetadataAuthenticationOptions({});
-const automaticRequest = resolveMetadataAuthenticationOptions({
-    authentication: { publish: tokenAuthentication, metadata: 'automatic' }
-});
+function anonymousRequest(): AuthenticationResolution {
+    return resolveMetadataAuthenticationOptions({});
+}
+
+function automaticRequest(): AuthenticationResolution {
+    return resolveMetadataAuthenticationOptions({
+        authentication: { publish: tokenAuthentication, metadata: 'automatic' }
+    });
+}
 
 function authenticationFailure(statusCode: number): Error & { readonly statusCode: number; } {
     return Object.assign(new Error(`HTTP ${statusCode}`), { statusCode });
@@ -40,7 +45,7 @@ suite('metadata-auth-retry', function () {
         const callOptions: NpmFetchOptions[] = [];
 
         const result = await retryWithFallbackAuthentication(
-            anonymousRequest,
+            anonymousRequest(),
             async function ({ options }) {
                 callOptions.push(options);
                 return 'ok' as const;
@@ -52,12 +57,12 @@ suite('metadata-auth-retry', function () {
     });
 
     test('retryWithFallbackAuthentication rethrows the error when retry is not allowed', async function () {
-        await expectRethrown(anonymousRequest, 401);
+        await expectRethrown(anonymousRequest(), 401);
     });
 
     test('retryWithFallbackAuthentication rethrows non-auth failures even when retry is allowed', async function () {
         await expectRethrown(
-            automaticRequest,
+            automaticRequest(),
             500
         );
     });
@@ -79,7 +84,7 @@ suite('metadata-auth-retry', function () {
 
         try {
             await retryWithFallbackAuthentication(
-                automaticRequest,
+                automaticRequest(),
                 async function () {
                     throw proxiedError;
                 }
@@ -95,7 +100,7 @@ suite('metadata-auth-retry', function () {
         const callOptions: NpmFetchOptions[] = [];
 
         const result = await retryWithFallbackAuthentication(
-            automaticRequest,
+            automaticRequest(),
             async function ({ options }) {
                 callOptions.push(options);
                 attempts += 1;

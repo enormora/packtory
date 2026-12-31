@@ -16,13 +16,6 @@ import {
 } from './elimination-cache.ts';
 import { createEliminationStorage, type EliminationStorage } from './elimination-storage.ts';
 
-const input = inputForBundle(bundleForCodeFile({
-    name: 'cached-package',
-    inputFilePath: '/workspace/index.js',
-    targetFilePath: 'index.js',
-    content: 'export const original = 0;'
-}));
-
 type CachedAnalysisRequest = Pick<CachedEliminationRequest, 'generations'> & {
     readonly analyze: (createProject: () => Project) => Awaited<ReturnType<EliminationCache>>;
 };
@@ -58,6 +51,12 @@ function createCache(workspace: InMemoryCompilerWorkspace): (
 }
 
 function requestFor(dependencyPath: string): CachedAnalysisRequest {
+    const input = inputForBundle(bundleForCodeFile({
+        name: 'cached-package',
+        inputFilePath: '/workspace/index.js',
+        targetFilePath: 'index.js',
+        content: 'export const original = 0;'
+    }));
     return {
         generations: [ [ input ] ],
         analyze(createProject) {
