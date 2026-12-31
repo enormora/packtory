@@ -1,8 +1,8 @@
 import assert from 'node:assert';
 import {
-    collectDeadCodeEliminationOutputIssues,
-    type BundleForOutputValidation
+    collectDeadCodeEliminationOutputIssues
 } from '../dead-code-eliminator/invariants/output-invariants.ts';
+import type { BundleForOutputValidation } from '../dead-code-eliminator/invariants/module-target-check.ts';
 import { createProject } from './typescript-project.ts';
 
 function formatIssues(caseName: string, issues: readonly string[]): string {
