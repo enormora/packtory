@@ -126,6 +126,16 @@ suite('package state trust', function () {
                     true
                 ],
                 [
+                    'another package',
+                    { 'index.js': readValue, '../node_modules/other-lib/setup.js': replaceTool },
+                    true
+                ],
+                [
+                    'a declaration file',
+                    { 'index.js': readValue, 'types.d.ts': replaceTool },
+                    true
+                ],
+                [
                     'an importer next to a module that never uses the package',
                     {
                         'index.js': readValue,
