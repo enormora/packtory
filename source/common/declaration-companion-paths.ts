@@ -1,5 +1,4 @@
 import { map } from 'remeda';
-import { match } from 'ts-pattern';
 import type { NonEmptyTuple } from 'type-fest';
 
 const declarationCompanionExtensions = [ '.d.cts', '.d.mts', '.d.ts' ] as const;
@@ -19,17 +18,30 @@ export type DeclarationPromotions = readonly [
 ];
 
 type JavaScriptExtension = `.${'' | 'c' | 'm'}js`;
+type TypeScriptExtension = '.tsx' | `.${'' | 'c' | 'm'}ts`;
 
 type DeclarationCompanionRule = {
     readonly declarationExtensions: readonly [DeclarationExtension, ...(readonly DeclarationExtension[])];
     readonly javaScriptExtension: JavaScriptExtension;
+    readonly typeScriptExtensions: readonly TypeScriptExtension[];
 };
 
 const declarationCompanionRules: NonEmptyTuple<DeclarationCompanionRule> = [
-    { declarationExtensions: [ '.d.mts', '.d.ts' ], javaScriptExtension: '.mjs' },
-    { declarationExtensions: [ '.d.cts', '.d.ts' ], javaScriptExtension: '.cjs' },
-    { declarationExtensions: [ '.d.ts' ], javaScriptExtension: '.js' }
+    { declarationExtensions: [ '.d.mts', '.d.ts' ], javaScriptExtension: '.mjs', typeScriptExtensions: [ '.mts' ] },
+    { declarationExtensions: [ '.d.cts', '.d.ts' ], javaScriptExtension: '.cjs', typeScriptExtensions: [ '.cts' ] },
+    { declarationExtensions: [ '.d.ts' ], javaScriptExtension: '.js', typeScriptExtensions: [ '.ts', '.tsx' ] }
 ];
+
+function companionPaths(
+    filePath: string,
+    extension: JavaScriptExtension | TypeScriptExtension,
+    rule: DeclarationCompanionRule
+): DeclarationCompanionCandidates {
+    const pathWithoutExtension = filePath.slice(0, -extension.length);
+    return map(rule.declarationExtensions, function (declarationExtension): DeclarationCompanionPath {
+        return `${pathWithoutExtension}${declarationExtension}`;
+    });
+}
 
 export function findDeclarationCompanionCandidates(filePath: string): DeclarationCompanionCandidates | undefined {
     const rule = declarationCompanionRules.find(function (candidate) {
@@ -39,10 +51,7 @@ export function findDeclarationCompanionCandidates(filePath: string): Declaratio
         return undefined;
     }
 
-    const pathWithoutExtension = filePath.slice(0, -rule.javaScriptExtension.length);
-    return map(rule.declarationExtensions, function (declarationExtension): DeclarationCompanionPath {
-        return `${pathWithoutExtension}${declarationExtension}`;
-    });
+    return companionPaths(filePath, rule.javaScriptExtension, rule);
 }
 
 export function declarationCompanionCandidates(filePath: string): readonly DeclarationCompanionPath[] {
@@ -59,19 +68,10 @@ export function sourceDeclarationCandidates(filePath: string): readonly Declarat
     if (isDeclarationCompanionFilePath(filePath)) {
         return [];
     }
-    const extension = filePath.slice(filePath.lastIndexOf('.'));
-    const pathWithoutExtension = filePath.slice(0, -extension.length);
-    return match(extension)
-        .with('.mts', function (): readonly DeclarationCompanionPath[] {
-            return [ `${pathWithoutExtension}.d.mts`, `${pathWithoutExtension}.d.ts` ];
-        })
-        .with('.cts', function (): readonly DeclarationCompanionPath[] {
-            return [ `${pathWithoutExtension}.d.cts`, `${pathWithoutExtension}.d.ts` ];
-        })
-        .with('.tsx', '.ts', function (): readonly DeclarationCompanionPath[] {
-            return [ `${pathWithoutExtension}.d.ts` ];
-        })
-        .otherwise(function () {
-            return [];
+    return declarationCompanionRules.flatMap(function (rule) {
+        const extension = rule.typeScriptExtensions.find(function (candidate) {
+            return filePath.endsWith(candidate);
         });
+        return extension === undefined ? [] : companionPaths(filePath, extension, rule);
+    });
 }
