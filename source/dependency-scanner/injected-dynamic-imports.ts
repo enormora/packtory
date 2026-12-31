@@ -2,121 +2,20 @@ import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
     ts,
-    type ArrowFunction,
     type CallExpression,
     type FunctionDeclaration,
-    type FunctionExpression,
-    type Identifier,
-    type MethodDeclaration,
     type Node as TypeScriptMorphNodeType,
     type ObjectLiteralElementLike,
     type ObjectLiteralExpression,
-    type ParameterDeclaration,
-    type StringLiteral,
-    type Symbol as TypeScriptMorphSymbol
+    type StringLiteral
 } from 'ts-morph';
 import { bindingReferenceTargets } from '../dead-code-eliminator/reference-target.ts';
+import { symbolDeclarations } from './symbol-declarations.ts';
+import { collectInjectedImportCalls, type InjectedImportCall } from './injected-import-call.ts';
+import { importingFunctionsForSymbol, importingFunctionsForValue } from './importing-function.ts';
+import { functionReturnsImportedArgument, functionListImportsArgument } from './returned-dynamic-import.ts';
 
-type ImportingFunction = ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration;
-
-type InjectedImportTarget = {
-    readonly functionDeclaration: FunctionDeclaration;
-    readonly importArgumentIndex: number;
-    readonly parameterIndex: number;
-    readonly literal: StringLiteral;
-};
-
-type ParameterInjectedImport = { readonly kind: 'parameter'; };
-type PropertyInjectedImport = { readonly kind: 'property'; readonly propertyName: string; };
-
-type InjectedImportCall = InjectedImportTarget & (ParameterInjectedImport | PropertyInjectedImport);
-
-type FunctionParameterTarget = {
-    readonly functionDeclaration: FunctionDeclaration;
-    readonly parameterIndex: number;
-};
-
-type StringLiteralArgument = {
-    readonly argumentIndex: number;
-    readonly literal: StringLiteral;
-};
 type ResolveCallExpression = (call: Readonly<ts.CallExpression>) => CallExpression;
-
-function symbolDeclarations(symbol: TypeScriptMorphSymbol | undefined): readonly TypeScriptMorphNodeType[] {
-    if (symbol === undefined) {
-        return [];
-    }
-
-    const targetSymbol = symbol.getAliasedSymbol() ?? symbol;
-    return targetSymbol.getDeclarations();
-}
-
-function referencesDeclaration(identifier: Readonly<Identifier>, declaration: TypeScriptMorphNodeType): boolean {
-    return symbolDeclarations(identifier.getSymbol()).includes(declaration);
-}
-
-function parameterHasName(parameter: ParameterDeclaration, name: string): boolean {
-    return parameter.getNameNode().asKind(SyntaxKind.Identifier)?.compilerNode.text === name;
-}
-
-function hasEnclosingFunctionParameter(identifier: Readonly<Identifier>): boolean {
-    return identifier.getAncestors().some(function (ancestor) {
-        return TypeScriptMorphNode.isFunctionDeclaration(ancestor) &&
-            ancestor.getParameters().some(function (parameter) {
-                return parameterHasName(parameter, identifier.compilerNode.text);
-            });
-    });
-}
-
-function parameterForIdentifier(identifier: Readonly<Identifier> | undefined): ParameterDeclaration | undefined {
-    return identifier !== undefined && hasEnclosingFunctionParameter(identifier)
-        ? symbolDeclarations(identifier.getSymbol()).find(TypeScriptMorphNode.isParameterDeclaration)
-        : undefined;
-}
-
-function functionParameterTarget(parameter: ParameterDeclaration | undefined): FunctionParameterTarget | undefined {
-    if (parameter === undefined) {
-        return undefined;
-    }
-    const parent = parameter.getParent();
-    if (!TypeScriptMorphNode.isFunctionDeclaration(parent)) {
-        return undefined;
-    }
-
-    return {
-        functionDeclaration: parent,
-        parameterIndex: parent.getParameters().indexOf(parameter)
-    };
-}
-
-function stringLiteralArguments(callExpression: Readonly<CallExpression>): readonly StringLiteralArgument[] {
-    const literals: StringLiteralArgument[] = [];
-    for (const [ argumentIndex, literal ] of callExpression.getArguments().entries()) {
-        if (TypeScriptMorphNode.isStringLiteral(literal)) {
-            literals.push({ argumentIndex, literal });
-        }
-    }
-    return literals;
-}
-
-function collectInjectedImportCalls(callExpression: Readonly<CallExpression>): readonly InjectedImportCall[] {
-    const callee = callExpression.getExpression();
-    const property = TypeScriptMorphNode.isPropertyAccessExpression(callee) ? callee : undefined;
-    const identifier = TypeScriptMorphNode.isIdentifier(callee)
-        ? callee
-        : property?.getExpression().asKind(SyntaxKind.Identifier);
-    const target = functionParameterTarget(parameterForIdentifier(identifier));
-    if (target === undefined) {
-        return [];
-    }
-
-    const access: ParameterInjectedImport | PropertyInjectedImport = property === undefined
-        ? { kind: 'parameter' }
-        : { kind: 'property', propertyName: property.getName() };
-    return stringLiteralArguments(callExpression).map(function ({ argumentIndex, literal }) {
-        return { ...target, ...access, importArgumentIndex: argumentIndex, literal };
-    });
-}
 
 function callTargetsFunctionDeclaration(
     callExpression: Readonly<CallExpression>,
@@ -131,106 +30,6 @@ function objectLiteralArgument(
 ): ObjectLiteralExpression | undefined {
     const argument = callExpression.getArguments()[parameterIndex];
     return TypeScriptMorphNode.isObjectLiteralExpression(argument) ? argument : undefined;
-}
-
-function directFunctionInitializer(initializer: TypeScriptMorphNodeType): readonly ImportingFunction[] {
-    const arrowFunction = initializer.asKind(SyntaxKind.ArrowFunction);
-    if (arrowFunction !== undefined) {
-        return [ arrowFunction ];
-    }
-
-    const functionExpression = initializer.asKind(SyntaxKind.FunctionExpression);
-    return functionExpression === undefined ? [] : [ functionExpression ];
-}
-
-function importingFunctionsForSymbol(symbol: TypeScriptMorphSymbol | undefined): readonly ImportingFunction[] {
-    return symbolDeclarations(symbol).flatMap(function (declaration) {
-        if (TypeScriptMorphNode.isFunctionDeclaration(declaration)) {
-            return [ declaration ];
-        }
-
-        const initializer = declaration
-            .asKind(SyntaxKind.VariableDeclaration)
-            ?.getInitializer();
-        if (initializer === undefined) {
-            return [];
-        }
-
-        return directFunctionInitializer(initializer);
-    });
-}
-
-function importingFunctionsForValue(value: TypeScriptMorphNodeType): readonly ImportingFunction[] {
-    if (TypeScriptMorphNode.isArrowFunction(value) || TypeScriptMorphNode.isFunctionExpression(value)) {
-        return [ value ];
-    }
-
-    const identifier = value.asKind(SyntaxKind.Identifier);
-    return identifier === undefined ? [] : importingFunctionsForSymbol(identifier.getSymbol());
-}
-
-function dynamicImportUsesParameter(
-    callExpression: Readonly<CallExpression>,
-    parameter: ParameterDeclaration
-): boolean {
-    if (callExpression.getExpression().getKind() !== SyntaxKind.ImportKeyword) {
-        return false;
-    }
-
-    const [ firstArgument ] = callExpression.getArguments();
-    const importArgument = firstArgument === undefined ? undefined : firstArgument.asKind(SyntaxKind.Identifier);
-    return importArgument !== undefined && referencesDeclaration(importArgument, parameter);
-}
-
-function isImportingFunction(node: TypeScriptMorphNodeType): node is ImportingFunction {
-    return TypeScriptMorphNode.isArrowFunction(node) ||
-        TypeScriptMorphNode.isFunctionDeclaration(node) ||
-        TypeScriptMorphNode.isFunctionExpression(node) ||
-        TypeScriptMorphNode.isMethodDeclaration(node);
-}
-
-function enclosingImportingFunction(node: TypeScriptMorphNodeType): ImportingFunction | undefined {
-    return node.getFirstAncestor(isImportingFunction);
-}
-
-function isReturnedFromFunction(expression: TypeScriptMorphNodeType, importingFunction: ImportingFunction): boolean {
-    const parent = expression.getParent();
-    if (TypeScriptMorphNode.isReturnStatement(parent)) {
-        return enclosingImportingFunction(parent) === importingFunction;
-    }
-
-    return TypeScriptMorphNode.isArrowFunction(importingFunction) && importingFunction.getBody() === expression;
-}
-
-function returnedImportExpression(callExpression: CallExpression): TypeScriptMorphNodeType {
-    const parent = callExpression.getParent();
-    return TypeScriptMorphNode.isAwaitExpression(parent) ? parent : callExpression;
-}
-
-function functionReturnsImportedArgument(importingFunction: ImportingFunction, importArgumentIndex: number): boolean {
-    return importingFunction.getParameters().some(function (parameter, parameterIndex) {
-        return parameterIndex === importArgumentIndex &&
-            importingFunction
-                .getDescendantsOfKind(SyntaxKind.CallExpression)
-                .some(function (callExpression) {
-                    const returnedExpression = returnedImportExpression(callExpression);
-                    return dynamicImportUsesParameter(callExpression, parameter) &&
-                        isReturnedFromFunction(returnedExpression, importingFunction);
-                });
-    });
-}
-
-function functionListImportsArgument(
-    importingFunctions: readonly ImportingFunction[],
-    importArgumentIndex: number
-): boolean {
-    for (const importingFunction of importingFunctions) {
-        if (functionReturnsImportedArgument(importingFunction, importArgumentIndex)) {
-            return true;
-        }
-    }
-
-    return false;
 }
 
 function expressionImportsArgument(
