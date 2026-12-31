@@ -9,7 +9,8 @@ import {
     type FakeSetup,
     type StringResponse
 } from '../test-libraries/vendor-materializer-test-support.ts';
-import { createVendorMaterializer, type VendorMaterializerFailure } from './vendor-materializer.ts';
+import { createVendorMaterializer } from './vendor-materializer.ts';
+import type { VendorMaterializerFailure } from './vendor-materializer-failure.ts';
 
 type SinglePackageSymlinkScenario = {
     readonly initialName: string;
