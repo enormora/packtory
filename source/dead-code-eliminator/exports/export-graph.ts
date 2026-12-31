@@ -2,7 +2,7 @@ import { bindingIdentifier } from '../reachability/binding-identifier.ts';
 import { bindingValueIsStable } from '../binding-stability.ts';
 import { createModuleGraphAnalysis, type ExportGraphInput } from './module-graph-analysis.ts';
 import { resolveImportedExport } from './module-export-resolver.ts';
-import { dynamicImportDependencies } from './module-export-dependencies.ts';
+import { dynamicImportDependencies } from './dynamic-import-dependency.ts';
 import { createExportGraphModules, type GraphModule } from './export-graph-modules.ts';
 import { collectBindingDependencies } from './binding-dependencies.ts';
 import type { ExportGraph } from './module-export-model.ts';

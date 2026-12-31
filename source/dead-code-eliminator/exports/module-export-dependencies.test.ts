@@ -3,7 +3,8 @@ import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { createExportModuleFixture } from '../../test-libraries/export-module-fixture.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
-import { dynamicImportDependencies, moduleExportDependencies } from './module-export-dependencies.ts';
+import { moduleExportDependencies } from './module-export-dependencies.ts';
+import { dynamicImportDependencies } from './dynamic-import-dependency.ts';
 
 suite('module export dependencies', function () {
     for (const declaration of [ 'export * from "./library.js";', 'export default class{}' ]) {
