@@ -1,4 +1,9 @@
 import { isPlainObject } from 'remeda';
+import type {
+    MetadataAuthenticationMode,
+    NpmOpenIdentityConnectPublishAuthentication,
+    PublishAuthenticationStrategy
+} from '../configuration/registry-settings.ts';
 
 const fieldNames = {
     registryUrl: 'registryAddress',
@@ -17,7 +22,12 @@ const fieldNames = {
     idTokenEnvVar: 'identityTokenEnvironmentVariable'
 } as const;
 
-const strategyNames: ReadonlyMap<unknown, string> = new Map([
+type StrategyName =
+    Extract<MetadataAuthenticationMode, string> |
+    NonNullable<NpmOpenIdentityConnectPublishAuthentication['provider']> |
+    PublishAuthenticationStrategy['type'];
+
+const strategyNames: ReadonlyMap<unknown, StrategyName> = new Map<unknown, StrategyName>([
     [ 'auto', 'automatic' ],
     [ 'env', 'environment' ],
     [ 'npm-oidc', 'npm-open-identity-connect' ],
