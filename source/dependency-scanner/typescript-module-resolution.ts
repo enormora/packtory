@@ -1,5 +1,7 @@
 import path from 'node:path';
 import { ts as typeScript, type Project, type SourceFile } from 'ts-morph';
+import { isRelativeOrAbsoluteSpecifier, packageSpecifierFrom, type PackageSpecifier } from './package-specifier.ts';
+import { isRecord, runtimePackageFilePath, type PackageManifest } from './package-exports-target.ts';
 
 type TypescriptModuleFilePathResolution = {
     readonly moduleSpecifier: string;
@@ -10,46 +12,6 @@ type PackageTypeLookup = {
     readonly filePath: string;
     readonly containingSourceFile: Readonly<SourceFile>;
 };
-type PackageSpecifier = {
-    readonly packageName: string;
-    readonly subpath: string;
-};
-type PackageManifest = {
-    readonly type: string | undefined;
-    readonly exports: unknown;
-    readonly main: string | undefined;
-};
-type TargetResolver = (value: unknown) => string | undefined;
-
-function isRelativeOrAbsoluteSpecifier(specifier: string): boolean {
-    return specifier.startsWith('.') || path.isAbsolute(specifier);
-}
-
-function scopedPackageSpecifierFrom(specifier: string): PackageSpecifier | undefined {
-    const [ scope, name, ...rest ] = specifier.split('/');
-    if (name === undefined) {
-        return undefined;
-    }
-    return {
-        packageName: `${scope}/${name}`,
-        subpath: rest.length === 0 ? '.' : `./${rest.join('/')}`
-    };
-}
-
-function unscopedPackageSpecifierFrom(specifier: string): PackageSpecifier {
-    const [ packageName = specifier, ...rest ] = specifier.split('/');
-    return {
-        packageName,
-        subpath: rest.length === 0 ? '.' : `./${rest.join('/')}`
-    };
-}
-
-function packageSpecifierFrom(specifier: string): PackageSpecifier | undefined {
-    if (specifier.startsWith('#')) {
-        return undefined;
-    }
-    return specifier.startsWith('@') ? scopedPackageSpecifierFrom(specifier) : unscopedPackageSpecifierFrom(specifier);
-}
 
 function hostFileExists(sourceFile: Readonly<SourceFile>, filePath: string): boolean {
     return sourceFile.getProject().getModuleResolutionHost().fileExists(filePath);
@@ -87,10 +49,6 @@ function packageRootPath(
         }
     }
     return undefined;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function stringProperty(record: Readonly<Record<string, unknown>>, key: string): string | undefined {
@@ -160,73 +118,6 @@ export function packageTypeForResolvedFilePath(input: PackageTypeLookup): string
         }
     }
     return undefined;
-}
-
-function targetFromConditionArray(value: unknown, resolveTarget: TargetResolver): string | undefined {
-    if (!Array.isArray(value)) {
-        return undefined;
-    }
-    for (const entry of value) {
-        const target = resolveTarget(entry);
-        if (target !== undefined) {
-            return target;
-        }
-    }
-    return undefined;
-}
-
-function targetFromConditionRecord(value: unknown, resolveTarget: TargetResolver): string | undefined {
-    if (!isRecord(value)) {
-        return undefined;
-    }
-    return resolveTarget(value.import) ?? resolveTarget(value.default);
-}
-
-function targetFromCondition(value: unknown): string | undefined {
-    if (typeof value === 'string') {
-        return value;
-    }
-    return targetFromConditionArray(value, targetFromCondition) ??
-        targetFromConditionRecord(value, targetFromCondition);
-}
-
-function targetFromRootExports(exportsValue: unknown): string | undefined {
-    if (typeof exportsValue === 'string' || Array.isArray(exportsValue)) {
-        return targetFromCondition(exportsValue);
-    }
-    if (!isRecord(exportsValue)) {
-        return undefined;
-    }
-    const rootTarget = exportsValue['.'];
-    return targetFromCondition(rootTarget === undefined ? exportsValue : rootTarget);
-}
-
-function targetFromSubpathExports(exportsValue: unknown, subpath: string): string | undefined {
-    return isRecord(exportsValue) ? targetFromCondition(exportsValue[subpath]) : undefined;
-}
-
-function targetFromExports(exportsValue: unknown, subpath: string): string | undefined {
-    return subpath === '.'
-        ? targetFromRootExports(exportsValue)
-        : targetFromSubpathExports(exportsValue, subpath);
-}
-
-function manifestFallbackTarget(manifest: PackageManifest): string | undefined {
-    return manifest.type === 'module' ? manifest.main : undefined;
-}
-
-function targetPathInsidePackage(packageRoot: string, target: string): string | undefined {
-    const resolved = path.resolve(packageRoot, target);
-    return resolved.startsWith(`${path.resolve(packageRoot)}${path.sep}`) ? resolved : undefined;
-}
-
-function runtimePackageFilePath(
-    packageRoot: string,
-    manifest: PackageManifest,
-    specifier: PackageSpecifier
-): string | undefined {
-    const target = targetFromExports(manifest.exports, specifier.subpath) ?? manifestFallbackTarget(manifest);
-    return target === undefined ? undefined : targetPathInsidePackage(packageRoot, target);
 }
 
 export function resolveTypescriptModuleFilePath(input: TypescriptModuleFilePathResolution): string | undefined {
