@@ -1,4 +1,4 @@
-import { Node as TypeScriptMorphNode, SyntaxKind, type BindingElement, type VariableDeclaration } from 'ts-morph';
+import { Node as TypeScriptMorphNode, type BindingElement, type VariableDeclaration } from 'ts-morph';
 
 export type VariableDeclarationBinding = {
     readonly name: string;
@@ -12,26 +12,21 @@ export function collectVariableDeclarationBindings(
     type BindingNameNode = ReturnType<BindingElement['getNameNode']>;
     type BindingCollector = (
         nameNode: BindingNameNode,
-        declarationNode: BindingElement | VariableDeclaration,
-        referenceNode: VariableDeclaration
+        declarationNode: BindingElement | VariableDeclaration
     ) => readonly VariableDeclarationBinding[];
-    const collectBindingsFromNameNode: BindingCollector = function (nameNode, declarationNode, referenceNode) {
+    const collectBindingsFromNameNode: BindingCollector = function (nameNode, declarationNode) {
         if (TypeScriptMorphNode.isIdentifier(nameNode)) {
-            return [ { name: nameNode.getText(), declarationNode, referenceNode } ];
+            return [ { name: nameNode.getText(), declarationNode, referenceNode: declarator } ];
         }
         return nameNode.getElements().flatMap(function (element) {
             if (!TypeScriptMorphNode.isBindingElement(element)) {
                 return [];
             }
-            return collectBindingsFromNameNode(
-                element.getNameNode(),
-                element,
-                element.getFirstAncestorByKindOrThrow(SyntaxKind.VariableDeclaration)
-            );
+            return collectBindingsFromNameNode(element.getNameNode(), element);
         });
     };
 
-    return collectBindingsFromNameNode(declarator.getNameNode(), declarator, declarator);
+    return collectBindingsFromNameNode(declarator.getNameNode(), declarator);
 }
 
 export function variableDeclarationSurvives(
