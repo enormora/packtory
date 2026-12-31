@@ -1,8 +1,9 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { safeParse } from '../common/schema-validation.ts';
-import { changelogSettingsSchema, validateChangelogSettings } from './changelog-settings.ts';
+import { changelogSettingsSchema } from './changelog-settings.ts';
 import type { PacktoryConfigurationWithoutRegistry } from './configuration.ts';
+import { validateChangelogSettings } from './changelog-settings-validation.ts';
 
 function configurationWith(
     changelog: PacktoryConfigurationWithoutRegistry['changelog']
