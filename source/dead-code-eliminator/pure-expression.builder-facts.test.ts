@@ -6,7 +6,6 @@ import { isPureExpression } from '../test-libraries/expression-purity-test-suppo
 import {
     initializerFromProjectFiles,
     schemaPackageFile,
-    schemaPackageManifest,
     type ProjectFile
 } from './pure-expression-test-support.ts';
 
@@ -25,7 +24,6 @@ function pureBuilderPackage(): ProjectFile {
 function schemaExpression(content: readonly string[], packageFile: ProjectFile): Expression {
     return initializerFromProjectFiles([
         { filePath: '/project/source/index.ts', content: content.join('\n') },
-        schemaPackageManifest(),
         packageFile
     ]);
 }
@@ -92,7 +90,6 @@ suite('pure-expression builder facts', function () {
                     ]
                         .join('\n')
                 },
-                schemaPackageManifest(),
                 schemaPackageFile('export { z } from "./schema.js";'),
                 {
                     filePath: '/project/node_modules/schema-lib/schema.js',

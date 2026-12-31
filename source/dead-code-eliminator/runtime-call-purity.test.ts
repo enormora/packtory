@@ -26,6 +26,11 @@ const cases: readonly (readonly [string, string, boolean])[] = [
         'export function make() { return {}; }',
         false
     ],
+    [
+        'import { make } from "schema-lib"; const alias = make; const schema = alias()();',
+        'export function make() { return {}; }',
+        false
+    ],
     [ 'const make = make; const schema = make();', 'export const other = 1;', false ],
     [ 'const make=alias.method;const alias=make;const schema=make();', 'export const other=1;', false ],
     [ 'function make() { return 1; } const schema = make();', 'export const other = 1;', false ],

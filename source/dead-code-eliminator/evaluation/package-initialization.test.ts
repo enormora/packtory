@@ -3,7 +3,7 @@ import { suite, test } from 'mocha';
 import { constant } from 'remeda';
 import type { SourceFile } from 'ts-morph';
 import { valueWithPackage } from '../../test-libraries/package-evaluation-fixtures.ts';
-import { createProject } from '../../test-libraries/typescript-project.ts';
+import { createPackageEntry } from '../../test-libraries/package-module-fixture.ts';
 import { opaqueResult } from './abstract-value.ts';
 import { createPackageState } from './package-initialization.ts';
 import type { ModuleEvaluation } from './package-module-initialization.ts';
@@ -17,10 +17,11 @@ type BundleWithPackages = {
 };
 
 function createBundleWithPackages(): BundleWithPackages {
-    const project = createProject();
+    const first = createPackageEntry({ 'index.js': '' });
+    const project = first.getProject();
     return {
         bundle: project.createSourceFile('/index.js', 'import "first";'),
-        first: project.createSourceFile('/node_modules/first/index.js', ''),
+        first,
         second: project.createSourceFile('/node_modules/second/index.js', ''),
         side: project.createSourceFile('/node_modules/second/side.js', '')
     };
@@ -46,23 +47,16 @@ suite('package module initialization', function () {
         });
 
         test('leaves the modules of an imported package to the initialization of that package', function () {
-            const project = createProject({
-                withFiles: [
-                    { filePath: '/index.js', content: 'import "first";' },
-                    { filePath: '/node_modules/first/index.mjs', content: 'import "../second/index.mjs";' },
-                    { filePath: '/node_modules/second/index.mjs', content: 'export {};' }
-                ]
+            const entry = createPackageEntry({
+                'index.js': 'import "../other-lib/index.js";',
+                '../other-lib/index.js': 'export {};'
             });
-            const first = project.getSourceFileOrThrow('/node_modules/first/index.mjs');
             const initialized: string[] = [];
-            createPackageState([ project.getSourceFileOrThrow('/index.js') ], constant(first)).scopeOf(
-                first,
-                function (module) {
-                    initialized.push(module.getFilePath());
-                    return { call: constant(undefined), readConstant: constant(undefined) };
-                }
-            );
-            assert.deepStrictEqual(initialized, [ first.getFilePath() ]);
+            createPackageState([], constant(undefined)).scopeOf(entry, function (module) {
+                initialized.push(module.getFilePath());
+                return { call: constant(undefined), readConstant: constant(undefined) };
+            });
+            assert.deepStrictEqual(initialized, [ entry.getFilePath() ]);
         });
     });
 
