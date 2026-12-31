@@ -22,7 +22,8 @@ import {
     type PublishedRuleRunInput
 } from '../rule.ts';
 
-const ruleName = 'nodeEngineCompatibility';
+type RuleName = 'nodeEngineCompatibility';
+const ruleName: RuleName = 'nodeEngineCompatibility';
 type GlobalConfiguration = Readonly<z.infer<typeof enabledOnlyGlobalSchema>>;
 type PerPackageConfiguration = Readonly<z.infer<typeof emptyPerPackageSchema>>;
 type RunInput = PublishedRuleRunInput<typeof ruleName, GlobalConfiguration>;

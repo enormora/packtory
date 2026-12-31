@@ -7,7 +7,8 @@ import {
     type RuleRunInput
 } from '../rule.ts';
 
-const ruleName = 'noSideEffects';
+type RuleName = 'noSideEffects';
+const ruleName: RuleName = 'noSideEffects';
 
 const globalSchema = pathAllowListGlobalSchema;
 const perPackageSchema = pathAllowListPerPackageSchema;

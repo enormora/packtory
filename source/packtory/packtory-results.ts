@@ -124,7 +124,8 @@ export type ResolveAndLinkAllOptions = {
 
 export type BuildReport = ReportBuildReport;
 
-export const checksErrorType = 'checks';
+type ChecksErrorType = 'checks';
+export const checksErrorType: ChecksErrorType = 'checks';
 export const previewResultType = {
     checks: checksErrorType,
     configuration: configurationErrorType,

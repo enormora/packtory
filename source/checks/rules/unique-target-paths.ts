@@ -8,7 +8,8 @@ import {
     type RuleRunInput
 } from '../rule.ts';
 
-const ruleName = 'uniqueTargetPaths';
+type RuleName = 'uniqueTargetPaths';
+const ruleName: RuleName = 'uniqueTargetPaths';
 
 type GlobalConfiguration = Readonly<z.infer<typeof enabledOnlyGlobalSchema>>;
 type PerPackageConfiguration = Readonly<z.infer<typeof emptyPerPackageSchema>>;

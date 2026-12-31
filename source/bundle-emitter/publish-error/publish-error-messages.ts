@@ -1,10 +1,11 @@
-export const unsupportedProviderMarker = 'not supported for provider:';
+type UnsupportedProviderMarker = 'not supported for provider:';
+export const unsupportedProviderMarker: UnsupportedProviderMarker = 'not supported for provider:';
 
-export const githubActionsIdentifierTokenMessage =
+export const githubActionsIdentifierTokenMessage: string =
     'GitHub Actions provenance needs "permissions: id-token: write" on the workflow job. ' +
     'See the packtory readme for the workflow snippet.';
 
-export const gitlabSigstoreIdentifierTokenMessage =
+export const gitlabSigstoreIdentifierTokenMessage: string =
     'GitLab CI provenance needs an "id_tokens" entry with audience "sigstore" ' +
     'exposed as SIGSTORE_ID_TOKEN. See the packtory readme for the workflow snippet.';
 

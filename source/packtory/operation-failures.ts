@@ -1,7 +1,10 @@
 import type { ConfigurationIssues } from '../configuration/configuration-issues.ts';
 
-export const configurationErrorType = 'configuration';
-export const partialFailureType = 'partial';
+type ConfigurationErrorType = 'configuration';
+type PartialFailureType = 'partial';
+
+export const configurationErrorType: ConfigurationErrorType = 'configuration';
+export const partialFailureType: PartialFailureType = 'partial';
 
 export type ConfigurationError = {
     readonly type: typeof configurationErrorType;

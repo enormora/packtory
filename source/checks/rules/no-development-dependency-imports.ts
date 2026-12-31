@@ -8,7 +8,8 @@ import {
     type RuleRunInput
 } from '../rule.ts';
 
-const ruleName = 'noDevelopmentDependencyImports';
+type RuleName = 'noDevelopmentDependencyImports';
+const ruleName: RuleName = 'noDevelopmentDependencyImports';
 
 type GlobalConfiguration = Readonly<z.infer<typeof enabledOnlyGlobalSchema>>;
 type PerPackageConfiguration = Readonly<z.infer<typeof emptyPerPackageSchema>>;

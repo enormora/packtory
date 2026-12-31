@@ -4,7 +4,8 @@ import type {
     RegistrySettings
 } from './registry-settings.ts';
 
-const redactedValue = '[redacted]';
+type RedactedValue = '[redacted]';
+const redactedValue: RedactedValue = '[redacted]';
 
 type RedactedBearerToken = {
     readonly type: 'bearer-token';

@@ -1,9 +1,14 @@
 import path from 'node:path';
 import type { FileManager } from '../file-manager/file-manager.ts';
 
-export const packageManifestFilePath = 'package.json';
-export const softwareBillOfMaterialsArtifactFilePath = 'software-bill-of-materials.cyclonedx.json';
-export const installedDependenciesFolderName = 'node_modules';
+type PackageManifestFilePath = 'package.json';
+type SoftwareBillOfMaterialsArtifactFilePath = 'software-bill-of-materials.cyclonedx.json';
+type InstalledDependenciesFolderName = 'node_modules';
+
+export const packageManifestFilePath: PackageManifestFilePath = 'package.json';
+export const softwareBillOfMaterialsArtifactFilePath: SoftwareBillOfMaterialsArtifactFilePath =
+    'software-bill-of-materials.cyclonedx.json';
+export const installedDependenciesFolderName: InstalledDependenciesFolderName = 'node_modules';
 
 const tarballPackageRootPrefix = 'package/';
 

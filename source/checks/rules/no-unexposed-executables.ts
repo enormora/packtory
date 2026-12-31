@@ -11,7 +11,8 @@ import {
     type PublishedRuleRunInput
 } from '../rule.ts';
 
-const ruleName = 'noUnexposedExecutables';
+type RuleName = 'noUnexposedExecutables';
+const ruleName: RuleName = 'noUnexposedExecutables';
 
 type GlobalConfiguration = Readonly<z.infer<typeof enabledOnlyGlobalSchema>>;
 type PerPackageConfiguration = Readonly<z.infer<typeof emptyPerPackageSchema>>;

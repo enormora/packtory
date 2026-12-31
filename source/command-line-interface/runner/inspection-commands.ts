@@ -43,7 +43,8 @@ const dependenciesCommandName = 'dependencies';
 const filesCommandName = 'files';
 const sideEffectsCommandName = 'side-effects';
 const symbolsCommandName = 'symbols';
-export const inspectionCommandName = 'inspect';
+type InspectionCommandName = 'inspect';
+export const inspectionCommandName: InspectionCommandName = 'inspect';
 
 export function createInspectionCommands(
     dependencies: InspectionCommandsDependencies

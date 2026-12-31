@@ -5,9 +5,13 @@ const spinnerFrames = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
 const successSymbol = bold(green('✔'));
 const failureSymbol = bold(red('✖'));
 
-const escapeSequence = '';
-export const cursorToColumnZero = '\r';
-export const clearEntireLine = `${escapeSequence}[2K`;
+type EscapeSequence = '';
+type CursorToColumnZero = '\r';
+type ClearEntireLine = `${EscapeSequence}[2K`;
+
+const escapeSequence: EscapeSequence = '';
+export const cursorToColumnZero: CursorToColumnZero = '\r';
+export const clearEntireLine: ClearEntireLine = `${escapeSequence}[2K`;
 
 type LineSnapshot = {
     readonly state: SlotState;

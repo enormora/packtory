@@ -9,7 +9,8 @@ import {
 import { duplicateMessage, hasMultipleOwners } from './duplicate-detection.ts';
 import { collectFileOwnership, type OwnerInformation } from './file-ownership.ts';
 
-const ruleName = 'noDuplicatedFiles';
+type RuleName = 'noDuplicatedFiles';
+const ruleName: RuleName = 'noDuplicatedFiles';
 
 type GlobalConfiguration = Readonly<z.infer<typeof pathAllowListGlobalSchema>>;
 type PerPackageConfiguration = Readonly<z.infer<typeof pathAllowListPerPackageSchema>>;

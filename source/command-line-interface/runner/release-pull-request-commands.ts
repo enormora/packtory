@@ -16,9 +16,13 @@ type MaintainValues = { readonly noDryRun: boolean; };
 type OptionalStringType = ReturnType<typeof optional<typeof string>>;
 type AuthorizeArguments = { readonly releasePullRequestNumber: ReturnType<typeof option<OptionalStringType>>; };
 type AuthorizeValues = { readonly releasePullRequestNumber: string | undefined; };
-const maintainCommandName = 'maintain';
-const validateCommandName = 'validate';
-const authorizePublishCommandName = 'authorize-publish';
+type MaintainCommandName = 'maintain';
+type ValidateCommandName = 'validate';
+type AuthorizePublishCommandName = 'authorize-publish';
+
+const maintainCommandName: MaintainCommandName = 'maintain';
+const validateCommandName: ValidateCommandName = 'validate';
+const authorizePublishCommandName: AuthorizePublishCommandName = 'authorize-publish';
 
 type ReleasePullRequestCommands = {
     readonly [maintainCommandName]: ReturnType<
@@ -32,7 +36,8 @@ type ReleasePullRequestCommands = {
     >;
 };
 
-export const releasePullRequestCommandName = 'release-pull-request';
+type ReleasePullRequestCommandName = 'release-pull-request';
+export const releasePullRequestCommandName: ReleasePullRequestCommandName = 'release-pull-request';
 
 export function createReleasePullRequestCommands(
     dependencies: ReleasePullRequestCommandsDependencies

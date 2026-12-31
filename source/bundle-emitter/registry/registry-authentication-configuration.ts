@@ -6,7 +6,8 @@ import type {
     RegistrySettings
 } from '../../configuration/registry-settings.ts';
 
-export const npmRegistryAddress = 'https://registry.npmjs.org/';
+type NpmRegistryAddress = 'https://registry.npmjs.org/';
+export const npmRegistryAddress: NpmRegistryAddress = 'https://registry.npmjs.org/';
 
 export type NpmFetchOptions = Readonly<NonNullable<Parameters<typeof _npmFetch>[1]>>;
 export type RegistryAddressOptions = Pick<NpmFetchOptions, 'registry'>;
