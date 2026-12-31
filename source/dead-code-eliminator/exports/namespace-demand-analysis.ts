@@ -2,8 +2,7 @@ import type { Node as TypeScriptMorphNode, SourceFile } from 'ts-morph';
 import { createRuntimeSourceEvaluation, createSourceEvaluations } from '../evaluation/constant-evaluation.ts';
 import { bindingReferenceTargets, createBindingReferenceResolver } from '../binding-references.ts';
 import type { ExportTargetResolver } from './module-export-resolver.ts';
-import { collectNamespaceConsumers } from './namespace-consumers.ts';
-import { namespaceConsumerDemand } from './namespace-consumer-demand.ts';
+import { createExportedNamespaceDemand, type ExportedNamespace } from './exported-namespace-demand.ts';
 import { namespaceBindingDemand, type NamespaceBindingContext } from './namespace-binding-demand.ts';
 import { namespaceExpressionDemand, type NamespaceExpressionContext } from './namespace-expression-demand.ts';
 import {
@@ -11,15 +10,8 @@ import {
     namespaceDemandLimits,
     namespaceSyntaxBudgetSize
 } from './namespace-demand-solver.ts';
-import {
-    allNamespaceProperties,
-    mergeNamespaceDemand,
-    namespaceProperties,
-    noNamespaceProperties,
-    type NamespaceDemand
-} from './namespace-demand.ts';
+import { namespaceProperties } from './namespace-demand.ts';
 
-type ExportDemandKey = { readonly source: SourceFile; readonly name: string; };
 export type NamespaceDemandPolicy = Pick<NamespaceExpressionContext, 'receiverDemand'> & {
     readonly isObserved: NamespaceBindingContext['isObserved'];
 };
@@ -34,30 +26,26 @@ export function createNamespaceDemandAnalysis(
     resolveModule: ExportTargetResolver,
     policy: NamespaceDemandPolicy
 ): NamespaceDemandAnalysis {
-    const solver = createNamespaceDemandSolver<ExportDemandKey | TypeScriptMorphNode>(
+    const solver = createNamespaceDemandSolver<ExportedNamespace | TypeScriptMorphNode>(
         namespaceDemandLimits([ namespaceSyntaxBudgetSize(files) ])
     );
-    const state = {
-        analyzedFiles: new Set(files),
-        incoming: collectNamespaceConsumers(files, resolveModule),
-        exportedKeys: new Map<SourceFile, Map<string, ExportDemandKey>>()
-    };
+    const analyzedFiles = new Set(files);
+    const exportedDemand = createExportedNamespaceDemand(analyzedFiles, publicFiles, resolveModule);
+    const exportedKeys = new Map<SourceFile, Map<string, ExportedNamespace>>();
     const references = createBindingReferenceResolver(bindingReferenceTargets);
     const evaluations = createSourceEvaluations(createRuntimeSourceEvaluation);
 
-    function exportKey(source: SourceFile, name: string): ExportDemandKey {
-        const keys = state.exportedKeys.get(source) ?? new Map<string, ExportDemandKey>();
-        state.exportedKeys.set(source, keys);
+    function exportKey(source: SourceFile, name: string): ExportedNamespace {
+        const keys = exportedKeys.get(source) ?? new Map<string, ExportedNamespace>();
+        exportedKeys.set(source, keys);
         const key = keys.get(name) ?? { source, name };
         keys.set(name, key);
         return key;
     }
 
-    const context: NamespaceBindingContext & NamespaceExpressionContext & {
-        readonly exportedConsumers: (key: ExportDemandKey) => NamespaceDemand;
-    } = {
+    const context: NamespaceBindingContext & NamespaceExpressionContext = {
         ...policy,
-        analyzedFiles: state.analyzedFiles,
+        analyzedFiles,
         binding(declaration) {
             return solver.read(declaration, function () {
                 return namespaceBindingDemand(declaration, context);
@@ -71,17 +59,8 @@ export function createNamespaceDemandAnalysis(
         exported(source, name) {
             const key = exportKey(source, name);
             return solver.read(key, function () {
-                return context.exportedConsumers(key);
+                return exportedDemand(key, context);
             });
-        },
-        exportedConsumers(key) {
-            if (!state.analyzedFiles.has(key.source) || publicFiles.has(key.source) || state.incoming.unknownDynamic) {
-                return allNamespaceProperties;
-            }
-            const consumers = state.incoming.consumers.get(key.source) ?? [];
-            return consumers.reduce<NamespaceDemand>(function (demand, consumer) {
-                return mergeNamespaceDemand(demand, namespaceConsumerDemand(consumer, key.name, context));
-            }, noNamespaceProperties);
         },
         primitive(expression) {
             return evaluations(expression.getSourceFile()).primitiveValue(expression);
@@ -98,7 +77,7 @@ export function createNamespaceDemandAnalysis(
         exportProperties(source, name) {
             const key = exportKey(source, name);
             return namespaceProperties(solver.resolve(key, function () {
-                return context.exportedConsumers(key);
+                return exportedDemand(key, context);
             }));
         }
     };
