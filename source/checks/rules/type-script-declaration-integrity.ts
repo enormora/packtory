@@ -1,15 +1,14 @@
 import type { PublishedPackageWithManifest } from '../../published-package/published-package.ts';
 import { isDeclarationPath } from './type-script-declaration-paths.ts';
-import {
-    isJavaScriptPath,
-    type DeclarationDiagnostic,
-    type DeclarationProject,
-    type DeclarationProjectsFactory,
-    type PackageFile,
-    type ResolutionPackageFiles
+import type {
+    DeclarationDiagnostic,
+    DeclarationProject,
+    DeclarationProjectsFactory,
+    ResolutionPackageFiles
 } from './type-script-declaration-project.ts';
 import { reachableDeclarationPaths } from './type-script-declaration-reachability.ts';
 import { declarationRootsFromManifest } from './type-script-declaration-roots.ts';
+import { isJavaScriptPath, type PackageFile } from './generated-package-files.ts';
 
 export type DeclarationMode = 'all' | 'exports-graph';
 type TypeScriptValidationScope = DeclarationMode | 'javascript';

@@ -14,9 +14,9 @@ import {
     createDeclarationProjectFactory,
     type DeclarationProject,
     type DeclarationProjectDependencies,
-    type PackageFile,
     type ResolutionPackageFiles
 } from './type-script-declaration-project.ts';
+import type { PackageFile } from './generated-package-files.ts';
 
 type DeclarationCompiler = ReturnType<DeclarationProjectDependencies['createProject']>;
 type DeclarationSourceFile = ReturnType<DeclarationCompiler['getSourceFileOrThrow']>;
