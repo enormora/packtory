@@ -15,9 +15,8 @@ import { unwrapExpression } from '../expression-unwrapping.ts';
 import { resolveImportedExpressionPropertyPath } from '../imported-expression-origin.ts';
 import { constantInitializer } from './constant-binding.ts';
 import { declarationOf } from './evaluation-context.ts';
-import { evaluationEnvironmentOf } from './evaluation-environment.ts';
 import { isPackageSource, packageExportBinding, type PackageBinding } from './package-export.ts';
-import { resolveModuleOnce } from './package-resolution.ts';
+import { resolvePackageModule } from './package-resolution.ts';
 
 type ReturningFunction = ArrowFunction | FunctionDeclaration | FunctionExpression;
 type CallProof = (call: CallExpression) => boolean;
@@ -50,7 +49,7 @@ function importedFunction(callee: Expression): ReturningFunction | undefined {
         return undefined;
     }
     const importer = callee.getSourceFile();
-    const source = resolveModuleOnce(evaluationEnvironmentOf(importer).resolveRuntimeModule, origin.from, importer);
+    const source = resolvePackageModule(origin.from, importer);
     return source !== undefined && isPackageSource(source)
         ? boundFunction(exportedBinding(source, origin.path))
         : undefined;

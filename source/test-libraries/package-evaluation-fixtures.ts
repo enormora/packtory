@@ -1,8 +1,8 @@
 import type { Expression, SourceFile } from 'ts-morph';
-import { resolveRuntimeModule } from '../dead-code-eliminator/runtime-module-resolution.ts';
 import type { AbstractValue } from '../dead-code-eliminator/evaluation/abstract-value.ts';
 import { createSourceEvaluation } from '../dead-code-eliminator/evaluation/constant-evaluation.ts';
 import { establishEvaluationEnvironment } from '../dead-code-eliminator/evaluation/evaluation-environment-establishment.ts';
+import { resolveProjectModule } from './project-module-resolver.ts';
 import { createProject } from './typescript-project.ts';
 
 export type PackageFiles = Readonly<Record<string, string>>;
@@ -52,7 +52,7 @@ export function createPackageBundle(setup: PackageBundle): SourceFile {
     });
     establishEvaluationEnvironment(
         setup.analyzed === 'bundle' ? bundleSources : project.getSourceFiles(),
-        resolveRuntimeModule
+        resolveProjectModule
     );
     return project.getSourceFileOrThrow(`/project/source/${setup.entry}`);
 }

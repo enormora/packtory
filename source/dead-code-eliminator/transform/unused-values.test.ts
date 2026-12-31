@@ -4,7 +4,7 @@ import { createProject } from '../../test-libraries/typescript-project.ts';
 import { createSourcePreparation } from '../../source-transformation/source-preparation.ts';
 import { createExpressionPurityChecker } from '../expression-purity.ts';
 import { establishEvaluationEnvironment } from '../evaluation/evaluation-environment-establishment.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { removeUnusedValues } from './unused-values.ts';
 
 suite('unused values', function () {
@@ -80,7 +80,7 @@ suite('unused values', function () {
             const source = createProject().createSourceFile('input.js', content);
             establishEvaluationEnvironment(
                 [ source ],
-                resolveRuntimeModule
+                resolveProjectModule
             );
             removeUnusedValues(
                 createSourcePreparation(source),

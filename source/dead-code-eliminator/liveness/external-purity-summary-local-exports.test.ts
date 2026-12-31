@@ -1,7 +1,8 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { ImportedExpressionOrigin } from '../evaluation/abstract-value.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { registerModuleResolver } from '../evaluation/package-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { exportPurityForOrigin } from './external-purity-summary.ts';
 import type { ExportPurity } from './declaration-purity.ts';
@@ -12,7 +13,7 @@ type TestFile = {
 };
 
 function purityFor(path: ImportedExpressionOrigin['path'], files: readonly TestFile[]): ExportPurity {
-    const source = createProject({
+    const project = createProject({
         withFiles: [
             { filePath: '/project/source/index.ts', content: 'import { z } from "schema-lib";\nexport { z };' },
             {
@@ -21,9 +22,12 @@ function purityFor(path: ImportedExpressionOrigin['path'], files: readonly TestF
             },
             ...files
         ]
-    })
-        .getSourceFileOrThrow('/project/source/index.ts');
-    return exportPurityForOrigin({ from: 'schema-lib', path }, source, resolveRuntimeModule);
+    });
+    registerModuleResolver(project, resolveProjectModule);
+    return exportPurityForOrigin(
+        { from: 'schema-lib', path },
+        project.getSourceFileOrThrow('/project/source/index.ts')
+    );
 }
 
 function localExportFiles(): readonly TestFile[] {

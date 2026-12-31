@@ -1,5 +1,5 @@
 import type { ExportDeclaration, ExportSpecifier, SourceFile } from 'ts-morph';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolvePackageModule } from '../evaluation/package-resolution.ts';
 import type { ExportPurity, ExportPath } from './declaration-purity.ts';
 
 export type RequestedExportPath = readonly [string, ...ExportPath];
@@ -42,7 +42,7 @@ function resolvedModuleSummary(
     moduleSpecifier: string,
     requestedPath: RequestedExportPath
 ): ExternalPuritySummary | undefined {
-    const target = resolveRuntimeModule(moduleSpecifier, context.sourceFile);
+    const target = resolvePackageModule(moduleSpecifier, context.sourceFile);
     return target === undefined ? undefined : context.buildSummary(target, requestedPath);
 }
 
@@ -105,7 +105,7 @@ function mergeNamespaceExports(context: SummaryContext, exportedName: string, mo
     if (exportedName !== context.requestedPath[0]) {
         return;
     }
-    const target = resolveRuntimeModule(moduleSpecifier, context.sourceFile);
+    const target = resolvePackageModule(moduleSpecifier, context.sourceFile);
     if (target === undefined) {
         return;
     }

@@ -1,6 +1,6 @@
 import type { SourceFile } from 'ts-morph';
 import { createSyntaxAnalysis } from '../../source-transformation/syntax-analysis.ts';
-import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
+import type { RuntimeModuleResolver } from './package-resolution.ts';
 import type { AllocatedRecord, Allocation, LocalScope } from './abstract-value.ts';
 import { createOrdinaryRecord } from './allocated-record.ts';
 import { globalObjectRoot, type StateRoot } from './global-object.ts';

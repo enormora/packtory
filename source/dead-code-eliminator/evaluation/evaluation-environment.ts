@@ -1,6 +1,5 @@
 import { constant } from 'remeda';
 import type { Expression, Node as TypeScriptMorphNode, Project, SourceFile } from 'ts-morph';
-import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { bundleProjectOf } from '../package-project.ts';
 import type { PackageExportDeclaration } from './package-export.ts';
 import type { GlobalPath } from './global-path.ts';
@@ -20,7 +19,6 @@ export type IntrinsicIntegrity = {
 
 export type EvaluationEnvironment = {
     readonly intrinsics: IntrinsicIntegrity;
-    readonly resolveRuntimeModule: RuntimeModuleResolver;
     readonly readImportedConstant: (expression: Expression) => EvaluatedValue | undefined;
     readonly packageModule: (source: SourceFile) => PackageModule;
     readonly packageStateTrust: (expression: TypeScriptMorphNode) => (allocation: Allocation) => boolean;
@@ -34,7 +32,6 @@ function unregisteredEnvironment(): EvaluationEnvironment {
             isIntact: constant(false),
             holdsOnlyBuiltInMembers: constant(false)
         },
-        resolveRuntimeModule,
         readImportedConstant: constant(undefined),
         packageStateTrust: constant(constant(false)),
         optimisticPackageStateTrust: constant(false),

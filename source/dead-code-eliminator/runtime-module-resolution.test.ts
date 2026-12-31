@@ -4,11 +4,8 @@ import type { SourceFile } from 'ts-morph';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import type { ArtifactModuleReference } from '../dependency-scanner/artifact-module-reference.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
-import {
-    createRuntimeModuleResolver,
-    resolveRuntimeModule,
-    type RuntimeModuleResolver
-} from './runtime-module-resolution.ts';
+import { createRuntimeModuleResolver } from './runtime-module-resolution.ts';
+import type { RuntimeModuleResolver } from './evaluation/package-resolution.ts';
 import { packageProjectOf } from './package-project.ts';
 
 function preparedSourceFile(): SourceFile {
@@ -48,6 +45,8 @@ function resolverFor(
         } ]
     );
 }
+
+const resolveInstalledModule = createRuntimeModuleResolver([]);
 
 suite('runtime dependency resolution for prepared files', function () {
     test('uses the recorded original specifier and importing file location', function () {
@@ -105,18 +104,60 @@ suite('runtime dependency resolution for prepared files', function () {
         const sourceFile = await bundleSourceImportingInstalledPackage();
         const bundleProject = sourceFile.getProject();
 
-        const dependency = resolveRuntimeModule('installed', sourceFile);
+        const dependency = resolveInstalledModule('installed', sourceFile);
 
         assertDefined(dependency);
         assert.strictEqual(dependency.getProject(), packageProjectOf(bundleProject));
         assert.strictEqual(bundleProject.getSourceFile('/repo/node_modules/installed/index.js'), undefined);
-        assert.strictEqual(resolveRuntimeModule('installed', sourceFile), dependency);
+        assert.strictEqual(resolveInstalledModule('installed', sourceFile), dependency);
     });
 
     test('reuses package files the bundle project already contains', async function () {
         const sourceFile = await bundleSourceImportingInstalledPackage();
         const contained = sourceFile.getProject().addSourceFileAtPath('/repo/node_modules/installed/index.js');
 
-        assert.strictEqual(resolveRuntimeModule('installed', sourceFile), contained);
+        assert.strictEqual(resolveInstalledModule('installed', sourceFile), contained);
     });
+
+    test('loads modules that an installed package re-exports', async function () {
+        const sourceFile = await bundleSourceImportingInstalledPackage();
+        await sourceFile.getProject().getFileSystem().writeFile(
+            '/repo/node_modules/installed/builder.js',
+            'export function build() { return {}; }'
+        );
+        const dependency = resolveInstalledModule('installed', sourceFile);
+        assertDefined(dependency);
+
+        assert.strictEqual(
+            resolveInstalledModule('./builder.js', dependency)?.getFilePath(),
+            '/repo/node_modules/installed/builder.js'
+        );
+    });
+
+    for (
+        const [ description, manifest, fileName, isRuntimeModule ] of [
+            [ 'js files in packages without a module type', '{"exports":"./index.js"}', 'index.js', false ],
+            [ 'mjs files in packages without a module type', '{"exports":"./index.mjs"}', 'index.mjs', true ],
+            [ 'ts files in module packages', '{"type":"module","exports":"./index.ts"}', 'index.ts', false ],
+            [ 'declaration files', '{"exports":"./index.d.ts"}', 'index.d.ts', false ],
+            [ 'commonjs files', '{"exports":"./index.cjs"}', 'index.cjs', false ],
+            [ 'files that only the module field names', '{"module":"./module.mjs"}', 'module.mjs', false ]
+        ] as const
+    ) {
+        test(`${isRuntimeModule ? 'resolves' : 'does not resolve'} ${description}`, function () {
+            const filePath = `/repo/node_modules/installed/${fileName}`;
+            const project = createProject({
+                withFiles: [
+                    { filePath: '/repo/index.js', content: 'import { make } from "installed";' },
+                    { filePath: '/repo/node_modules/installed/package.json', content: manifest },
+                    { filePath, content: 'export const make = 1;' }
+                ]
+            });
+
+            assert.strictEqual(
+                resolveInstalledModule('installed', project.getSourceFileOrThrow('/repo/index.js')),
+                isRuntimeModule ? project.getSourceFileOrThrow(filePath) : undefined
+            );
+        });
+    }
 });

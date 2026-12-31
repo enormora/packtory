@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
 import { evaluated, type EvaluatedValue } from './primitive-value.ts';
@@ -11,7 +11,7 @@ function moduleRunValue(prelude: string, body: string): EvaluatedValue | undefin
         'input.js',
         `${prelude}\nfunction run() { ${body} }\nconst value = run();\nexport {};`
     );
-    establishEvaluationEnvironment([ source ], resolveRuntimeModule);
+    establishEvaluationEnvironment([ source ], resolveProjectModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).primitiveValue(expression);
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { schemaPackageFile, schemaPackageManifest, type ProjectFile } from '../pure-expression-test-support.ts';
 import { importedResult, isRecordResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
@@ -12,7 +12,7 @@ function canDiscardValue(content: string): boolean {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
     establishEvaluationEnvironment(
         [ source ],
-        resolveRuntimeModule
+        resolveProjectModule
     );
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).canDiscard(expression);
@@ -31,7 +31,7 @@ function valueWithPackageFiles(content: string, packageFiles: readonly ProjectFi
         withFiles: [ { filePath: '/project/source/index.ts', content }, schemaPackageManifest(), ...packageFiles ]
     });
     const source = project.getSourceFileOrThrow('/project/source/index.ts');
-    establishEvaluationEnvironment(project.getSourceFiles(), resolveRuntimeModule);
+    establishEvaluationEnvironment(project.getSourceFiles(), resolveProjectModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).knownValue(expression);
 }

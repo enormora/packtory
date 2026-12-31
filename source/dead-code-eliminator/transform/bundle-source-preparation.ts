@@ -1,11 +1,10 @@
 import { ts } from 'ts-morph';
 import { preparationPasses, type SourcePreparation } from '../../source-transformation/source-preparation.ts';
 import type { PreparedModule } from '../exports/prepared-module-graph.ts';
-import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import type { ExpressionPurityChecker } from '../imported-expression-origin.ts';
 import { createBundleConstantEvaluator } from '../evaluation/bundle-constant-evaluation.ts';
 import { createModuleConstantSnapshot } from '../evaluation/module-constant-snapshot.ts';
-import { resolveModuleOnce } from '../evaluation/package-resolution.ts';
+import { resolveModuleOnce, type RuntimeModuleResolver } from '../evaluation/package-resolution.ts';
 import { prepareResolvedRuntimeSource } from './runtime-source-preparation.ts';
 
 export function prepareBundleSources(

@@ -3,7 +3,7 @@ import { suite, test } from 'mocha';
 import { SyntaxKind, type SourceFile } from 'ts-morph';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
+import type { RuntimeModuleResolver } from './package-resolution.ts';
 import { createBundleConstantEvaluator } from './bundle-constant-evaluation.ts';
 import type { ModuleValue } from './module-export-value.ts';
 import type { ModuleConstantSnapshot } from './module-constant-snapshot.ts';

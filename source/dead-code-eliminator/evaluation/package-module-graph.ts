@@ -1,6 +1,5 @@
 import { Node as TypeScriptMorphNode, type SourceFile, type Statement } from 'ts-morph';
-import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
-import { resolveModuleOnce } from './package-resolution.ts';
+import { moduleResolverOf, resolveModuleOnce, type RuntimeModuleResolver } from './package-resolution.ts';
 
 const maximumModuleExpansions = 256;
 
@@ -25,7 +24,7 @@ export function resolvedDependencies(source: SourceFile, resolve: RuntimeModuleR
 }
 
 export function staticDependencies(source: SourceFile): readonly SourceFile[] {
-    return resolvedDependencies(source, resolveRuntimeModule);
+    return resolvedDependencies(source, moduleResolverOf(source));
 }
 
 export function packageRootOf(source: SourceFile): string {

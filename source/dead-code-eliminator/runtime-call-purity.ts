@@ -10,7 +10,6 @@ import {
     resolveImportedExpressionPropertyPath
 } from './imported-expression-origin.ts';
 import { exportPurityForOrigin } from './liveness/external-purity-summary.ts';
-import type { RuntimeModuleResolver } from './runtime-module-resolution.ts';
 
 type TargetOriginStep = {
     readonly expression: Expression;
@@ -66,12 +65,7 @@ function callTargetOrigin(expression: Expression): ImportedExpressionOrigin | un
         : { from: origin.from, path: [ ...origin.path, ...suffix.toReversed().flat() ] };
 }
 
-export function createRuntimeCallablePurityProof(
-    resolveModule: RuntimeModuleResolver
-): (expression: Expression) => boolean {
-    return function (expression) {
-        const origin = callTargetOrigin(expression);
-        return origin !== undefined &&
-            exportPurityForOrigin(origin, expression.getSourceFile(), resolveModule) === 'pure-callable';
-    };
+export function isRuntimeCallablePure(expression: Expression): boolean {
+    const origin = callTargetOrigin(expression);
+    return origin !== undefined && exportPurityForOrigin(origin, expression.getSourceFile()) === 'pure-callable';
 }

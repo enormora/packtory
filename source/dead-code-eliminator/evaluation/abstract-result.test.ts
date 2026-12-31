@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { isClassResult, isRecordResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
@@ -15,7 +15,7 @@ function alternativesOf(alternatives: readonly [AbstractValue, ...AbstractValue[
 
 function knownValueOf(content: string): ExpectedResult {
     const source = createProject().createSourceFile('input.js', `${content}\nexport {};`);
-    establishEvaluationEnvironment([ source ], resolveRuntimeModule);
+    establishEvaluationEnvironment([ source ], resolveProjectModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     const value = createSourceEvaluation(source).knownValue(expression);
     if (value !== undefined && isClassResult(value)) {

@@ -3,7 +3,7 @@ import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { createPackageBundle } from '../../test-libraries/package-evaluation-fixtures.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { isRecordResult, type Allocation } from './abstract-value.ts';
 import { createPackageEnvironment, type PackageEnvironment } from './package-environment.ts';
 
@@ -25,7 +25,7 @@ function environmentCase(): EnvironmentCase {
         dependency: { 'index.js': 'export const make = { method() { return 1; } };' },
         entry: 'index.js'
     });
-    const environment = createPackageEnvironment([ source ], resolveRuntimeModule);
+    const environment = createPackageEnvironment([ source ], resolveProjectModule);
     const packageSource = source.getProject().getSourceFileOrThrow('/project/node_modules/color-lib/index.js');
     const binding = packageSource.getVariableDeclarationOrThrow('make');
     const value = environment.packageModule(packageSource).bindingValue(binding);

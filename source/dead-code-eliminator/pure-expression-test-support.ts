@@ -1,10 +1,13 @@
 import type { Expression } from 'ts-morph';
+import { resolveProjectModule } from '../test-libraries/project-module-resolver.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
+import { registerModuleResolver } from './evaluation/package-resolution.ts';
 
 export type ProjectFile = { readonly content: string; readonly filePath: string; };
 
 export function initializerFromProjectFiles(files: readonly ProjectFile[]): Expression {
     const project = createProject({ withFiles: files });
+    registerModuleResolver(project, resolveProjectModule);
     return project
         .getSourceFileOrThrow('/project/source/index.ts')
         .getVariableDeclarationOrThrow('schema')

@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { valueWithPackage, type PackageFiles } from '../../test-libraries/package-evaluation-fixtures.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
 import { opaqueResult } from './abstract-value.ts';
@@ -356,7 +356,7 @@ suite('package evaluation', function () {
                     { filePath: '/project/source/format.js', content: formatter }
                 ]
             });
-            establishEvaluationEnvironment(project.getSourceFiles(), resolveRuntimeModule);
+            establishEvaluationEnvironment(project.getSourceFiles(), resolveProjectModule);
             const source = project.getSourceFileOrThrow('/project/source/index.js');
             const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
 

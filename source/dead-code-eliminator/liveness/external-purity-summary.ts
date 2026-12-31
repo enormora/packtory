@@ -9,7 +9,7 @@ import {
     type VariableDeclaration,
     type VariableStatement
 } from 'ts-morph';
-import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
+import { moduleResolverOf } from '../evaluation/package-resolution.ts';
 import type { ImportedExpressionOrigin } from '../evaluation/abstract-value.ts';
 import { callResultPath } from '../imported-expression-origin.ts';
 import {
@@ -168,10 +168,9 @@ function exportKey(origin: ImportedExpressionOrigin): string {
 
 export function exportPurityForOrigin(
     origin: ImportedExpressionOrigin,
-    containingSourceFile: SourceFile,
-    resolveModule: RuntimeModuleResolver
+    containingSourceFile: SourceFile
 ): ExportPurity {
-    const sourceFile = resolveModule(origin.from, containingSourceFile);
+    const sourceFile = moduleResolverOf(containingSourceFile)(origin.from, containingSourceFile);
     if (sourceFile === undefined || !isNamedExportPath(origin.path)) {
         return 'unknown';
     }
@@ -180,10 +179,9 @@ export function exportPurityForOrigin(
 
 export function exportHasPureObjectReturnForOrigin(
     origin: ImportedExpressionOrigin,
-    containingSourceFile: SourceFile,
-    resolveModule: RuntimeModuleResolver
+    containingSourceFile: SourceFile
 ): boolean {
-    const sourceFile = resolveModule(origin.from, containingSourceFile);
+    const sourceFile = moduleResolverOf(containingSourceFile)(origin.from, containingSourceFile);
     if (sourceFile === undefined || !isNamedExportPath(origin.path)) {
         return false;
     }

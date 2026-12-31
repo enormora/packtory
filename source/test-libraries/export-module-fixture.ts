@@ -1,7 +1,8 @@
 import type { SourceFile } from 'ts-morph';
 import { readModuleExportModel, type ModuleExportModel } from '../dead-code-eliminator/exports/module-export-model.ts';
 import type { ExportTargetResolver } from '../dead-code-eliminator/exports/module-export-resolver.ts';
-import { resolveRuntimeModule } from '../dead-code-eliminator/runtime-module-resolution.ts';
+import { registerModuleResolver } from '../dead-code-eliminator/evaluation/package-resolution.ts';
+import { resolveProjectModule } from './project-module-resolver.ts';
 import { createProject } from './typescript-project.ts';
 
 export type ExportModuleFixture = {
@@ -23,6 +24,7 @@ export function createExportModuleFixture(
             })
         ]
     });
+    registerModuleResolver(project, resolveProjectModule);
     const sources = project.getSourceFiles();
     return {
         sources,
@@ -39,7 +41,7 @@ export function createExportModuleFixture(
             return project.getSourceFileOrThrow(`/repo/${name}`);
         },
         resolveModule(source, specifier) {
-            return resolveRuntimeModule(specifier, source);
+            return resolveProjectModule(specifier, source);
         }
     };
 }

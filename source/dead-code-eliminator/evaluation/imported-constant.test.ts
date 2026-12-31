@@ -4,7 +4,7 @@ import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { isPureExpression } from '../../test-libraries/expression-purity-test-support.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { constantBinding, evaluateImportedConstant } from './imported-constant.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
 
@@ -135,7 +135,7 @@ suite('imported constant evaluation', function () {
             const object = source.getVariableDeclarationOrThrow('unused').getInitializerOrThrow();
             const key = object.getFirstDescendantByKindOrThrow(SyntaxKind.ComputedPropertyName).getExpression();
 
-            assert.deepStrictEqual(evaluateImportedConstant(key, resolveRuntimeModule), expected);
+            assert.deepStrictEqual(evaluateImportedConstant(key, resolveProjectModule), expected);
             assert.strictEqual(isPureExpression(object), expected !== undefined);
         });
     }
@@ -166,7 +166,7 @@ suite('imported constant evaluation', function () {
             });
             const source = project.getSourceFileOrThrow('/repo/index.js');
             const key = source.getFirstDescendantByKindOrThrow(SyntaxKind.ComputedPropertyName).getExpression();
-            assert.deepStrictEqual(evaluateImportedConstant(key, resolveRuntimeModule), expected);
+            assert.deepStrictEqual(evaluateImportedConstant(key, resolveProjectModule), expected);
         });
     }
 

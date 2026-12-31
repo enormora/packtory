@@ -3,7 +3,9 @@ import { suite, test } from 'mocha';
 import { InMemoryFileSystemHost, Node as TypeScriptMorphNode, Project, type SourceFile, type ts } from 'ts-morph';
 import { createExportModuleFixture } from '../../test-libraries/export-module-fixture.ts';
 import { observeCompilerInputs, type CompilerInputObservation } from '../../dependency-scanner/compiler-inputs.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
+import { createRuntimeModuleResolver } from '../runtime-module-resolution.ts';
+import { registerModuleResolver } from '../evaluation/package-resolution.ts';
 import { exportPurityForOrigin } from './external-purity-summary.ts';
 
 type NamespaceObjectFixture = {
@@ -30,6 +32,7 @@ async function createNamespaceObjectFixture(): Promise<NamespaceObjectFixture> {
         skipLoadingLibFiles: true,
         compilerOptions: { allowJs: true, noLib: true, types: [] }
     });
+    registerModuleResolver(project, createRuntimeModuleResolver([]));
     const source = project.createSourceFile('/project/index.js', '');
     return { observation, packageFolder, source };
 }
@@ -65,15 +68,14 @@ function observeReferenceSpans(
 
 function observeCompilerQueries<Context extends Project | TypeScriptMorphNode>(
     context: Context,
-    recordBinding: (name: string) => void,
-    recordModule: (path: string) => void
+    recordBinding: (name: string) => void
 ): Context {
     function observeResult(value: unknown): unknown {
         if (Array.isArray(value)) {
             return value.map(observeResult);
         }
         return value instanceof TypeScriptMorphNode || value instanceof Project
-            ? observeCompilerQueries(value, recordBinding, recordModule)
+            ? observeCompilerQueries(value, recordBinding)
             : value;
     }
     return new Proxy(context, {
@@ -90,9 +92,6 @@ function observeCompilerQueries<Context extends Project | TypeScriptMorphNode>(
             return function (...methodArguments: readonly unknown[]): unknown {
                 if (referenceQueries.has(property) && instance instanceof TypeScriptMorphNode) {
                     recordBinding(instance.getText());
-                }
-                if (property === 'getSourceFile' && instance instanceof Project) {
-                    recordModule(String(methodArguments[0]));
                 }
                 const result: unknown = Reflect.apply(member, instance, methodArguments);
                 return compilerContexts.has(property) ? observeResult(result) : result;
@@ -114,8 +113,7 @@ suite('external purity summary boundaries', function () {
             assert.strictEqual(
                 exportPurityForOrigin(
                     { from: './library.js', path: [ 'hidden' ] },
-                    fixture.source('index.js'),
-                    resolveRuntimeModule
+                    fixture.source('index.js')
                 ),
                 'unknown'
             );
@@ -130,23 +128,16 @@ suite('external purity summary boundaries', function () {
             'ignored.js': 'export const ignored=()=>0;'
         }, []);
         const requests: string[] = [];
-        const library = observeCompilerQueries(fixture.source('library.js'), function () {
-            return undefined;
-        }, function (path) {
-            requests.push(path);
+        registerModuleResolver(fixture.source('index.js').getProject(), function (specifier, source) {
+            requests.push(specifier);
+            return resolveProjectModule(specifier, source);
         });
 
         assert.strictEqual(
-            exportPurityForOrigin(
-                { from: './library.js', path: [ 'selected' ] },
-                fixture.source('index.js'),
-                function () {
-                    return library;
-                }
-            ),
+            exportPurityForOrigin({ from: './library.js', path: [ 'selected' ] }, fixture.source('index.js')),
             'pure-callable'
         );
-        assert.deepStrictEqual(requests, [ '/repo/selected.js' ]);
+        assert.deepStrictEqual(requests, [ './library.js', './selected.js' ]);
     });
 
     test('follows an aliased namespace through a named re-export', function () {
@@ -160,8 +151,7 @@ suite('external purity summary boundaries', function () {
         assert.strictEqual(
             exportPurityForOrigin(
                 { from: './library.js', path: [ 'alias', 'create' ] },
-                fixture.source('index.js'),
-                resolveRuntimeModule
+                fixture.source('index.js')
             ),
             'pure-callable'
         );
@@ -178,18 +168,13 @@ suite('external purity summary boundaries', function () {
             const queries: string[] = [];
             const library = observeCompilerQueries(fixture.source('library.js'), function (name) {
                 queries.push(name);
-            }, function () {
-                return undefined;
+            });
+            registerModuleResolver(fixture.source('index.js').getProject(), function () {
+                return library;
             });
 
             assert.strictEqual(
-                exportPurityForOrigin(
-                    { from: './library.js', path: [ 'selected' ] },
-                    fixture.source('index.js'),
-                    function () {
-                        return library;
-                    }
-                ),
+                exportPurityForOrigin({ from: './library.js', path: [ 'selected' ] }, fixture.source('index.js')),
                 'pure-callable'
             );
             assert.ok(queries.includes('selected'));
@@ -206,7 +191,7 @@ suite('external purity summary boundaries', function () {
         const { observation, packageFolder, source } = await createNamespaceObjectFixture();
 
         assert.strictEqual(
-            exportPurityForOrigin({ from: 'schema-lib', path: [ 'selected' ] }, source, resolveRuntimeModule),
+            exportPurityForOrigin({ from: 'schema-lib', path: [ 'selected' ] }, source),
             'module-namespace'
         );
         const inputs = observation.snapshot();
@@ -255,7 +240,7 @@ suite('external purity summary boundaries', function () {
                 'library.js': content
             }, []);
             assert.strictEqual(
-                exportPurityForOrigin({ from: './library.js', path }, fixture.source('index.js'), resolveRuntimeModule),
+                exportPurityForOrigin({ from: './library.js', path }, fixture.source('index.js')),
                 expected
             );
         });
