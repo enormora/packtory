@@ -8,6 +8,7 @@ import { createPullRequestLogEngineFactory } from '../changelog/pull-request-log
 import { createClock } from '../common/clock.ts';
 import { createFileManager } from '../file-manager/node-file-manager.ts';
 import { readContinuousIntegrationEnvironment } from '../bundle-emitter/repository-coherence.ts';
+import { createDiskEliminationDecorator } from '../packtory/package-processing/elimination-cache.entry-point.ts';
 import { createPacktoryRuntime } from '../packtory/packtory-runtime.entry-point.ts';
 import {
     awaitSpinnerWorkerTermination,
@@ -111,7 +112,7 @@ export function createCommandLineInterface(
             readPackageInformation,
             workingDirectory
         })
-    });
+    }, createDiskEliminationDecorator(fileManager, workingDirectory));
 
     const commandLinerInterfaceRunner = createCommandLineInterfaceRunner({
         createPullRequestLogEngine,

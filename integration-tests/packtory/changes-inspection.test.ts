@@ -24,7 +24,7 @@ async function inspectModifiedFixture(registryDetails: RegistryDetails): Promise
     });
     const { packtory } = createPacktoryRuntime({
         continuousIntegrationEnvironment: readContinuousIntegrationEnvironment({})
-    });
+    }, undefined);
     const output: string[] = [];
     const errors: string[] = [];
     const exitCode = await runReleaseDiffHandler({

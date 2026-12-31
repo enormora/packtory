@@ -401,6 +401,12 @@ purity proofs follow the requested export path without inspecting unrelated name
 Import origin checks reject local names absent from the file's import bindings
 before requesting symbol analysis.
 
+CLI commands can reuse dead-code elimination results across processes when linked
+inputs, observed compiler files, and the tool build match. Packtory keeps one
+recent result in the workspace's `node_modules/.cache/packtory` folder.
+Deleting the cache is safe. Packtory recomputes missing, stale, or invalid
+results and still runs publish checks.
+
 The same classifier serves three purposes:
 
 1. **Gating tree-shaking** per file (above).

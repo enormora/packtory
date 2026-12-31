@@ -48,6 +48,16 @@ async function readGateStep(): Promise<z.infer<typeof gateStepSchema>> {
     return gateStepSchema.parse(gateStep);
 }
 
+async function readGateRecipeCommand(workflowCommand: string): Promise<string> {
+    const recipePrefix = 'npx just ';
+    assert.ok(workflowCommand.startsWith(recipePrefix));
+    const fileManager = createFileManager({ hostFileSystem: fileSystem.promises });
+    const justfile = await fileManager.readFile('justfile');
+    const [ , recipe = '' ] = justfile.split(`\n${workflowCommand.slice(recipePrefix.length)}:\n`);
+    const [ recipeBody = '' ] = recipe.split('\n\n', 1);
+    return recipeBody.trim();
+}
+
 suite('publish workflow release gate contract', function () {
     test('uses an existing CI workflow that runs on pushes to the configured branch', async function () {
         const step = await readGateStep();
@@ -101,7 +111,8 @@ suite('publish workflow release gate contract', function () {
             const step = await readGateStep();
             const checkedOutHead = await readTestCheckoutHead();
             const mainHead = scenario.mainHead ?? checkedOutHead;
-            assert.match(step.run, /^node \.\/target\/build\/source\/.+\.js$/u);
+            const gateCommand = await readGateRecipeCommand(step.run);
+            assert.match(gateCommand, /^node \.\/target\/build\/source\/.+\.js$/u);
             await withGitHubApplicationProgrammingInterfaceServer({
                 ...createReleaseGateRoutes(mainHead),
                 [continuousIntegrationWorkflowPath]: {
@@ -109,7 +120,7 @@ suite('publish workflow release gate contract', function () {
                 },
                 [getContinuousIntegrationRunsPath(mainHead)]: { body: { workflow_runs: [] } }
             }, async function (applicationProgrammingInterfaceBaseAddress) {
-                const result = await runEntryPointScript(step.run.slice('node '.length), {
+                const result = await runEntryPointScript(gateCommand.slice('node '.length), {
                     ...step.env,
                     CHECKED_OUT_HEAD_HASH: checkedOutHead,
                     GITHUB_API_BASE_URL: applicationProgrammingInterfaceBaseAddress,
