@@ -9,7 +9,7 @@ import { summarizeResolutionReport } from './type-script-resolution-summary.ts';
 
 type RuleName = 'typeScriptIntegrity';
 const ruleName: RuleName = 'typeScriptIntegrity';
-const checkedResolutionKinds: readonly ResolutionKind[] = [ 'node16-esm', 'bundler' ];
+const checkedResolutionKinds: readonly [ResolutionKind, ...ResolutionKind[]] = [ 'node16-esm', 'bundler' ];
 const declarationModeValues: readonly [DeclarationMode, ...DeclarationMode[]] = [ 'all', 'exports-graph' ];
 const defaultDeclarationMode: DeclarationMode = 'all';
 

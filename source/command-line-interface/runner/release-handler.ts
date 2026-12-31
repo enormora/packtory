@@ -1,3 +1,4 @@
+import type { NonEmptyTuple } from 'type-fest';
 import type { Packtory, ReleasePlanPackage } from '../../packtory/packtory-results.ts';
 import { printPublishFailure } from './failure-printing.ts';
 import type { GitHubReleaseClient } from './github-release-client.ts';
@@ -67,7 +68,7 @@ function isReleaseWriteWithoutMutationApproval(flags: ReleaseFlags): boolean {
     return hasAction(flags) && !flags.noDryRun;
 }
 
-const flagRules: readonly FlagRule[] = [
+const flagRules: NonEmptyTuple<FlagRule> = [
     { failed: isPushWithoutTag, message: '--push requires --tag' },
     { failed: isGitHubReleaseWithoutTagPublication, message: '--github-release requires --tag --push' },
     { failed: isReleaseWriteWithoutMutationApproval, message: 'Release writes require --no-dry-run' }

@@ -1,3 +1,4 @@
+import type { NonEmptyTuple } from 'type-fest';
 import type { Endpoints } from '@octokit/types';
 import { isDefined, isIncludedIn } from 'remeda';
 import { resolveGitHubResponse } from './github-application-programming-interface-request.ts';
@@ -57,8 +58,8 @@ export type DeleteActionRequiredPullRequestRunsInput = {
 };
 
 const workflowRunsPageSize = 100;
-const approvalWaitingWorkflowRunStatuses: readonly WorkflowRunStatus[] = [ 'pending', 'requested', 'waiting' ];
-const activeWorkflowRunStatuses: readonly WorkflowRunStatus[] = [
+const approvalWaitingWorkflowRunStatuses: NonEmptyTuple<WorkflowRunStatus> = [ 'pending', 'requested', 'waiting' ];
+const activeWorkflowRunStatuses: NonEmptyTuple<WorkflowRunStatus> = [
     ...approvalWaitingWorkflowRunStatuses,
     'in_progress',
     'queued'

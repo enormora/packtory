@@ -1,5 +1,6 @@
 import { map } from 'remeda';
 import { match } from 'ts-pattern';
+import type { NonEmptyTuple } from 'type-fest';
 
 const declarationCompanionExtensions = [ '.d.cts', '.d.mts', '.d.ts' ] as const;
 
@@ -24,7 +25,7 @@ type DeclarationCompanionRule = {
     readonly javaScriptExtension: JavaScriptExtension;
 };
 
-const declarationCompanionRules: readonly DeclarationCompanionRule[] = [
+const declarationCompanionRules: NonEmptyTuple<DeclarationCompanionRule> = [
     { declarationExtensions: [ '.d.mts', '.d.ts' ], javaScriptExtension: '.mjs' },
     { declarationExtensions: [ '.d.cts', '.d.ts' ], javaScriptExtension: '.cjs' },
     { declarationExtensions: [ '.d.ts' ], javaScriptExtension: '.js' }

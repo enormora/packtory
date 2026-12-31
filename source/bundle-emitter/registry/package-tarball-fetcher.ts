@@ -1,3 +1,5 @@
+import { isIncludedIn } from 'remeda';
+import type { NonEmptyTuple } from 'type-fest';
 import type { RegistrySettings } from '../../configuration/registry-settings.ts';
 import type { Clock } from '../../common/clock.ts';
 import { retryWithFallbackAuthentication } from './metadata-authentication-retry.ts';
@@ -16,13 +18,13 @@ const foundStatus = 302;
 const seeOtherStatus = 303;
 const temporaryRedirectStatus = 307;
 const permanentRedirectStatus = 308;
-const redirectStatuses: ReadonlySet<number> = new Set([
+const redirectStatuses: NonEmptyTuple<number> = [
     movedPermanentlyStatus,
     foundStatus,
     seeOtherStatus,
     temporaryRedirectStatus,
     permanentRedirectStatus
-]);
+];
 
 export type TarballFetcher = (
     address: string,
@@ -75,7 +77,7 @@ async function requestTarball(
             redirect: 'manual',
             signal: request.signal
         });
-        if (!redirectStatuses.has(response.status)) {
+        if (!isIncludedIn(response.status, redirectStatuses)) {
             await assertTarballResponseSuccess(response);
             return response;
         }

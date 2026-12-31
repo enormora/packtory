@@ -1,4 +1,5 @@
 import { defaultPrLogConfig as defaultPullRequestLogConfiguration } from '@pr-log/core/lib/pr-log-config.js';
+import type { NonEmptyTuple } from 'type-fest';
 import type { CollapseRule, PrLogConfig as PullRequestLogConfiguration } from '@pr-log/core';
 import type { ChangelogSettings } from '../../configuration/changelog-settings.ts';
 
@@ -6,7 +7,7 @@ type PullRequestLogSettings = NonNullable<ChangelogSettings['pullRequestLog']>;
 type ConfiguredCollapseRule = NonNullable<PullRequestLogSettings['collapseRules']>[number];
 type VersionBumpLevel = keyof PullRequestLogConfiguration['versionBumps'];
 
-const versionBumpLevels: readonly VersionBumpLevel[] = [ 'major', 'minor', 'patch' ];
+const versionBumpLevels: NonEmptyTuple<VersionBumpLevel> = [ 'major', 'minor', 'patch' ];
 
 function createDefaultVersionBumps(
     validLabels: ReadonlyMap<string, string>
