@@ -1,6 +1,6 @@
 import type { GeneratedChangelog } from '../../packtory/packtory-results.ts';
 import type { ChangelogConfiguration } from '../../configuration/changelog-settings.ts';
-import { collectChangelogOutputFilePaths } from './changelog-destinations.ts';
+import { collectChangelogOutputFilePaths } from './changelog-output-paths.ts';
 
 type FileReader = {
     readonly readFile: (filePath: string) => Promise<string>;
