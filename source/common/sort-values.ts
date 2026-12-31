@@ -1,9 +1,9 @@
-const sortablePrimitiveTypes = new Set([ 'boolean', 'number', 'string' ]);
+import { isBoolean, isNumber, isString } from 'remeda';
 
 type SortablePrimitive = boolean | number | string;
 
 function isSortablePrimitive(value: unknown): value is SortablePrimitive {
-    return sortablePrimitiveTypes.has(typeof value);
+    return isString(value) || isNumber(value) || isBoolean(value);
 }
 
 function compareSortablePrimitives(valueA: SortablePrimitive, valueB: SortablePrimitive): number {
