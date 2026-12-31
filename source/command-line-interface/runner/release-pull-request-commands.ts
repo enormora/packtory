@@ -16,27 +16,22 @@ type MaintainValues = { readonly noDryRun: boolean; };
 type OptionalStringType = ReturnType<typeof optional<typeof string>>;
 type AuthorizeArguments = { readonly releasePullRequestNumber: ReturnType<typeof option<OptionalStringType>>; };
 type AuthorizeValues = { readonly releasePullRequestNumber: string | undefined; };
-const maintainCommandName = 'maintain';
-const validateCommandName = 'validate';
-const authorizePublishCommandName = 'authorize-publish';
 
 type ReleasePullRequestCommands = {
-    readonly [maintainCommandName]: ReturnType<
-        typeof defineCommand<MaintainArguments, (values: MaintainValues) => Promise<void>>
+    readonly maintain: ReturnType<
+        typeof defineCommand<'maintain', MaintainArguments, (values: MaintainValues) => Promise<void>>
     >;
-    readonly [validateCommandName]: ReturnType<
-        typeof defineCommand<Readonly<Record<PropertyKey, never>>, () => Promise<void>>
+    readonly validate: ReturnType<
+        typeof defineCommand<'validate', Readonly<Record<PropertyKey, never>>, () => Promise<void>>
     >;
-    readonly [authorizePublishCommandName]: ReturnType<
-        typeof defineCommand<AuthorizeArguments, (values: AuthorizeValues) => Promise<void>>
+    readonly 'authorize-publish': ReturnType<
+        typeof defineCommand<'authorize-publish', AuthorizeArguments, (values: AuthorizeValues) => Promise<void>>
     >;
 };
 
-export const releasePullRequestCommandName = 'release-pull-request';
-
 export function createReleasePullRequestCommands(
     dependencies: ReleasePullRequestCommandsDependencies
-): ReturnType<typeof defineCommandGroup<ReleasePullRequestCommands>> {
+): ReturnType<typeof defineCommandGroup<'release-pull-request', ReleasePullRequestCommands>> {
     const { getTraceEnabled, recordExitCode, ...handlerDependencies } = dependencies;
     const releasePullRequestNumberType = optional(string);
 
@@ -51,30 +46,30 @@ export function createReleasePullRequestCommands(
     }
 
     return defineCommandGroup({
-        name: releasePullRequestCommandName,
+        name: 'release-pull-request',
         commands: {
-            [maintainCommandName]: defineCommand({
-                name: maintainCommandName,
+            maintain: defineCommand({
+                name: 'maintain',
                 description: 'Creates or updates the generated release PR.',
                 arguments: { noDryRun: flag({ long: 'no-dry-run' }) },
                 async handler({ noDryRun }) {
                     await runReleasePullRequest({
-                        command: maintainCommandName,
+                        command: 'maintain',
                         noDryRun,
                         releasePullRequestNumber: undefined
                     });
                 }
             }),
-            [validateCommandName]: defineCommand({
-                name: validateCommandName,
+            validate: defineCommand({
+                name: 'validate',
                 description: 'Validates the release PR policy for the current GitHub event.',
                 arguments: {},
                 async handler() {
-                    await runReleasePullRequest({ command: validateCommandName, releasePullRequestNumber: undefined });
+                    await runReleasePullRequest({ command: 'validate', releasePullRequestNumber: undefined });
                 }
             }),
-            [authorizePublishCommandName]: defineCommand({
-                name: authorizePublishCommandName,
+            'authorize-publish': defineCommand({
+                name: 'authorize-publish',
                 description: 'Authorizes publishing from a merged release PR.',
                 arguments: {
                     releasePullRequestNumber: option({
@@ -83,7 +78,7 @@ export function createReleasePullRequestCommands(
                     })
                 },
                 async handler({ releasePullRequestNumber }) {
-                    await runReleasePullRequest({ command: authorizePublishCommandName, releasePullRequestNumber });
+                    await runReleasePullRequest({ command: 'authorize-publish', releasePullRequestNumber });
                 }
             })
         }
