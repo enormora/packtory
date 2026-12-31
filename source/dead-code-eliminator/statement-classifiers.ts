@@ -11,11 +11,12 @@ import {
     type VariableStatement
 } from 'ts-morph';
 import type { ExpressionPurityChecker } from './imported-expression-origin.ts';
-import { hasClassImpurity, type ClassPropertyKeyResolver } from './class-purity.ts';
+import { hasClassImpurity } from './class-purity.ts';
 import { describeControlFlowStatementKind } from './control-flow-statement-description.ts';
 import { sideEffectAssetImportKind } from './liveness/asset-side-effects.ts';
 import { createRuntimeSourceEvaluation } from './evaluation/constant-evaluation.ts';
 import { resourceDeclarationIsHarmless } from './evaluation/resource-binding.ts';
+import type { ClassPropertyKeyResolver } from './computed-class-key.ts';
 
 function classifyImportDeclaration(statement: ImportDeclaration): string | undefined {
     return sideEffectAssetImportKind(statement.getModuleSpecifierValue());

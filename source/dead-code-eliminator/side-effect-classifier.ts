@@ -1,7 +1,7 @@
 import { Node as TypeScriptMorphNode, type SourceFile, type Statement } from 'ts-morph';
 import type { ExpressionPurityChecker } from './imported-expression-origin.ts';
 import { createExpressionPurityChecker } from './expression-purity.ts';
-import type { ClassPropertyKeyResolver } from './class-purity.ts';
+import type { ClassPropertyKeyResolver } from './computed-class-key.ts';
 import { truthinessOf } from './evaluation/value-outcome.ts';
 import { createRuntimeSourceEvaluation, type SourceEvaluation } from './evaluation/constant-evaluation.ts';
 import { evaluationEnvironmentOf } from './evaluation/evaluation-environment.ts';

@@ -4,7 +4,7 @@ import {
     type NewExpression,
     type PropertyDeclaration
 } from 'ts-morph';
-import { computedClassKey } from '../class-purity.ts';
+import { computedClassKey } from '../computed-class-key.ts';
 import { primitiveResult } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { resolveLocalConstruction } from './construction-target.ts';

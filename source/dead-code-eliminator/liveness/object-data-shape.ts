@@ -7,7 +7,7 @@ import {
     type ShorthandPropertyAssignment
 } from 'ts-morph';
 import { numericLiteralValue } from '../evaluation/primitive-value.ts';
-import type { ObjectMember } from './builder-return.ts';
+import type { ObjectMember } from './returned-structure-purity.ts';
 
 export function staticPropertyName(name: TypeScriptMorphNode): string | undefined {
     if (TypeScriptMorphNode.isBindingElement(name)) {

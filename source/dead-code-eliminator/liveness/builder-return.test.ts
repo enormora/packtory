@@ -3,11 +3,11 @@ import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import {
-    returnCreationIsPure,
     builderIsSynchronous,
     builderReturnExpression
 } from './builder-return.ts';
 import { objectDataShapeIsKnown, objectMemberName, staticPropertyName } from './object-data-shape.ts';
+import { returnCreationIsPure } from './returned-structure-purity.ts';
 
 suite('builder object shapes', function () {
     test('requires identifier reads when checking parameter values', function () {

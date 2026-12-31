@@ -4,7 +4,7 @@ import { unwrapExpression } from '../expression-unwrapping.ts';
 import { resolveImportedExpressionPath } from '../imported-expression-origin.ts';
 import { exportPurityForOrigin } from '../liveness/external-purity-summary.ts';
 import { isRuntimeCallablePure } from '../runtime-call-purity.ts';
-import type { ExportPurity } from '../liveness/declaration-purity.ts';
+import type { ExportPurity } from '../liveness/object-export-purity.ts';
 import type { ImportedExpressionOrigin } from './abstract-value.ts';
 
 export function exportPurity(origin: ImportedExpressionOrigin, expression: Expression): ExportPurity {

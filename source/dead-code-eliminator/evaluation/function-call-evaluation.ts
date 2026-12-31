@@ -1,10 +1,11 @@
 import { Node as TypeScriptMorphNode } from 'ts-morph';
 import type { AbstractValue } from './abstract-value.ts';
-import { sourceIsStrict, type ExecutableFunction, type LocalFunction } from './call-target.ts';
+import type { ExecutableFunction, LocalFunction } from './call-target.ts';
 import { createLocalScope, type EvaluationContext } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
 import { evaluateFunctionInScope } from './function-scope-evaluation.ts';
 import { createNumberIdentity, primitiveArguments, createCallResults, type CallResults } from './call-result-cache.ts';
+import { sourceIsStrict } from './declaration-binding-stability.ts';
 
 export type CalleeEvaluation = (
     target: LocalFunction,
