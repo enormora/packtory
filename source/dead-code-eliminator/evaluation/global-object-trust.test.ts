@@ -52,6 +52,19 @@ suite('global object trust', function () {
         });
     }
 
+    for (const name of [ 'global', 'self', 'window' ]) {
+        test(`reports global writes through ${name} when the bundle declares its type`, function () {
+            const project = createProject({
+                withFiles: [
+                    { filePath: '/project/source/environment.d.ts', content: `declare var ${name}: any;` },
+                    { filePath: bundlePath, content: `${name}["config"] = 1;\nexport {};` }
+                ]
+            });
+            const { bundleWritesGlobals } = globalObjectWriters(project.getSourceFiles(), emptyGlobalObject);
+            assert.strictEqual(bundleWritesGlobals, true);
+        });
+    }
+
     test('does not count the global writes of a package as writes of the bundle', function () {
         assert.strictEqual(writersIn(packagePath, 'globalThis.config = 1;').bundleWritesGlobals, false);
     });

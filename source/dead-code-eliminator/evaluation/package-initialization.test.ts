@@ -27,21 +27,43 @@ function createBundleWithPackages(): BundleWithPackages {
 }
 
 suite('package module initialization', function () {
-    test('discovers new entry points added to the bundle between package initializations', function () {
-        const { bundle, first, second, side } = createBundleWithPackages();
-        const entries = new Map([ [ 'first', first ], [ 'second/side', side ] ]);
-        const state = createPackageState([ bundle ], function (specifier) {
-            return entries.get(specifier);
+    suite('initialized modules', function () {
+        test('discovers new entry points added to the bundle between package initializations', function () {
+            const { bundle, first, second, side } = createBundleWithPackages();
+            const entries = new Map([ [ 'first', first ], [ 'second/side', side ] ]);
+            const state = createPackageState([ bundle ], function (specifier) {
+                return entries.get(specifier);
+            });
+            const initialized: string[] = [];
+            function recordInitialization(module: SourceFile): ModuleEvaluation {
+                initialized.push(module.getFilePath());
+                return { call: constant(undefined), readConstant: constant(undefined) };
+            }
+            state.scopeOf(first, recordInitialization);
+            bundle.addImportDeclaration({ moduleSpecifier: 'second/side' });
+            state.scopeOf(second, recordInitialization);
+            assert.deepStrictEqual(initialized, [ first.getFilePath(), side.getFilePath(), second.getFilePath() ]);
         });
-        const initialized: string[] = [];
-        function recordInitialization(module: SourceFile): ModuleEvaluation {
-            initialized.push(module.getFilePath());
-            return { call: constant(undefined), readConstant: constant(undefined) };
-        }
-        state.scopeOf(first, recordInitialization);
-        bundle.addImportDeclaration({ moduleSpecifier: 'second/side' });
-        state.scopeOf(second, recordInitialization);
-        assert.deepStrictEqual(initialized, [ first.getFilePath(), side.getFilePath(), second.getFilePath() ]);
+
+        test('leaves the modules of an imported package to the initialization of that package', function () {
+            const project = createProject({
+                withFiles: [
+                    { filePath: '/index.js', content: 'import "first";' },
+                    { filePath: '/node_modules/first/index.mjs', content: 'import "../second/index.mjs";' },
+                    { filePath: '/node_modules/second/index.mjs', content: 'export {};' }
+                ]
+            });
+            const first = project.getSourceFileOrThrow('/node_modules/first/index.mjs');
+            const initialized: string[] = [];
+            createPackageState([ project.getSourceFileOrThrow('/index.js') ], constant(first)).scopeOf(
+                first,
+                function (module) {
+                    initialized.push(module.getFilePath());
+                    return { call: constant(undefined), readConstant: constant(undefined) };
+                }
+            );
+            assert.deepStrictEqual(initialized, [ first.getFilePath() ]);
+        });
     });
 
     test('initializes a dependency package that the bundle does not import', function () {
@@ -106,6 +128,22 @@ suite('package module initialization', function () {
             evaluated(2)
         );
     });
+
+    for (
+        const [ name, defaultExport, expected ] of [
+            [ 'known', 'export default 1;', evaluated(1) ],
+            [ 'unknown', 'export default missing();', opaqueResult('value') ]
+        ] as const
+    ) {
+        test(`reads objects from before ${defaultExport} as ${name}`, function () {
+            assert.deepStrictEqual(
+                valueWithPackage('all', 'import { copy } from "color-lib";\nconst value = copy;', {
+                    'index.js': `const state = { count: 1 };\n${defaultExport}\nexport const copy = state.count;`
+                }),
+                expected
+            );
+        });
+    }
 
     test('reads a binding of a module whose initialization has not finished as unknown', function () {
         assert.deepStrictEqual(

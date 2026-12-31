@@ -126,6 +126,15 @@ suite('package state trust', function () {
                     true
                 ],
                 [
+                    'an importer next to a module that never uses the package',
+                    {
+                        'index.js': readValue,
+                        'unrelated.js': 'export const unrelated = 1;',
+                        'entry.js': `import "./index.js";\n${replaceTool}`
+                    },
+                    true
+                ],
+                [
                     'a transitive importer',
                     {
                         'index.js': readValue,

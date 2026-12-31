@@ -13,4 +13,14 @@ suite('module reference literals', function () {
             [ './dependency.js' ]
         );
     });
+
+    test('finds a dynamic import next to other calls', function () {
+        const source = createProject().createSourceFile('input.js', 'run();import("./lazy.js");');
+        assert.deepStrictEqual(
+            getModuleReferenceLiterals(source).map(function (literal) {
+                return literal.getLiteralValue();
+            }),
+            [ './lazy.js' ]
+        );
+    });
 });
