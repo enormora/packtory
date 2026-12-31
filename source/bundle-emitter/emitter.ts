@@ -1,9 +1,8 @@
-import semver from 'semver';
 import { Maybe } from 'true-myth';
 import type { ArtifactsBuilder } from '../artifacts/artifacts-builder.ts';
 import type { PublishVersioningSettings } from '../configuration/versioning-settings.ts';
-import type { FileDescription } from '../file-manager/file-description.ts';
 import type { ArtifactPublishPackage } from '../published-package/published-package.ts';
+import { highestVersion } from './highest-version.ts';
 import { fetchPublishedArtifacts, fetchPublishedArtifactsFromMetadata } from './fetch-published-artifacts.ts';
 import { releaseArtifactsMatch } from './release-artifact-canonicalizer.ts';
 import type { RegistryClient } from './registry/registry.entry-point.ts';
@@ -24,7 +23,7 @@ type Fourth<TValues extends readonly unknown[]> = TValues extends readonly [
 ] ? TValue
     : never;
 type RegistryClientPublishArguments = Parameters<RegistryClient['publishPackage']>;
-type ExtraFiles = readonly FileDescription[];
+type ArtifactContents = ReturnType<ArtifactsBuilder['collectContents']>;
 type PublicationOutcome = Awaited<ReturnType<RegistryClient['publishPackage']>>;
 type PublishSettings = Fourth<RegistryClientPublishArguments>;
 type RegistrySettings = Second<Parameters<RegistryClient['fetchLatestVersion']>>;
@@ -40,7 +39,7 @@ export type BundleEmitterDependencies = {
 type AlreadyPublishedCheckOptions = {
     readonly bundle: ArtifactPublishPackage;
     readonly registrySettings: RegistrySettings;
-    readonly extraFiles: ExtraFiles;
+    readonly extraFiles: ArtifactContents;
 };
 
 type PublishOptions = AlreadyPublishedCheckOptions & {
@@ -96,27 +95,6 @@ function isNpmRegistry(registryAddress: string | undefined): boolean {
     return resolvedRegistryAddress.href === npmRegistryAddress;
 }
 
-function validateVersion(version: string): string {
-    const normalized = semver.valid(version);
-    if (normalized === null) {
-        throw new Error(`Registry returned an invalid version "${version}" for staged publishing`);
-    }
-    return normalized;
-}
-
-function highestVersion(firstVersion: string, laterVersions: readonly string[]): string {
-    let highest = validateVersion(firstVersion);
-
-    for (const version of laterVersions) {
-        const candidate = validateVersion(version);
-        if (semver.gt(candidate, highest)) {
-            highest = candidate;
-        }
-    }
-
-    return highest;
-}
-
 function isCurrentHeadPackageVersion(
     versionDetails: PackageVersionGitHead,
     currentGitHead: string
@@ -127,8 +105,8 @@ function isCurrentHeadPackageVersion(
 function collectPackageArtifacts(
     artifactsBuilder: ArtifactsBuilder,
     bundle: ArtifactPublishPackage,
-    extraFiles: ExtraFiles
-): readonly FileDescription[] {
+    extraFiles: ArtifactContents
+): ArtifactContents {
     return artifactsBuilder.collectContents(bundle, 'package', extraFiles);
 }
 
@@ -138,8 +116,8 @@ function packageTargetDescription(bundle: ArtifactPublishPackage): string {
 
 function assertTargetArtifactsMatch(
     bundle: ArtifactPublishPackage,
-    currentArtifacts: readonly FileDescription[],
-    publishedArtifacts: readonly FileDescription[]
+    currentArtifacts: ArtifactContents,
+    publishedArtifacts: ArtifactContents
 ): void {
     if (!releaseArtifactsMatch(currentArtifacts, publishedArtifacts)) {
         throw new Error(`${packageTargetDescription(bundle)} already exists with different artifacts`);
