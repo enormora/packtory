@@ -1,7 +1,6 @@
 /* eslint-disable import/max-dependencies -- release diff tests cover scheduler, artifacts, SBOM, and result fixtures together */
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { hasAtLeast } from 'remeda';
 import { fake, type SinonSpy } from 'sinon';
 import { Maybe, Result } from 'true-myth';
 import type { NonEmptyTuple } from 'type-fest';
@@ -22,6 +21,7 @@ import type { PreparedBuildResult } from '../package-publication.ts';
 import type { Scheduler as PackageScheduler } from '../scheduler.ts';
 import type { FileSetDiff, PackageReleaseDiff } from '../../report/release-diff/file-set-diff.ts';
 import { resolvedPublishScheduleFixture } from '../../test-libraries/publish-stage-fixtures.ts';
+import { isNonEmpty } from '../../common/non-empty.ts';
 import { completedPackageAnalysis } from './package-analysis-stage.ts';
 import {
     runReleaseDiffStage as runPreparedReleaseDiff,
@@ -44,11 +44,11 @@ async function runReleaseDiffStage(
                 const result = byName.get(resolvedPackage.resolveOptions.name);
                 return result === undefined ? [] : { result, resolvedPackage };
             });
-            return hasAtLeast(prepared, 1) ? [ prepared ] : [];
+            return isNonEmpty(prepared) ? [ prepared ] : [];
         }
     );
     assert.strictEqual(generations.flat().length, results.length);
-    assert.ok(hasAtLeast(generations, 1));
+    assert.ok(isNonEmpty(generations));
     return runPreparedReleaseDiff(dependencies, generations);
 }
 

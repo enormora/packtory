@@ -1,6 +1,6 @@
-import { hasAtLeast } from 'remeda';
 import { Result } from 'true-myth';
 import { explicitPackageSurface, implicitPackageSurface } from '../package-surface/surface.ts';
+import { isNonEmpty } from '../common/non-empty.ts';
 import type { PackageConfiguration, PackageRootLayout, ParsedPackageConfiguration } from './configuration.ts';
 import { prependConfigurationIssues, type ConfigurationIssues } from './configuration-issues.ts';
 
@@ -201,7 +201,7 @@ function resolveExplicitSurface(
     packageConfiguration: ExplicitPackageRoots
 ): Result<PackageRootLayout, ConfigurationIssues> {
     const issues = validateExplicitRootConfiguration(packageConfiguration);
-    return hasAtLeast(issues, 1)
+    return isNonEmpty(issues)
         ? Result.err(issues)
         : Result.ok({
             roots: packageConfiguration.roots,
@@ -233,7 +233,7 @@ export function resolvePackageRoots(
     if (layout.isErr) {
         return Result.err(prependConfigurationIssues(duplicateRootIssues, layout.error));
     }
-    return hasAtLeast(duplicateRootIssues, 1)
+    return isNonEmpty(duplicateRootIssues)
         ? Result.err(duplicateRootIssues)
         : Result.ok({ packageConfiguration, ...layout.value });
 }

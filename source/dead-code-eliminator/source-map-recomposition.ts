@@ -1,6 +1,7 @@
-import { hasAtLeast, map } from 'remeda';
+import { map } from 'remeda';
 import { toSourceMapTransform, type SourceMapTransformSequence } from '../source-transformation/text-edits.ts';
 import { recomposeSourceMap } from '../source-transformation/source-map.ts';
+import { isNonEmpty } from '../common/non-empty.ts';
 import type { AnalyzedBundleResource, AnalyzedResourceOutput } from './analyzed-bundle.ts';
 
 export type ResourceTransforms = Pick<AnalyzedResourceOutput, 'transforms'> & {
@@ -19,7 +20,7 @@ export function buildMapPathTransformIndex(
     }
 
     outputs.forEach(function ({ resource, transforms }) {
-        if (!hasAtLeast(transforms, 1)) {
+        if (!isNonEmpty(transforms)) {
             return;
         }
         const mapPath = `${resource.fileDescription.targetFilePath}.map`;

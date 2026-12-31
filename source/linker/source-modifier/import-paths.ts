@@ -1,4 +1,5 @@
-import { hasAtLeast, map } from 'remeda';
+import type { NonEmptyTuple } from 'type-fest';
+import { map } from 'remeda';
 import type { Project, SourceFile } from 'ts-morph';
 import {
     applySourceTextEdits,
@@ -8,6 +9,7 @@ import {
 import { getModuleReferenceLiterals } from '../../dependency-scanner/module-reference-literals.ts';
 import { resolveTypescriptModuleFilePath } from '../../dependency-scanner/typescript-module-resolution.ts';
 import type { ImportPathReplacement } from '../replacement-lookup.ts';
+import { isNonEmpty } from '../../common/non-empty.ts';
 
 type Replacements = ReadonlyMap<string, ImportPathReplacement>;
 
@@ -23,8 +25,6 @@ type LiteralEdit = {
     readonly reference: ImportPathDependencyReference;
 };
 
-type NonEmpty<T> = readonly [T, ...(readonly T[])];
-
 type UnchangedImportPaths = {
     readonly content: string;
     readonly dependencyReferences: readonly [];
@@ -32,7 +32,7 @@ type UnchangedImportPaths = {
 };
 type RewrittenImportPaths = {
     readonly content: string;
-    readonly dependencyReferences: NonEmpty<ImportPathDependencyReference>;
+    readonly dependencyReferences: NonEmptyTuple<ImportPathDependencyReference>;
     readonly sourceMapTransform: SourceMapTransform;
 };
 export type ImportPathReplacementResult = RewrittenImportPaths | UnchangedImportPaths;
@@ -67,7 +67,7 @@ function collectImportPathEdits(sourceFile: SourceFile, replacements: Replacemen
     });
 }
 
-function applyEdits(sourceContent: string, edits: NonEmpty<LiteralEdit>): RewrittenImportPaths {
+function applyEdits(sourceContent: string, edits: NonEmptyTuple<LiteralEdit>): RewrittenImportPaths {
     const transform = applySourceTextEdits(
         sourceContent,
         edits.map(function (edit) {
@@ -101,5 +101,5 @@ export function replaceImportPathsWithTransform(
         return unchangedImportPaths(sourceContent);
     }
     const edits = collectImportPathEdits(sourceFile, replacements);
-    return hasAtLeast(edits, 1) ? applyEdits(sourceContent, edits) : unchangedImportPaths(sourceContent);
+    return isNonEmpty(edits) ? applyEdits(sourceContent, edits) : unchangedImportPaths(sourceContent);
 }

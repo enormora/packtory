@@ -1,5 +1,6 @@
-import { hasAtLeast, map } from 'remeda';
+import { map } from 'remeda';
 import { Result } from 'true-myth';
+import { isNonEmpty } from '../common/non-empty.ts';
 
 export type GraphNodeIdentifier = number | string;
 type NonEmptyGeneration<T> = readonly [T, ...(readonly T[])];
@@ -168,7 +169,7 @@ function collectTopologicalLayers<TNode>(
         return candidate.isReady();
     });
     const generations = candidates.reduce<NonEmptyGeneration<TNode>[]>(function (layers) {
-        if (!hasAtLeast(generation, 1)) {
+        if (!isNonEmpty(generation)) {
             return layers;
         }
 
@@ -202,7 +203,7 @@ export function dependencyTopologyOf<TNode>(
     const cycles = detectGraphCycles(initial.intersection(unscheduled), function ({ prerequisites }) {
         return prerequisites;
     });
-    if (hasAtLeast(cycles, 1)) {
+    if (isNonEmpty(cycles)) {
         return Result.err(map(cycles, function (cycle) {
             const names = cycle.map(function ({ node }) {
                 return nameOf(node);

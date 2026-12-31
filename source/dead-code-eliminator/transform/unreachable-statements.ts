@@ -1,4 +1,3 @@
-import { hasAtLeast } from 'remeda';
 import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
@@ -13,6 +12,7 @@ import type { SourcePreparation } from '../../source-transformation/source-prepa
 import type { SourceTextEdit } from '../../source-transformation/text-edits.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import { collectVariableDeclarationBindings } from '../variable-declaration-bindings.ts';
+import { isNonEmpty } from '../../common/non-empty.ts';
 import { sourceReplacement, type SourcePart } from './source-replacement.ts';
 import { isNamedDeclaration } from './named-declaration-kinds.ts';
 
@@ -120,7 +120,7 @@ export function removeUnreachableStatements(preparation: UnreachableStatementPre
             return sourceReplacement(statement, replacement);
         });
     });
-    if (hasAtLeast(edits, 1)) {
+    if (isNonEmpty(edits)) {
         preparation.applyEdits(edits);
     }
 }
