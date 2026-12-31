@@ -15,8 +15,9 @@ import {
 } from './abstract-value.ts';
 import { readOnlyBinding, writableBinding, createLocalScope } from './evaluation-context.ts';
 import { createBoundClosureValue, createClosureValue } from './function-object.ts';
-import { createIdentityNumbering, fingerprintInputs, type IdentityNumbering } from './input-fingerprint.ts';
+import { createIdentityNumbering, fingerprintInputs } from './input-fingerprint.ts';
 import { createArrayRecord, createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';
+import type { IdentityNumbering } from './value-fingerprint.ts';
 
 const fresh: Allocation = {};
 const source = createProject().createSourceFile(

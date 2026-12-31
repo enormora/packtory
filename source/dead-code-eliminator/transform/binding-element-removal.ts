@@ -3,11 +3,11 @@ import { bindingHasOnlyUses } from '../binding-uses.ts';
 import type { PrimitiveEvaluator } from '../evaluation/constant-evaluation.ts';
 import {
     propertyIsDefined,
-    type ObjectReadShape,
-    type PureObjectPropertyRead
+    type ObjectReadShape
 } from '../evaluation/object-read-shape.ts';
-import { returnCreationIsPure } from '../liveness/builder-return.ts';
+import { returnCreationIsPure } from '../liveness/returned-structure-purity.ts';
 import { staticPropertyName } from '../liveness/object-data-shape.ts';
+import type { PureObjectPropertyRead } from '../evaluation/object-member-read.ts';
 
 function defaultCanDisappear(
     element: BindingElement,

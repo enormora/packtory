@@ -9,7 +9,7 @@ import {
     exportHasPureObjectReturnForOrigin,
     exportPurityForOrigin
 } from './external-purity-summary.ts';
-import type { ExportPurity } from './declaration-purity.ts';
+import type { ExportPurity } from './object-export-purity.ts';
 
 type TestFile = {
     readonly filePath: string;

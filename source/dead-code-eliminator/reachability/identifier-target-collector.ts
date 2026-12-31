@@ -2,180 +2,22 @@ import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
     type CallExpression,
-    type ExportDeclaration,
     type Identifier,
-    type ImportDeclaration,
-    type ShorthandPropertyAssignment,
-    type SourceFile
+    type ShorthandPropertyAssignment
 } from 'ts-morph';
-import { isTypeOnlyImport } from '../import-binding.ts';
 import type { ExportGraph } from '../exports/module-export-model.ts';
-import { visitBindingDependencies } from '../exports/binding-dependencies.ts';
 import { callsEvalIdentifier } from '../dynamic-scope.ts';
 import { hasTypeAncestor } from '../../source-transformation/type-ancestor-cache.ts';
 import { readBindingSyntax } from './binding-syntax.ts';
-import { dynamicImportProperties } from './dynamic-import-properties.ts';
 import {
     buildDeclarationNodeIndex,
     type DeclarationNodeIndex,
     type IndexedFileBindings
 } from './binding-identifier.ts';
-
-type IdentifierTargetIndex = DeclarationNodeIndex & {
-    readonly exportGraph: ExportGraph | undefined;
-};
-type SymbolReference = NonNullable<ReturnType<Identifier['getSymbol']>>;
-type IdentifiersByFileAndName = ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>;
-
-function declarationName(declaration: TypeScriptMorphNode): string {
-    return declaration.getSymbolOrThrow().getName();
-}
-
-function declarationPathTargets(
-    declaration: TypeScriptMorphNode,
-    declarationIndex: IdentifierTargetIndex
-): readonly string[] {
-    const name = declarationName(declaration);
-    return declarationIndex.identifiersByFileAndName.get(declaration.getSourceFile().getFilePath())?.get(name) ?? [];
-}
-
-function isRelativeImport(importDeclaration: ImportDeclaration): boolean {
-    return importDeclaration.getModuleSpecifierValue().startsWith('.');
-}
-
-function relativeImportTargetPath(
-    importDeclaration: ImportDeclaration,
-    declarationIndex: IdentifierTargetIndex
-): string | undefined {
-    const importer = declarationIndex.boundFileByParsedPath.get(importDeclaration.getSourceFile().getFilePath());
-    const reference = importer?.referencesBySpecifier.get(importDeclaration.getModuleSpecifierValue());
-    return reference?.type === 'local-code' ? reference.targetFilePath : undefined;
-}
-
-function targetsByFileAndName(
-    identifiersByFileAndName: IdentifiersByFileAndName,
-    filePath: string | undefined,
-    name: string
-): readonly string[] {
-    return filePath === undefined ? [] : identifiersByFileAndName.get(filePath)?.get(name) ?? [];
-}
-
-function relativeImportBindingTargets(
-    declaration: TypeScriptMorphNode,
-    name: string,
-    declarationIndex: IdentifierTargetIndex
-): readonly string[] {
-    const importDeclaration = declaration.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration);
-    if (!isRelativeImport(importDeclaration)) {
-        return [];
-    }
-
-    return targetsByFileAndName(
-        declarationIndex.identifiersByTargetFileAndName,
-        relativeImportTargetPath(importDeclaration, declarationIndex),
-        name
-    );
-}
-
-function importedName(declaration: TypeScriptMorphNode): string | undefined {
-    return declaration.getKind() === SyntaxKind.ImportClause
-        ? 'default'
-        : declaration.asKind(SyntaxKind.ImportSpecifier)?.getName();
-}
-
-function importBindingTargets(
-    declaration: TypeScriptMorphNode,
-    declarationIndex: IdentifierTargetIndex
-): readonly string[] {
-    const name = importedName(declaration);
-    if (name === undefined) {
-        return [];
-    }
-    return declarationIndex.exportGraph?.importedTargets(declaration) ??
-        relativeImportBindingTargets(declaration, name, declarationIndex);
-}
-
-function declarationTargets(
-    declarations: readonly TypeScriptMorphNode[],
-    declarationIndex: IdentifierTargetIndex
-): readonly string[] {
-    return declarations.flatMap(function (declaration) {
-        return [
-            ...declarationIndex.identifiersByNode.get(declaration) ?? [],
-            ...declarationPathTargets(declaration, declarationIndex),
-            ...importBindingTargets(declaration, declarationIndex)
-        ];
-    });
-}
-
-function symbolTargets(
-    symbol: SymbolReference,
-    declarationIndex: IdentifierTargetIndex
-): readonly string[] {
-    const aliased = symbol.getAliasedSymbol();
-    return [
-        ...declarationTargets(symbol.getDeclarations(), declarationIndex),
-        ...aliased === undefined ? [] : declarationTargets(aliased.getDeclarations(), declarationIndex)
-    ];
-}
-
-function compilerReExportDependencies(
-    declaration: ExportDeclaration,
-    declarationIndex: IdentifierTargetIndex
-): readonly (ExportDeclaration | string)[] {
-    const source = declaration.isNamespaceExport() ? declaration.getModuleSpecifierSourceFile() : undefined;
-    if (source === undefined) {
-        return [];
-    }
-    return [
-        ...source.getExportSymbols().flatMap(function (symbol) {
-            return symbol.getName() === 'default' && declaration.getNamespaceExport() === undefined
-                ? []
-                : symbolTargets(symbol, declarationIndex);
-        }),
-        ...source.getExportDeclarations()
-    ];
-}
-
-function reExportTargets(
-    declaration: ExportDeclaration,
-    declarationIndex: IdentifierTargetIndex
-): readonly string[] {
-    const targets = new Set<string>();
-    visitBindingDependencies<ExportDeclaration | string>(declaration, {
-        get(node) {
-            return typeof node === 'string' ? undefined : function () {
-                return declarationIndex.exportGraph?.declarationTargets(node) ??
-                    compilerReExportDependencies(node, declarationIndex);
-            };
-        }
-    }, function (node) {
-        if (typeof node === 'string') {
-            targets.add(node);
-        }
-    });
-    return Array.from(targets);
-}
-
-function namespaceExportTargets(
-    symbol: SymbolReference,
-    declarationIndex: IdentifierTargetIndex
-): readonly string[] {
-    const declarations = symbol.getDeclarations();
-    const graph = declarationIndex.exportGraph;
-    const usesRuntimeGraph = graph !== undefined && declarations.every(function (declaration) {
-        return graph.owns(declaration.getSourceFile()) && !isTypeOnlyImport(declaration);
-    });
-    if (usesRuntimeGraph) {
-        return declarations.flatMap(graph.namespaceBindingTargets);
-    }
-    if (!declarations.some(TypeScriptMorphNode.isNamespaceImport)) {
-        return [];
-    }
-    return symbol.getAliasedSymbolOrThrow().getExports().flatMap(function (exported) {
-        return symbolTargets(exported, declarationIndex);
-    });
-}
+import { symbolTargets, type IdentifierTargetIndex, type SymbolReference } from './declaration-targets.ts';
+import { reExportTargets } from './re-export-targets.ts';
+import { namespaceExportTargets } from './namespace-export-targets.ts';
+import { dynamicImportTargets } from './dynamic-import-targets.ts';
 
 function observesNamespace(identifier: Identifier): boolean {
     const kind = identifier.getParent().getKind();
@@ -233,57 +75,6 @@ function directEvalTargets(
             return symbol === undefined ? [] : namespaceExportTargets(symbol, declarationIndex);
         })
     ];
-}
-
-function observedDynamicExports(
-    call: CallExpression,
-    sourceFile: SourceFile,
-    declarationIndex: IdentifierTargetIndex
-): readonly string[] {
-    const properties = dynamicImportProperties(call, sourceFile);
-    return [
-        ...sourceFile
-            .getExportSymbols()
-            .filter(function (symbol) {
-                return properties === undefined || properties.has(symbol.getName());
-            })
-            .flatMap(function (symbol) {
-                return symbolTargets(symbol, declarationIndex);
-            }),
-        ...sourceFile.getExportDeclarations().flatMap(function (declaration) {
-            return reExportTargets(declaration, declarationIndex);
-        })
-    ];
-}
-
-function dynamicImportSource(
-    call: CallExpression,
-    declarationIndex: IdentifierTargetIndex
-): SourceFile | undefined {
-    if (call.getExpression().getKind() !== SyntaxKind.ImportKeyword) {
-        return undefined;
-    }
-    const [ argument ] = call.getArguments();
-    if (!TypeScriptMorphNode.isStringLiteral(argument)) {
-        return undefined;
-    }
-    const importer = declarationIndex.boundFileByParsedPath.get(call.getSourceFile().getFilePath());
-    const reference = importer?.referencesBySpecifier.get(argument.getLiteralValue());
-    if (reference?.type !== 'local-code') {
-        return undefined;
-    }
-    return call.getProject().getSourceFiles().find(function (candidate) {
-        return declarationIndex.boundFileByParsedPath.get(candidate.getFilePath())?.targetFilePath ===
-            reference.targetFilePath;
-    });
-}
-
-function dynamicImportTargets(
-    call: CallExpression,
-    declarationIndex: IdentifierTargetIndex
-): readonly string[] {
-    const sourceFile = dynamicImportSource(call, declarationIndex);
-    return sourceFile === undefined ? [] : observedDynamicExports(call, sourceFile, declarationIndex);
 }
 
 export function collectIdentifierTargets(

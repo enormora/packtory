@@ -2,9 +2,7 @@ import { Node as TypeScriptMorphNode, type ClassDeclaration, type ClassExpressio
 import type { ExpressionPurityChecker } from './imported-expression-origin.ts';
 import { unwrapExpression } from './expression-unwrapping.ts';
 import { constructorBodyIsEmpty } from './evaluation/empty-constructor.ts';
-
-export type ClassPropertyKeyResolver = (expression: Expression) => string | undefined;
-type ComputedClassKey = { readonly expression: Expression; readonly isStatic: boolean; };
+import { memberHasImpureComputedName, type ClassPropertyKeyResolver } from './computed-class-key.ts';
 
 function classHeritageIsPure(expression: Expression, isPure: ExpressionPurityChecker): boolean {
     const heritage = unwrapExpression(expression);
@@ -38,35 +36,6 @@ function memberHasImpureStaticInitialization(
     }
     const initializer = member.getInitializer();
     return initializer !== undefined && !isPure(initializer);
-}
-
-export function computedClassKey(member: TypeScriptMorphNode): ComputedClassKey | undefined {
-    if (
-        !TypeScriptMorphNode.isMethodDeclaration(member) &&
-        !TypeScriptMorphNode.isPropertyDeclaration(member) &&
-        !TypeScriptMorphNode.isGetAccessorDeclaration(member) &&
-        !TypeScriptMorphNode.isSetAccessorDeclaration(member)
-    ) {
-        return undefined;
-    }
-    const name = member.getNameNode();
-    return TypeScriptMorphNode.isComputedPropertyName(name)
-        ? { expression: name.getExpression(), isStatic: member.isStatic() }
-        : undefined;
-}
-
-function computedClassKeyIsImpure(
-    expression: Expression,
-    isStatic: boolean,
-    propertyKeyFor: ClassPropertyKeyResolver
-): boolean {
-    const key = propertyKeyFor(expression);
-    return key === undefined || isStatic && key === 'prototype';
-}
-
-function memberHasImpureComputedName(member: TypeScriptMorphNode, propertyKeyFor: ClassPropertyKeyResolver): boolean {
-    const key = computedClassKey(member);
-    return key !== undefined && computedClassKeyIsImpure(key.expression, key.isStatic, propertyKeyFor);
 }
 
 function classMemberIsImpure(

@@ -11,8 +11,9 @@ import type { SourcePreparation } from '../../source-transformation/source-prepa
 import type { SourceTextEdit } from '../../source-transformation/text-edits.ts';
 import { bindingHasOnlyUses } from '../binding-uses.ts';
 import { createCallTargetResolver, runtimeParameters, type LocalFunction } from '../evaluation/call-target.ts';
-import { createUnusedValueResolver, type UnusedValueResolver } from '../evaluation/unused-value-effects.ts';
+import { createUnusedValueResolver } from '../evaluation/unused-value-effects.ts';
 import type { ExpressionPurityChecker } from '../imported-expression-origin.ts';
+import type { UnusedValueResolver } from '../evaluation/unused-operand-effects.ts';
 
 function parameterIsUnused(parameter: ParameterDeclaration | undefined): boolean {
     if (parameter === undefined) {
