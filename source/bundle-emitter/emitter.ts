@@ -1,5 +1,6 @@
 import { Maybe } from 'true-myth';
 import type { ArtifactsBuilder } from '../artifacts/artifacts-builder.ts';
+import { isNpmRegistry } from '../common/npm-registry.ts';
 import type { PublishVersioningSettings } from '../configuration/versioning-settings.ts';
 import type { ArtifactPublishPackage } from '../published-package/published-package.ts';
 import { highestVersion } from './highest-version.ts';
@@ -87,13 +88,6 @@ export type BundleEmitter = {
     checkBundleAlreadyPublished: (options: AlreadyPublishedCheckOptions) => Promise<BundlePublishedCheckResult>;
     verifyBundlePublishTarget: (options: AlreadyPublishedCheckOptions) => Promise<PreviousReleaseArtifacts>;
 };
-
-const npmRegistryAddress = 'https://registry.npmjs.org/';
-
-function isNpmRegistry(registryAddress: string | undefined): boolean {
-    const resolvedRegistryAddress = new URL(registryAddress ?? npmRegistryAddress);
-    return resolvedRegistryAddress.href === npmRegistryAddress;
-}
 
 function isCurrentHeadPackageVersion(
     versionDetails: PackageVersionGitHead,

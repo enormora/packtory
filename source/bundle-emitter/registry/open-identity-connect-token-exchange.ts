@@ -1,3 +1,4 @@
+import { isNpmRegistry, npmRegistryAddress } from '../../common/npm-registry.ts';
 import type { Clock } from '../../common/clock.ts';
 import type {
     NpmOpenIdentityConnectPublishAuthentication,
@@ -6,8 +7,6 @@ import type {
 import {
     buildAuthenticationOptions,
     createBaseOptions,
-    isNpmRegistry,
-    npmRegistryAddress,
     resolvePublishAuthentication,
     resolveRegistryAddress,
     type AuthenticatedRequest

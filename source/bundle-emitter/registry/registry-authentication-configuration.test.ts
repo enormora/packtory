@@ -4,7 +4,6 @@ import type { RegistrySettings } from '../../configuration/registry-settings.ts'
 import {
     buildAuthenticationOptions,
     createBaseOptions,
-    isNpmRegistry,
     resolveMetadataAuthenticationOptions,
     resolvePublishAuthentication,
     resolveRegistryAddress,
@@ -53,18 +52,6 @@ suite('registry-auth-config', function () {
 
         test('resolveRegistryAddress returns undefined when no registry URL is configured', function () {
             assert.strictEqual(resolveRegistryAddress(settings()), undefined);
-        });
-
-        test('isNpmRegistry returns true for the canonical npm registry URL', function () {
-            assert.strictEqual(isNpmRegistry('https://registry.npmjs.org/'), true);
-        });
-
-        test('isNpmRegistry returns true when no URL is provided (defaults to npm)', function () {
-            assert.strictEqual(isNpmRegistry(undefined), true);
-        });
-
-        test('isNpmRegistry returns false for a non-npm registry URL', function () {
-            assert.strictEqual(isNpmRegistry('https://internal.example.com/'), false);
         });
 
         test('createBaseOptions always sets alwaysAuth and the configured registry', function () {
