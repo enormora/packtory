@@ -27,20 +27,28 @@ type StrategyName =
     NonNullable<NpmOpenIdentityConnectPublishAuthentication['provider']> |
     PublishAuthenticationStrategy['type'];
 
-const strategyNames: ReadonlyMap<unknown, StrategyName> = new Map<unknown, StrategyName>([
-    [ 'auto', 'automatic' ],
-    [ 'env', 'environment' ],
-    [ 'npm-oidc', 'npm-open-identity-connect' ],
-    [ 'inherit-publish-auth', 'inherit-publish-authentication' ]
-]);
+type PublishedStrategyName = 'auto' | 'env' | 'inherit-publish-auth' | 'npm-oidc';
+
+const strategyNames: Readonly<Record<PublishedStrategyName, StrategyName>> = {
+    auto: 'automatic',
+    env: 'environment',
+    'inherit-publish-auth': 'inherit-publish-authentication',
+    'npm-oidc': 'npm-open-identity-connect'
+};
 
 function isPublishedField(key: string): key is keyof typeof fieldNames {
     return Object.hasOwn(fieldNames, key);
 }
 
+function isPublishedStrategyName(value: unknown): value is PublishedStrategyName {
+    return typeof value === 'string' && Object.hasOwn(strategyNames, value);
+}
+
 export function normalizePublishedConfiguration(value: unknown): unknown {
     function normalizeStrategy(fieldValue: unknown): unknown {
-        return strategyNames.get(fieldValue) ?? normalizePublishedConfiguration(fieldValue);
+        return isPublishedStrategyName(fieldValue)
+            ? strategyNames[fieldValue]
+            : normalizePublishedConfiguration(fieldValue);
     }
 
     function normalizeNamedEntries(fieldValue: unknown): unknown {
