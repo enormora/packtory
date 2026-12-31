@@ -12,6 +12,7 @@ suite('local binding evaluation bounds', function () {
         const [ content, depth, expected ] of [
             [ 'const {value}={value:void 0};', 0, true ],
             [ 'const {value}={};', 0, false ],
+            [ 'const {first,second}={first:1};', 0, false ],
             [ 'const {...rest}={rest:42};', 0, false ],
             [ 'const {value}={value:42};', maximumEvaluationDepth - 1, false ]
         ] as const

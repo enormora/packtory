@@ -7,7 +7,14 @@ import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
 import type { AbstractValue, Allocation, PropertySlot } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
-import { accessorSlot, createOrdinaryRecord, dataSlot, propertyReference, readProperty } from './object-model.ts';
+import {
+    accessorSlot,
+    createOrdinaryRecord,
+    dataSlot,
+    propertyReference,
+    readProperty,
+    wasInstalledAsPrototype
+} from './object-model.ts';
 
 const getterResult = { value: 'from getter' };
 
@@ -73,6 +80,20 @@ suite('object model', function () {
             [ '1', '2', '10', '4294967294', 'b', '01', '4294967295', 'a', '1a' ]
         );
     });
+
+    for (
+        const [ name, owner, key, expected ] of [
+            [ 'the prototype of a function', 'function', 'prototype', true ],
+            [ 'another slot of a function', 'function', 'registry', false ],
+            [ 'the prototype key of a plain object', 'object', 'prototype', false ]
+        ] as const
+    ) {
+        test(`decides whether an object stored in ${name} is an installed prototype`, function () {
+            const stored = createOrdinaryRecord({}, 'object');
+            createOrdinaryRecord({}, owner).defineSlot(key, dataSlot({ value: stored }));
+            assert.strictEqual(wasInstalledAsPrototype(stored), expected);
+        });
+    }
 
     suite('objects from an earlier evaluation', function () {
         test('reads fixed data, unknown writable data and fixed getters', function () {

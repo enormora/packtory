@@ -6,6 +6,19 @@ import { buildDeclarationNodeIndex } from './binding-identifier.ts';
 import { collectIdentifierTargets } from './identifier-target-collector.ts';
 
 suite('identifier-target-collector namespace', function () {
+    test('finds no namespace for a value without declarations', function () {
+        const files = multiFileBindingsFor([
+            { filePath: '/source/index.ts', content: 'export const value = undefined;' }
+        ]);
+        const [ entry ] = files;
+        assertDefined(entry);
+        const declaration = entry.sourceFile.getVariableDeclarationOrThrow('value');
+        assert.deepStrictEqual(
+            collectIdentifierTargets(declaration, buildDeclarationNodeIndex(files), undefined),
+            new Set([ '/source/index.ts::value' ])
+        );
+    });
+
     for (const clause of [ 'ns', '{ default as ns }' ]) {
         test(`retains the default export assignment imported through ${clause}`, function () {
             const files = multiFileBindingsFor([

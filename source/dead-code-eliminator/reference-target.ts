@@ -5,7 +5,6 @@ import {
     type Identifier,
     type VariableDeclaration,
     type FunctionDeclaration,
-    type NamespaceImport,
     type Symbol as TypeScriptMorphSymbol,
     type SourceFile,
     type ts
@@ -125,16 +124,14 @@ export function referenceMayUseBinding(
         symbol.getAliasedSymbol()?.getDeclarations().includes(declaration) === true;
 }
 
-function isBindingDeclaration(
-    node: TypeScriptMorphNodeType | undefined
-): node is FunctionDeclaration | NamespaceImport | VariableDeclaration {
-    return TypeScriptMorphNode.isVariableDeclaration(node) || TypeScriptMorphNode.isFunctionDeclaration(node) ||
-        TypeScriptMorphNode.isNamespaceImport(node);
+function declaredBindingName(node: TypeScriptMorphNodeType | undefined): TypeScriptMorphNodeType | undefined {
+    return TypeScriptMorphNode.isVariableDeclaration(node) || TypeScriptMorphNode.isFunctionDeclaration(node)
+        ? node.getNameNode()
+        : node?.asKind(SyntaxKind.NamespaceImport)?.getNameNode();
 }
 
 export function referenceDeclaresBinding(reference: TypeScriptMorphNodeType): boolean {
-    const parent = reference.getParent();
-    return isBindingDeclaration(parent) && parent.getNameNode()?.getStart() === reference.getStart();
+    return declaredBindingName(reference.getParent())?.getStart() === reference.getStart();
 }
 
 export function referenceAliasName(reference: TypeScriptMorphNodeType): Identifier | undefined {
@@ -145,5 +142,6 @@ export function referenceAliasName(reference: TypeScriptMorphNodeType): Identifi
     ) {
         return undefined;
     }
-    return parent.getNameNode().asKind(SyntaxKind.Identifier);
+    const name = parent.getNameNode();
+    return TypeScriptMorphNode.isIdentifier(name) ? name : undefined;
 }

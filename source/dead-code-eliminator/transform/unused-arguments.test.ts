@@ -15,9 +15,39 @@ suite('unused argument proofs', function () {
                 `${effect}export const value=consume(effect());`
             ],
             [
+                'an unused argument after a used one',
+                'index.js',
+                'function effect(value,unused){console.log(value);}export const value=effect(first(),2);',
+                'function effect(value,unused){console.log(value);}export const value=effect(first());'
+            ],
+            [
+                'an argument beyond the declared parameters',
+                'index.js',
+                'function effect(){console.log("effect");}export const value=effect(42);',
+                'function effect(){console.log("effect");}export const value=effect();'
+            ],
+            [
                 'a used argument with a trailing comma',
                 'index.js',
                 'function effect(value){console.log(value);}export const value=effect(42,);',
+                null
+            ],
+            [
+                'an argument that replaces a default with an effect',
+                'index.js',
+                'function effect(unused=console.log(1)){console.log(2);}export const value=effect(42);',
+                null
+            ],
+            [
+                'a function that reads its argument list',
+                'index.js',
+                'function effect(unused){console.log(arguments.length);}export const value=effect(42);',
+                null
+            ],
+            [
+                'an unused argument with an effect',
+                'index.js',
+                `${effect}export const value=effect(compute());`,
                 null
             ],
             [ 'a script call', 'index.cjs', `${effect}effect(42);`, null ],

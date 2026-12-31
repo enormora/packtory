@@ -1,6 +1,7 @@
 import { constant } from 'remeda';
 import {
     Node as TypeScriptMorphNode,
+    SyntaxKind,
     VariableDeclarationKind,
     type ExportAssignment,
     type Expression,
@@ -32,7 +33,7 @@ function variableInitializationBoundary(
     }
     const unsafe = statement.getDeclarations().find(function (declaration) {
         const initializer = declaration.getInitializer();
-        return !TypeScriptMorphNode.isIdentifier(declaration.getNameNode()) ||
+        return declaration.getNameNode().getKind() !== SyntaxKind.Identifier ||
             initializer !== undefined && !prove(initializer);
     });
     return unsafe?.getEnd() ?? Number.POSITIVE_INFINITY;

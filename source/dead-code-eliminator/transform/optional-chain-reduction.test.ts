@@ -8,6 +8,8 @@ suite('optional chain reduction', function () {
     for (
         const [ expression, expected ] of [
             [ 'null?.first.second?.(effect())', '(void 0)' ],
+            [ 'null?.(effect())', '(void 0)' ],
+            [ 'null?.[effect()]', '(void 0)' ],
             [ 'unknown?.(null?.value)', 'unknown?.((void 0))' ],
             [ '(null?.value).field', '((void 0)).field' ],
             [ '(1)?.toString()', '(1)?.toString()' ],

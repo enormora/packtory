@@ -1,7 +1,12 @@
-import { constant, zip } from 'remeda';
-import { match } from 'ts-pattern';
-import type { PropertySlot, SlotEntries } from './abstract-value.ts';
-import type { Dependency, DependencySources, JournalOperation } from './journal-recording.ts';
+import { zip } from 'remeda';
+import type { AbstractValue, PropertySlot, SlotEntries } from './abstract-value.ts';
+import type {
+    Dependency,
+    DependencySources,
+    JournalOperation,
+    JournalRead,
+    JournalWrite
+} from './journal-recording.ts';
 import { slotsAgree, valuesAgree, type StateJournal } from './state-journal.ts';
 import type { ValueCloning } from './value-cloning.ts';
 
@@ -23,46 +28,30 @@ function sameEntries(current: SlotEntries | undefined, recorded: SlotEntries | u
 
 export type DependencyCheck = (sources: DependencySources) => boolean;
 
-function dependencyCheckOf(operation: Dependency): DependencyCheck {
-    return match(operation)
-        .with({ kind: 'trust' }, function (decision): DependencyCheck {
-            return function (sources) {
-                return sources.trust(decision.allocation) === decision.trusted;
-            };
-        })
-        .with({ kind: 'constant' }, function (read): DependencyCheck {
-            return function (sources) {
-                return valuesAgree(sources.readConstant(read.identifier), read.value);
-            };
-        })
-        .with({ dependency: false }, function (): DependencyCheck {
-            return constant(true);
-        })
-        .with({ kind: 'slot-peek' }, { kind: 'slot-read' }, function (read): DependencyCheck {
-            return function (sources) {
-                return sameSlot(sources.journal.peekSlot(read.record, read.key), read.slot);
-            };
-        })
-        .with({ kind: 'presence' }, function (read): DependencyCheck {
-            return function (sources) {
-                return sources.journal.peekSlot(read.record, read.key) !== undefined === read.present;
-            };
-        })
-        .with({ kind: 'enumeration' }, { kind: 'enumeration-peek' }, function (read): DependencyCheck {
-            return function (sources) {
-                return sameEntries(sources.journal.peekEntries(read.record), read.entries);
-            };
-        })
-        .with({ kind: 'entry-read' }, function (read): DependencyCheck {
-            return function (sources) {
-                return valuesAgree(sources.journal.entry(read.record, read.key), read.value);
-            };
-        })
-        .otherwise(function (read): DependencyCheck {
-            return function (sources) {
-                return valuesAgree(sources.journal.cell(read.cell).value, read.value);
-            };
-        });
+function readStillHolds(read: JournalRead, journal: StateJournal): boolean {
+    if (read.kind === 'presence') {
+        const isPresent = journal.peekSlot(read.record, read.key) !== undefined;
+        return isPresent === read.present;
+    }
+    if (read.kind === 'entry-read') {
+        return valuesAgree(journal.entry(read.record, read.key), read.value);
+    }
+    if (read.kind === 'cell-read') {
+        return valuesAgree(journal.cell(read.cell).value, read.value);
+    }
+    return read.kind === 'enumeration' || read.kind === 'enumeration-peek'
+        ? sameEntries(journal.peekEntries(read.record), read.entries)
+        : sameSlot(journal.peekSlot(read.record, read.key), read.slot);
+}
+
+function dependencyHolds(operation: Dependency, sources: DependencySources): boolean {
+    if (operation.kind === 'trust') {
+        return sources.trust(operation.allocation) === operation.trusted;
+    }
+    if (operation.kind === 'constant') {
+        return valuesAgree(sources.readConstant(operation.identifier), operation.value);
+    }
+    return !operation.dependency || readStillHolds(operation, sources.journal);
 }
 
 function isDependency(operation: JournalOperation): operation is Dependency {
@@ -70,7 +59,11 @@ function isDependency(operation: JournalOperation): operation is Dependency {
 }
 
 export function dependencyChecks(operations: readonly JournalOperation[]): readonly DependencyCheck[] {
-    return operations.filter(isDependency).map(dependencyCheckOf);
+    return operations.filter(isDependency).map(function (operation): DependencyCheck {
+        return function (sources) {
+            return dependencyHolds(operation, sources);
+        };
+    });
 }
 
 export function checksHold(checks: readonly DependencyCheck[], sources: DependencySources): boolean {
@@ -79,67 +72,62 @@ export function checksHold(checks: readonly DependencyCheck[], sources: Dependen
     });
 }
 
+function isWrite(operation: JournalOperation): operation is JournalWrite {
+    return !isDependency(operation);
+}
+
+function clonedEntryValue(value: AbstractValue | undefined, cloning: ValueCloning): AbstractValue | undefined {
+    return value === undefined ? undefined : cloning.value(value);
+}
+
+function clonedWrite(write: JournalWrite, cloning: ValueCloning): JournalWrite {
+    if (write.kind === 'slot-write') {
+        return { ...write, slot: cloning.slot(write.slot) };
+    }
+    if (write.kind === 'entry-write') {
+        const value = clonedEntryValue(write.value, cloning);
+        return { ...write, key: cloning.key(write.key), value };
+    }
+    return write.kind === 'fill-guard'
+        ? { ...write, record: cloning.record(write.record), key: cloning.key(write.key) }
+        : { ...write, value: cloning.value(write.value) };
+}
+
 export function clonedOperation(operation: JournalOperation, cloning: ValueCloning): JournalOperation {
-    return match(operation)
-        .with({ kind: 'slot-write' }, function (write) {
-            return { ...write, slot: cloning.slot(write.slot) };
-        })
-        .with({ kind: 'entry-write' }, function (write) {
-            const value = write.value === undefined ? undefined : cloning.value(write.value);
-            return { ...write, key: cloning.key(write.key), value };
-        })
-        .with({ kind: 'fill-guard' }, function (note) {
-            return { ...note, record: cloning.record(note.record), key: cloning.key(note.key) };
-        })
-        .with({ kind: 'cell-write' }, function (write) {
-            return { ...write, value: cloning.value(write.value) };
-        })
-        .otherwise(function (read) {
-            return read;
-        });
+    return isWrite(operation) ? clonedWrite(operation, cloning) : operation;
+}
+
+function repeatRead(read: Dependency, journal: StateJournal): void {
+    if (read.kind === 'slot-read') {
+        journal.ownSlot(read.record, read.key);
+    } else if (read.kind === 'presence') {
+        journal.hasOwnSlot(read.record, read.key);
+    } else if (read.kind === 'enumeration') {
+        journal.ownEntries(read.record);
+    }
+}
+
+function repeatWrite(write: JournalWrite, journal: StateJournal, cloning: ValueCloning): void {
+    if (write.kind === 'slot-write') {
+        journal.defineSlot(write.record, write.key, cloning.slot(write.slot));
+    } else if (write.kind === 'entry-write') {
+        const value = clonedEntryValue(write.value, cloning);
+        journal.defineEntry(write.record, cloning.key(write.key), value);
+    } else if (write.kind === 'fill-guard') {
+        journal.noteFillGuard(cloning.record(write.record), cloning.key(write.key), write.guard);
+    } else {
+        journal.cell(write.cell).assign?.(cloning.value(write.value));
+    }
 }
 
 export type ReplayStep = (journal: StateJournal, cloning: ValueCloning) => void;
 
 export function replayStepOf(operation: JournalOperation): ReplayStep {
-    return match(operation)
-        .with({ kind: 'slot-read' }, function (read): ReplayStep {
-            return function (journal) {
-                journal.ownSlot(read.record, read.key);
-            };
-        })
-        .with({ kind: 'presence' }, function (read): ReplayStep {
-            return function (journal) {
-                journal.hasOwnSlot(read.record, read.key);
-            };
-        })
-        .with({ kind: 'enumeration' }, function (read): ReplayStep {
-            return function (journal) {
-                journal.ownEntries(read.record);
-            };
-        })
-        .with({ kind: 'slot-write' }, function (write): ReplayStep {
-            return function (journal, cloning) {
-                journal.defineSlot(write.record, write.key, cloning.slot(write.slot));
-            };
-        })
-        .with({ kind: 'entry-write' }, function (write): ReplayStep {
-            return function (journal, cloning) {
-                const value = write.value === undefined ? undefined : cloning.value(write.value);
-                journal.defineEntry(write.record, cloning.key(write.key), value);
-            };
-        })
-        .with({ kind: 'fill-guard' }, function (note): ReplayStep {
-            return function (journal, cloning) {
-                journal.noteFillGuard(cloning.record(note.record), cloning.key(note.key), note.guard);
-            };
-        })
-        .with({ kind: 'cell-write' }, function (write): ReplayStep {
-            return function (journal, cloning) {
-                journal.cell(write.cell).assign?.(cloning.value(write.value));
-            };
-        })
-        .otherwise(function (): ReplayStep {
-            return constant(undefined);
-        });
+    return function (journal, cloning) {
+        if (isWrite(operation)) {
+            repeatWrite(operation, journal, cloning);
+        } else {
+            repeatRead(operation, journal);
+        }
+    };
 }

@@ -54,6 +54,7 @@ suite('object property reads', function () {
             '{answer:1,answer:2}',
             '{answer}',
             '{...other}',
+            '{__proto__:other}',
             '{[name]:42}',
             '{[name](){return 42;}}'
         ]

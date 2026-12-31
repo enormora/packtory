@@ -22,6 +22,21 @@ suite('unused value effects', function () {
         assert.deepStrictEqual(resolve(source.getClassOrThrow('Empty')), []);
         assert.strictEqual(resolve(source.getClassOrThrow('Required')), undefined);
     });
+
+    test('retains only argument effects when constructing a pure local function', function () {
+        const value = variableInitializer(
+            'function Local(value){}const unused=new Local(effect());export{};',
+            'unused'
+        );
+        const effects = createUnusedValueResolver(value.getSourceFile(), isPure)(value);
+        assert.deepStrictEqual(
+            effects?.map(function (effect) {
+                return effect.getText();
+            }),
+            [ 'effect()' ]
+        );
+    });
+
     for (
         const [ expression, expected ] of [
             [ '(effect(),42)', [ 'effect()' ] ],
@@ -42,6 +57,8 @@ suite('unused value effects', function () {
             [ 'new(class{static [missing](){}})(effect())', [ 'class{static [missing](){}}', 'effect()' ] ],
             [ 'missing.value', undefined ],
             [ 'new Unknown()', undefined ],
+            [ '/*#__PURE__*/new Unknown(effect())', [ 'effect()' ] ],
+            [ 'unknown(1)', undefined ],
             [ 'new(class{static value=effect();})()', [ 'class{static value=effect();}' ] ],
             [ '({unused:42,effect:first(),nested:{unused:1,effect:second()}})', [ 'first()', 'second()' ] ],
             [ '({get unused(){effect();},method(){effect();},effect:first()})', [ 'first()' ] ],

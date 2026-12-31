@@ -1,6 +1,5 @@
 import {
     Node as TypeScriptMorphNode,
-    SyntaxKind,
     type CallExpression,
     type ElementAccessExpression,
     type Expression,
@@ -17,8 +16,15 @@ type OptionalChain = CallExpression | ElementAccessExpression | NonNullExpressio
 type PrimitiveEvaluator = (expression: Expression) => EvaluatedValue | undefined;
 
 function optionalChain(node: TypeScriptMorphNodeType): OptionalChain | undefined {
-    return node.asKind(SyntaxKind.CallExpression) ?? node.asKind(SyntaxKind.ElementAccessExpression) ??
-        node.asKind(SyntaxKind.NonNullExpression) ?? node.asKind(SyntaxKind.PropertyAccessExpression);
+    if (
+        TypeScriptMorphNode.isCallExpression(node) ||
+        TypeScriptMorphNode.isElementAccessExpression(node) ||
+        TypeScriptMorphNode.isNonNullExpression(node) ||
+        TypeScriptMorphNode.isPropertyAccessExpression(node)
+    ) {
+        return node;
+    }
+    return undefined;
 }
 
 function nullishValue(value: EvaluatedValue | undefined): boolean {

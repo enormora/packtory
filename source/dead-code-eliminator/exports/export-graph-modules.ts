@@ -1,5 +1,6 @@
-import { Node as TypeScriptMorphNode, SyntaxKind, type SourceFile, type ExportDeclaration } from 'ts-morph';
+import type { Node as TypeScriptMorphNode, SourceFile, ExportDeclaration } from 'ts-morph';
 import { isDefined } from 'remeda';
+import { isTypeOnlyImport } from '../import-binding.ts';
 import { moduleExportDependencies, type ModuleExportLinks } from './module-export-dependencies.ts';
 import { moduleEvaluationDependencies, type ModuleGraphTargets } from './module-evaluation-dependencies.ts';
 import type { ModuleGraphAnalysis, ModuleGraphRecord } from './module-graph-analysis.ts';
@@ -24,11 +25,6 @@ export type ExportGraphModules = {
     readonly namespaceBindingTargets: (declaration: TypeScriptMorphNode) => readonly string[];
     readonly declarationTargets: (declaration: ExportDeclaration) => readonly string[] | undefined;
 };
-
-function typeOnlyBinding(declaration: TypeScriptMorphNode): boolean {
-    return declaration.getFirstAncestorByKind(SyntaxKind.ImportDeclaration)?.isTypeOnly() === true ||
-        TypeScriptMorphNode.isImportSpecifier(declaration) && declaration.isTypeOnly();
-}
 
 function isRuntimeExportDeclaration(declaration: ExportDeclaration): boolean {
     return !declaration.getSourceFile().isDeclarationFile() && !declaration.isTypeOnly() &&
@@ -123,7 +119,7 @@ export function createExportGraphModules(analysis: ModuleGraphAnalysis): ExportG
             });
         },
         importedTargets(declaration) {
-            if (declaration.getSourceFile().isDeclarationFile() || typeOnlyBinding(declaration)) {
+            if (declaration.getSourceFile().isDeclarationFile() || isTypeOnlyImport(declaration)) {
                 return undefined;
             }
             const request = resolveImportedExport(declaration, analysis.resolveModule);
@@ -135,7 +131,7 @@ export function createExportGraphModules(analysis: ModuleGraphAnalysis): ExportG
                 : [ targets.exported(request.source, request.name) ].filter(isDefined);
         },
         namespaceBindingTargets(declaration) {
-            if (declaration.getSourceFile().isDeclarationFile() || typeOnlyBinding(declaration)) {
+            if (declaration.getSourceFile().isDeclarationFile() || isTypeOnlyImport(declaration)) {
                 return [];
             }
             const source = resolveNamespaceImport(declaration, analysis.index.models, analysis.resolveModule);

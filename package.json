@@ -33,6 +33,7 @@
         "@jridgewell/trace-mapping": "0.3.31",
         "@octokit/core": "7.0.8",
         "@octokit/plugin-paginate-rest": "16.0.0",
+        "@octokit/types": "18.0.0",
         "@pr-log/core": "0.0.5",
         "@schema-hub/zod-error-formatter": "0.0.22",
         "@ts-morph/common": "0.29.1",
@@ -116,7 +117,7 @@
         "eslint-plugin-functional@^10.0.1": {
             "deepmerge-ts@<8.0.0": "8.0.2"
         },
-        "glob@<15.0.5": "15.0.5",
+        "glob@<15.0.14": "15.0.14",
         "micromark-extension-math@^3.1.0": {
             "katex@<0.19.1": "0.19.1"
         },
