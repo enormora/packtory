@@ -3,7 +3,7 @@ import { suite, test } from 'mocha';
 import { multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { createSourcePreparation } from '../../source-transformation/source-preparation.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { createSourceEvaluation } from '../evaluation/constant-evaluation.ts';
 import type { EvaluatedValue } from '../evaluation/primitive-value.ts';
 import type { PreparedModule } from '../exports/prepared-module-graph.ts';
@@ -20,7 +20,7 @@ function preparedModules(
             return createSourcePreparation(file.sourceFile);
         }),
         modules,
-        resolveRuntimeModule,
+        resolveProjectModule,
         function () {
             return false;
         }
@@ -72,7 +72,7 @@ suite('bundle preparation convergence', function () {
                 }
             } ],
             [ { ...file, sourceFile: preparation.sourceFile } ],
-            resolveRuntimeModule,
+            resolveProjectModule,
             function () {
                 return false;
             }
@@ -116,7 +116,7 @@ suite('bundle preparation convergence', function () {
             [ file, dependency ].map(function (module) {
                 return { ...module, sourceFile: module.sourceFile.getSourceFile() };
             }),
-            resolveRuntimeModule,
+            resolveProjectModule,
             function (expression) {
                 assert.strictEqual(expression.getText(), 'unknown.property');
                 observations += 1;

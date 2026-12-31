@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import type { AbstractValue } from './abstract-value.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
@@ -9,7 +9,7 @@ import { evaluated } from './primitive-value.ts';
 
 function knownValue(content: string, fileName: string): AbstractValue | undefined {
     const source = createProject().createSourceFile(fileName, content);
-    establishEvaluationEnvironment([ source ], resolveRuntimeModule);
+    establishEvaluationEnvironment([ source ], resolveProjectModule);
     const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
     return createSourceEvaluation(source).knownValue(expression);
 }

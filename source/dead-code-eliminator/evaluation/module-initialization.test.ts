@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { maximumEvaluationDepth } from './evaluation-context.ts';
 import { moduleDependenciesInitialize, moduleInitializesBinding } from './module-initialization.ts';
 
@@ -262,16 +262,16 @@ function initializationIsProven(content: string, modules: Readonly<Record<string
     return moduleInitializesBinding(declaration, function (specifier, source) {
         resolutions += 1;
         assert.ok(resolutions <= maximumEvaluationDepth);
-        return resolveRuntimeModule(specifier, source);
+        return resolveProjectModule(specifier, source);
     });
 }
 
 suite('module initialization proof', function () {
     test('checks dependencies before executing the root module', function () {
         const source = createProject().createSourceFile('/index.js', 'unknown();export const value=1;');
-        assert.strictEqual(moduleDependenciesInitialize(source, resolveRuntimeModule), true);
+        assert.strictEqual(moduleDependenciesInitialize(source, resolveProjectModule), true);
         assert.strictEqual(
-            moduleInitializesBinding(source.getVariableDeclarationOrThrow('value'), resolveRuntimeModule),
+            moduleInitializesBinding(source.getVariableDeclarationOrThrow('value'), resolveProjectModule),
             false
         );
     });
@@ -293,7 +293,7 @@ suite('module initialization proof', function () {
                 if (specifier === './base.js') {
                     baseResolutions += 1;
                 }
-                return resolveRuntimeModule(specifier, source);
+                return resolveProjectModule(specifier, source);
             }),
             true
         );
@@ -334,9 +334,9 @@ suite('module initialization proof', function () {
             } ]
         });
         const source = project.getSourceFileOrThrow('/repo/index.js');
-        assert.strictEqual(moduleDependenciesInitialize(source, resolveRuntimeModule), true);
+        assert.strictEqual(moduleDependenciesInitialize(source, resolveProjectModule), true);
         assert.strictEqual(
-            moduleInitializesBinding(source.getVariableDeclarationOrThrow('resource'), resolveRuntimeModule),
+            moduleInitializesBinding(source.getVariableDeclarationOrThrow('resource'), resolveProjectModule),
             false
         );
     });
@@ -351,6 +351,6 @@ suite('module initialization proof', function () {
         const declaration = project.getSourceFileOrThrow('/repo/index.d.ts').getVariableDeclarationOrThrow(
             'resultType'
         );
-        assert.strictEqual(moduleInitializesBinding(declaration, resolveRuntimeModule), false);
+        assert.strictEqual(moduleInitializesBinding(declaration, resolveProjectModule), false);
     });
 });

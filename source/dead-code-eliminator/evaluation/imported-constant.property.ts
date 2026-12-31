@@ -5,7 +5,7 @@ import { SyntaxKind } from 'ts-morph';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { primitiveSource } from '../transform/primitive-source.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { evaluateImportedConstant } from './imported-constant.ts';
 
 type ImportMode = 'default' | 'named' | 'namespace';
@@ -47,7 +47,7 @@ suite('imported constant properties', function () {
                         .getSourceFileOrThrow('/repo/index.js')
                         .getFirstDescendantByKindOrThrow(SyntaxKind.ComputedPropertyName)
                         .getExpression();
-                    const result = evaluateImportedConstant(key, resolveRuntimeModule);
+                    const result = evaluateImportedConstant(key, resolveProjectModule);
                     assertDefined(result);
                     assert.strictEqual(result.value, value);
                 }

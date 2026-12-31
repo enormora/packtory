@@ -23,7 +23,6 @@ import {
 } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { packageImportValue } from './package-import-value.ts';
-import { evaluationEnvironmentOf, type EvaluationEnvironment } from './evaluation-environment.ts';
 import { exportPurity, shapeIsStable } from './imported-export-purity.ts';
 
 function exportedResult(
@@ -38,23 +37,13 @@ function unknownImportValue(origin: ImportedExpressionOrigin, identifier: Expres
     return interpreted ?? opaqueResult('value');
 }
 
-function summarizedImportValue(
-    origin: ImportedExpressionOrigin,
-    identifier: Expression,
-    environment: EvaluationEnvironment
-): AbstractValue {
-    const purity = exportPurity(origin, identifier, environment);
-    return purity === 'unknown'
-        ? unknownImportValue(origin, identifier)
-        : exportedResult(origin, purity);
-}
-
 export function importedBindingValue(identifier: Expression): AbstractValue | undefined {
     const origin = resolveImportedExpressionPath(identifier);
     if (origin === undefined) {
         return undefined;
     }
-    return summarizedImportValue(origin, identifier, evaluationEnvironmentOf(identifier.getSourceFile()));
+    const purity = exportPurity(origin, identifier);
+    return purity === 'unknown' ? unknownImportValue(origin, identifier) : exportedResult(origin, purity);
 }
 
 function appendOriginPath(
@@ -91,9 +80,8 @@ export function importedMemberValue(
     if (origin === undefined) {
         return undefined;
     }
-    const environment = evaluationEnvironmentOf(expression.getSourceFile());
-    const purity = exportPurity(origin, expression, environment);
-    if (purity === 'unknown' || !shapeIsStable(expression, environment)) {
+    const purity = exportPurity(origin, expression);
+    if (purity === 'unknown' || !shapeIsStable(expression)) {
         return undefined;
     }
     return exportedResult(origin, purity);
@@ -101,27 +89,19 @@ export function importedMemberValue(
 
 export function importedCallValue(call: CallExpression, context: EvaluationContext): AbstractValue | undefined {
     const origin = originOfTarget(call.getExpression(), context);
-    if (origin === undefined) {
-        return undefined;
-    }
-    const environment = evaluationEnvironmentOf(call.getSourceFile());
     if (
-        exportPurity(origin, call, environment) !== 'pure-callable' || !shapeIsStable(call.getExpression(), environment)
+        origin === undefined || exportPurity(origin, call) !== 'pure-callable' ||
+        !shapeIsStable(call.getExpression())
     ) {
         return undefined;
     }
-    const returnsPureObject = exportHasPureObjectReturnForOrigin(
-        origin,
-        call.getSourceFile(),
-        environment.resolveRuntimeModule
-    );
+    const returnsPureObject = exportHasPureObjectReturnForOrigin(origin, call.getSourceFile());
     return returnsPureObject ? importedResult('object', callResultOrigin(origin)) : opaqueResult('value');
 }
 
 export function importedCallIsPure(call: CallExpression): boolean {
     const callee = call.getExpression();
     const origin = resolveImportedExpressionPropertyPath(callee);
-    const environment = evaluationEnvironmentOf(call.getSourceFile());
-    return origin !== undefined && exportPurity(origin, call, environment) === 'pure-callable' &&
-        shapeIsStable(callee, environment);
+    return origin !== undefined && exportPurity(origin, call) === 'pure-callable' &&
+        shapeIsStable(callee);
 }

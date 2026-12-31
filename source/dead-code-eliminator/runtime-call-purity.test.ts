@@ -3,8 +3,7 @@ import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { createExportModuleFixture } from '../test-libraries/export-module-fixture.ts';
 import { expressionWithSchemaPackage } from './pure-expression-test-support.ts';
-import { resolveRuntimeModule } from './runtime-module-resolution.ts';
-import { createRuntimeCallablePurityProof } from './runtime-call-purity.ts';
+import { isRuntimeCallablePure } from './runtime-call-purity.ts';
 
 const cases: readonly (readonly [string, string, boolean])[] = [
     [
@@ -60,7 +59,7 @@ suite('runtime callable purity proofs', function () {
             'library.js': 'export function make(){return 1;}'
         }, []);
         const call = fixture.source('index.js').getFirstDescendantByKindOrThrow(SyntaxKind.CallExpression);
-        assert.strictEqual(createRuntimeCallablePurityProof(resolveRuntimeModule)(call.getExpression()), false);
+        assert.strictEqual(isRuntimeCallablePure(call.getExpression()), false);
     });
 
     for (const [ content, dependency, expected ] of cases) {
@@ -69,7 +68,7 @@ suite('runtime callable purity proofs', function () {
                 SyntaxKind.CallExpression
             );
             assert.strictEqual(
-                createRuntimeCallablePurityProof(resolveRuntimeModule)(expression.getExpression()),
+                isRuntimeCallablePure(expression.getExpression()),
                 expected
             );
         });

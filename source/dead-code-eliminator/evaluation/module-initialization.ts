@@ -4,7 +4,7 @@ import type {
     SourceFile,
     VariableDeclaration
 } from 'ts-morph';
-import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
+import type { RuntimeModuleResolver } from './package-resolution.ts';
 import {
     createRuntimeSourceEvaluation,
     createSourceEvaluations

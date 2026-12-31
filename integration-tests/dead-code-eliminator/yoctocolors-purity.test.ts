@@ -4,7 +4,7 @@ import { suite, test } from 'mocha';
 import { ModuleKind, ModuleResolutionKind, Project, ScriptTarget, type SourceFile } from 'ts-morph';
 import { establishEvaluationEnvironment } from '../../source/dead-code-eliminator/evaluation/evaluation-environment-establishment.ts';
 import { classifySideEffects } from '../../source/dead-code-eliminator/side-effect-classifier.ts';
-import { resolveRuntimeModule } from '../../source/dead-code-eliminator/runtime-module-resolution.ts';
+import { createRuntimeModuleResolver } from '../../source/dead-code-eliminator/runtime-module-resolution.ts';
 
 function sourceFileWithInstalledPackages(content: string): SourceFile {
     const project = new Project({
@@ -23,7 +23,7 @@ function sourceFileWithInstalledPackages(content: string): SourceFile {
         path.join(process.cwd(), 'target/dead-code-elimination-yoctocolors-entry.ts'),
         content
     );
-    establishEvaluationEnvironment([ sourceFile ], resolveRuntimeModule);
+    establishEvaluationEnvironment([ sourceFile ], createRuntimeModuleResolver([]));
     return sourceFile;
 }
 

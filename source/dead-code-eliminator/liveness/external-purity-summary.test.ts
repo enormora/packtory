@@ -2,7 +2,8 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { Project, SourceFile } from 'ts-morph';
 import type { ImportedExpressionOrigin } from '../evaluation/abstract-value.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { registerModuleResolver } from '../evaluation/package-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import {
     exportHasPureObjectReturnForOrigin,
@@ -15,8 +16,8 @@ type TestFile = {
     readonly content: string;
 };
 
-function containingSourceFile(files: readonly TestFile[]): SourceFile {
-    return createProject({
+function createResolvableProject(files: readonly TestFile[]): Project {
+    const project = createProject({
         withFiles: [
             { filePath: '/project/source/index.ts', content: 'import { z } from "schema-lib";\nexport { z };' },
             {
@@ -25,28 +26,19 @@ function containingSourceFile(files: readonly TestFile[]): SourceFile {
             },
             ...files
         ]
-    })
-        .getSourceFileOrThrow('/project/source/index.ts');
+    });
+    registerModuleResolver(project, resolveProjectModule);
+    return project;
 }
 
-function projectWithSchemaLibrary(content: string): Project {
-    return createProject({
-        withFiles: [
-            { filePath: '/project/source/index.ts', content: 'import { z } from "schema-lib";\nexport { z };' },
-            {
-                filePath: '/project/node_modules/schema-lib/package.json',
-                content: '{"type":"module","exports":"./index.js"}'
-            },
-            { filePath: '/project/node_modules/schema-lib/index.js', content }
-        ]
-    });
+function containingSourceFile(files: readonly TestFile[]): SourceFile {
+    return createResolvableProject(files).getSourceFileOrThrow('/project/source/index.ts');
 }
 
 function purityFor(path: ImportedExpressionOrigin['path'], files: readonly TestFile[]): ExportPurity {
     return exportPurityForOrigin(
         { from: 'schema-lib', path },
-        containingSourceFile(files),
-        resolveRuntimeModule
+        containingSourceFile(files)
     );
 }
 
@@ -99,7 +91,7 @@ suite('external purity summary', function () {
             ] as const
         ) {
             assert.strictEqual(
-                exportPurityForOrigin({ from: 'schema-lib', path }, source, resolveRuntimeModule),
+                exportPurityForOrigin({ from: 'schema-lib', path }, source),
                 expected
             );
         }
@@ -237,22 +229,6 @@ suite('external purity summary', function () {
             assert.strictEqual(purityFor([ 'builders', 'default' ], files), 'unknown');
         });
 
-        test('loads runtime re-exports that have not been added to the compiler project', async function () {
-            const sourceFile = containingSourceFile([ {
-                filePath: '/project/node_modules/schema-lib/index.js',
-                content: 'export { make } from "./builder.js";'
-            } ]);
-            await sourceFile.getProject().getFileSystem().writeFile(
-                '/project/node_modules/schema-lib/builder.js',
-                'export function make() { return {}; }'
-            );
-
-            assert.strictEqual(
-                exportPurityForOrigin({ from: 'schema-lib', path: [ 'make' ] }, sourceFile, resolveRuntimeModule),
-                'pure-callable'
-            );
-        });
-
         test('exportPurityForOrigin follows named and star re-exports', function () {
             const files = reexportFiles();
 
@@ -271,7 +247,7 @@ suite('external purity summary', function () {
             const source = containingSourceFile(files);
 
             assert.strictEqual(purityFor([], files), 'unknown');
-            assert.strictEqual(exportHasPureObjectReturnForOrigin(namespace, source, resolveRuntimeModule), false);
+            assert.strictEqual(exportHasPureObjectReturnForOrigin(namespace, source), false);
             assert.strictEqual(purityFor([ 'namespace' ], files), 'module-namespace');
             assert.strictEqual(purityFor([ 'namespace', 'nested', 'object' ], files), 'pure-callable');
             assert.strictEqual(purityFor([ 'local' ], files), 'module-namespace');
@@ -330,100 +306,33 @@ suite('external purity summary', function () {
 
     suite('fallbacks and cache', function () {
         test('exportPurityForOrigin returns unknown when the package cannot be resolved', function () {
-            const containing = createProject({
-                withFiles: [ { filePath: '/project/source/index.ts', content: 'import { z } from "missing-lib";' } ]
-            })
-                .getSourceFileOrThrow('/project/source/index.ts');
+            const containing = containingSourceFile([]);
 
             assert.strictEqual(
-                exportPurityForOrigin({ from: 'missing-lib', path: [ 'z' ] }, containing, resolveRuntimeModule),
+                exportPurityForOrigin({ from: 'missing-lib', path: [ 'z' ] }, containing),
                 'unknown'
             );
             assert.strictEqual(
                 exportHasPureObjectReturnForOrigin(
                     { from: 'missing-lib', path: [ 'z' ] },
-                    containing,
-                    resolveRuntimeModule
+                    containing
                 ),
                 false
             );
         });
 
-        const resolutionCases = [
-            {
-                name: 'exportPurityForOrigin requires module package type for resolved js files',
-                origin: { from: 'schema-lib', path: [ 'z' ] },
-                packageManifest: '{"exports":"./index.js"}',
-                entryFileName: 'index.js',
-                content: 'export const z = { object() { return {}; } };',
-                expected: 'unknown'
-            },
-            {
-                name: 'exportPurityForOrigin accepts resolved mjs files without package type',
-                origin: { from: 'schema-lib', path: [ 'z' ] },
-                packageManifest: '{"exports":"./index.mjs"}',
-                entryFileName: 'index.mjs',
-                content: 'export const z = { object() { return {}; } };',
-                expected: 'pure-object'
-            },
-            {
-                name: 'exportPurityForOrigin rejects resolved ts files in module packages',
-                origin: { from: 'schema-lib', path: [ 'z' ] },
-                packageManifest: '{"type":"module","exports":"./index.ts"}',
-                entryFileName: 'index.ts',
-                content: 'export const z = { object() { return {}; } };',
-                expected: 'unknown'
-            },
-            {
-                name: 'exportPurityForOrigin rejects declaration and commonjs resolution targets (declarationTarget)',
-                origin: { from: 'types-lib', path: [ 'z' ] },
-                packageManifest: '{"exports":"./index.d.ts"}',
-                entryFileName: 'index.d.ts',
-                content: 'export declare const z: { object(): {}; };',
-                expected: 'unknown'
-            },
-            {
-                name: 'exportPurityForOrigin rejects declaration and commonjs resolution targets (commonjsTarget)',
-                origin: { from: 'commonjs-lib', path: [ 'z' ] },
-                packageManifest: '{"exports":"./index.cjs"}',
-                entryFileName: 'index.cjs',
-                content: 'exports.z = { object() { return {}; } };',
-                expected: 'unknown'
-            },
-            {
-                name: 'exportPurityForOrigin does not use package module field fallback',
-                origin: { from: 'module-lib', path: [ 'z' ] },
-                packageManifest: '{"module":"./module.mjs"}',
-                entryFileName: 'module.mjs',
-                content: 'export const z = { object() { return {}; } };',
-                expected: 'unknown'
-            }
-        ];
-        for (const { name, origin, packageManifest, entryFileName, content, expected } of resolutionCases) {
-            test(name, function () {
-                const packageFolder = `/project/node_modules/${origin.from}`;
-                const containing = createProject({
-                    withFiles: [
-                        { filePath: '/project/source/index.ts', content: `import { z } from "${origin.from}";` },
-                        { filePath: `${packageFolder}/package.json`, content: packageManifest },
-                        { filePath: `${packageFolder}/${entryFileName}`, content }
-                    ]
-                })
-                    .getSourceFileOrThrow('/project/source/index.ts');
-                assert.strictEqual(exportPurityForOrigin(origin, containing, resolveRuntimeModule), expected);
-            });
-        }
-
         test('exportPurityForOrigin reuses the cached source-file summary', function () {
-            const project = projectWithSchemaLibrary('export const z = { object() { return {}; } };');
+            const project = createResolvableProject([ {
+                filePath: '/project/node_modules/schema-lib/index.js',
+                content: 'export const z = { object() { return {}; } };'
+            } ]);
             const containing = project.getSourceFileOrThrow('/project/source/index.ts');
             const implementation = project.getSourceFileOrThrow('/project/node_modules/schema-lib/index.js');
 
             assert.strictEqual(
                 exportPurityForOrigin(
                     { from: 'schema-lib', path: [ 'z', 'object' ] },
-                    containing,
-                    resolveRuntimeModule
+                    containing
                 ),
                 'pure-callable'
             );
@@ -431,8 +340,7 @@ suite('external purity summary', function () {
             assert.strictEqual(
                 exportPurityForOrigin(
                     { from: 'schema-lib', path: [ 'z', 'object' ] },
-                    containing,
-                    resolveRuntimeModule
+                    containing
                 ),
                 'pure-callable'
             );
@@ -440,20 +348,6 @@ suite('external purity summary', function () {
     });
 
     suite('runtime source loading and export shapes', function () {
-        test('loads ESM runtime files from the project filesystem when they are not registered source files', async function () {
-            const project = projectWithSchemaLibrary('export function build() { return {}; }');
-            await project.save();
-            project.getSourceFileOrThrow('/project/node_modules/schema-lib/index.js').forget();
-            assert.strictEqual(
-                exportPurityForOrigin(
-                    { from: 'schema-lib', path: [ 'build' ] },
-                    project.getSourceFileOrThrow('/project/source/index.ts'),
-                    resolveRuntimeModule
-                ),
-                'pure-callable'
-            );
-        });
-
         test('handles named imports without treating them as namespace imports', function () {
             assert.strictEqual(
                 purityFor(

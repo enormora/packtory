@@ -1,5 +1,5 @@
 import type { SourceFile } from 'ts-morph';
-import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
+import type { RuntimeModuleResolver } from './package-resolution.ts';
 import type { EvaluationEnvironment } from './evaluation-environment.ts';
 import { loadTimeStatementOf } from './load-time-statement.ts';
 import { createPackageState } from './package-initialization.ts';

@@ -5,8 +5,8 @@ import {
     type PreparedModuleGraph
 } from '../exports/prepared-module-graph.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
-import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import type { ModuleExportModel } from '../exports/module-export-model.ts';
+import type { RuntimeModuleResolver } from './package-resolution.ts';
 import { createRuntimeSourceEvaluation, createSourceEvaluations } from './constant-evaluation.ts';
 import { createModuleBindingEvaluator, type ModuleBindingEvaluator } from './module-binding-evaluation.ts';
 import { createModuleInitialization, createModuleCompletionOrder } from './module-initialization.ts';

@@ -8,12 +8,11 @@ import {
 } from 'ts-morph';
 import { bindingShapeIsStable } from '../binding-shape-stability.ts';
 import { breadthFirstClosure } from '../../directed-graph/breadth-first-closure.ts';
-import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { isPackageSource } from './package-export.ts';
 import type { GlobalObjectWriters, StateRoot } from './global-object.ts';
 import { dependencySpecifiers, packageRootOf } from './package-module-graph.ts';
 import { createReachability, createRecursionSafeMemo, type Memo } from './state-root-reachability.ts';
-import { resolveModuleOnce } from './package-resolution.ts';
+import { resolveModuleOnce, type RuntimeModuleResolver } from './package-resolution.ts';
 
 export type StatementCleanliness = (statement: Statement) => boolean;
 

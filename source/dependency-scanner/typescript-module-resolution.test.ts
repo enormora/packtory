@@ -444,6 +444,10 @@ function registerPackageTypeTests(): void {
             'module'
         );
     });
+
+    test('packageTypeForResolvedFilePath knows no type without a package manifest', function () {
+        assert.strictEqual(packageTypeFor('/project/node_modules/schema-lib/index.js', []), undefined);
+    });
 }
 
 suite('typescript module resolution', function () {

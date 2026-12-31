@@ -9,11 +9,7 @@ import {
     type ArtifactModuleReference
 } from '../dependency-scanner/artifact-module-reference.ts';
 import { packageProjectOf } from './package-project.ts';
-
-export type RuntimeModuleResolver = (
-    moduleSpecifier: string,
-    containingSourceFile: SourceFile
-) => SourceFile | undefined;
+import type { RuntimeModuleResolver } from './evaluation/package-resolution.ts';
 
 export type RuntimeModuleOrigin = {
     readonly sourceFile: Readonly<SourceFile>;
@@ -49,7 +45,7 @@ function resolveRuntimeModuleFrom(
         packageProject.addSourceFileAtPathIfExists(filePath);
 }
 
-export function resolveRuntimeModule(
+function resolveRuntimeModule(
     moduleSpecifier: string,
     containingSourceFile: SourceFile
 ): SourceFile | undefined {

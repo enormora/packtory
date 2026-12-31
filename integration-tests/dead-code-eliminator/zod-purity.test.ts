@@ -5,7 +5,7 @@ import { ModuleKind, ModuleResolutionKind, Project, ScriptTarget, type SourceFil
 import { createExpressionPurityChecker } from '../../source/dead-code-eliminator/expression-purity.ts';
 import { establishEvaluationEnvironment } from '../../source/dead-code-eliminator/evaluation/evaluation-environment-establishment.ts';
 import { classifySideEffects } from '../../source/dead-code-eliminator/side-effect-classifier.ts';
-import { resolveRuntimeModule } from '../../source/dead-code-eliminator/runtime-module-resolution.ts';
+import { createRuntimeModuleResolver } from '../../source/dead-code-eliminator/runtime-module-resolution.ts';
 
 function sourceFileWithInstalledPackages(content: string): SourceFile {
     const project = new Project({
@@ -24,7 +24,7 @@ function sourceFileWithInstalledPackages(content: string): SourceFile {
         path.join(process.cwd(), 'target/dead-code-elimination-zod-entry.ts'),
         content
     );
-    establishEvaluationEnvironment([ sourceFile ], resolveRuntimeModule);
+    establishEvaluationEnvironment([ sourceFile ], createRuntimeModuleResolver([]));
     return sourceFile;
 }
 

@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { createSourcePreparation } from '../../source-transformation/source-preparation.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { evaluateImportedConstant } from '../evaluation/imported-constant.ts';
 import { specializeImportedValues } from './imported-value-specialization.ts';
 
@@ -80,7 +80,7 @@ suite('imported value read positions', function () {
             });
             const source = project.getSourceFileOrThrow('/repo/index.ts');
             specializeImportedValues(createSourcePreparation(source), function (expression) {
-                return evaluateImportedConstant(expression, resolveRuntimeModule);
+                return evaluateImportedConstant(expression, resolveProjectModule);
             });
             assert.strictEqual(source.getFullText(), statement + expected);
         });

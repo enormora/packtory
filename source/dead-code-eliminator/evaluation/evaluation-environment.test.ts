@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { createRuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
 import { evaluated } from './primitive-value.ts';
@@ -24,7 +24,7 @@ suite('evaluation environment', function () {
             'const prefix = "[";\nexport const wrap = (input) => prefix + input + "]";'
         );
         const source = project.getSourceFileOrThrow('/project/source/index.js');
-        establishEvaluationEnvironment([ source ], resolveRuntimeModule);
+        establishEvaluationEnvironment([ source ], createRuntimeModuleResolver([]));
 
         assert.deepStrictEqual(
             createSourceEvaluation(source).knownValue(

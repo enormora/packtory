@@ -174,7 +174,7 @@ suite('pure-expression builder facts', function () {
     });
 
     suite('rejected builders', function () {
-        test('rejects object spreads of relative imports without trusted object facts', function () {
+        test('rejects object spreads of imports that cannot be resolved', function () {
             const expression = initializerFromProjectFiles([
                 {
                     filePath: '/project/source/index.ts',
@@ -183,10 +183,6 @@ suite('pure-expression builder facts', function () {
                         'const schema = { ...z };'
                     ]
                         .join('\n')
-                },
-                {
-                    filePath: '/project/source/schema.js',
-                    content: 'export const z = { string() { return {}; } };'
                 }
             ]);
 

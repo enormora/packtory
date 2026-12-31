@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import templateSources from '../template-sources.json' with { type: 'json' };
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
+import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
 import { evaluated, type EvaluatedValue } from './primitive-value.ts';
@@ -147,7 +147,7 @@ suite('opaque evaluation', function () {
                 'input.js',
                 'const value = /x/ || Symbol("a");\nexport {};'
             );
-            establishEvaluationEnvironment([ source ], resolveRuntimeModule);
+            establishEvaluationEnvironment([ source ], resolveProjectModule);
             const expression = source.getVariableDeclarationOrThrow('value').getInitializerOrThrow();
 
             assert.strictEqual(createSourceEvaluation(source).canDiscard(expression), true);
