@@ -1,6 +1,7 @@
 import assert from 'node:assert';
-import { groupBy, hasAtLeast, map } from 'remeda';
+import { groupBy, map } from 'remeda';
 import { Result } from 'true-myth';
+import { isNonEmpty } from '../common/non-empty.ts';
 import type { PackageConfiguration } from '../configuration/configuration.ts';
 import {
     bindPublicationDependencySchedule,
@@ -72,10 +73,10 @@ function completeIteration<TResult>(
     generations: PackageGenerations<TResult>,
     failures: readonly Error[]
 ): CompletedScheduleResult<TResult> {
-    if (hasAtLeast(failures, 1)) {
+    if (isNonEmpty(failures)) {
         return Result.err({ skipped: [], succeededGenerations: generations, failures });
     }
-    assert.ok(hasAtLeast(generations, 1), 'Expected at least one scheduled package');
+    assert.ok(isNonEmpty(generations), 'Expected at least one scheduled package');
     return Result.ok(generations);
 }
 

@@ -1,7 +1,7 @@
-import { hasAtLeast } from 'remeda';
 import { Result } from 'true-myth';
 import type { NonEmptyTuple } from 'type-fest';
 import { bundledDependencyGroups } from '../common/bundled-dependency-groups.ts';
+import { isNonEmpty } from '../common/non-empty.ts';
 import { packageListToRecord, type PackageConfiguration } from './configuration.ts';
 import type { ConfigurationIssues } from './configuration-issues.ts';
 
@@ -94,7 +94,7 @@ export function bindPackageDependencies<TPackage extends PackageDependencies>(
             return recordPackageDependencies(registry, consumer);
         })
         .toArray();
-    if (hasAtLeast(issues, 1)) {
+    if (isNonEmpty(issues)) {
         return Result.err(issues);
     }
     return Result.ok({

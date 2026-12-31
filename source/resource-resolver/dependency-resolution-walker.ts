@@ -1,4 +1,4 @@
-import { hasAtLeast, identity, map } from 'remeda';
+import { identity, map } from 'remeda';
 import type { PackageRoot } from '../common/package-root.ts';
 import {
     mergeDependencyFiles,
@@ -7,6 +7,7 @@ import {
     type LocalFile
 } from '../dependency-scanner/dependency-graph.ts';
 import type { DependencyScanner } from '../dependency-scanner/scanner.ts';
+import { isNonEmpty } from '../common/non-empty.ts';
 import { requestBundleRoots, type LoadBundleRoots } from './bundle-resource-lookup.ts';
 import type { BundleFileLocations } from './content.ts';
 import type { ResourceResolveOptions } from './resource-resolve-options.ts';
@@ -49,7 +50,7 @@ async function scanRootFiles(
     group: RootEntries<boolean>
 ): Promise<readonly [] | readonly [DependencyFiles]> {
     const entries = Array.from(group.entries);
-    if (!hasAtLeast(entries, 1)) {
+    if (!isNonEmpty(entries)) {
         return [];
     }
     const graph = await scanner.scanEntries(

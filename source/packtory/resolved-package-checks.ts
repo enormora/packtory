@@ -1,4 +1,3 @@
-import { hasAtLeast } from 'remeda';
 import { Result } from 'true-myth';
 import { errorMessage as checkPackageIssue } from '../common/error-normalization.ts';
 import { checksRequirePublishedPackages, type CheckRunner } from '../checks/check-runner.ts';
@@ -6,6 +5,7 @@ import type { PacktoryConfigurationWithoutRegistry } from '../configuration/conf
 import type { ValidConfigurationWithoutRegistryResult } from '../configuration/validation.ts';
 import { collectPublicModuleUsage } from '../package-surface/public-module-usage.ts';
 import type { VersionManager } from '../version-manager/manager.ts';
+import { isNonEmpty } from '../common/non-empty.ts';
 import { versionOptionsForResolvedPackage, type CheckError, type ResolvedPackage } from './resolved-package.ts';
 
 export type CheckEvaluationDependencies = {
@@ -119,7 +119,7 @@ export async function buildChecksResult<TResolved extends ResolvedPackage>(
         publishedPackages: publishedPackagesResult.value
     });
 
-    if (hasAtLeast(checkIssues, 1)) {
+    if (isNonEmpty(checkIssues)) {
         return Result.err({ type: 'checks', issues: checkIssues });
     }
 

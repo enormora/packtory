@@ -1,4 +1,4 @@
-import { hasAtLeast } from 'remeda';
+import { isNonEmpty } from '../../common/non-empty.ts';
 import type { ValidConfigurationWithoutRegistryResult } from '../../configuration/validation.ts';
 import { prepareScheduledEliminationInput } from '../../dead-code-eliminator/elimination-input.ts';
 import type { DeadCodeEliminator } from '../../dead-code-eliminator/analyzed-bundle.ts';
@@ -96,7 +96,7 @@ export async function analyzePartialResolution(
     dependencies: PackageAnalysisDependencies,
     linkedGenerations: PackageGenerations<LinkedPackage>
 ): Promise<PackageGenerations<ResolvedPackageForBuild>> {
-    if (!hasAtLeast(linkedGenerations, 1)) {
+    if (!isNonEmpty(linkedGenerations)) {
         return dependencies.deadCodeEliminator.eliminateEmptySchedule();
     }
     const analyzed = await analyzeLinkedPackages(dependencies, linkedGenerations);

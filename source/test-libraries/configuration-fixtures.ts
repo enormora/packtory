@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { createFactory } from '@enormora/objectory';
-import { hasAtLeast, map } from 'remeda';
+import { map } from 'remeda';
 import type {
     BuildSourceSettings,
     PackageConfiguration,
@@ -16,6 +16,7 @@ import type {
     ValidConfigurationResult,
     ValidConfigurationWithoutRegistryResult
 } from '../configuration/validation.ts';
+import { isNonEmpty } from '../common/non-empty.ts';
 import { assertDefined } from './deep-subset-assertion.ts';
 
 type RootShape = { readonly javaScript: string; readonly declarationFile?: string | undefined; };
@@ -134,7 +135,7 @@ function configurationWithGraph<TConfiguration extends PacktoryConfigurationWith
     packtoryConfiguration: TConfiguration
 ): ValidatedConfiguration<TConfiguration> {
     const { packages } = packtoryConfiguration;
-    assert.ok(hasAtLeast(packages, 1), 'Expected a configured package');
+    assert.ok(isNonEmpty(packages), 'Expected a configured package');
     const packageConfigurations = packageConfigurationsByNameFixture(packages);
     const packagesWithSources = map(packages, function (packageConfiguration) {
         return {
