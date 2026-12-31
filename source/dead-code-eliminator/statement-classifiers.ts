@@ -17,6 +17,7 @@ import { sideEffectAssetImportKind } from './liveness/asset-side-effects.ts';
 import { createRuntimeSourceEvaluation } from './evaluation/constant-evaluation.ts';
 import { resourceDeclarationIsHarmless } from './evaluation/resource-binding.ts';
 import type { ClassPropertyKeyResolver } from './computed-class-key.ts';
+import { identifierOf } from './binding-name.ts';
 
 function classifyImportDeclaration(statement: ImportDeclaration): string | undefined {
     return sideEffectAssetImportKind(statement.getModuleSpecifierValue());
@@ -86,7 +87,7 @@ function classifyVariableStatement(
         return 'resource declaration';
     }
     for (const declarator of statement.getDeclarations()) {
-        if (!TypeScriptMorphNode.isIdentifier(declarator.getNameNode())) {
+        if (identifierOf(declarator.getNameNode()) === undefined) {
             return 'variable binding pattern';
         }
         const initializer = declarator.getInitializer();

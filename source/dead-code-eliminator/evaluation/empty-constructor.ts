@@ -6,9 +6,10 @@ import {
     type ParameterDeclaration,
     type Statement
 } from 'ts-morph';
+import { identifierOf } from '../binding-name.ts';
 
 function parameterHasNoEffects(parameter: ParameterDeclaration): boolean {
-    return TypeScriptMorphNode.isIdentifier(parameter.getNameNode()) &&
+    return identifierOf(parameter.getNameNode()) !== undefined &&
         parameter.getInitializer() === undefined && !parameter.isRestParameter() &&
         !parameter.isParameterProperty() && parameter.getDecorators().length === 0;
 }

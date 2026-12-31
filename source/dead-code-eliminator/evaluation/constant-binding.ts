@@ -1,11 +1,11 @@
 import {
-    Node as TypeScriptMorphNode,
     VariableDeclarationKind,
     type Expression,
     type SourceFile,
     type VariableDeclaration,
     type VariableStatement
 } from 'ts-morph';
+import { identifierOf } from '../binding-name.ts';
 import type { AbstractValue } from './abstract-value.ts';
 
 export type KnownConstants = Pick<ReadonlyMap<VariableDeclaration, AbstractValue>, 'get'>;
@@ -29,8 +29,7 @@ export function constantStatement(declaration: VariableDeclaration): VariableSta
 }
 
 export function constantInitializer(declaration: VariableDeclaration): Expression | undefined {
-    const name = declaration.getNameNode();
-    if (!TypeScriptMorphNode.isIdentifier(name)) {
+    if (identifierOf(declaration.getNameNode()) === undefined) {
         return undefined;
     }
     return constantStatement(declaration) === undefined ? undefined : declaration.getInitializer();
