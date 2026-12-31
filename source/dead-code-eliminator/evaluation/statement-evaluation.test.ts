@@ -5,8 +5,9 @@ import { createProject } from '../../test-libraries/typescript-project.ts';
 import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { evaluateStatement } from './statement-evaluation.ts';
-import { readOnlyBinding, type EvaluationContext, writableBinding } from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
+import { readOnlyBinding, writableBinding } from './local-scope.ts';
 
 suite('return completion proofs', function () {
     suite('exhausted budgets', function () {

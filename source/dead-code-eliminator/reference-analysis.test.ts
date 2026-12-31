@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { SyntaxKind, type Identifier, type SourceFile, type ts } from 'ts-morph';
 import { createProject } from '../test-libraries/typescript-project.ts';
-import { bindingReferenceTargets } from './reference-target.ts';
+import { bindingReferenceTargets } from './binding-references.ts';
 
 type ReferenceQueries = { readonly name: Identifier; readonly queries: () => number; };
 

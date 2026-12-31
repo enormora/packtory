@@ -1,8 +1,9 @@
 import type { ObjectLiteralExpression } from 'ts-morph';
 import { isSpreadSafeObjectResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
-import { defineMember, evaluateRecordLayout, type MemberEntry } from './record-entries.ts';
+import { evaluateRecordLayout, type MemberEntry } from './record-entries.ts';
 import { createOrdinaryRecord } from './allocated-record.ts';
+import { defineMember } from './record-member-definition.ts';
 
 function spreadObjectShape(members: readonly MemberEntry[]): AbstractValue | undefined {
     const safe = members.every(function (entry) {

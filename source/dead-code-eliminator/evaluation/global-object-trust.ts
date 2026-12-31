@@ -2,7 +2,7 @@ import type { SourceFile } from 'ts-morph';
 import type { GlobalObjectWriters } from './global-object.ts';
 import type { GlobalPath } from './global-path.ts';
 import { patchedGlobalPaths, patchedGlobalPathsInFunctions } from './intrinsic-integrity.ts';
-import { isIntrinsicGlobalName } from './intrinsic-value.ts';
+import { isIntrinsicGlobalName } from './intrinsic-names.ts';
 import { isPackageSource } from './package-export.ts';
 import { packageRootOf } from './package-module-graph.ts';
 

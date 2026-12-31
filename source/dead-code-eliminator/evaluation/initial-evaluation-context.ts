@@ -1,13 +1,10 @@
 import { constant } from 'remeda';
-import {
-    createLocalScope,
-    createEvaluationBudget,
-    type EvaluationContext
-} from './evaluation-context.ts';
+import { createEvaluationBudget, type EvaluationContext } from './evaluation-context.ts';
 import { evaluateExpression } from './expression-evaluation.ts';
 import { evaluateStatement } from './statement-evaluation.ts';
 import { applyFunction } from './function-application.ts';
 import { createStateJournal } from './journal-creation.ts';
+import { createLocalScope } from './local-scope.ts';
 
 const maximumEvaluationSteps = 2048;
 

@@ -1,7 +1,7 @@
 import type { Node as TypeScriptMorphNode } from 'ts-morph';
 import { isIntrinsicResult, objectOfResult, type AbstractValue, type AllocatedRecord } from './abstract-value.ts';
 import type { EvaluationContext, PropertyAccess } from './evaluation-context.ts';
-import { intrinsicHasMember } from './intrinsic-value.ts';
+import { intrinsicHasMember } from './intrinsic-names.ts';
 import { slotStore } from './slot-store.ts';
 import { prototypeChain, terminalPrototypeOf } from './prototype-chain.ts';
 import { terminalRead } from './built-in-prototype-read.ts';

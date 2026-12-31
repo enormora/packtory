@@ -1,17 +1,7 @@
-import {
-    SyntaxKind,
-    type Expression,
-    type Identifier,
-    type Node as TypeScriptMorphNodeType,
-    type ts
-} from 'ts-morph';
+import { SyntaxKind, type Expression, type Identifier, type Node as TypeScriptMorphNodeType, type ts } from 'ts-morph';
 import { hasDynamicScope } from './dynamic-scope.ts';
-import {
-    referenceDeclaresBinding,
-    referenceTarget,
-    readBindingReferences,
-    type BindingReference
-} from './reference-target.ts';
+import { referenceDeclaresBinding } from './reference-target.ts';
+import { referenceTarget, readBindingReferences, type BindingReference } from './binding-references.ts';
 
 export type ReferenceObserver = (reference: TypeScriptMorphNodeType) => boolean;
 export type RuntimeCallProof = (expression: Expression) => boolean;

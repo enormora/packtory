@@ -1,6 +1,6 @@
 import type { Node as TypeScriptMorphNode, SourceFile } from 'ts-morph';
 import { createRuntimeSourceEvaluation, createSourceEvaluations } from '../evaluation/constant-evaluation.ts';
-import { bindingReferenceTargets, createBindingReferenceResolver } from '../reference-target.ts';
+import { bindingReferenceTargets, createBindingReferenceResolver } from '../binding-references.ts';
 import type { ExportTargetResolver } from './module-export-resolver.ts';
 import { collectNamespaceConsumers } from './namespace-consumers.ts';
 import { namespaceConsumerDemand } from './namespace-consumer-demand.ts';

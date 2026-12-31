@@ -4,7 +4,7 @@ import { SyntaxKind } from 'ts-morph';
 import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { constructionValue } from './construction-value.ts';
-import { readOnlyBinding } from './evaluation-context.ts';
+import { readOnlyBinding } from './local-scope.ts';
 import { createOrdinaryRecord } from './allocated-record.ts';
 import { createCallEvaluator } from './callee-evaluation.ts';
 import { applyFunction } from './function-application.ts';

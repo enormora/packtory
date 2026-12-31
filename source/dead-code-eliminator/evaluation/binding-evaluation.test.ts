@@ -4,8 +4,9 @@ import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
-import { maximumEvaluationDepth, readOnlyBinding, writableBinding } from './evaluation-context.ts';
+import { maximumEvaluationDepth } from './evaluation-context.ts';
 import { initializeLocalBinding } from './binding-evaluation.ts';
+import { readOnlyBinding, writableBinding } from './local-scope.ts';
 
 suite('local binding evaluation bounds', function () {
     for (

@@ -1,10 +1,11 @@
 import type { CallExpression } from 'ts-morph';
-import { annotatedPackageClosureValue, applyIntrinsicCallee, receivedCallee } from './closure-context.ts';
+import { applyIntrinsicCallee, receivedCallee } from './closure-context.ts';
 import { isClosureResult, type AbstractValue } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { nonLocalCallValue } from './opaque-call.ts';
 import { evaluateClosureCall } from './closure-call.ts';
 import { distributedResult } from './value-distribution.ts';
+import { annotatedPackageClosureValue } from './annotated-package-closure.ts';
 
 export const applyFunction: EvaluationContext['apply'] = function (invocation, context) {
     return distributedResult(invocation.callee, function (alternative) {

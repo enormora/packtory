@@ -1,7 +1,7 @@
 import { constant } from 'remeda';
 import type { Expression, Node as TypeScriptMorphNode, Project, SourceFile } from 'ts-morph';
 import { bundleProjectOf } from '../package-project.ts';
-import type { PackageExportDeclaration } from './package-export.ts';
+import type { PackageExportDeclaration } from './package-declaration.ts';
 import type { GlobalPath } from './global-path.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
 import { opaqueResult, type AbstractValue, type Allocation } from './abstract-value.ts';

@@ -7,7 +7,7 @@ import {
     type VariableDeclaration
 } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { declarationOf } from './evaluation-context.ts';
+import { declarationOf } from './resolved-declaration.ts';
 import type { FillGuard } from './state-journal.ts';
 import { constDeclarationOf } from './const-declaration.ts';
 

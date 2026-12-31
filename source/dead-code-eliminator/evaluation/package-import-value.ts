@@ -1,24 +1,10 @@
-import { isString } from 'remeda';
-import { Node as TypeScriptMorphNode, type Expression, type Identifier, type SourceFile } from 'ts-morph';
+import { Node as TypeScriptMorphNode, type Expression, type Identifier } from 'ts-morph';
 import { resolveImportedExpressionPath } from '../imported-expression-origin.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import type { AbstractValue, ImportedExpressionOrigin } from './abstract-value.ts';
 import { evaluationEnvironmentOf } from './evaluation-environment.ts';
 import { packageBindingValue } from './package-binding.ts';
-import { isPackageSource, packageExportBinding, type PackageBinding } from './package-export.ts';
-import { packageGraphIsSelfContained } from './package-module-graph.ts';
-import { resolvePackageModule } from './package-resolution.ts';
-
-function readablePackageSource(origin: ImportedExpressionOrigin, identifier: Expression): SourceFile | undefined {
-    const importer = identifier.getSourceFile();
-    const source = resolvePackageModule(origin.from, importer);
-    return source !== undefined && isPackageSource(source) && packageGraphIsSelfContained(source) ? source : undefined;
-}
-
-function importedPackageBinding(origin: ImportedExpressionOrigin, source: SourceFile): PackageBinding | undefined {
-    const name = origin.path.find(isString);
-    return name === undefined ? source : packageExportBinding(source, name);
-}
+import { readablePackageSource, importedPackageBinding } from './imported-package-binding.ts';
 
 export function packageImportValue(
     origin: ImportedExpressionOrigin,

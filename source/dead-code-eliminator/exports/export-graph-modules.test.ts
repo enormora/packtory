@@ -5,7 +5,8 @@ import { createProject } from '../../test-libraries/typescript-project.ts';
 import { classifyReachabilityFixture, multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
 import { bindingValueIsStable } from '../binding-stability.ts';
 import { createModuleGraphAnalysis, type ModuleGraphAnalysis } from './module-graph-analysis.ts';
-import { createExportGraphModules, type ExportGraphModules, type GraphModule } from './export-graph-modules.ts';
+import { createExportGraphModules, type ExportGraphModules } from './export-graph-modules.ts';
+import type { GraphModule } from './export-graph-module.ts';
 
 function moduleAnalysis(): ModuleGraphAnalysis {
     const files = multiFileBindingsFor([

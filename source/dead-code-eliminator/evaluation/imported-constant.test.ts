@@ -5,7 +5,7 @@ import { createProject } from '../../test-libraries/typescript-project.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
 import { isPureExpression } from '../../test-libraries/expression-purity-test-support.ts';
 import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
-import { constantBinding, evaluateImportedConstant } from './imported-constant.ts';
+import { evaluateImportedConstant } from './imported-constant.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
 
 type ConstantCase = readonly [
@@ -184,26 +184,6 @@ suite('imported constant evaluation', function () {
                     }),
                     undefined
                 );
-            });
-        }
-
-        for (
-            const [ content, kind, expected ] of [
-                [ 'export const value=42;', SyntaxKind.VariableDeclaration, '42' ],
-                [ 'const value;', SyntaxKind.VariableDeclaration, undefined ],
-                [ 'let value=42;', SyntaxKind.VariableDeclaration, undefined ],
-                [ 'function value(){}', SyntaxKind.FunctionDeclaration, undefined ],
-                [ '{const value=42;}', SyntaxKind.VariableDeclaration, undefined ],
-                [ 'for(const value=0;value<1;){break;}', SyntaxKind.VariableDeclaration, undefined ],
-                [ 'export default 42;', SyntaxKind.ExportAssignment, '42' ],
-                [ 'export = 42;', SyntaxKind.ExportAssignment, undefined ],
-                [ 'namespace scope { export default 42; }', SyntaxKind.ExportAssignment, undefined ]
-            ] as const
-        ) {
-            test(`finds supported initialization in ${content}`, function () {
-                const source = createProject().createSourceFile('input.ts', content);
-                const declaration = source.getFirstDescendantByKindOrThrow(kind);
-                assert.strictEqual(constantBinding(declaration)?.expression.getText(), expected);
             });
         }
 

@@ -1,6 +1,6 @@
 import { SyntaxKind, type Node as TypeScriptMorphNode } from 'ts-morph';
 import { hasDynamicScope } from '../dynamic-scope.ts';
-import { localBindingReferences } from '../reference-target.ts';
+import { localBindingReferences } from '../binding-references.ts';
 import {
     createNamespaceReadObservation,
     type CalledNamespaceProperties

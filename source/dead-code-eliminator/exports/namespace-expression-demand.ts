@@ -8,7 +8,7 @@ import {
 import { callObservesReceiver } from '../receiver-call.ts';
 import { constantStatement } from '../evaluation/constant-binding.ts';
 import type { PrimitiveEvaluator } from '../evaluation/constant-evaluation.ts';
-import { declarationOf } from '../evaluation/evaluation-context.ts';
+import { declarationOf } from '../evaluation/resolved-declaration.ts';
 import type { EvaluatedValue } from '../evaluation/primitive-value.ts';
 import { expressionWithWrappers } from '../expression-unwrapping.ts';
 import {
