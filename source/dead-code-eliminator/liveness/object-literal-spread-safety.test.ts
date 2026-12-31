@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { objectLiteralIsSpreadSafe } from './builder-return.ts';
+import { objectLiteralIsSpreadSafe } from './object-data-shape.ts';
 
 suite('object literal spread safety', function () {
     for (

@@ -4,11 +4,10 @@ import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import {
-    bindingHasOnlyUses,
-    bindingShapeIsStable,
-    bindingValueIsStable,
-    expressionBindingShapeIsStable
+    bindingValueIsStable
 } from './binding-stability.ts';
+import { bindingShapeIsStable, expressionBindingShapeIsStable } from './binding-shape-stability.ts';
+import { bindingHasOnlyUses } from './binding-uses.ts';
 
 suite('binding stability', function () {
     suite('declaration proofs', function () {

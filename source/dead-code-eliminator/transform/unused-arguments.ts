@@ -9,7 +9,7 @@ import {
 } from 'ts-morph';
 import type { SourcePreparation } from '../../source-transformation/source-preparation.ts';
 import type { SourceTextEdit } from '../../source-transformation/text-edits.ts';
-import { bindingHasOnlyUses } from '../binding-stability.ts';
+import { bindingHasOnlyUses } from '../binding-uses.ts';
 import { createCallTargetResolver, runtimeParameters, type LocalFunction } from '../evaluation/call-target.ts';
 import { createUnusedValueResolver, type UnusedValueResolver } from '../evaluation/unused-value-effects.ts';
 import type { ExpressionPurityChecker } from '../imported-expression-origin.ts';

@@ -6,9 +6,9 @@ import { resolveRuntimeModule } from '../runtime-module-resolution.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import {
     exportHasPureObjectReturnForOrigin,
-    exportPurityForOrigin,
-    type ExportPurity
+    exportPurityForOrigin
 } from './external-purity-summary.ts';
+import type { ExportPurity } from './declaration-purity.ts';
 
 type TestFile = {
     readonly filePath: string;
