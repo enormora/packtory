@@ -1,4 +1,4 @@
-import { hasAtLeast, map, omit, uniqueBy } from 'remeda';
+import { map, omit, uniqueBy } from 'remeda';
 import { all, Result } from 'true-myth/result';
 import type { NonEmptyTuple } from 'type-fest';
 import {
@@ -12,7 +12,11 @@ import {
     type ParsedPacktoryConfiguration
 } from './configuration.ts';
 import { validateChangelogSettings } from './changelog-settings.ts';
-import { prependConfigurationIssues, type ConfigurationIssues } from './configuration-issues.ts';
+import {
+    hasConfigurationIssues,
+    prependConfigurationIssues,
+    type ConfigurationIssues
+} from './configuration-issues.ts';
 import { validateDuplicatePackages } from './cross-package-validation.ts';
 import {
     bindPackageDependencies,
@@ -107,11 +111,11 @@ function packageShapeIssues(
     rootIssues: readonly string[],
     dependencyIssues: () => readonly string[]
 ): ConfigurationIssues | undefined {
-    const leadingIssues = [ ...changelogIssues, ...scriptIssues ];
-    if (hasAtLeast(leadingIssues, 1)) {
+    const leadingIssues: readonly string[] = [ ...changelogIssues, ...scriptIssues ];
+    if (hasConfigurationIssues(leadingIssues)) {
         return [ ...leadingIssues, ...dependencyIssues(), ...rootIssues ];
     }
-    return hasAtLeast(rootIssues, 1) ? prependConfigurationIssues(dependencyIssues(), rootIssues) : undefined;
+    return hasConfigurationIssues(rootIssues) ? prependConfigurationIssues(dependencyIssues(), rootIssues) : undefined;
 }
 
 type PreparedRootSettings = PackageWithPublishSettings<PackageRootValidation>;
