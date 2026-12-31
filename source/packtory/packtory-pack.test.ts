@@ -3,7 +3,7 @@ import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import { Result } from 'true-myth';
 import type { PublishedPackageManifest } from '../published-package/published-package.ts';
-import { vendorMaterializerFailureType } from '../vendor-materializer/vendor-materializer.ts';
+import { vendorMaterializerFailureType } from '../vendor-materializer/vendor-materializer-failure.ts';
 import { createFakeFileManager } from '../test-libraries/fake-file-manager.ts';
 import {
     baseOptions,
