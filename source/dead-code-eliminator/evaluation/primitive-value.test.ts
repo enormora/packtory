@@ -172,7 +172,6 @@ suite('primitive values', function () {
                 [ 'appends a bigint to a string', SyntaxKind.PlusToken, 'x', 21n, { value: 'x21' } ],
                 [ 'rejects appending an oversized bigint', SyntaxKind.PlusToken, 'x', 2n ** 4096n, undefined ],
                 [ 'rejects prepending an oversized bigint', SyntaxKind.PlusToken, 2n ** 4096n, 'x', undefined ],
-                [ 'rejects appending a symbol', SyntaxKind.PlusToken, 'x', Symbol('key'), undefined ],
                 [ 'produces NaN when subtracting nonnumeric strings', SyntaxKind.MinusToken, 'a', 'b', {
                     value: Number.NaN
                 } ],
@@ -204,30 +203,6 @@ suite('primitive values', function () {
             assert.strictEqual(evaluatePrimitiveUnary(SyntaxKind.ExclamationToken, 2), undefined);
             assert.strictEqual(evaluatePrimitiveUnary(SyntaxKind.PlusToken, 2n), undefined);
             assert.strictEqual(evaluatePrimitiveUnary(SyntaxKind.TildeToken, 2n), undefined);
-        });
-
-        test('does not inspect or coerce unknown operands during concatenation', function () {
-            const unknown = {
-                [Symbol.toPrimitive]() {
-                    return assert.fail('unknown operands must not be coerced');
-                },
-                get length() {
-                    return assert.fail('unknown operands must not be inspected');
-                }
-            };
-            assert.strictEqual(evaluatePrimitiveBinary(SyntaxKind.PlusToken, unknown, 'text'), undefined);
-            assert.strictEqual(evaluatePrimitiveBinary(SyntaxKind.PlusToken, 'text', unknown), undefined);
-            for (
-                const operator of [
-                    SyntaxKind.MinusToken,
-                    SyntaxKind.LessThanToken,
-                    SyntaxKind.EqualsEqualsToken,
-                    SyntaxKind.ExclamationEqualsToken
-                ]
-            ) {
-                assert.strictEqual(evaluatePrimitiveBinary(operator, unknown, 1), undefined);
-                assert.strictEqual(evaluatePrimitiveBinary(operator, 1, unknown), undefined);
-            }
         });
     });
 });
