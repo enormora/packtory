@@ -72,6 +72,40 @@ suite('reachability', function () {
             assert.ok(index.localReachable.has(bindingIdentifier('entry.ts', 'helper')));
         });
 
+        test('keeps the types of every overload of an exported function reachable', function () {
+            const files = multiFileBindingsFor([
+                { filePath: 'entry.d.ts', content: 'export { read } from "./declarations.d.ts";' },
+                {
+                    filePath: 'declarations.d.ts',
+                    content:
+                        'type Text = string;\ntype Amount = number;\nexport declare function read(value: Text): void;\nexport declare function read(value: Amount): void;\nexport {};'
+                }
+            ]);
+            const index = buildReachabilityIndex(reachabilityInput(files, new Set([ 'entry.d.ts' ])));
+
+            assert.deepStrictEqual(
+                index.localReachable,
+                new Set([ 'declarations.d.ts::read', 'declarations.d.ts::Text', 'declarations.d.ts::Amount' ])
+            );
+        });
+
+        test('keeps the types of every declaration of a merged interface reachable', function () {
+            const files = multiFileBindingsFor([
+                { filePath: 'entry.d.ts', content: 'export { Entry } from "./declarations.d.ts";' },
+                {
+                    filePath: 'declarations.d.ts',
+                    content:
+                        'type Text = string;\ntype Amount = number;\nexport interface Entry { text: Text; }\nexport interface Entry { amount: Amount; }\nexport {};'
+                }
+            ]);
+            const index = buildReachabilityIndex(reachabilityInput(files, new Set([ 'entry.d.ts' ])));
+
+            assert.deepStrictEqual(
+                index.localReachable,
+                new Set([ 'declarations.d.ts::Entry', 'declarations.d.ts::Text', 'declarations.d.ts::Amount' ])
+            );
+        });
+
         test('keeps the whole destructuring declarator reachable when an exported binding references one of its bindings', function () {
             const files = [
                 fileBindingsFor(
