@@ -1,4 +1,3 @@
-import type { NonEmptyTuple } from 'type-fest';
 import type { Packtory, ReleasePlanPackage } from '../../packtory/packtory-results.ts';
 import { printPublishFailure } from './failure-printing.ts';
 import type { GitHubReleaseClient } from './github-release-client.ts';
@@ -11,36 +10,24 @@ import {
     type ReleasePreparationDependencies
 } from './release-preparation.ts';
 import { formatTerminalFailure, formatTerminalFailureTrace } from './terminal-error-chain.ts';
+import { hasAction, collectFlagIssues, type ReleaseFlags } from './release-flags.ts';
+import {
+    requireTargetHead,
+    selectChangedTargets,
+    selectCurrentHeadPublishedTargets,
+    mapTargetsByName,
+    mergeTargets,
+    type ReleaseTarget,
+    type PublishedReleaseTarget
+} from './release-target.ts';
 
 type Logger = (message: string) => void;
 type EnvironmentVariableName = 'GH_TOKEN' | 'GITHUB_TOKEN';
-type ReleaseTarget = {
-    readonly name: string;
-    readonly tagName: string;
-    readonly targetHead: string | undefined;
-    readonly version: string;
-};
-type PublishedReleaseTarget = ReleaseTarget & {
-    readonly targetHead: string;
-};
-type FlagRule = {
-    readonly failed: (flags: ReleaseFlags) => boolean;
-    readonly message: string;
-};
 type GitHubReleaseClientContext = {
     readonly owner: string;
     readonly repository: string;
     readonly token: string;
 };
-
-type ReleaseFlags = {
-    readonly githubRelease: boolean;
-    readonly noDryRun: boolean;
-    readonly publish: boolean;
-    readonly push: boolean;
-    readonly tag: boolean;
-};
-
 export type ReleaseHandlerDependencies = ReleasePreparationDependencies & {
     readonly createGitHubReleaseClient: (context: GitHubReleaseClientContext) => GitHubReleaseClient;
     readonly fileManager: ReleasePreparationDependencies['fileManager'];
@@ -51,89 +38,6 @@ export type ReleaseHandlerDependencies = ReleasePreparationDependencies & {
 };
 
 const releaseCompletedMessage = 'Release completed.';
-
-function hasAction(flags: ReleaseFlags): boolean {
-    return flags.publish || flags.tag || flags.push || flags.githubRelease;
-}
-
-function isPushWithoutTag(flags: ReleaseFlags): boolean {
-    return flags.push && !flags.tag;
-}
-
-function isGitHubReleaseWithoutTagPublication(flags: ReleaseFlags): boolean {
-    return flags.githubRelease && !(flags.tag && flags.push);
-}
-
-function isReleaseWriteWithoutMutationApproval(flags: ReleaseFlags): boolean {
-    return hasAction(flags) && !flags.noDryRun;
-}
-
-const flagRules: NonEmptyTuple<FlagRule> = [
-    { failed: isPushWithoutTag, message: '--push requires --tag' },
-    { failed: isGitHubReleaseWithoutTagPublication, message: '--github-release requires --tag --push' },
-    { failed: isReleaseWriteWithoutMutationApproval, message: 'Release writes require --no-dry-run' }
-];
-
-function collectFlagIssues(flags: ReleaseFlags): readonly string[] {
-    return flagRules.flatMap(function (rule) {
-        return rule.failed(flags) ? rule.message : [];
-    });
-}
-
-function targetFromPlanPackage(packagePlan: ReleasePlanPackage): ReleaseTarget {
-    return {
-        name: packagePlan.name,
-        version: packagePlan.nextVersion,
-        tagName: `${packagePlan.name}@${packagePlan.nextVersion}`,
-        targetHead: packagePlan.currentGitHead
-    };
-}
-
-function requireTargetHead(target: ReleaseTarget): PublishedReleaseTarget {
-    if (target.targetHead === undefined) {
-        throw new Error(`GitHub tag target for "${target.tagName}" could not be determined`);
-    }
-    return { ...target, targetHead: target.targetHead };
-}
-
-function selectChangedTargets(packages: readonly ReleasePlanPackage[]): readonly ReleaseTarget[] {
-    return packages
-        .filter(function (packagePlan) {
-            return packagePlan.changed;
-        })
-        .map(targetFromPlanPackage);
-}
-
-function selectCurrentHeadPublishedTargets(packages: readonly ReleasePlanPackage[]): readonly PublishedReleaseTarget[] {
-    return packages.flatMap(function (packagePlan) {
-        const targetHead = packagePlan.currentGitHead;
-        if (targetHead === undefined || packagePlan.latestRegistryMetadata?.gitHead !== targetHead) {
-            return [];
-        }
-        return { ...targetFromPlanPackage(packagePlan), targetHead };
-    });
-}
-
-function mapTargetsByName(targets: readonly ReleaseTarget[]): ReadonlyMap<string, ReleaseTarget> {
-    return new Map(
-        targets.map(function (target) {
-            return [ target.name, target ];
-        })
-    );
-}
-
-function mergeTargets(
-    ...targetGroups: readonly (readonly PublishedReleaseTarget[])[]
-): readonly PublishedReleaseTarget[] {
-    const targetsByName = new Map(
-        targetGroups.flatMap(function (targets) {
-            return targets.map(function (target) {
-                return [ target.name, target ] as const;
-            });
-        })
-    );
-    return Array.from(targetsByName.values());
-}
 
 function assertTagRule(flags: ReleaseFlags, changedTargets: readonly ReleaseTarget[]): void {
     if (flags.tag && !flags.publish && changedTargets.length > 0) {

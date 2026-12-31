@@ -9,13 +9,14 @@ import {
 } from '../../packtory/generated-attribution-paths.ts';
 import type { GeneratedChangelog } from '../../packtory/packtory-results.ts';
 import { createPullRequestLogConfiguration } from './changelog-pull-request-log-configuration.ts';
+import {
+    resolveRepositoryPath,
+    resolvePackageFilePath,
+    type PackagePathConfiguration,
+    type ChangelogDestinationDependencies,
+    type PackageChangelogPaths
+} from './changelog-output-paths.ts';
 
-type PackagePathConfiguration = ChangelogConfiguration['packages'][number];
-
-type ChangelogDestinationDependencies = {
-    readonly fileManager: Pick<FileManager, 'readFile'>;
-    readonly workingDirectory: string;
-};
 type WritableChangelogDestinationDependencies = {
     readonly fileManager: Pick<FileManager, 'readFile' | 'writeFile'>;
     readonly workingDirectory: string;
@@ -29,12 +30,6 @@ export type WrittenChangelogFile = {
     readonly content: string;
     readonly filePath: string;
 };
-type ChangelogOutputFilePath = {
-    readonly filePath: string;
-    readonly packageName: string | undefined;
-};
-
-type PackageChangelogPaths = Readonly<Record<string, string>>;
 export type ChangelogGenerationOptions = {
     readonly explicitBaseReference: string | undefined;
     readonly packageTagFormat: string | undefined;
@@ -64,17 +59,6 @@ export function createChangelogGenerationOptions(configuration: ChangelogConfigu
     };
 }
 
-function normalizeConfiguredPath(filePath: string): string {
-    return filePath.split(/[/\\]/u).join(path.sep);
-}
-
-function resolveRepositoryPath(
-    dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
-    filePath: string
-): string {
-    return path.resolve(dependencies.workingDirectory, normalizeConfiguredPath(filePath));
-}
-
 function toRepositoryRelativePath(workingDirectory: string, filePath: string): string {
     return path.relative(workingDirectory, filePath).split(path.sep).join('/');
 }
@@ -102,18 +86,6 @@ function mapPackageConfigurationByName(
         configuration.packages.map(function (packageConfiguration) {
             return [ packageConfiguration.name, packageConfiguration ];
         })
-    );
-}
-
-function resolvePackageFilePath(
-    dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
-    packageConfiguration: PackagePathConfiguration,
-    outputPath: string
-): string {
-    return path.resolve(
-        dependencies.workingDirectory,
-        normalizeConfiguredPath(packageConfiguration.sourcesFolder),
-        normalizeConfiguredPath(outputPath)
     );
 }
 
@@ -167,18 +139,6 @@ function collectRepositoryDestinations(
     });
 }
 
-function collectRepositoryOutputFilePaths(
-    dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
-    outputs: readonly ChangelogOutput[]
-): readonly ChangelogOutputFilePath[] {
-    return outputs.flatMap(function (output) {
-        if (output.kind !== 'repository-file') {
-            return [];
-        }
-        return { filePath: resolveRepositoryPath(dependencies, output.path), packageName: undefined };
-    });
-}
-
 function collectPackageDestinationsWithSharedPath(
     dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
     configuration: ChangelogConfiguration,
@@ -198,19 +158,6 @@ function collectPackageDestinationsWithSharedPath(
     });
 }
 
-function collectPackageOutputFilePathsWithSharedPath(
-    dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
-    configuration: ChangelogConfiguration,
-    outputPath: string
-): readonly ChangelogOutputFilePath[] {
-    return configuration.packages.map(function (packageConfiguration) {
-        return {
-            filePath: resolvePackageFilePath(dependencies, packageConfiguration, outputPath),
-            packageName: packageConfiguration.name
-        };
-    });
-}
-
 function collectPackageDestinationsWithExplicitPaths(
     dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
     outputPaths: PackageChangelogPaths,
@@ -218,15 +165,6 @@ function collectPackageDestinationsWithExplicitPaths(
 ): readonly FileChangelogDestination[] {
     return Array.from(changelog.packageMarkdownByName, function ([ packageName, generatedMarkdown ]) {
         return { filePath: resolveExplicitPackageFilePath(dependencies, outputPaths, packageName), generatedMarkdown };
-    });
-}
-
-function collectPackageOutputFilePathsWithExplicitPaths(
-    dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
-    outputPaths: PackageChangelogPaths
-): readonly ChangelogOutputFilePath[] {
-    return Object.entries(outputPaths).map(function ([ packageName, outputPath ]) {
-        return { filePath: resolveRepositoryPath(dependencies, outputPath), packageName };
     });
 }
 
@@ -245,36 +183,6 @@ function collectPackageDestinations(
         }
         return collectPackageDestinationsWithExplicitPaths(dependencies, output.paths, changelog);
     });
-}
-
-function collectPackageOutputFilePaths(
-    dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
-    configuration: ChangelogConfiguration,
-    outputs: readonly ChangelogOutput[]
-): readonly ChangelogOutputFilePath[] {
-    return outputs.flatMap(function (output) {
-        if (output.kind !== 'package-file') {
-            return [];
-        }
-        if (output.path !== undefined) {
-            return collectPackageOutputFilePathsWithSharedPath(dependencies, configuration, output.path);
-        }
-        return collectPackageOutputFilePathsWithExplicitPaths(dependencies, output.paths);
-    });
-}
-
-export function collectChangelogOutputFilePaths(
-    dependencies: Pick<ChangelogDestinationDependencies, 'workingDirectory'>,
-    configuration: ChangelogConfiguration
-): readonly ChangelogOutputFilePath[] {
-    const outputs = configuration.changelog?.outputs;
-    if (outputs === undefined) {
-        return [];
-    }
-    return [
-        ...collectRepositoryOutputFilePaths(dependencies, outputs),
-        ...collectPackageOutputFilePaths(dependencies, configuration, outputs)
-    ];
 }
 
 function isMissingFileError(error: unknown): boolean {
