@@ -1,5 +1,5 @@
 import type { PackageJson as PackageManifest } from 'type-fest';
-import { hasProp as hasProperty, isEmpty } from 'remeda';
+import { isEmpty } from 'remeda';
 import type { ExecutableTargets } from '../../package-surface/package-shape.ts';
 import type { VersionedBundle, BundlePackageManifest } from '../versioned-bundle.ts';
 
@@ -13,7 +13,7 @@ type PackageManifestEntries = Pick<
 export type PackageManifestFields = PackageManifestEntries & PackageManifestMetadata;
 
 function resolveSideEffectsValue(bundle: PackageManifestFields): boolean | readonly string[] | undefined {
-    if (hasProperty(bundle.additionalAttributes, 'sideEffects')) {
+    if (bundle.additionalAttributes.sideEffects !== undefined) {
         return undefined;
     }
     return bundle.sideEffectsField;
