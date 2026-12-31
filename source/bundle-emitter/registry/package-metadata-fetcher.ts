@@ -17,7 +17,8 @@ import {
 import type { TarballIntegrity } from './tarball-integrity.ts';
 
 const notFoundStatusCode = 404;
-const abbreviatedResponseAcceptHeader = 'application/vnd.npm.install-v1+json';
+type AbbreviatedMetadataMediaType = 'application/vnd.npm.install-v1+json';
+const abbreviatedMetadataMediaType: AbbreviatedMetadataMediaType = 'application/vnd.npm.install-v1+json';
 
 export type PackageVersionDetails = {
     readonly version: string;
@@ -87,7 +88,7 @@ function parseStagedPackageVersionPage(response: unknown): StagedPackageVersionP
 }
 
 type PackageMetadataRequest<TPackageResponse extends Record<string, unknown>> = {
-    readonly headers: Readonly<Record<string, string>> | undefined;
+    readonly headers: { readonly accept: AbbreviatedMetadataMediaType; } | undefined;
     readonly parsePackageResponse: (response: unknown) => TPackageResponse | undefined;
 };
 
@@ -98,7 +99,7 @@ type PackageVersionDist = {
 
 const abbreviatedPackageMetadataRequest: PackageMetadataRequest<AbbreviatedPackageResponse> = {
     parsePackageResponse: parseAbbreviatedPackageResponse,
-    headers: { accept: abbreviatedResponseAcceptHeader }
+    headers: { accept: abbreviatedMetadataMediaType }
 };
 
 const fullPackageMetadataRequest: PackageMetadataRequest<FullPackageResponse> = {

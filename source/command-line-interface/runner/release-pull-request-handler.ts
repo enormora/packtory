@@ -78,7 +78,9 @@ type GitHubRepository = GitHubRepositoryNameParts & {
     readonly name: string;
 };
 
-const defaultGitHubApplicationProgrammingInterfaceBaseAddress = 'https://api.github.com';
+type HttpsAddress = `https://${string}`;
+
+const defaultGitHubApplicationProgrammingInterfaceBaseAddress: HttpsAddress = 'https://api.github.com';
 
 function readGitHubToken(
     dependencies: Pick<ReleasePullRequestHandlerDependencies, 'readEnvironmentVariable'>

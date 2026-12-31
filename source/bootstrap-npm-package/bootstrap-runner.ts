@@ -1,5 +1,10 @@
 import { npmRegistryAddress } from '../common/npm-registry.ts';
-import type { PackagePublication, PublicationManifest, WebOneTimePasswordAddresses } from './package-publication.ts';
+import type {
+    PackagePublication,
+    PlaceholderDistTag,
+    PublicationManifest,
+    WebOneTimePasswordAddresses
+} from './package-publication.ts';
 import type { PlaceholderTarballBuilder } from './placeholder-tarball.ts';
 import type { WebLogin } from './web-login.ts';
 
@@ -22,8 +27,10 @@ export type BootstrapRunner = {
     readonly run: (input: BootstrapInput) => Promise<void>;
 };
 
-const workaroundAddress = 'https://github.com/npm/cli/issues/8544';
-const distTag = 'bootstrap';
+type HttpsAddress = `https://${string}`;
+
+const workaroundAddress: HttpsAddress = 'https://github.com/npm/cli/issues/8544';
+const distTag: PlaceholderDistTag = 'bootstrap';
 
 function buildManifestDescription(packageName: string): string {
     return (
