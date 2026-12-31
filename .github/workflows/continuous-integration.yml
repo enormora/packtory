@@ -3,7 +3,7 @@ name: Continuous integration
 
 on:
     push:
-        branches: [main]
+        branches: [measure-mutation-cost, measure-mutation-cost-2]
     pull_request:
         types: [opened, reopened, synchronize]
     merge_group:
