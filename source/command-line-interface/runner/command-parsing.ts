@@ -17,7 +17,9 @@ export type PreparedProgramArguments = {
     readonly trace: boolean;
 };
 
-const traceFlag = '--trace';
+type LongFlag = `--${string}`;
+
+const traceFlag: LongFlag = '--trace';
 const traceHelpText = '  --trace  print stack traces for errors';
 const commandArgumentOffset = 2;
 const firstCommandArgumentIndex = 2;

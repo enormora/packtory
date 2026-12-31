@@ -5,7 +5,9 @@ export const packageManifestFilePath = 'package.json';
 export const softwareBillOfMaterialsArtifactFilePath = 'software-bill-of-materials.cyclonedx.json';
 export const installedDependenciesFolderName = 'node_modules';
 
-const tarballPackageRootPrefix = 'package/';
+type FolderPrefix = `${string}/`;
+
+const tarballPackageRootPrefix: FolderPrefix = 'package/';
 
 export function bundleRelativePath(filePath: string): string {
     return filePath.startsWith(tarballPackageRootPrefix) ? filePath.slice(tarballPackageRootPrefix.length) : filePath;

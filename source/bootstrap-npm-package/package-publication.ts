@@ -13,12 +13,14 @@ export type WebOneTimePasswordAddresses = {
 
 type OneTimePasswordPrompt = (webOneTimePasswordAddresses: WebOneTimePasswordAddresses | undefined) => Promise<string>;
 
+export type PlaceholderDistTag = 'bootstrap';
+
 type PublicationInput = {
     readonly manifest: PublicationManifest;
     readonly tarball: Buffer;
     readonly token: string;
     readonly registryAddress: string;
-    readonly distTag: string;
+    readonly distTag: PlaceholderDistTag;
     readonly promptForOneTimePassword: OneTimePasswordPrompt;
 };
 
