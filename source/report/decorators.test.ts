@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
-import type { PackageProcessor } from '../packtory/package-processor.ts';
+import type { PackageProcessor } from '../packtory/package-processing/package-processor.ts';
 import { createProgressBroadcaster, type ProgressBroadcaster } from '../progress/progress-broadcaster.ts';
 import {
     createAnalyzedBundle,

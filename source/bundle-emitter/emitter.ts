@@ -6,7 +6,7 @@ import type { FileDescription } from '../file-manager/file-description.ts';
 import type { ArtifactPublishPackage } from '../published-package/published-package.ts';
 import { fetchPublishedArtifacts, fetchPublishedArtifactsFromMetadata } from './fetch-published-artifacts.ts';
 import { releaseArtifactsMatch } from './release-artifact-canonicalizer.ts';
-import type { RegistryClient } from './registry/registry-client.ts';
+import type { RegistryClient } from './registry/registry.entry-point.ts';
 import { assertRepositoryCoherence } from './repository-coherence.ts';
 
 type Second<TValues extends readonly unknown[]> = TValues extends readonly [

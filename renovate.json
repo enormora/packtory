@@ -7,5 +7,15 @@
     "ignorePaths": [
         "**/node_modules/**",
         "**/integration-tests/**"
+    ],
+    "constraints": {
+        "ghActionsLock": "v0.4.1"
+    },
+    "packageRules": [
+        {
+            "matchManagers": ["github-actions"],
+            "matchDepTypes": ["action"],
+            "pinDigests": false
+        }
     ]
 }

@@ -116,6 +116,57 @@ suite('compiler input validation scopes', function () {
         });
     });
 
+    test('validates different expected contents for the same file within one operation', async function () {
+        await withInMemoryCompilerWorkspace(async function (workspace) {
+            const filePath = await workspace.write('source.js', 'current content');
+            const current: CompilerInputs = [ {
+                operation: 'readFile',
+                filePath,
+                value: contentDigest('current content')
+            } ];
+            const outdated: CompilerInputs = [ {
+                operation: 'readFile',
+                filePath,
+                value: contentDigest('previous content')
+            } ];
+            const matches = await workspace.inputValidator.run(async function () {
+                return Promise.all([
+                    workspace.inputValidator.isCurrent(current),
+                    workspace.inputValidator.isCurrent(outdated)
+                ]);
+            });
+
+            assert.deepStrictEqual(matches, [ true, false ]);
+        });
+    });
+
+    test('validates the same compiler snapshot once per operation', async function () {
+        await withInMemoryCompilerWorkspace(async function (workspace) {
+            const input = {
+                operation: 'directoryExists',
+                filePath: workspace.folder,
+                value: JSON.stringify(true)
+            } as const;
+            let validations = 0;
+            function* readSnapshot(): Generator<typeof input, void, void> {
+                validations += 1;
+                yield input;
+            }
+            const snapshot = Object.assign([ input ], {
+                [Symbol.iterator]: readSnapshot
+            });
+
+            await workspace.inputValidator.run(async function () {
+                await Promise.all([
+                    workspace.inputValidator.isCurrent(snapshot),
+                    workspace.inputValidator.isCurrent(snapshot)
+                ]);
+            });
+
+            assert.strictEqual(validations, 1);
+        });
+    });
+
     test('does not retain observations outside an operation', async function () {
         await withInMemoryCompilerWorkspace(async function (workspace) {
             const filePath = await workspace.write('source.js', 'first');

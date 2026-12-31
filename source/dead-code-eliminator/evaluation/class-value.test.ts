@@ -71,6 +71,7 @@ suite('class values', function () {
             'const Holder = class {}; return Holder.name;',
             'class Holder extends Error {} return typeof Holder.prototype.toString;',
             'class Holder extends 1 {} return 1;',
+            'class Holder extends ({}) {} return 1;',
             'class Holder extends compute() {} return 1;',
             'class Holder { static prototype() {} } return 1;',
             'class Holder { static prototype = 1; } return 1;',

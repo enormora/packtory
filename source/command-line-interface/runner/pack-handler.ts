@@ -1,4 +1,3 @@
-import { match } from 'ts-pattern';
 import {
     type Packtory,
     type PackOutcome,
@@ -61,6 +60,11 @@ type IssuePackFailure = Extract<
         readonly type: typeof checksErrorType | typeof configurationErrorType;
     }
 >;
+type PackageFailure = Exclude<PackFailure, IssuePackFailure | PartialPackFailure>;
+type VendorPackFailure =
+    VendorDependencyNotFoundPackFailure |
+    VendorInvalidDependencyNamePackFailure |
+    VendorSymlinkOutsidePackagePackFailure;
 
 export type PackHandlerDependencies = {
     readonly log: Logger;
@@ -164,17 +168,36 @@ function isIssueFailure(error: PackFailure): error is IssuePackFailure {
     return error.type === configurationErrorType || error.type === checksErrorType;
 }
 
-function formatPackageFailure(error: Exclude<PackFailure, IssuePackFailure | PartialPackFailure>): string {
-    return match(error)
-        .with({ type: packPackageFailureType.bundleDependenciesUnsupported }, formatPackageNameFailure)
-        .with({ type: packPackageFailureType.packageNotFound }, formatPackageNameFailure)
-        .with({ type: packPackageFailureType.outputFolderExists }, formatOutputPathFailure)
-        .with({ type: packPackageFailureType.outputRootNotDirectory }, formatOutputPathFailure)
-        .with({ type: packPackageFailureType.unsafeOutputFolder }, formatOutputPathFailure)
-        .with({ type: packPackageFailureType.peerDependenciesUnsatisfied }, formatPeerFailure)
-        .with({ type: packPackageFailureType.vendorDependencyNotFound }, formatVendorDependencyNotFoundFailure)
-        .with({ type: packPackageFailureType.vendorInvalidDependencyName }, formatVendorInvalidDependencyNameFailure)
-        .otherwise(formatVendorSymlinkOutsidePackageFailure);
+function formatVendorFailure(error: VendorPackFailure): string {
+    if (error.type === packPackageFailureType.vendorDependencyNotFound) {
+        return formatVendorDependencyNotFoundFailure(error);
+    }
+    return error.type === packPackageFailureType.vendorInvalidDependencyName
+        ? formatVendorInvalidDependencyNameFailure(error)
+        : formatVendorSymlinkOutsidePackageFailure(error);
+}
+
+function isPackageNameFailure(error: PackageFailure): error is PackageNamePackFailure {
+    return error.type === packPackageFailureType.bundleDependenciesUnsupported ||
+        error.type === packPackageFailureType.packageNotFound;
+}
+
+function isOutputPathFailure(error: PackageFailure): error is OutputPathPackFailure {
+    return error.type === packPackageFailureType.outputFolderExists ||
+        error.type === packPackageFailureType.outputRootNotDirectory ||
+        error.type === packPackageFailureType.unsafeOutputFolder;
+}
+
+function formatPackageFailure(error: PackageFailure): string {
+    if (isPackageNameFailure(error)) {
+        return formatPackageNameFailure(error);
+    }
+    if (isOutputPathFailure(error)) {
+        return formatOutputPathFailure(error);
+    }
+    return error.type === packPackageFailureType.peerDependenciesUnsatisfied
+        ? formatPeerFailure(error)
+        : formatVendorFailure(error);
 }
 
 function formatPackFailure(error: PackFailure, trace: boolean): string {

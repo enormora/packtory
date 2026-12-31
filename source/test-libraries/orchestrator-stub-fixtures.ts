@@ -1,7 +1,7 @@
 import { Result } from 'true-myth';
 import type { DeadCodeEliminator } from '../dead-code-eliminator/analyzed-bundle.ts';
 import { mapDependencyGenerations } from '../directed-graph/graph.ts';
-import type { PackageProcessor } from '../packtory/package-processor.ts';
+import type { PackageProcessor } from '../packtory/package-processing/package-processor.ts';
 import type { ProgressBroadcaster } from '../packtory/packtory-results.ts';
 import type { PartialError } from '../packtory/operation-failures.ts';
 import type { CompletedScheduleResult, Scheduler as PackageScheduler } from '../packtory/scheduler.ts';

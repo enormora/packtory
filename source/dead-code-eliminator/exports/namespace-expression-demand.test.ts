@@ -111,6 +111,18 @@ suite('namespace expression boundaries', function () {
         );
     });
 
+    test('transfers default export demand through the default name', function () {
+        const source = createProject().createSourceFile('input.ts', 'export default ns;');
+        const assignment = source.getFirstDescendantByKindOrThrow(SyntaxKind.ExportAssignment);
+        const demand = namespaceExpressionDemand(assignment.getExpression(), {
+            ...expressionContext(source),
+            exported(_exportedSource, name) {
+                return namespaceMemberDemand(name, allNamespaceProperties);
+            }
+        });
+        assert.deepStrictEqual(demand, new Map([ [ 'default', allNamespaceProperties ] ]));
+    });
+
     test('keeps non-expression queries conservative', function () {
         const source = createProject().createSourceFile('input.ts', 'export * as ns from "./library.js";');
         const exported = source.getFirstDescendantByKindOrThrow(SyntaxKind.NamespaceExport);

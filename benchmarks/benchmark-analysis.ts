@@ -2,12 +2,12 @@ import { Project } from 'ts-morph';
 import {
     createResolveAndBuildOperations,
     type ResolveAndBuildOperations
-} from '../source/packtory/package-processor-build.ts';
+} from '../source/packtory/package-processing/package-processor-build.ts';
 import type { InspectableDeadCodeEliminator } from '../source/dead-code-eliminator/eliminator.ts';
 import { createResourceResolver } from '../source/resource-resolver/resource-resolver.ts';
 import { linkBundle } from '../source/linker/linker.ts';
 import { createWorkspaceInspector } from '../source/report/inspectors/inspect-workspace.ts';
-import type { PackageProcessorComposition } from '../source/packages/package-processor.composition.ts';
+import type { PackageProcessingRuntime } from '../source/packtory/package-processing/package-processing.entry-point.ts';
 import type { BenchmarkFileObservation } from './benchmark-file-observation.ts';
 import { createBenchmarkScanner, type BenchmarkScanner } from './benchmark-scanner.ts';
 import { createBenchmarkDeadCodeEliminator } from './benchmark-typescript-observation.ts';
@@ -18,7 +18,7 @@ type BenchmarkAnalysis = Pick<BenchmarkScanner, 'inputValidator'> & {
 };
 
 export function createBenchmarkAnalysis(
-    parts: PackageProcessorComposition,
+    parts: PackageProcessingRuntime,
     files: BenchmarkFileObservation,
     recordBytes: (bytes: number) => void
 ): BenchmarkAnalysis {

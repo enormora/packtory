@@ -1,7 +1,6 @@
 import { takeWhile } from 'remeda';
 import {
     Node as TypeScriptMorphNode,
-    SyntaxKind,
     type ClassElement,
     type ClassExpression,
     type GetAccessorDeclaration,
@@ -183,7 +182,8 @@ function declareInstanceField(member: PropertyDeclaration, body: ClassBody): boo
 
 function initializeStaticMember(member: ClassElement, body: ClassBody): boolean {
     if (TypeScriptMorphNode.isClassStaticBlockDeclaration(member)) {
-        return body.context.execute(member.getBody().asKindOrThrow(SyntaxKind.Block), body.context)?.type === 'normal';
+        const block = member.getBody();
+        return TypeScriptMorphNode.isBlock(block) && body.context.execute(block, body.context)?.type === 'normal';
     }
     if (!TypeScriptMorphNode.isPropertyDeclaration(member)) {
         return true;

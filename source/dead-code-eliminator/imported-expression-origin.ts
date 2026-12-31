@@ -1,6 +1,6 @@
 import { isDefined } from 'remeda';
 import { Node as TypeScriptMorphNode, SyntaxKind, type Expression, type Identifier, type SourceFile } from 'ts-morph';
-import { createSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-transformation/syntax-analysis.ts';
+import { readSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-transformation/syntax-analysis.ts';
 import { unwrapExpression } from './expression-unwrapping.ts';
 import { referencedSymbol } from './evaluation/global-reference.ts';
 
@@ -24,21 +24,23 @@ export function callResultOrigin(origin: ImportedExpressionOrigin): ImportedExpr
 export type ExpressionPurityChecker = (expression: Expression) => boolean;
 
 function importedOriginForDeclaration(declaration: TypeScriptMorphNode): ImportedBindingOrigin | undefined {
-    if (TypeScriptMorphNode.isImportSpecifier(declaration)) {
+    const specifier = declaration.asKind(SyntaxKind.ImportSpecifier);
+    if (specifier !== undefined) {
         return {
-            from: declaration.getImportDeclaration().getModuleSpecifierValue(),
-            path: [ declaration.getName() ]
+            from: specifier.getImportDeclaration().getModuleSpecifierValue(),
+            path: [ specifier.getName() ]
         };
     }
 
-    const binding = declaration.asKind(SyntaxKind.NamespaceImport) ?? declaration.asKind(SyntaxKind.ImportClause);
-    return binding === undefined ? undefined : {
-        from: binding.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration).getModuleSpecifierValue(),
-        path: TypeScriptMorphNode.isNamespaceImport(binding) ? [] : [ 'default' ]
+    const kind = declaration.getKind();
+    if (kind !== SyntaxKind.NamespaceImport && kind !== SyntaxKind.ImportClause) {
+        return undefined;
+    }
+    return {
+        from: declaration.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration).getModuleSpecifierValue(),
+        path: kind === SyntaxKind.NamespaceImport ? [] : [ 'default' ]
     };
 }
-
-const importedBindingResults: SyntaxAnalysisResults<ReadonlySet<string | undefined>> = new WeakMap();
 
 function readImportedBindingNames(source: SourceFile): ReadonlySet<string | undefined> {
     return new Set(
@@ -54,8 +56,10 @@ function readImportedBindingNames(source: SourceFile): ReadonlySet<string | unde
     );
 }
 
+const importedBindingNamesResults: SyntaxAnalysisResults<ReadonlySet<string | undefined>> = new WeakMap();
+
 function importedBindingNames(source: SourceFile): ReadonlySet<string | undefined> {
-    return createSyntaxAnalysis(readImportedBindingNames, importedBindingResults)(source);
+    return readSyntaxAnalysis(source, readImportedBindingNames, importedBindingNamesResults);
 }
 
 function importedOriginForIdentifier(identifier: Identifier): ImportedBindingOrigin | undefined {

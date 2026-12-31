@@ -2,15 +2,15 @@ import assert from 'node:assert';
 import { fileURLToPath as fileAddressToPath } from 'node:url';
 import { suite, test } from 'mocha';
 import {
-    continuousIntegrationRunsPath,
+    continuousIntegrationWorkflowPath,
     createBaseEnvironment,
-    createBaseRoutes,
+    createReleaseGateRoutes,
+    getContinuousIntegrationRunsPath,
+    readTestCheckoutHead,
     runEntryPointScript,
     withGitHubApplicationProgrammingInterfaceServer
 } from '../../source/test-libraries/github-release-gate-test-support.ts';
-import { runGetMainContinuousIntegrationRunStatus } from '../../source/test-libraries/release-gate-request-fixtures.ts';
 
-const workflowPath = '/repos/enormora/packtory/actions/workflows/continuous-integration.yml';
 const entryPointPath = fileAddressToPath(
     new URL('../../source/packages/github-release-gate/github-release-gate.entry-point.ts', import.meta.url)
 );
@@ -55,21 +55,19 @@ suite('release gate workflow validation', function () {
         } ]
     ) {
         test(`CLI exits with failure for a ${scenario.name}`, async function () {
+            const head = await readTestCheckoutHead();
             const routes = {
-                ...createBaseRoutes(),
-                [workflowPath]: {
+                ...createReleaseGateRoutes(head),
+                [continuousIntegrationWorkflowPath]: {
                     body: scenario.body,
                     status: scenario.status
                 },
-                [continuousIntegrationRunsPath]: {
+                [getContinuousIntegrationRunsPath(head)]: {
                     body: {
                         workflow_runs: []
                     }
                 }
             };
-            await assert.rejects(runGetMainContinuousIntegrationRunStatus(routes), {
-                message: scenario.error
-            });
             await withGitHubApplicationProgrammingInterfaceServer(
                 routes,
                 async function (applicationProgrammingInterfaceBaseAddress) {
@@ -96,18 +94,20 @@ suite('release gate workflow validation', function () {
             runs: [ {
                 conclusion: null,
                 event: 'push',
-                head_sha: 'abc123',
                 status: 'in_progress'
             } ],
             reason: 'ci_in_progress'
         } ]
     ) {
         test(`CLI defers successfully with an active workflow and ${scenario.name}`, async function () {
+            const head = await readTestCheckoutHead();
             await withGitHubApplicationProgrammingInterfaceServer({
-                ...createBaseRoutes(),
-                [continuousIntegrationRunsPath]: {
+                ...createReleaseGateRoutes(head),
+                [getContinuousIntegrationRunsPath(head)]: {
                     body: {
-                        workflow_runs: scenario.runs
+                        workflow_runs: scenario.runs.map(function (run) {
+                            return { ...run, head_sha: head };
+                        })
                     }
                 }
             }, async function (applicationProgrammingInterfaceBaseAddress) {

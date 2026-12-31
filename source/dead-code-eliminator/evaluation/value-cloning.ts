@@ -1,4 +1,3 @@
-import { match, P } from 'ts-pattern';
 import {
     isClassResult,
     isClosureResult,
@@ -18,13 +17,18 @@ import {
 import { createLocalScope, readOnlyBinding, writableBinding } from './evaluation-context.ts';
 import { createArrayRecord, createCollectionRecord, createOrdinaryRecord } from './object-model.ts';
 
-export type ValueIdentity =
-    { readonly kind: 'cell'; readonly identity: BindingCell; } |
-    { readonly kind: 'class'; readonly identity: ClassValue; } |
-    { readonly kind: 'closure'; readonly identity: Closure; } |
-    { readonly kind: 'record'; readonly identity: AllocatedRecord; } |
-    { readonly kind: 'scope'; readonly identity: LocalScope; };
-
+type IdentitiesByKind = {
+    readonly cell: BindingCell;
+    readonly class: ClassValue;
+    readonly closure: Closure;
+    readonly record: AllocatedRecord;
+    readonly scope: LocalScope;
+};
+type IdentityKind = keyof IdentitiesByKind;
+type IdentityOfKind<Kind extends IdentityKind> = {
+    readonly [Each in Kind]: { readonly kind: Each; readonly identity: IdentitiesByKind[Each]; };
+}[Kind];
+export type ValueIdentity = IdentityOfKind<IdentityKind>;
 export type IdentityCorrespondence = readonly [original: ValueIdentity, clone: ValueIdentity];
 
 export type ValueCloning = {
@@ -43,21 +47,11 @@ type Identities<Identity> = {
 type Cloning = {
     readonly from: Allocation;
     readonly to: Allocation;
-    readonly records: Identities<AllocatedRecord>;
-    readonly closures: Identities<Closure>;
-    readonly classes: Identities<ClassValue>;
-    readonly scopes: Identities<LocalScope>;
-    readonly cells: Identities<BindingCell>;
+    readonly clones: { readonly [Kind in IdentityKind]: Identities<IdentitiesByKind[Kind]>; };
     readonly defer: (fill: () => void) => void;
     readonly cloneValue: (value: AbstractValue) => AbstractValue;
     readonly cloneRecord: (record: AllocatedRecord) => AllocatedRecord;
 };
-
-type KindPattern<Kind extends ValueIdentity['kind']> = { readonly kind: Kind; };
-
-function kindOf<Kind extends ValueIdentity['kind']>(kind: Kind): KindPattern<Kind> {
-    return { kind };
-}
 
 function createIdentities<Identity>(): Identities<Identity> {
     const clones = new Map<Identity, Identity>();
@@ -111,12 +105,8 @@ function fillRecord(record: AllocatedRecord, clone: AllocatedRecord, cloning: Cl
 }
 
 function emptyOrdinaryRecord(record: AllocatedRecord, cloning: Cloning): AllocatedRecord {
-    const prototype = match(record.prototype)
-        .with(P.union(P.string, null), function (terminal) {
-            return terminal;
-        })
-        .otherwise(cloning.cloneRecord);
-    return createOrdinaryRecord(cloning.to, prototype);
+    const { prototype } = record;
+    return createOrdinaryRecord(cloning.to, isRecordKey(prototype) ? cloning.cloneRecord(prototype) : prototype);
 }
 
 function emptyRecord(record: AllocatedRecord, cloning: Cloning): AllocatedRecord {
@@ -132,7 +122,7 @@ function clonedRecord(record: AllocatedRecord, cloning: Cloning): AllocatedRecor
     if (record.allocation !== cloning.from) {
         return record;
     }
-    return cloning.records.mapped(record, function () {
+    return cloning.clones.record.mapped(record, function () {
         const clone = emptyRecord(record, cloning);
         cloning.defer(function () {
             fillRecord(record, clone, cloning);
@@ -146,7 +136,7 @@ function clonedCell(cell: BindingCell, cloning: Cloning): BindingCell {
         return cell;
     }
     const createCell = cell.writable ? writableBinding : readOnlyBinding;
-    return cloning.cells.mapped(cell, function () {
+    return cloning.clones.cell.mapped(cell, function () {
         return createCell(cloning.cloneValue(cell.value), cloning.to);
     });
 }
@@ -161,7 +151,7 @@ function clonedScope(scope: LocalScope, cloning: Cloning): LocalScope {
     if (!scopeHoldsAllocation(scope, cloning.from)) {
         return scope;
     }
-    return cloning.scopes.mapped(scope, function () {
+    return cloning.clones.scope.mapped(scope, function () {
         const clone = createLocalScope(new Map());
         cloning.defer(function () {
             for (const [ declaration, cell ] of scope.bindings()) {
@@ -176,7 +166,7 @@ function clonedClosure(closure: Closure, cloning: Cloning): Closure {
     if (closure.object.allocation !== cloning.from) {
         return closure;
     }
-    return cloning.closures.mapped(closure, function () {
+    return cloning.clones.closure.mapped(closure, function () {
         const { bound } = closure;
         return {
             closure: closure.closure,
@@ -194,7 +184,7 @@ function clonedClass(classValue: ClassValue, cloning: Cloning): ClassValue {
     if (classValue.object.allocation !== cloning.from) {
         return classValue;
     }
-    return cloning.classes.mapped(classValue, function () {
+    return cloning.clones.class.mapped(classValue, function () {
         return {
             ...classValue,
             scope: clonedScope(classValue.scope, cloning),
@@ -214,46 +204,43 @@ function clonedSingleValue(value: AbstractValue, cloning: Cloning): AbstractValu
     return isClassResult(value) ? { value: clonedClass(value.value, cloning) } : value;
 }
 
-function clonedIdentity(identity: ValueIdentity, cloning: Cloning): ValueIdentity {
-    return match(identity)
-        .with(kindOf('cell'), function ({ identity: cell }) {
-            return { kind: 'cell' as const, identity: clonedCell(cell, cloning) };
-        })
-        .with(kindOf('class'), function ({ identity: classValue }) {
-            return { kind: 'class' as const, identity: clonedClass(classValue, cloning) };
-        })
-        .with(kindOf('closure'), function ({ identity: closure }) {
-            return { kind: 'closure' as const, identity: clonedClosure(closure, cloning) };
-        })
-        .with(kindOf('record'), function ({ identity: record }) {
-            return { kind: 'record' as const, identity: clonedRecord(record, cloning) };
-        })
-        .with(kindOf('scope'), function ({ identity: scope }) {
-            return { kind: 'scope' as const, identity: clonedScope(scope, cloning) };
-        })
-        .exhaustive();
+const cloneByKind: {
+    readonly [Kind in IdentityKind]: (
+        identity: IdentitiesByKind[Kind],
+        cloning: Cloning
+    ) => IdentitiesByKind[Kind];
+} = {
+    cell: clonedCell,
+    class: clonedClass,
+    closure: clonedClosure,
+    record: clonedRecord,
+    scope: clonedScope
+};
+
+function clonedIdentity<Kind extends IdentityKind>(
+    original: IdentityOfKind<Kind>,
+    cloning: Cloning
+): IdentityOfKind<Kind> {
+    const { kind, identity } = original;
+    return { kind, identity: cloneByKind[kind](identity, cloning) };
 }
 
-function seedIdentity(correspondence: IdentityCorrespondence, cloning: Cloning): void {
-    match(correspondence)
-        .with([ kindOf('cell'), kindOf('cell') ], function ([ original, clone ]) {
-            cloning.cells.seed(original.identity, clone.identity);
-        })
-        .with([ kindOf('class'), kindOf('class') ], function ([ original, clone ]) {
-            cloning.classes.seed(original.identity, clone.identity);
-        })
-        .with([ kindOf('closure'), kindOf('closure') ], function ([ original, clone ]) {
-            cloning.closures.seed(original.identity, clone.identity);
-        })
-        .with([ kindOf('record'), kindOf('record') ], function ([ original, clone ]) {
-            cloning.records.seed(original.identity, clone.identity);
-        })
-        .with([ kindOf('scope'), kindOf('scope') ], function ([ original, clone ]) {
-            cloning.scopes.seed(original.identity, clone.identity);
-        })
-        .otherwise(function ([ original, clone ]) {
-            throw new Error(`Cannot map a ${original.kind} to a ${clone.kind}`);
-        });
+function isOfKind<Kind extends IdentityKind>(
+    identity: ValueIdentity,
+    kind: Kind
+): identity is IdentityOfKind<Kind> & ValueIdentity {
+    return identity.kind === kind;
+}
+
+function seedIdentity<Kind extends IdentityKind>(
+    original: IdentityOfKind<Kind>,
+    clone: ValueIdentity,
+    cloning: Cloning
+): void {
+    if (!isOfKind(clone, original.kind)) {
+        throw new Error(`Cannot map a ${original.kind} to a ${clone.kind}`);
+    }
+    cloning.clones[original.kind].seed(original.identity, clone.identity);
 }
 
 export function createValueCloning(
@@ -265,11 +252,13 @@ export function createValueCloning(
     const cloning: Cloning = {
         from,
         to,
-        records: createIdentities(),
-        closures: createIdentities(),
-        classes: createIdentities(),
-        scopes: createIdentities(),
-        cells: createIdentities(),
+        clones: {
+            cell: createIdentities(),
+            class: createIdentities(),
+            closure: createIdentities(),
+            record: createIdentities(),
+            scope: createIdentities()
+        },
         defer(fill) {
             pending.push(fill);
         },
@@ -282,8 +271,8 @@ export function createValueCloning(
             return clonedRecord(record, cloning);
         }
     };
-    for (const correspondence of correspondences) {
-        seedIdentity(correspondence, cloning);
+    for (const [ original, clone ] of correspondences) {
+        seedIdentity(original, clone, cloning);
     }
     function settled<Clone>(clone: Clone): Clone {
         for (const fill of pending) {

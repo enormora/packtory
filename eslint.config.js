@@ -53,7 +53,12 @@ export default [
         ...nodeEntryPointFileConfiguration,
         files: [
             'source/packages/**/*.entry-point.ts',
-            'source/packages/**/*.composition.ts',
+            'source/bundle-emitter/registry/registry.entry-point.ts',
+            'source/checks/checks.entry-point.ts',
+            'source/command-line-interface/command-line-runtime.entry-point.ts',
+            'source/packtory/published-artifact/published-artifact.entry-point.ts',
+            'source/packtory/package-processing/package-processing.entry-point.ts',
+            'source/packtory/packtory-runtime.entry-point.ts',
             'benchmarks/command-line-interface-event-loop-probe.ts'
         ]
     },

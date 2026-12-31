@@ -9,17 +9,26 @@ import { readOnlyBinding, type EvaluationContext, writableBinding } from './eval
 import { evaluated } from './primitive-value.ts';
 
 suite('return completion proofs', function () {
-    test('does not evaluate a loop condition after exhausting its budget', function () {
-        const source = createProject().createSourceFile('index.ts', 'while(true){}');
-        const statement = source.getFirstDescendantByKindOrThrow(SyntaxKind.WhileStatement);
-        const context = {
-            ...createBoundedEvaluationContext(0, 1),
-            evaluate() {
-                assert.fail('The loop must charge a step before evaluating its condition');
-            }
-        };
-        assert.strictEqual(evaluateStatement(statement, context), undefined);
+    suite('exhausted budgets', function () {
+        test('does not evaluate a loop condition after exhausting its budget', function () {
+            const source = createProject().createSourceFile('index.ts', 'while(true){}');
+            const statement = source.getFirstDescendantByKindOrThrow(SyntaxKind.WhileStatement);
+            const context = {
+                ...createBoundedEvaluationContext(0, 1),
+                evaluate() {
+                    assert.fail('The loop must charge a step before evaluating its condition');
+                }
+            };
+            assert.strictEqual(evaluateStatement(statement, context), undefined);
+        });
+
+        test('rejects a known statement after exhausting its budget', function () {
+            const source = createProject().createSourceFile('index.ts', ';');
+            const statement = source.getFirstDescendantByKindOrThrow(SyntaxKind.EmptyStatement);
+            assert.strictEqual(evaluateStatement(statement, createBoundedEvaluationContext(0, 0)), undefined);
+        });
     });
+
     for (
         const [ content, kind ] of [
             [ 'break target;', SyntaxKind.BreakStatement ],
@@ -100,6 +109,8 @@ suite('return completion proofs', function () {
         for (
             const [ content, expected ] of [
                 [ 'for(let i=0;i<3;i++){return 42;}', { type: 'return', value: { value: 42 } } ],
+                [ 'for(;;){return 42;}', { type: 'return', value: { value: 42 } } ],
+                [ 'let i=0;for(i=1;i<3;i++){return i;}', { type: 'return', value: { value: 1 } } ],
                 [ 'while(true){return 42;}', { type: 'return', value: { value: 42 } } ],
                 [ 'while(true){break;}', { type: 'normal' } ],
                 [ 'for(let i=0;i<3;i++){continue;}', { type: 'normal' } ]

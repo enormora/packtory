@@ -7,40 +7,38 @@ export type CompilerInputValidator = {
     readonly run: AnalysisInputScope;
     readonly isCurrent: (inputs: CompilerInputs) => Promise<boolean>;
 };
-type ReadSession = Pick<FileManager, 'checkDirectory' | 'getRealPath' | 'listDirectoryEntries' | 'readFile'>;
+type CheckCompilerInputs = (inputs: CompilerInputs) => Promise<boolean>;
 
-function createReadSession(fileManager: FileManager): ReadSession {
-    return {
+function createScopedInputCheck(fileManager: FileManager): CheckCompilerInputs {
+    const snapshotFiles = {
+        ...fileManager,
         readFile: reuseFileRead(fileManager.readFile),
         checkDirectory: reuseFileRead(fileManager.checkDirectory),
         listDirectoryEntries: reuseFileRead(fileManager.listDirectoryEntries),
         getRealPath: reuseFileRead(fileManager.getRealPath)
     };
+    const results = new Map<string, Promise<boolean>>();
+    return async function (inputs) {
+        const key = JSON.stringify(inputs);
+        const previous = results.get(key);
+        if (previous !== undefined) {
+            return previous;
+        }
+        const result = compilerInputsAreCurrent(snapshotFiles, inputs);
+        results.set(key, result);
+        return result;
+    };
 }
 
 export function createCompilerInputValidator(fileManager: FileManager): CompilerInputValidator {
-    const sessions = new AsyncLocalStorage<ReadSession>();
-    const snapshotFiles: FileManager = {
-        ...fileManager,
-        async readFile(filePath) {
-            return (sessions.getStore() ?? fileManager).readFile(filePath);
-        },
-        async checkDirectory(filePath) {
-            return (sessions.getStore() ?? fileManager).checkDirectory(filePath);
-        },
-        async listDirectoryEntries(filePath) {
-            return (sessions.getStore() ?? fileManager).listDirectoryEntries(filePath);
-        },
-        async getRealPath(filePath) {
-            return (sessions.getStore() ?? fileManager).getRealPath(filePath);
-        }
-    };
+    const sessions = new AsyncLocalStorage<CheckCompilerInputs>();
     return {
         async run(analyze) {
-            return sessions.run(createReadSession(fileManager), analyze);
+            return sessions.run(createScopedInputCheck(fileManager), analyze);
         },
         async isCurrent(inputs) {
-            return compilerInputsAreCurrent(snapshotFiles, inputs);
+            const check = sessions.getStore();
+            return check === undefined ? compilerInputsAreCurrent(fileManager, inputs) : check(inputs);
         }
     };
 }

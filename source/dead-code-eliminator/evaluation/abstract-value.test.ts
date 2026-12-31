@@ -95,6 +95,13 @@ suite('abstract values', function () {
                     objectOperand,
                     evaluated(true)
                 ],
+                [
+                    'null == undefined',
+                    SyntaxKind.EqualsEqualsToken,
+                    evaluated(null),
+                    evaluated(undefined),
+                    evaluated(true)
+                ],
                 [ 'object == 0', SyntaxKind.EqualsEqualsToken, objectOperand, evaluated(0), undefined ],
                 [ 'object + null', SyntaxKind.PlusToken, objectOperand, evaluated(null), undefined ],
                 [

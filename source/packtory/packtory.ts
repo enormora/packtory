@@ -8,7 +8,8 @@ import type { AnalysisInputScope } from '../dependency-scanner/compiler-input-va
 import {
     validateConfiguration,
     validateConfigurationWithoutRegistry,
-    type ValidConfigurationResult
+    type ValidConfigurationResult,
+    type ValidConfigurationWithoutRegistryResult
 } from '../configuration/validation.ts';
 import type { FileManager } from '../file-manager/file-manager.ts';
 import type { PackEmitter } from '../pack-emitter/pack-emitter.ts';
@@ -36,7 +37,7 @@ import {
     resolvePublicPackages
 } from './packtory-resolve.ts';
 import { createRunBuildAndPublishValidated } from './packtory-publish.ts';
-import { configurationError } from './operation-failures.ts';
+import { configurationError, type ConfigurationError } from './operation-failures.ts';
 import {
     createReleaseAnalysisOutcome,
     createPackAllOutcome,
@@ -50,8 +51,7 @@ import {
     createReleaseDiffAllOutcome,
     createResolveAndLinkAllOutcome,
     type BuildAndPublishAllOptions,
-    type PackageDependencyInspectionOutcome,
-    type PackageSideEffectsInspectionOutcome,
+    type BuildReport,
     type PackageTreeOutcome,
     type PackAllOutcome,
     type PackAllPublicOptions,
@@ -61,13 +61,10 @@ import {
     type ProgressBroadcaster,
     type PublishAllOutcome,
     type PublishAllResult,
-    type ReleaseAnalysisOutcome,
-    type ReleaseDiffAllOutcome,
-    type ReleasePlanOutcome,
     type ResolveAndLinkAllOptions,
     type ResolveAndLinkAllOutcome
 } from './packtory-results.ts';
-import type { PackageProcessor } from './package-processor.ts';
+import type { PackageProcessor } from './package-processing/package-processor.ts';
 import type { Scheduler as PacktoryScheduler } from './scheduler.ts';
 import type { VersionSourceResolver } from './map-configuration.ts';
 
@@ -149,17 +146,9 @@ type PackAllPackagesInput = {
     readonly resolveAndLinkAllValidated: ReturnType<typeof createFlatPackageResolver>;
 };
 
-type InspectPackageDependenciesInput = {
-    readonly configuration: unknown;
-    readonly inspectPackageDependenciesValidated: ReturnType<typeof createInspectPackageDependenciesValidated>;
-    readonly packageName: string;
-};
-
-type InspectPackageSideEffectsInput = {
-    readonly configuration: unknown;
-    readonly inspectPackageSideEffectsValidated: ReturnType<typeof createInspectPackageSideEffectsValidated>;
-    readonly packageName: string;
-};
+function configurationFailure(issues: ConfigurationIssues): Result<never, ConfigurationError> {
+    return Result.err(configurationError(issues));
+}
 
 function ensureAuthenticationConfiguredForRealPublish(
     validated: ValidConfigurationResult,
@@ -168,10 +157,10 @@ function ensureAuthenticationConfiguredForRealPublish(
     if (options.dryRun || validated.packtoryConfiguration.registrySettings?.authentication !== undefined) {
         return Result.ok(validated);
     }
-    return Result.err(Result.err(configurationError([
+    return Result.err(configurationFailure([
         'registrySettings.authentication must be configured to publish; ' +
         'run with dryRun=true to skip the registry write.'
-    ])));
+    ]));
 }
 
 type ReportedOperationArguments<TValidated, TResult, TReport, TOutcome> = {
@@ -207,7 +196,7 @@ async function runReportedOperation<TValidated, TResult, TReport, TOutcome>(
 async function inspectPackageTreeWithReport(input: InspectPackageTreeInput): Promise<PackageTreeOutcome> {
     const validation = validateConfigurationWithoutRegistry(input.configuration);
     if (validation.isErr) {
-        return createPackageTreeOutcome(Result.err(configurationError(validation.error)));
+        return createPackageTreeOutcome(configurationFailure(validation.error));
     }
 
     const result = await input.inspectPackageTreeValidated(
@@ -223,7 +212,7 @@ async function inspectPackageTreeWithReport(input: InspectPackageTreeInput): Pro
 async function packAllPackagesWithValidation(input: PackAllPackagesInput): Promise<PackAllOutcome> {
     const validation = validateConfigurationWithoutRegistry(input.configuration);
     if (validation.isErr) {
-        return createPackAllOutcome(Result.err(configurationError(validation.error)));
+        return createPackAllOutcome(configurationFailure(validation.error));
     }
 
     const result = await input.runPackAllValidated(
@@ -234,26 +223,30 @@ async function packAllPackagesWithValidation(input: PackAllPackagesInput): Promi
     return createPackAllOutcome(result);
 }
 
-async function inspectPackageDependenciesWithValidation(
-    input: InspectPackageDependenciesInput
-): Promise<PackageDependencyInspectionOutcome> {
-    const validation = validateConfigurationWithoutRegistry(input.configuration);
-    if (validation.isErr) {
-        return createPackageDependencyInspectionOutcome(Result.err(configurationError(validation.error)));
-    }
-    const result = await input.inspectPackageDependenciesValidated(validation.value, input.packageName);
-    return createPackageDependencyInspectionOutcome(result);
+async function inspectConfiguredPackage<TValue, TFailure, TOutcome>(
+    inspect: (
+        configuration: ValidConfigurationWithoutRegistryResult,
+        packageName: string
+    ) => Promise<Result<TValue, TFailure>>,
+    createOutcome: (result: Result<NoInfer<TValue>, ConfigurationError | NoInfer<TFailure>>) => TOutcome,
+    configuration: unknown,
+    packageName: string
+): Promise<TOutcome> {
+    const validation = validateConfigurationWithoutRegistry(configuration);
+    const result = validation.isErr
+        ? configurationFailure(validation.error)
+        : await inspect(validation.value, packageName);
+    return createOutcome(result);
 }
 
-async function inspectPackageSideEffectsWithValidation(
-    input: InspectPackageSideEffectsInput
-): Promise<PackageSideEffectsInspectionOutcome> {
-    const validation = validateConfigurationWithoutRegistry(input.configuration);
-    if (validation.isErr) {
-        return createPackageSideEffectsInspectionOutcome(Result.err(configurationError(validation.error)));
-    }
-    const result = await input.inspectPackageSideEffectsValidated(validation.value, input.packageName);
-    return createPackageSideEffectsInspectionOutcome(result);
+function createPackageInspector<TValue, TFailure, TOutcome>(
+    inspect: (
+        configuration: ValidConfigurationWithoutRegistryResult,
+        packageName: string
+    ) => Promise<Result<TValue, TFailure>>,
+    createOutcome: (result: Result<NoInfer<TValue>, ConfigurationError | NoInfer<TFailure>>) => TOutcome
+): (configuration: unknown, packageName: string) => Promise<TOutcome> {
+    return (inspectConfiguredPackage<TValue, TFailure, TOutcome>).bind(undefined, inspect, createOutcome);
 }
 
 export function createPacktory(dependencies: PacktoryDependencies): Packtory {
@@ -286,9 +279,7 @@ export function createPacktory(dependencies: PacktoryDependencies): Packtory {
             async runValidated(validated) {
                 return resolvePublicPackages(resolveAndLinkAllValidated, validated);
             },
-            createValidationErrorResult(issues) {
-                return Result.err(configurationError(issues));
-            },
+            createValidationErrorResult: configurationFailure,
             createOutcome: createResolveAndLinkAllOutcome
         });
     }
@@ -314,9 +305,7 @@ export function createPacktory(dependencies: PacktoryDependencies): Packtory {
                 );
                 return runBuildAndPublishValidated(guarded.value, options, resolveAndLinkAllValidated);
             },
-            createValidationErrorResult(issues) {
-                return Result.err(configurationError(issues));
-            },
+            createValidationErrorResult: configurationFailure,
             createOutcome: createPublishAllOutcome
         });
     }
@@ -324,7 +313,7 @@ export function createPacktory(dependencies: PacktoryDependencies): Packtory {
     async function packPackagePublic(configuration: unknown, options: PackPublicOptions): Promise<PackOutcome> {
         const validation = validateConfigurationWithoutRegistry(configuration);
         if (validation.isErr) {
-            return createPackOutcome(Result.err(configurationError(validation.error)));
+            return createPackOutcome(configurationFailure(validation.error));
         }
 
         const result = await runPackValidated(validation.value, options, resolveFlatPackages);
@@ -344,93 +333,70 @@ export function createPacktory(dependencies: PacktoryDependencies): Packtory {
         });
     }
 
-    async function diffAgainstLatestPublishedPublic(configuration: unknown): Promise<ReleaseDiffAllOutcome> {
-        return runReportedOperation({
-            configuration,
-            attachReporting() {
-                return attachAggregator(dependencies.progressBroadcaster);
-            },
-            validate: validateConfiguration,
-            async runValidated(validated) {
-                emitEffectiveConfigurationPerPackage(dependencies.progressBroadcaster, validated.packtoryConfiguration);
-                return diffAgainstLatestPublishedValidated(validated, resolveAndLinkAllValidated);
-            },
-            createValidationErrorResult(issues) {
-                return Result.err(configurationError(issues));
-            },
-            createOutcome: createReleaseDiffAllOutcome
-        });
-    }
-
-    async function analyzeReleaseAgainstLatestPublishedPublic(configuration: unknown): Promise<ReleaseAnalysisOutcome> {
-        return runReportedOperation({
-            configuration,
-            attachReporting() {
-                return attachAggregator(dependencies.progressBroadcaster);
-            },
-            validate: validateConfiguration,
-            async runValidated(validated) {
-                emitEffectiveConfigurationPerPackage(dependencies.progressBroadcaster, validated.packtoryConfiguration);
-                return analyzeReleaseAgainstLatestPublishedValidated(validated, resolveAndLinkAllValidated);
-            },
-            createValidationErrorResult(issues) {
-                return Result.err(configurationError(issues));
-            },
-            createOutcome: createReleaseAnalysisOutcome
-        });
-    }
-
-    async function planReleaseAgainstLatestPublishedPublic(configuration: unknown): Promise<ReleasePlanOutcome> {
-        return runReportedOperation({
-            configuration,
-            attachReporting() {
-                return attachAggregator(dependencies.progressBroadcaster);
-            },
-            validate: validateConfiguration,
-            async runValidated(validated) {
-                emitEffectiveConfigurationPerPackage(dependencies.progressBroadcaster, validated.packtoryConfiguration);
-                return planReleaseAgainstLatestPublishedValidated(validated, resolveAndLinkAllValidated);
-            },
-            createValidationErrorResult(issues) {
-                return Result.err(configurationError(issues));
-            },
-            createOutcome: createReleasePlanOutcome
-        });
+    function createReportedReleaseOperation<TValue, TFailure, TOutcome>(
+        run: (
+            configuration: ValidConfigurationResult,
+            resolvePackages: typeof resolveAndLinkAllValidated
+        ) => Promise<Result<TValue, TFailure>>,
+        createOutcome: (
+            result: Result<NoInfer<TValue>, ConfigurationError | NoInfer<TFailure>>,
+            getReport: () => BuildReport
+        ) => TOutcome
+    ): (configuration: unknown) => Promise<TOutcome> {
+        return async function (configuration) {
+            return runReportedOperation({
+                configuration,
+                attachReporting() {
+                    return attachAggregator(dependencies.progressBroadcaster);
+                },
+                validate: validateConfiguration,
+                async runValidated(validated): Promise<Result<TValue, ConfigurationError | TFailure>> {
+                    emitEffectiveConfigurationPerPackage(
+                        dependencies.progressBroadcaster,
+                        validated.packtoryConfiguration
+                    );
+                    return run(validated, resolveAndLinkAllValidated);
+                },
+                createValidationErrorResult: configurationFailure,
+                createOutcome
+            });
+        };
     }
 
     return {
-        analyzeReleaseAgainstLatestPublished: analyzeReleaseAgainstLatestPublishedPublic,
+        analyzeReleaseAgainstLatestPublished: createReportedReleaseOperation(
+            analyzeReleaseAgainstLatestPublishedValidated,
+            createReleaseAnalysisOutcome
+        ),
         buildAndPublishAll: buildAndPublishAllPublic,
-        diffAgainstLatestPublished: diffAgainstLatestPublishedPublic,
+        diffAgainstLatestPublished: createReportedReleaseOperation(
+            diffAgainstLatestPublishedValidated,
+            createReleaseDiffAllOutcome
+        ),
         async inspectPackageDependencies(configuration, packageName) {
-            return inspectPackageDependenciesWithValidation({
-                configuration,
+            return inspectConfiguredPackage(
                 inspectPackageDependenciesValidated,
-                packageName
-            });
-        },
-        async inspectPackageFiles(configuration, packageName) {
-            const validation = validateConfigurationWithoutRegistry(configuration);
-            const result = validation.isErr
-                ? Result.err(configurationError(validation.error))
-                : await inspectPackageFilesValidated(validation.value, packageName);
-            return createPackageFileInspectionOutcome(result);
-        },
-        async inspectPackageSymbols(configuration, packageName) {
-            const validation = validateConfigurationWithoutRegistry(configuration);
-            const result = validation.isErr
-                ? Result.err(configurationError(validation.error))
-                : await inspectPackageSymbolsValidated(validation.value, packageName);
-            return { result };
-        },
-        async inspectPackageSideEffects(configuration, packageName) {
-            return inspectPackageSideEffectsWithValidation({
+                createPackageDependencyInspectionOutcome,
                 configuration,
-                inspectPackageSideEffectsValidated,
                 packageName
-            });
+            );
         },
-        planReleaseAgainstLatestPublished: planReleaseAgainstLatestPublishedPublic,
+        inspectPackageFiles: createPackageInspector(inspectPackageFilesValidated, createPackageFileInspectionOutcome),
+        inspectPackageSymbols: createPackageInspector(inspectPackageSymbolsValidated, function (result) {
+            return { result };
+        }),
+        async inspectPackageSideEffects(configuration, packageName) {
+            return inspectConfiguredPackage(
+                inspectPackageSideEffectsValidated,
+                createPackageSideEffectsInspectionOutcome,
+                configuration,
+                packageName
+            );
+        },
+        planReleaseAgainstLatestPublished: createReportedReleaseOperation(
+            planReleaseAgainstLatestPublishedValidated,
+            createReleasePlanOutcome
+        ),
         resolveAndLinkAll: resolveAndLinkAllPublic,
         packPackage: packPackagePublic,
         async packAllPackages(configuration, options) {

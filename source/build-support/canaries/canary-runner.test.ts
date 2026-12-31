@@ -105,21 +105,45 @@ function createRunnerDependencies(
 }
 
 suite('canary-runner', function () {
-    test('reports a shared build failure once and skips both packaging runs', async function () {
-        const dependencies = createRunnerDependencies({ buildCommand: 'compile' }, new Set([ 'baseline' ]), []);
-        const result = await runSelectedCanary('canaries.json', 'sample', dependencies);
+    suite('shared checkout preparation', function () {
+        test('reports a shared install failure as baseline rot', async function () {
+            const dependencies = createRunnerDependencies({ buildCommand: 'compile' }, new Set(), []);
+            const result = await runSelectedCanary('canaries.json', 'sample', {
+                ...dependencies,
+                async runCommand(command, cwd) {
+                    if (command === 'npm clean-install --ignore-scripts') {
+                        throw new Error('inconsistent lockfile');
+                    }
+                    return await dependencies.runCommand(command, cwd);
+                }
+            });
 
-        assert.deepStrictEqual(result.issues, [ {
-            kind: 'baseline-rot',
-            message: 'Shared downstream build failed while running "compile":\nbaseline failed'
-        } ]);
-        assert.deepStrictEqual(dependencies.removedFolders, [ '/workspace/packtory-canary-sample-baseline-clone' ]);
-        assert.strictEqual(
-            dependencies.commandCalls.some(function ({ command }) {
-                return command.startsWith('packtory pack --all ');
-            }),
-            false
-        );
+            assert.deepStrictEqual(result.issues, [ {
+                kind: 'baseline-rot',
+                message: [
+                    'Shared downstream install failed while running "npm clean-install --ignore-scripts":',
+                    'inconsistent lockfile'
+                ]
+                    .join('\n')
+            } ]);
+        });
+
+        test('reports a shared build failure once and skips both packaging runs', async function () {
+            const dependencies = createRunnerDependencies({ buildCommand: 'compile' }, new Set([ 'baseline' ]), []);
+            const result = await runSelectedCanary('canaries.json', 'sample', dependencies);
+
+            assert.deepStrictEqual(result.issues, [ {
+                kind: 'baseline-rot',
+                message: 'Shared downstream build failed while running "compile":\nbaseline failed'
+            } ]);
+            assert.deepStrictEqual(dependencies.removedFolders, [ '/workspace/packtory-canary-sample-baseline-clone' ]);
+            assert.strictEqual(
+                dependencies.commandCalls.some(function ({ command }) {
+                    return command.startsWith('packtory pack --all ');
+                }),
+                false
+            );
+        });
     });
 
     suite('verification commands', function () {

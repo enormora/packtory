@@ -1,5 +1,3 @@
-import { constant } from 'remeda';
-import { match } from 'ts-pattern';
 import type { Identifier } from 'ts-morph';
 import {
     alternativesOf,
@@ -95,9 +93,15 @@ type FillGuardNote = {
 
 type CellWrite = { readonly kind: 'cell-write'; readonly cell: BindingCell; readonly value: AbstractValue; };
 
-export type Dependency = CellRead | ConstantRead | EntryRead | Enumeration | PresenceTest | SlotRead | TrustDecision;
+type ValueRead = CellRead | ConstantRead | EntryRead;
 
-export type JournalOperation = CellWrite | Dependency | EntryWrite | FillGuardNote | SlotWrite;
+export type JournalRead = CellRead | EntryRead | Enumeration | PresenceTest | SlotRead;
+
+export type Dependency = ConstantRead | JournalRead | TrustDecision;
+
+export type JournalWrite = CellWrite | EntryWrite | FillGuardNote | SlotWrite;
+
+export type JournalOperation = Dependency | JournalWrite;
 
 export type DependencySources = {
     readonly journal: StateJournal;
@@ -113,7 +117,7 @@ export type JournalRecording = DependencySources & {
 type Recorder = {
     readonly fresh: Allocation;
     readonly noteDependency: (operation: Dependency) => void;
-    readonly noteWrite: (isWritten: boolean, operation: JournalOperation) => void;
+    readonly noteWrite: (isWritten: boolean, operation: JournalWrite) => void;
     readonly noteGuard: (operation: FillGuardNote) => void;
     readonly invalidate: () => void;
     readonly slotIsWritten: (record: AllocatedRecord, key: string) => boolean;
@@ -134,19 +138,27 @@ function slotHoldsFreshObject(slot: PropertySlot | undefined, fresh: Allocation)
     });
 }
 
+function slotsReadBy(read: Enumeration | SlotRead): readonly (PropertySlot | undefined)[] {
+    if (read.kind === 'slot-peek' || read.kind === 'slot-read') {
+        return [ read.slot ];
+    }
+    return (read.entries ?? []).map(function ([ , slot ]) {
+        return slot;
+    });
+}
+
+function isValueRead(operation: Enumeration | SlotRead | ValueRead): operation is ValueRead {
+    return operation.kind === 'cell-read' || operation.kind === 'constant' || operation.kind === 'entry-read';
+}
+
 function readsFreshObject(operation: Dependency, fresh: Allocation): boolean {
-    return match(operation)
-        .with({ kind: 'presence' }, { kind: 'trust' }, constant(false))
-        .with({ kind: 'entry-read' }, { kind: 'cell-read' }, { kind: 'constant' }, function (read) {
-            return holdsFreshObject(read.value, fresh);
-        })
-        .with({ kind: 'slot-peek' }, { kind: 'slot-read' }, function (read) {
-            return slotHoldsFreshObject(read.slot, fresh);
-        })
-        .otherwise(function (read) {
-            return read.entries?.some(function ([ , slot ]) {
-                return slotHoldsFreshObject(slot, fresh);
-            }) === true;
+    if (operation.kind === 'presence' || operation.kind === 'trust') {
+        return false;
+    }
+    return isValueRead(operation)
+        ? holdsFreshObject(operation.value, fresh)
+        : slotsReadBy(operation).some(function (slot) {
+            return slotHoldsFreshObject(slot, fresh);
         });
 }
 
@@ -267,7 +279,7 @@ type RecorderLog = Recorder & {
 };
 
 type WrittenState = Pick<Recorder, 'cellIsWritten' | 'entryIsWritten' | 'recordIsWritten' | 'slotIsWritten'> & {
-    readonly mark: (operation: JournalOperation) => void;
+    readonly mark: (write: JournalWrite) => void;
 };
 
 function createWrittenState(): WrittenState {
@@ -285,18 +297,14 @@ function createWrittenState(): WrittenState {
         return keys;
     }
     return {
-        mark(operation) {
-            match(operation)
-                .with({ kind: 'slot-write' }, function (write) {
-                    slotKeysOf(write.record).add(write.key);
-                })
-                .with({ kind: 'entry-write' }, function (write) {
-                    entryKeysOf(write.record).add(write.key);
-                })
-                .with({ kind: 'cell-write' }, function (write) {
-                    cells.add(write.cell);
-                })
-                .otherwise(constant(undefined));
+        mark(write) {
+            if (write.kind === 'slot-write') {
+                slotKeysOf(write.record).add(write.key);
+            } else if (write.kind === 'entry-write') {
+                entryKeysOf(write.record).add(write.key);
+            } else if (write.kind === 'cell-write') {
+                cells.add(write.cell);
+            }
         },
         slotIsWritten(record, key) {
             return slots.get(record)?.has(key) === true;

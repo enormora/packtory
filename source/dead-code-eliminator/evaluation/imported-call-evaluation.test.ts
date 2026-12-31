@@ -39,6 +39,20 @@ suite('imported call evaluation', function () {
         });
     }
 
+    test('rejects a call to an imported constant', function () {
+        const consumer = createProject().createSourceFile('index.js', 'twice(21);');
+        const call = consumer.getFirstDescendantByKindOrThrow(SyntaxKind.CallExpression);
+        assert.strictEqual(
+            evaluateImportedCall(
+                call,
+                { kind: 'constant', value: { value: 42 } },
+                createSourceEvaluation,
+                createFunctionEvaluation
+            ),
+            undefined
+        );
+    });
+
     test('retains spread arguments and their iteration', function () {
         const project = createProject();
         const provider = project.createSourceFile('dep.js', 'export function twice(value){return value*2;}');

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { ts as typescript } from 'ts-morph';
-import { declarationCompanionCandidates } from '../common/declaration-companion-paths.ts';
+import { declarationCompanionCandidates, sourceDeclarationCandidates } from '../common/declaration-companion-paths.ts';
 import {
     indexPublicModules,
     type PublicModuleIndex
@@ -60,7 +60,12 @@ function exportedContents(
 ): readonly BundleContent[] {
     const targetPath = exportedTargetPath(currentTargetFilePath, specifier);
     const contents: BundleContent[] = [];
-    for (const candidate of [ targetPath, ...declarationCompanionCandidates(targetPath) ]) {
+    const candidates = [
+        targetPath,
+        ...declarationCompanionCandidates(targetPath),
+        ...sourceDeclarationCandidates(targetPath)
+    ];
+    for (const candidate of candidates) {
         const content = contentByTargetPath.get(candidate);
         if (content !== undefined) {
             contents.push(content);

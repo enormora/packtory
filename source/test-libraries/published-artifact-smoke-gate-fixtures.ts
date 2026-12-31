@@ -4,11 +4,11 @@ import { fake, type SinonSpy } from 'sinon';
 import type {
     PublishedArtifactSmokeGateDependencies,
     SmokeProbeInput
-} from '../packtory/published-artifact-smoke-probe.ts';
+} from '../packtory/published-artifact/published-artifact-smoke-probe.ts';
 import { collectArtifactContents } from '../artifacts/content-collection.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { PublishedArtifactSmokeGate } from '../packtory/package-publication-options.ts';
-import { createPublishedArtifactSmokeGate } from '../packtory/published-artifact-smoke-gate.ts';
+import { createPublishedArtifactSmokeGate } from '../packtory/published-artifact/published-artifact-smoke-gate.ts';
 import { createProject } from './typescript-project.ts';
 import {
     analyzedBundle,

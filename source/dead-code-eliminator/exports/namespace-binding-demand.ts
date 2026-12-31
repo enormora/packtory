@@ -1,6 +1,7 @@
 import { Node as TypeScriptMorphNode, SyntaxKind, type Identifier, type SourceFile } from 'ts-morph';
 import { bindingHasOnlyUses } from '../binding-stability.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
+import { importBindingOf } from '../import-binding.ts';
 import { constantStatement } from '../evaluation/constant-binding.ts';
 import {
     allNamespaceProperties,
@@ -16,16 +17,19 @@ export type NamespaceBindingContext = Pick<NamespaceExpressionContext, 'binding'
     readonly isObserved: (reference: TypeScriptMorphNode) => boolean;
 };
 
+function importedBindingName(declaration: TypeScriptMorphNode): TypeScriptMorphNode | undefined {
+    const specifier = declaration.asKind(SyntaxKind.ImportSpecifier);
+    if (specifier !== undefined) {
+        return specifier.getAliasNode() ?? specifier.getNameNode();
+    }
+    return declaration.asKind(SyntaxKind.ImportClause)?.getDefaultImport() ??
+        declaration.asKind(SyntaxKind.NamespaceImport)?.getNameNode();
+}
+
 function bindingName(declaration: TypeScriptMorphNode): TypeScriptMorphNode | undefined {
-    if (TypeScriptMorphNode.isImportClause(declaration)) {
-        return declaration.getDefaultImport();
-    }
-    if (TypeScriptMorphNode.isImportSpecifier(declaration)) {
-        return declaration.getAliasNode() ?? declaration.getNameNode();
-    }
-    return TypeScriptMorphNode.isNamespaceImport(declaration) || TypeScriptMorphNode.isVariableDeclaration(declaration)
+    return TypeScriptMorphNode.isVariableDeclaration(declaration)
         ? declaration.getNameNode()
-        : undefined;
+        : importedBindingName(declaration);
 }
 
 function isModuleExportReference(reference: TypeScriptMorphNode): boolean {
@@ -60,13 +64,8 @@ function checkedReferences(
 
 function declaresBinding(reference: TypeScriptMorphNode): boolean {
     const parent = reference.getParent();
-    if (
-        TypeScriptMorphNode.isImportClause(parent) || TypeScriptMorphNode.isImportSpecifier(parent) ||
-        TypeScriptMorphNode.isNamespaceImport(parent)
-    ) {
-        return true;
-    }
-    return TypeScriptMorphNode.isVariableDeclaration(parent) && parent.getNameNode() === reference;
+    return importBindingOf(parent) !== undefined ||
+        TypeScriptMorphNode.isVariableDeclaration(parent) && parent.getNameNode() === reference;
 }
 
 function referenceDemand(reference: TypeScriptMorphNode, context: NamespaceBindingContext): NamespaceDemand {

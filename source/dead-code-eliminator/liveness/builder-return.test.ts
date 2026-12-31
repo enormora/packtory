@@ -6,6 +6,7 @@ import {
     objectDataShapeIsKnown,
     objectMemberName,
     returnCreationIsPure,
+    builderIsSynchronous,
     builderReturnExpression,
     staticPropertyName
 } from './builder-return.ts';
@@ -29,9 +30,12 @@ suite('builder object shapes', function () {
     for (
         const [ content, expected ] of [
             [ '{first:1,second(){return 2;}}', true ],
+            [ '{first,second}', true ],
             [ '{answer:1,answer:2}', false ],
             [ '{1:1,"1":2}', false ],
             [ '{answer,answer}', false ],
+            [ '{get answer(){return 1;},answer:2}', false ],
+            [ '{set answer(value){},answer:2}', false ],
             [ '{[name]:42}', false ]
         ] as const
     ) {
@@ -45,6 +49,9 @@ suite('builder object shapes', function () {
     for (
         const [ content, expected ] of [
             [ '{value:1,method(){return 2;}}', true ],
+            [ '{get value(){return missing;}}', true ],
+            [ '{set value(next){missing(next);}}', true ],
+            [ '{...value}', false ],
             [ '{[name]:1}', false ],
             [ '{value:missing}', false ]
         ] as const
@@ -63,6 +70,19 @@ suite('builder object shapes', function () {
     });
 
     suite('builder return boundaries', function () {
+        for (
+            const [ content, expected ] of [
+                [ 'function build(){}', true ],
+                [ 'function* build(){}', false ],
+                [ 'async function build(){}', false ]
+            ] as const
+        ) {
+            test(`decides whether ${content} returns its value synchronously`, function () {
+                const source = createProject().createSourceFile('input.ts', content);
+                assert.strictEqual(builderIsSynchronous(source.getFunctionOrThrow('build')), expected);
+            });
+        }
+
         test('skips directives and empty statements before a returned value', function () {
             const source = createProject().createSourceFile(
                 'input.ts',

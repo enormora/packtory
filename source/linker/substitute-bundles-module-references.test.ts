@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { constant } from 'remeda';
-import { createProject } from '../test-libraries/typescript-project.ts';
+import { createObservedProject, createProject } from '../test-libraries/typescript-project.ts';
 import type {
     ArtifactModuleReference,
     ScannedArtifactReference
@@ -36,21 +36,9 @@ function bundleSource(packageName: string, inputFilePath: string): VersionedBund
     });
 }
 
-function graphWithEntry(
-    content: string,
-    directDependencies: ReadonlySet<string>,
-    moduleReferences: readonly ScannedArtifactReference[],
-    extraContents: ResolvedBundle['contents']
-): ResourceGraph {
-    const project = createProject({ withFiles: [ { filePath: '/entry.js', content } ] });
+function graphWithResources(contents: ResolvedBundle['contents']): ResourceGraph {
     return createGraphFromResolvedBundle(bindFixtureRoots({
-        contents: [
-            {
-                ...bundleResource('/entry.js', { content, directDependencies, moduleReferences }),
-                project
-            },
-            ...extraContents
-        ],
+        contents,
         roots: {
             main: {
                 javaScript: { content: '', isExecutable: false, inputFilePath: '/entry.js', targetFilePath: 'entry.js' }
@@ -60,6 +48,19 @@ function graphWithEntry(
         externalDependencies: new Map(),
         name: 'test-bundle'
     }));
+}
+
+function graphWithEntry(
+    content: string,
+    directDependencies: ReadonlySet<string>,
+    moduleReferences: readonly ScannedArtifactReference[],
+    extraContents: ResolvedBundle['contents']
+): ResourceGraph {
+    const project = createProject({ withFiles: [ { filePath: '/entry.js', content } ] });
+    return graphWithResources([
+        { ...bundleResource('/entry.js', { content, directDependencies, moduleReferences }), project },
+        ...extraContents
+    ]);
 }
 
 function localAssetReference(targetFilePath: string): ScannedArtifactReference {
@@ -81,6 +82,21 @@ function linkedCodeReference(
 }
 
 suite('substitute-bundles module references', function () {
+    test('does not resolve imports when there are no packages to substitute', async function () {
+        const manifest = '/node_modules/dependency/package.json';
+        const { project, assertUnread } = await createObservedProject([
+            { filePath: manifest, content: '{"main":"index.js"}' },
+            { filePath: '/node_modules/dependency/index.js', content: 'export const value = 42;' }
+        ]);
+        const content = 'export { value } from "dependency";';
+        project.createSourceFile('/entry.js', content);
+        const graph = graphWithResources([ { ...bundleResource('/entry.js', { content }), project } ]);
+
+        substituteDependencies(graph, [], []);
+
+        assertUnread(manifest);
+    });
+
     for (
         const content of [
             'import {readFile} from "node:fs";export const read=readFile;',

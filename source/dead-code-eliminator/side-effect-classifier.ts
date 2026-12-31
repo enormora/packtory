@@ -6,7 +6,7 @@ import { truthinessOf } from './evaluation/abstract-value.ts';
 import { createRuntimeSourceEvaluation, type SourceEvaluation } from './evaluation/constant-evaluation.ts';
 import { evaluationEnvironmentOf } from './evaluation/evaluation-environment.ts';
 import { classifyStatement } from './statement-classifiers.ts';
-import { describeControlFlowStatementKind, pureDeclarationKinds } from './syntax-kind-sets.ts';
+import { pureDeclarationKinds } from './syntax-kind-sets.ts';
 import type { ClassifiedFileBindings, IndexedFileBindings } from './reachability/binding-identifier.ts';
 
 type ClassifiedSideEffect = {
@@ -28,15 +28,6 @@ function isStaticallyUnreachableIfStatement(statement: Statement, evaluation: So
     return condition !== undefined && truthinessOf(condition) === false;
 }
 
-function classifyResidualStatement(statement: Statement, classification: SourceClassification): string | undefined {
-    const kind = statement.getKind();
-    const controlFlowKind = describeControlFlowStatementKind(kind);
-    if (controlFlowKind !== undefined) {
-        return controlFlowKind;
-    }
-    return classifyStatement(statement, classification.isPure, classification.propertyKeyFor);
-}
-
 function classifyTopLevelStatement(statement: Statement, classification: SourceClassification): string | undefined {
     if (
         pureDeclarationKinds.has(statement.getKind()) ||
@@ -44,7 +35,7 @@ function classifyTopLevelStatement(statement: Statement, classification: SourceC
     ) {
         return undefined;
     }
-    return classifyResidualStatement(statement, classification);
+    return classifyStatement(statement, classification.isPure, classification.propertyKeyFor);
 }
 
 function createSourceClassification(sourceFile: SourceFile): SourceClassification {

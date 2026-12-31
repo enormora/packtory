@@ -8,7 +8,7 @@ import type { ValidConfigurationWithoutRegistryResult } from '../../configuratio
 import { reportResolvedInputs } from '../../report/resolution-reporting.ts';
 import { withFailureCapture } from '../../report/decorators.ts';
 import { configurationToResolveAndLinkOptions, type ResolveAndLinkOptions } from '../map-configuration.ts';
-import type { PackageProcessor } from '../package-processor.ts';
+import type { PackageProcessor } from '../package-processing/package-processor.ts';
 import type { ProgressBroadcaster } from '../packtory-results.ts';
 import type {
     CompletedScheduleResult,

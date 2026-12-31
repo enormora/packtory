@@ -1,12 +1,10 @@
 import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
-    type SourceFile,
-    type ImportClause,
-    type ImportSpecifier,
-    type NamespaceImport
+    type SourceFile
 } from 'ts-morph';
 import { match } from 'ts-pattern';
+import { importBindingOf, importedExportName } from '../import-binding.ts';
 import type { BindingDescriptor } from '../reachability/binding-extractor.ts';
 import {
     createExportResolver,
@@ -21,7 +19,6 @@ export type ExportTargetResolver = (source: SourceFile, specifier: string) => So
 export type NamespaceBindingIdentity = 'canonical' | 'local';
 export type ImportedExport = { readonly source: SourceFile; readonly name: string | undefined; };
 type ExportModule = SourceFile | undefined;
-type ImportBinding = ImportClause | ImportSpecifier | NamespaceImport;
 
 export function bindingForExportOrigin(
     origin: ExportOrigin<SourceFile | undefined>,
@@ -53,13 +50,6 @@ function namespaceEntry(module: ExportModule): ExportEntry<ExportModule> {
     return module === undefined ? null : { kind: 'origin', origin: { module, name: undefined } };
 }
 
-function importedExportName(declaration: ImportBinding): string | undefined {
-    if (TypeScriptMorphNode.isNamespaceImport(declaration)) {
-        return undefined;
-    }
-    return TypeScriptMorphNode.isImportClause(declaration) ? 'default' : declaration.getNameNode().compilerNode.text;
-}
-
 export function resolveModuleExport(
     importer: SourceFile,
     specifier: string,
@@ -74,17 +64,15 @@ export function resolveImportedExport(
     declaration: TypeScriptMorphNode | undefined,
     resolveModule: ExportTargetResolver
 ): ImportedExport | undefined {
-    if (
-        !(TypeScriptMorphNode.isImportSpecifier(declaration) || TypeScriptMorphNode.isImportClause(declaration) ||
-            TypeScriptMorphNode.isNamespaceImport(declaration))
-    ) {
+    const binding = importBindingOf(declaration);
+    if (binding === undefined) {
         return undefined;
     }
-    const imported = declaration.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration);
+    const imported = binding.getFirstAncestorByKindOrThrow(SyntaxKind.ImportDeclaration);
     return resolveModuleExport(
-        declaration.getSourceFile(),
+        binding.getSourceFile(),
         imported.getModuleSpecifierValue(),
-        importedExportName(declaration),
+        importedExportName(binding),
         resolveModule
     );
 }
@@ -117,10 +105,7 @@ function localEntry(context: ExportContext, name: string): ExportEntry<ExportMod
         return null;
     }
     const declaration = binding.declarationNode;
-    if (
-        TypeScriptMorphNode.isImportSpecifier(declaration) || TypeScriptMorphNode.isImportClause(declaration) ||
-        TypeScriptMorphNode.isNamespaceImport(declaration)
-    ) {
+    if (importBindingOf(declaration) !== undefined) {
         return importedEntry(context, declaration, binding.name);
     }
     return bindingEntry(

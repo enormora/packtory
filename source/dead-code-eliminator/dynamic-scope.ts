@@ -1,5 +1,5 @@
 import { Node as TypeScriptMorphNode, SyntaxKind, type CallExpression, type SourceFile } from 'ts-morph';
-import { createSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-transformation/syntax-analysis.ts';
+import { readSyntaxAnalysis, type SyntaxAnalysisResults } from '../source-transformation/syntax-analysis.ts';
 import { unwrapExpression } from './expression-unwrapping.ts';
 
 export function callsEvalIdentifier(call: CallExpression): boolean {
@@ -12,8 +12,8 @@ function detectDynamicScope(sourceFile: SourceFile): boolean {
         sourceFile.getDescendantsOfKind(SyntaxKind.CallExpression).some(callsEvalIdentifier);
 }
 
-const dynamicScopeResults: SyntaxAnalysisResults<boolean> = new WeakMap();
+const hasDynamicScopeResults: SyntaxAnalysisResults<boolean> = new WeakMap();
 
 export function hasDynamicScope(source: SourceFile): boolean {
-    return createSyntaxAnalysis(detectDynamicScope, dynamicScopeResults)(source);
+    return readSyntaxAnalysis(source, detectDynamicScope, hasDynamicScopeResults);
 }

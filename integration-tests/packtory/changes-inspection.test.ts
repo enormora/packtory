@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { suite, test } from 'mocha';
 import { fake } from 'sinon';
 import { readContinuousIntegrationEnvironment } from '../../source/bundle-emitter/repository-coherence.ts';
-import { buildPacktoryComposition } from '../../source/packages/packtory.composition.ts';
+import { createPacktoryRuntime } from '../../source/packtory/packtory-runtime.entry-point.ts';
 import { runReleaseDiffHandler } from '../../source/command-line-interface/runner/release-diff-handler.ts';
 import { checkWithRegistry, type RegistryDetails } from '../registry.ts';
 import {
@@ -22,9 +22,9 @@ async function inspectModifiedFixture(registryDetails: RegistryDetails): Promise
         registryDetails,
         packages: standardFixturePackages(fixturePath)
     });
-    const { packtory } = buildPacktoryComposition({
+    const { packtory } = createPacktoryRuntime({
         continuousIntegrationEnvironment: readContinuousIntegrationEnvironment({})
-    });
+    }, undefined);
     const output: string[] = [];
     const errors: string[] = [];
     const exitCode = await runReleaseDiffHandler({

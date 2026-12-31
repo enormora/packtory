@@ -6,7 +6,10 @@ import { parse } from 'yaml';
 import { z } from 'zod/mini';
 import { createFileManager } from '../../source/file-manager/node-file-manager.ts';
 import {
-    createBaseRoutes,
+    continuousIntegrationWorkflowPath,
+    createReleaseGateRoutes,
+    getContinuousIntegrationRunsPath,
+    readTestCheckoutHead,
     runEntryPointScript,
     withGitHubApplicationProgrammingInterfaceServer
 } from '../../source/test-libraries/github-release-gate-test-support.ts';
@@ -45,6 +48,16 @@ async function readGateStep(): Promise<z.infer<typeof gateStepSchema>> {
     return gateStepSchema.parse(gateStep);
 }
 
+async function readGateRecipeCommand(workflowCommand: string): Promise<string> {
+    const recipePrefix = 'npx just ';
+    assert.ok(workflowCommand.startsWith(recipePrefix));
+    const fileManager = createFileManager({ hostFileSystem: fileSystem.promises });
+    const justfile = await fileManager.readFile('justfile');
+    const [ , recipe = '' ] = justfile.split(`\n${workflowCommand.slice(recipePrefix.length)}:\n`);
+    const [ recipeBody = '' ] = recipe.split('\n\n', 1);
+    return recipeBody.trim();
+}
+
 suite('publish workflow release gate contract', function () {
     test('uses an existing CI workflow that runs on pushes to the configured branch', async function () {
         const step = await readGateStep();
@@ -73,43 +86,43 @@ suite('publish workflow release gate contract', function () {
         const scenario of [
             {
                 name: 'defers while CI has no runs',
-                head: 'abc123',
+                mainHead: undefined,
                 state: 'active',
                 exitCode: 0,
                 output: /reason=ci_not_green/u
             },
             {
                 name: 'fails for a disabled CI workflow',
-                head: 'abc123',
+                mainHead: undefined,
                 state: 'disabled_inactivity',
                 exitCode: 1,
                 output: /Invalid CI workflow/u
             },
             {
                 name: 'fails for a stale checkout',
-                head: 'different-head',
+                mainHead: 'different-head',
                 state: 'active',
                 exitCode: 1,
-                output: /Checked-out commit different-head differs/u
+                output: /Checked-out commit .+ differs from main HEAD different-head/u
             }
         ]
     ) {
         test(`actual compiled gate command ${scenario.name}`, async function () {
             const step = await readGateStep();
-            assert.match(step.run, /^node \.\/target\/build\/source\/.+\.js$/u);
+            const checkedOutHead = await readTestCheckoutHead();
+            const mainHead = scenario.mainHead ?? checkedOutHead;
+            const gateCommand = await readGateRecipeCommand(step.run);
+            assert.match(gateCommand, /^node \.\/target\/build\/source\/.+\.js$/u);
             await withGitHubApplicationProgrammingInterfaceServer({
-                ...createBaseRoutes(),
-                '/repos/enormora/packtory/actions/workflows/continuous-integration.yml': {
+                ...createReleaseGateRoutes(mainHead),
+                [continuousIntegrationWorkflowPath]: {
                     body: { path: '.github/workflows/continuous-integration.yml', state: scenario.state }
                 },
-                '/repos/enormora/packtory/actions/workflows/continuous-integration.yml/runs?branch=main&event=push&head_sha=abc123&per_page=100':
-                    {
-                        body: { workflow_runs: [] }
-                    }
+                [getContinuousIntegrationRunsPath(mainHead)]: { body: { workflow_runs: [] } }
             }, async function (applicationProgrammingInterfaceBaseAddress) {
-                const result = await runEntryPointScript(step.run.slice('node '.length), {
+                const result = await runEntryPointScript(gateCommand.slice('node '.length), {
                     ...step.env,
-                    CHECKED_OUT_HEAD_HASH: scenario.head,
+                    CHECKED_OUT_HEAD_HASH: checkedOutHead,
                     GITHUB_API_BASE_URL: applicationProgrammingInterfaceBaseAddress,
                     GITHUB_REPOSITORY: 'enormora/packtory',
                     GITHUB_TOKEN: 'token'

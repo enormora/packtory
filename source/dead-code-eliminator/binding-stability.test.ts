@@ -151,21 +151,39 @@ suite('binding stability', function () {
         assert.strictEqual(bindingHasOnlyUses(declaration.getNameNode(), declaration, new Set()), false);
     });
 
-    test('resolves imported aliases when observing local uses', function () {
-        const project = createProject({
-            withFiles: [
-                { filePath: '/source/provider.ts', content: 'export const value={};' },
-                { filePath: '/source/index.ts', content: 'import {value as local} from "./provider.js";local;' }
-            ]
+    suite('bindings used through imports', function () {
+        test('resolves imported aliases when observing local uses', function () {
+            const project = createProject({
+                withFiles: [
+                    { filePath: '/source/provider.ts', content: 'export const value={};' },
+                    { filePath: '/source/index.ts', content: 'import {value as local} from "./provider.js";local;' }
+                ]
+            });
+            const specifier = project
+                .getSourceFileOrThrow('/source/index.ts')
+                .getImportDeclarations()[0]
+                ?.getNamedImports()[0];
+            assertDefined(specifier);
+            const name = specifier.getAliasNode();
+            assertDefined(name);
+            assert.strictEqual(bindingHasOnlyUses(name, specifier, new Set()), false);
         });
-        const specifier = project
-            .getSourceFileOrThrow('/source/index.ts')
-            .getImportDeclarations()[0]
-            ?.getNamedImports()[0];
-        assertDefined(specifier);
-        const name = specifier.getAliasNode();
-        assertDefined(name);
-        assert.strictEqual(bindingHasOnlyUses(name, specifier, new Set()), false);
+
+        for (
+            const [ kind, exported, imported ] of [
+                [ 'default', 'export default value;', 'import local from "./provider.js";local;' ],
+                [ 'named', 'export { value };', 'import { value as local } from "./provider.js";local;' ]
+            ] as const
+        ) {
+            test(`keeps a binding stable when another module uses its ${kind} import`, function () {
+                const project = createProject();
+                const provider = project.createSourceFile('/source/provider.js', `const value = 1;${exported}`);
+                project.createSourceFile('/source/index.ts', imported);
+                const name = provider.getVariableDeclarationOrThrow('value').getNameNode();
+
+                assert.strictEqual(bindingValueIsStable(name.asKindOrThrow(SyntaxKind.Identifier)), true);
+            });
+        }
     });
 
     suite('declaration boundaries', function () {

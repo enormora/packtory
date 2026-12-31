@@ -33,8 +33,9 @@
         "@jridgewell/trace-mapping": "0.3.31",
         "@octokit/core": "7.0.8",
         "@octokit/plugin-paginate-rest": "16.0.0",
+        "@octokit/types": "18.0.0",
         "@pr-log/core": "0.0.5",
-        "@schema-hub/zod-error-formatter": "0.0.22",
+        "@schema-hub/zod-error-formatter": "0.0.24",
         "@ts-morph/common": "0.29.1",
         "@types/common-tags": "1.8.4",
         "@types/hosted-git-info": "10.1.0",
@@ -103,7 +104,7 @@
         "tstyche": "7.2.5",
         "typescript": "6.0.3",
         "undici": "7.30.5",
-        "verdaccio": "7.2.0",
+        "verdaccio": "7.2.1",
         "yaml": "2.9.1"
     },
     "engines": {
@@ -116,11 +117,11 @@
         "eslint-plugin-functional@^10.0.1": {
             "deepmerge-ts@<8.0.0": "8.0.2"
         },
-        "glob@<14.0.6": "14.0.6",
+        "glob@<15.0.14": "15.0.14",
         "micromark-extension-math@^3.1.0": {
             "katex@<0.19.1": "0.19.1"
         },
-        "minimatch@>=11.0.6 <11.0.10": "11.0.10",
+        "minimatch@>=11.0.0 <11.0.25": "11.0.25",
         "mocha@11.8.0": {
             "diff@<8.0.3": "8.0.3",
             "serialize-javascript@<7.1.4": "7.1.4"

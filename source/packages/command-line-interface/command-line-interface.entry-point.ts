@@ -2,14 +2,14 @@
 
 import type {
     CommandLineInterfacePacktoryConfiguration
-} from '../../command-line-interface/runner/release-pull-request-configuration.ts';
-import { createCommandLineInterface } from './command-line-interface.composition.ts';
+} from '../../command-line-interface/runner/release-pull-request-configuration-schema.ts';
+import { createCommandLineInterface } from '../../command-line-interface/command-line-runtime.entry-point.ts';
 
-async function importModule(modulePath: string): Promise<unknown> {
+async function importPacktoryConfiguration(modulePath: string): Promise<unknown> {
     return import(modulePath);
 }
 
-const commandLineInterface = createCommandLineInterface(importModule);
+const commandLineInterface = createCommandLineInterface(importPacktoryConfiguration);
 try {
     await commandLineInterface.run();
 } catch (error: unknown) {

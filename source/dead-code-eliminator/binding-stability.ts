@@ -1,5 +1,6 @@
 import {
     Node as TypeScriptMorphNode,
+    SyntaxKind,
     type Expression,
     type Identifier,
     type Node as TypeScriptMorphNodeType,
@@ -22,9 +23,9 @@ type ReferenceObserver = (reference: TypeScriptMorphNodeType) => boolean;
 type RuntimeCallProof = (expression: Expression) => boolean;
 
 function referenceIsModuleBinding(reference: TypeScriptMorphNodeType): boolean {
-    const parent = reference.getParent();
-    return TypeScriptMorphNode.isImportSpecifier(parent) || TypeScriptMorphNode.isExportSpecifier(parent) ||
-        TypeScriptMorphNode.isImportClause(parent);
+    const kind = reference.getParent()?.getKind();
+    return kind === SyntaxKind.ImportSpecifier || kind === SyntaxKind.ExportSpecifier ||
+        kind === SyntaxKind.ImportClause;
 }
 
 function referencePreservesBinding(reference: BindingReference, name: Identifier): boolean {

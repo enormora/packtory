@@ -135,6 +135,11 @@ suite('imported values', function () {
                     'import { z } from "schema-lib";',
                     'export function mutate() { z.nested.extra = 1; }',
                     'const value = z.nested.make();'
+                ],
+                [
+                    'import { tools } from "schema-lib";',
+                    'eval("tools.make = compute");',
+                    'const value = tools.make();'
                 ]
             ]
         ) {

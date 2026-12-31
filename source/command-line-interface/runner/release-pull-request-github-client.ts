@@ -1,4 +1,3 @@
-import { toGitHubRequest } from '../../common/github-request.ts';
 import {
     createGitHubJavaScriptObjectNotationRequestHeaders,
     isMissingGitHubReferenceError,
@@ -18,9 +17,13 @@ import {
     type CreateCommitOnBranchInput
 } from './release-pull-request-branch-commit.ts';
 import {
-    createReleasePullRequestWorkflowClient,
-    type ReleasePullRequestWorkflowClient,
+    createReleasePullRequestRequests,
+    type ReleasePullRequestRequests,
     type RequestContext
+} from './release-pull-request-requests.ts';
+import {
+    createReleasePullRequestWorkflowClient,
+    type ReleasePullRequestWorkflowClient
 } from './release-pull-request-workflow-client.ts';
 
 export type PullRequestDetails = {
@@ -95,68 +98,24 @@ type GitHubClientContext = {
     readonly token: string | undefined;
 };
 
-export function createReleasePullRequestGitHubClient(context: GitHubClientContext): ReleasePullRequestGitHubClient {
-    const requestContext: RequestContext = {
-        headers: createGitHubJavaScriptObjectNotationRequestHeaders(context.token, 'packtory-release-pull-request'),
-        owner: context.owner,
-        repository: context.repository
-    };
-    const repositoryRequest = toGitHubRequest(requestContext);
-    const octokit = createGitHubProvider({
-        baseAddress: context.applicationProgrammingInterfaceBaseAddress,
-        fetch: context.fetch,
-        headers: requestContext.headers
-    });
-    const commitClient = createReleasePullRequestCommitClient({
-        git: {
-            async createReference(input) {
-                return octokit.request('POST /repos/{owner}/{repo}/git/refs', toGitHubRequest(input));
-            },
-            async deleteReference(input) {
-                return octokit.request('DELETE /repos/{owner}/{repo}/git/refs/{ref}', toGitHubRequest(input));
-            },
-            async getReference(input) {
-                return octokit.request('GET /repos/{owner}/{repo}/git/ref/{ref}', toGitHubRequest(input));
-            },
-            async updateReference(input) {
-                return octokit.request('PATCH /repos/{owner}/{repo}/git/refs/{ref}', toGitHubRequest(input));
-            }
-        },
-        async graphql(query, parameters) {
-            return octokit.graphql(query, toGitHubRequest(parameters));
-        },
-        headers: requestContext.headers,
-        owner: context.owner,
-        repository: context.repository,
-        repositoryNameWithOwner: `${context.owner}/${context.repository}`
-    });
+type PullRequestReader = {
+    readonly readCommit: (commitHash: string) => Promise<GitHubCommit>;
+    readonly readPullRequestFiles: (pullRequestNumber: number) => Promise<readonly string[]>;
+    readonly toPullRequestDetails: (pullRequest: GitHubPullRequest) => Promise<PullRequestDetails>;
+};
 
+function createPullRequestReader(
+    requests: Pick<ReleasePullRequestRequests, 'getCommit' | 'listPullRequestFiles'>
+): PullRequestReader {
     async function readPullRequestFiles(pullRequestNumber: number): Promise<readonly string[]> {
-        const files = await resolveGitHubResponse(
-            octokit.paginate(
-                'GET /repos/{owner}/{repo}/pulls/{pull_number}/files',
-                {
-                    ...repositoryRequest,
-                    pull_number: pullRequestNumber,
-                    per_page: 100
-                }
-            )
-        );
+        const files = await resolveGitHubResponse(requests.listPullRequestFiles(pullRequestNumber));
         return files.map(function (file) {
             return file.filename;
         });
     }
 
     async function readCommit(commitHash: string): Promise<GitHubCommit> {
-        const response = await resolveGitHubResponse(
-            octokit.request(
-                'GET /repos/{owner}/{repo}/commits/{ref}',
-                {
-                    ...repositoryRequest,
-                    ref: commitHash
-                }
-            )
-        );
+        const response = await resolveGitHubResponse(requests.getCommit(commitHash));
         return response.data;
     }
 
@@ -177,18 +136,39 @@ export function createReleasePullRequestGitHubClient(context: GitHubClientContex
         };
     }
 
+    return { readCommit, readPullRequestFiles, toPullRequestDetails };
+}
+
+export function createReleasePullRequestGitHubClient(context: GitHubClientContext): ReleasePullRequestGitHubClient {
+    const requestContext: RequestContext = {
+        headers: createGitHubJavaScriptObjectNotationRequestHeaders(context.token, 'packtory-release-pull-request'),
+        owner: context.owner,
+        repository: context.repository
+    };
+    const octokit = createGitHubProvider({
+        baseAddress: context.applicationProgrammingInterfaceBaseAddress,
+        fetch: context.fetch,
+        headers: requestContext.headers
+    });
+    const requests = createReleasePullRequestRequests(octokit, requestContext);
+    const { readCommit, readPullRequestFiles, toPullRequestDetails } = createPullRequestReader(requests);
+    const commitClient = createReleasePullRequestCommitClient({
+        git: requests.git,
+        graphql: requests.graphql,
+        headers: requestContext.headers,
+        owner: context.owner,
+        repository: context.repository,
+        repositoryNameWithOwner: `${context.owner}/${context.repository}`
+    });
+
     async function createReleasePullRequest(input: CreateReleasePullRequestInput): Promise<number> {
         const response = await resolveGitHubResponse(
-            octokit.request(
-                'POST /repos/{owner}/{repo}/pulls',
-                {
-                    ...repositoryRequest,
-                    base: input.baseBranch,
-                    body: input.body,
-                    head: input.releaseBranch,
-                    title: input.title
-                }
-            )
+            requests.createPullRequest({
+                base: input.baseBranch,
+                body: input.body,
+                head: input.releaseBranch,
+                title: input.title
+            })
         );
         return response.data.number;
     }
@@ -198,43 +178,28 @@ export function createReleasePullRequestGitHubClient(context: GitHubClientContex
         pullRequestNumber: number
     ): Promise<number> {
         const response = await resolveGitHubResponse(
-            octokit.request(
-                'PATCH /repos/{owner}/{repo}/pulls/{pull_number}',
-                {
-                    ...repositoryRequest,
-                    body: input.body,
-                    pull_number: pullRequestNumber,
-                    title: input.title
-                }
-            )
+            requests.updatePullRequest(pullRequestNumber, { body: input.body, title: input.title })
         );
         return response.data.number;
     }
 
+    async function listOpenReleasePullRequests(
+        input: CloseOpenReleasePullRequestsInput
+    ): Promise<readonly { readonly number: number; }[]> {
+        const response = await resolveGitHubResponse(
+            requests.listOpenPullRequests({
+                base: input.baseBranch,
+                head: `${context.owner}:${input.releaseBranch}`
+            })
+        );
+        return response.data;
+    }
+
     return {
         async closeOpenReleasePullRequests(input) {
-            const pullRequests = await resolveGitHubResponse(
-                octokit.request(
-                    'GET /repos/{owner}/{repo}/pulls',
-                    {
-                        ...repositoryRequest,
-                        base: input.baseBranch,
-                        head: `${context.owner}:${input.releaseBranch}`,
-                        state: 'open'
-                    }
-                )
-            );
-            for (const pullRequest of pullRequests.data) {
-                await resolveGitHubResponse(
-                    octokit.request(
-                        'PATCH /repos/{owner}/{repo}/pulls/{pull_number}',
-                        {
-                            ...repositoryRequest,
-                            pull_number: pullRequest.number,
-                            state: 'closed'
-                        }
-                    )
-                );
+            const openPullRequests = await listOpenReleasePullRequests(input);
+            for (const pullRequest of openPullRequests) {
+                await resolveGitHubResponse(requests.closePullRequest(pullRequest.number));
             }
         },
 
@@ -243,100 +208,46 @@ export function createReleasePullRequestGitHubClient(context: GitHubClientContex
         },
 
         async createOrUpdateReleasePullRequest(input) {
-            const existingPullRequests = await resolveGitHubResponse(
-                octokit.request(
-                    'GET /repos/{owner}/{repo}/pulls',
-                    {
-                        ...repositoryRequest,
-                        base: input.baseBranch,
-                        head: `${context.owner}:${input.releaseBranch}`,
-                        state: 'open'
-                    }
-                )
-            );
-            const existingPullRequest = existingPullRequests.data[0];
+            const [ existingPullRequest ] = await listOpenReleasePullRequests(input);
             const pullRequestNumber = existingPullRequest === undefined
                 ? await createReleasePullRequest(input)
                 : await updateReleasePullRequest(input, existingPullRequest.number);
 
-            await resolveGitHubResponse(
-                octokit.request(
-                    'PUT /repos/{owner}/{repo}/issues/{issue_number}/labels',
-                    {
-                        ...repositoryRequest,
-                        issue_number: pullRequestNumber,
-                        labels: [ input.label ]
-                    }
-                )
-            );
+            await resolveGitHubResponse(requests.replaceLabels(pullRequestNumber, [ input.label ]));
             return pullRequestNumber;
         },
 
         async createStatus(input) {
             await resolveGitHubResponse(
-                octokit.request(
-                    'POST /repos/{owner}/{repo}/statuses/{sha}',
-                    {
-                        ...repositoryRequest,
-                        context: input.context,
-                        description: input.description,
-                        sha: input.commitHash,
-                        state: input.state,
-                        target_url: input.targetAddress ?? null
-                    }
-                )
+                requests.createCommitStatus({
+                    context: input.context,
+                    description: input.description,
+                    sha: input.commitHash,
+                    state: input.state,
+                    target_url: input.targetAddress ?? null
+                })
             );
         },
 
         async deleteBranch(branch) {
             await resolveGitHubResponseUnless(
-                octokit.request(
-                    'DELETE /repos/{owner}/{repo}/git/refs/{ref}',
-                    {
-                        ...repositoryRequest,
-                        ref: `heads/${branch}`
-                    }
-                ),
+                requests.deleteReference(`heads/${branch}`),
                 isMissingGitHubReferenceError
             );
         },
 
         async getBranchHeadHash(branch) {
-            const response = await resolveGitHubResponse(
-                octokit.request(
-                    'GET /repos/{owner}/{repo}/branches/{branch}',
-                    {
-                        ...repositoryRequest,
-                        branch
-                    }
-                )
-            );
+            const response = await resolveGitHubResponse(requests.getBranch(branch));
             return response.data.commit.sha;
         },
 
         async getPullRequest(pullRequestNumber) {
-            const response = await resolveGitHubResponse(
-                octokit.request(
-                    'GET /repos/{owner}/{repo}/pulls/{pull_number}',
-                    {
-                        ...repositoryRequest,
-                        pull_number: pullRequestNumber
-                    }
-                )
-            );
+            const response = await resolveGitHubResponse(requests.getPullRequest(pullRequestNumber));
             return toPullRequestDetails(response.data);
         },
 
         async getPullRequestHead(pullRequestNumber) {
-            const response = await resolveGitHubResponse(
-                octokit.request(
-                    'GET /repos/{owner}/{repo}/pulls/{pull_number}',
-                    {
-                        ...repositoryRequest,
-                        pull_number: pullRequestNumber
-                    }
-                )
-            );
+            const response = await resolveGitHubResponse(requests.getPullRequest(pullRequestNumber));
             const pullRequest = response.data;
             const commit = await readCommit(pullRequest.head.sha);
             return {
@@ -353,16 +264,7 @@ export function createReleasePullRequestGitHubClient(context: GitHubClientContex
         },
 
         async listCommitPullRequests(commitHash) {
-            const pullRequests = await resolveGitHubResponse(
-                octokit.paginate(
-                    'GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls',
-                    {
-                        ...repositoryRequest,
-                        commit_sha: commitHash,
-                        per_page: 100
-                    }
-                )
-            );
+            const pullRequests = await resolveGitHubResponse(requests.listCommitPullRequests(commitHash));
             return Promise.all(pullRequests.map(toPullRequestDetails));
         },
 

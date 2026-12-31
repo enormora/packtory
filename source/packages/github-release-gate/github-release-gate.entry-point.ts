@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { execFile as executeFile } from 'node:child_process';
 import fileSystem from 'node:fs';
 import path from 'node:path';
 import { createFileManager } from '../../file-manager/node-file-manager.ts';
@@ -7,6 +8,9 @@ import {
     runGitHubReleaseGate,
     type GitHubReleaseGateRunnerDependencies
 } from '../../github-release-gate/command-line-interface-runner.ts';
+import { createGitCheckoutHeadReader } from '../../github-release-gate/git-checkout-head.ts';
+
+const gitCommandTimeoutMilliseconds = 5000;
 
 type UnknownFunction = (...inputArguments: readonly unknown[]) => unknown;
 
@@ -54,18 +58,40 @@ async function loadPacktoryConfigurationFromCwd(): Promise<unknown> {
 }
 
 function createDependencies(): GitHubReleaseGateRunnerDependencies {
+    const fileManager = createFileManager({ hostFileSystem: fileSystem.promises });
+    const executableSearchPath = process.env.PATH ?? (process.platform === 'win32' ? '' : '/usr/bin:/bin');
     return {
         async analyzeReleaseAgainstLatestPublished(configuration) {
             const { analyzeReleaseAgainstLatestPublished } = await import('../packtory/packtory.entry-point.ts');
             return analyzeReleaseAgainstLatestPublished(configuration);
         },
         fetch,
-        fileManager: createFileManager({ hostFileSystem: fileSystem.promises }),
+        fileManager,
         getEnvironmentVariable,
         loadPacktoryConfiguration: loadPacktoryConfigurationFromCwd,
         now() {
             return new Date();
         },
+        readCurrentGitHead: createGitCheckoutHeadReader({
+            fileManager,
+            async readGitOutput(gitExecutable, commandArguments) {
+                return await new Promise(function (resolve, reject) {
+                    executeFile(gitExecutable, commandArguments, {
+                        encoding: 'utf8',
+                        timeout: gitCommandTimeoutMilliseconds
+                    }, function (error, standardOutput) {
+                        if (error === null) {
+                            resolve(standardOutput);
+                            return;
+                        }
+                        reject(new Error('Git command failed', { cause: error }));
+                    });
+                });
+            },
+            repositoryFolder: process.cwd(),
+            platform: process.platform,
+            executableSearchPath
+        }),
         standardOutputWrite(message) {
             process.stdout.write(`${message}\n`);
         }

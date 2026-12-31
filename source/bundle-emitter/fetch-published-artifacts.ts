@@ -3,7 +3,7 @@ import type { RegistrySettings } from '../configuration/registry-settings.ts';
 import type { FileDescription } from '../file-manager/file-description.ts';
 import { extractPackageTarball } from './extract-package-tarball.ts';
 import type { PackageReleaseMetadata } from './registry/package-metadata-fetcher.ts';
-import type { RegistryClient } from './registry/registry-client.ts';
+import type { RegistryClient } from './registry/registry.entry-point.ts';
 
 export type PublishedReleaseArtifacts = {
     readonly publishedAt?: Date | undefined;
