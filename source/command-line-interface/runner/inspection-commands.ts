@@ -26,34 +26,27 @@ type InspectionCommandsDependencies = Except<PackageFilesHandlerDependencies, 'f
 type PackageInspectionInput = InspectionCommandsDependencies & Pick<PackageFilesHandlerDependencies, 'flags'>;
 type PackageArguments = { readonly packageName: ReturnType<typeof positional<typeof string>>; };
 type PackageValues = { readonly packageName: string; };
-type PackageCommand = Readonly<
-    ReturnType<typeof defineCommand<PackageArguments, (values: PackageValues) => Promise<void>>>
+type PackageCommandName = 'dependencies' | 'files' | 'side-effects' | 'symbols';
+type PackageCommand<Name extends PackageCommandName> = Readonly<
+    ReturnType<typeof defineCommand<Name, PackageArguments, (values: PackageValues) => Promise<void>>>
 >;
 type ChangesArguments = PackageArguments & { readonly filesOnly: ReturnType<typeof flag>; };
 type ChangesValues = PackageValues & { readonly filesOnly: boolean; };
 type ChangesCommand = Readonly<
-    ReturnType<typeof defineCommand<ChangesArguments, (values: ChangesValues) => Promise<void>>>
+    ReturnType<typeof defineCommand<'changes', ChangesArguments, (values: ChangesValues) => Promise<void>>>
 >;
-type InspectionCommands = Readonly<Record<'dependencies' | 'files' | 'side-effects' | 'symbols', PackageCommand>> & {
+type InspectionCommands = { readonly [Name in PackageCommandName]: PackageCommand<Name>; } & {
     readonly changes: ChangesCommand;
 };
 
-const changesCommandName = 'changes';
-const dependenciesCommandName = 'dependencies';
-const filesCommandName = 'files';
-const sideEffectsCommandName = 'side-effects';
-const symbolsCommandName = 'symbols';
-type InspectionCommandName = 'inspect';
-export const inspectionCommandName: InspectionCommandName = 'inspect';
-
 export function createInspectionCommands(
     dependencies: InspectionCommandsDependencies
-): ReturnType<typeof defineCommandGroup<InspectionCommands>> {
-    function packageInspectionCommand(
-        name: string,
+): ReturnType<typeof defineCommandGroup<'inspect', InspectionCommands>> {
+    function packageInspectionCommand<const Name extends PackageCommandName>(
+        name: Name,
         description: string,
         inspect: (input: PackageInspectionInput) => Promise<number>
-    ): PackageCommand {
+    ): PackageCommand<Name> {
         return defineCommand({
             name,
             description,
@@ -69,30 +62,30 @@ export function createInspectionCommands(
         });
     }
     return defineCommandGroup({
-        name: inspectionCommandName,
+        name: 'inspect',
         commands: {
-            [dependenciesCommandName]: packageInspectionCommand(
-                dependenciesCommandName,
+            dependencies: packageInspectionCommand(
+                'dependencies',
                 'Prints why final manifest dependencies are emitted for one package.',
                 runPackageDependenciesHandler
             ),
-            [filesCommandName]: packageInspectionCommand(
-                filesCommandName,
+            files: packageInspectionCommand(
+                'files',
                 'Prints source discovery chains for retained files in one package.',
                 runPackageFilesHandler
             ),
-            [sideEffectsCommandName]: packageInspectionCommand(
-                sideEffectsCommandName,
+            'side-effects': packageInspectionCommand(
+                'side-effects',
                 'Prints why package.json sideEffects is false, listed, or omitted.',
                 runPackageSideEffectsHandler
             ),
-            [symbolsCommandName]: packageInspectionCommand(
-                symbolsCommandName,
+            symbols: packageInspectionCommand(
+                'symbols',
                 'Prints why top-level symbols are kept or removed in one package.',
                 runPackageSymbolsHandler
             ),
-            [changesCommandName]: defineCommand({
-                name: changesCommandName,
+            changes: defineCommand({
+                name: 'changes',
                 description: 'Compares one package with its latest published tarball.',
                 arguments: {
                     packageName: positional({ type: string, displayName: 'package' }),

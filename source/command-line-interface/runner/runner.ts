@@ -19,13 +19,13 @@ import { runPackHandler } from './pack-handler.ts';
 import { runPackageTreeHandler } from './package-tree-handler.ts';
 import { runPreviewHandler } from './preview-handler.ts';
 import { runReleaseDiffHandler } from './release-diff-handler.ts';
-import { createInspectionCommands, inspectionCommandName } from './inspection-commands.ts';
+import { createInspectionCommands } from './inspection-commands.ts';
 import type { GitHubReleaseClient } from './github-release-client.ts';
 import { runReleaseHandler } from './release-handler.ts';
 import { registerProgressListeners } from './progress-wiring.ts';
 import { runPublishHandler } from './publish-handler.ts';
 import type { ReleasePullRequestGitHubClient } from './release-pull-request-github-client.ts';
-import { createReleasePullRequestCommands, releasePullRequestCommandName } from './release-pull-request-commands.ts';
+import { createReleasePullRequestCommands } from './release-pull-request-commands.ts';
 import { formatTerminalFailure, formatTerminalFailureTrace } from './terminal-error-chain.ts';
 
 type ReleasePullRequestGitHubClientContext = {
@@ -66,15 +66,6 @@ export type CommandLineInterfaceRunner = {
     run: (programArguments: readonly string[]) => Promise<number>;
 };
 
-const publishCommandName = 'publish';
-const previewCommandName = 'preview';
-const releaseCommandName = 'release';
-const releaseDiffCommandName = 'release-diff';
-const changelogCommandName = 'changelog';
-const configurationCommandName = 'configuration';
-const inspectConfigurationCommandName = 'inspect';
-const packCommandName = 'pack';
-const treeCommandName = 'tree';
 const defaultPackVersion = '0.0.0';
 export function createCommandLineInterfaceRunner(
     dependencies: CommandLineInterfaceRunnerDependencies
@@ -101,8 +92,8 @@ export function createCommandLineInterfaceRunner(
     let exitCode = 0;
     let traceEnabled = Boolean();
     const commands = {
-        [publishCommandName]: defineCommand({
-            name: publishCommandName,
+        publish: defineCommand({
+            name: 'publish',
             description: 'Builds and publishes all packages (dry-run enabled by default).',
             arguments: {
                 noDryRun: flag({ long: 'no-dry-run' }),
@@ -127,8 +118,8 @@ export function createCommandLineInterfaceRunner(
                 });
             }
         }),
-        [previewCommandName]: defineCommand({
-            name: previewCommandName,
+        preview: defineCommand({
+            name: 'preview',
             description: 'Builds all packages in fresh dry-run mode and opens a human preview.',
             arguments: {
                 open: flag({ long: 'open' }),
@@ -149,8 +140,8 @@ export function createCommandLineInterfaceRunner(
                 });
             }
         }),
-        [releaseDiffCommandName]: defineCommand({
-            name: releaseDiffCommandName,
+        'release-diff': defineCommand({
+            name: 'release-diff',
             description: 'Compares the next dry-run build against the latest published version, per package.',
             arguments: {
                 filesOnly: flag({ long: 'files-only' })
@@ -166,8 +157,8 @@ export function createCommandLineInterfaceRunner(
                 });
             }
         }),
-        [releaseCommandName]: defineCommand({
-            name: releaseCommandName,
+        release: defineCommand({
+            name: 'release',
             description: 'Publishes packages and creates release tags through the GitHub API.',
             arguments: {
                 publish: flag({ long: 'publish' }),
@@ -194,7 +185,7 @@ export function createCommandLineInterfaceRunner(
                 });
             }
         }),
-        [releasePullRequestCommandName]: createReleasePullRequestCommands({
+        'release-pull-request': createReleasePullRequestCommands({
             log,
             packtory,
             spinnerRenderer,
@@ -214,8 +205,8 @@ export function createCommandLineInterfaceRunner(
                 exitCode = code;
             }
         }),
-        [changelogCommandName]: defineCommand({
-            name: changelogCommandName,
+        changelog: defineCommand({
+            name: 'changelog',
             description: 'Generates grouped Markdown changelog output for the next release.',
             arguments: {},
             async handler() {
@@ -235,11 +226,11 @@ export function createCommandLineInterfaceRunner(
                 });
             }
         }),
-        [configurationCommandName]: defineCommandGroup({
-            name: configurationCommandName,
+        configuration: defineCommandGroup({
+            name: 'configuration',
             commands: {
-                [inspectConfigurationCommandName]: defineCommand({
-                    name: inspectConfigurationCommandName,
+                inspect: defineCommand({
+                    name: 'inspect',
                     description: 'Validates packtory.config.js and prints a compact package summary.',
                     arguments: {},
                     async handler() {
@@ -252,7 +243,7 @@ export function createCommandLineInterfaceRunner(
                 })
             }
         }),
-        [inspectionCommandName]: createInspectionCommands({
+        inspect: createInspectionCommands({
             log,
             packtory,
             spinnerRenderer,
@@ -265,8 +256,8 @@ export function createCommandLineInterfaceRunner(
                 exitCode = code;
             }
         }),
-        [packCommandName]: defineCommand({
-            name: packCommandName,
+        pack: defineCommand({
+            name: 'pack',
             description: 'Builds one package or all packages and writes artifacts to disk.',
             arguments: {
                 packageName: positional({ type: optionalType(string), displayName: 'package' }),
@@ -300,8 +291,8 @@ export function createCommandLineInterfaceRunner(
                 });
             }
         }),
-        [treeCommandName]: defineCommand({
-            name: treeCommandName,
+        tree: defineCommand({
+            name: 'tree',
             description: 'Prints the local artifact tree for a single configured package.',
             arguments: {
                 packageName: positional({ type: string, displayName: 'package' })
