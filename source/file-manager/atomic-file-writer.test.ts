@@ -65,12 +65,19 @@ suite('atomic file writer', function () {
             }
         });
         const pending = delayedWriter(destination, 'new value');
-        await started.promise;
-        const visibleBeforeCommit = files.get(destination);
-        finish.resolve(undefined);
-        await pending;
-
-        assert.strictEqual(visibleBeforeCommit, 'old value');
+        try {
+            await Promise.race([
+                started.promise,
+                (async function () {
+                    await pending;
+                    throw new Error('Atomic write completed before the temporary write started');
+                })()
+            ]);
+            assert.strictEqual(files.get(destination), 'old value');
+        } finally {
+            finish.resolve(undefined);
+            await pending;
+        }
     });
 
     for (const failure of [ 'write', 'replace' ] as const) {

@@ -26,11 +26,19 @@ async function readDuringReplacement(folder: string, fileManager: FileManager): 
     });
     const replacement = createEliminationStorage(folder, { ...fileManager, writeFile });
     const pending = replacement.write({ identity: 'next-work' });
-    await staged.promise;
-    const visible = await replacement.read();
-    continueWrite.resolve(undefined);
-    await pending;
-    return visible;
+    try {
+        await Promise.race([
+            staged.promise,
+            (async function () {
+                await pending;
+                throw new Error('Cache write completed before atomic replacement started');
+            })()
+        ]);
+        return await replacement.read();
+    } finally {
+        continueWrite.resolve(undefined);
+        await pending;
+    }
 }
 
 suite('elimination storage', function () {
