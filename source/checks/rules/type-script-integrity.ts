@@ -8,7 +8,7 @@ import type { PackageResolutionAnalyzer } from './type-script-package-resolution
 import { summarizeResolutionReport } from './type-script-resolution-summary.ts';
 
 const ruleName = 'typeScriptIntegrity';
-const checkedResolutionKinds: readonly ResolutionKind[] = [ 'node16-esm', 'bundler' ];
+const checkedResolutionKinds: readonly [ResolutionKind, ...ResolutionKind[]] = [ 'node16-esm', 'bundler' ];
 const declarationModeValues: readonly [DeclarationMode, ...DeclarationMode[]] = [ 'all', 'exports-graph' ];
 const defaultDeclarationMode: DeclarationMode = 'all';
 

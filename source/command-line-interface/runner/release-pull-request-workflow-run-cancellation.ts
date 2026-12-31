@@ -1,3 +1,4 @@
+import type { NonEmptyTuple } from 'type-fest';
 import type { Endpoints } from '@octokit/types';
 import { isDefined, isIncludedIn } from 'remeda';
 import { resolveGitHubResponse } from './github-application-programming-interface-request.ts';
@@ -57,25 +58,23 @@ export type DeleteActionRequiredPullRequestRunsInput = {
 };
 
 const workflowRunsPageSize = 100;
-const approvalWaitingWorkflowRunStatuses: readonly WorkflowRunStatus[] = [ 'pending', 'requested', 'waiting' ];
-const activeWorkflowRunStatuses: readonly WorkflowRunStatus[] = [
-    ...approvalWaitingWorkflowRunStatuses,
-    'in_progress',
-    'queued'
-];
+const approvalWaitingWorkflowRunStatuses: NonEmptyTuple<WorkflowRunStatus> = [ 'pending', 'requested', 'waiting' ];
+const scheduledWorkflowRunStatuses: NonEmptyTuple<WorkflowRunStatus> = [ 'in_progress', 'queued' ];
+
+function workflowRunWaitsForApproval(run: RawWorkflowRun): boolean {
+    return isIncludedIn(run.status, approvalWaitingWorkflowRunStatuses);
+}
 
 function dispatchedWorkflowRunIsActive(run: RawWorkflowRun): boolean {
-    return run.event === 'workflow_dispatch' && isIncludedIn(run.status, activeWorkflowRunStatuses);
+    return run.event === 'workflow_dispatch' &&
+        (isIncludedIn(run.status, scheduledWorkflowRunStatuses) || workflowRunWaitsForApproval(run));
 }
 
 function releasePullRequestRunNeedsApproval(run: RawWorkflowRun, headHash: string): boolean {
     return (
         run.event === 'pull_request' &&
         run.head_sha === headHash &&
-        (
-            run.conclusion === 'action_required' ||
-            isIncludedIn(run.status, approvalWaitingWorkflowRunStatuses)
-        )
+        (run.conclusion === 'action_required' || workflowRunWaitsForApproval(run))
     );
 }
 
