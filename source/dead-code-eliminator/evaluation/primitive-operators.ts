@@ -5,59 +5,57 @@ import { evaluated, type EvaluatedValue, type PrimitiveValue } from './primitive
 
 const maximumStringLength = 4096;
 function numericArithmetic(operator: SyntaxKind, left: number, right: number): number | undefined {
-    return match<number>(operator)
-        .with(SyntaxKind.PlusToken, function () {
+    const operations = new Map<SyntaxKind, () => number>([
+        [ SyntaxKind.PlusToken, function () {
             return left + right;
-        })
-        .with(SyntaxKind.MinusToken, function () {
+        } ],
+        [ SyntaxKind.MinusToken, function () {
             return left - right;
-        })
-        .with(SyntaxKind.AsteriskToken, function () {
+        } ],
+        [ SyntaxKind.AsteriskToken, function () {
             return left * right;
-        })
-        .with(SyntaxKind.SlashToken, function () {
+        } ],
+        [ SyntaxKind.SlashToken, function () {
             return left / right;
-        })
-        .with(SyntaxKind.PercentToken, function () {
+        } ],
+        [ SyntaxKind.PercentToken, function () {
             return left % right;
-        })
-        .with(SyntaxKind.AsteriskAsteriskToken, function () {
+        } ],
+        [ SyntaxKind.AsteriskAsteriskToken, function () {
             return left ** right;
-        })
-        .otherwise(constant(undefined));
+        } ]
+    ]);
+    return operations.get(operator)?.();
 }
 
 /* eslint-disable no-bitwise -- Numeric evaluation requires JavaScript's exact integer coercion and shift semantics. */
 function numericBitwise(operator: SyntaxKind, left: number, right: number): number | undefined {
-    return match<number>(operator)
-        .with(SyntaxKind.AmpersandToken, function () {
+    const operations = new Map<SyntaxKind, () => number>([
+        [ SyntaxKind.AmpersandToken, function () {
             return left & right;
-        })
-        .with(SyntaxKind.BarToken, function () {
+        } ],
+        [ SyntaxKind.BarToken, function () {
             return left | right;
-        })
-        .with(SyntaxKind.CaretToken, function () {
+        } ],
+        [ SyntaxKind.CaretToken, function () {
             return left ^ right;
-        })
-        .with(SyntaxKind.LessThanLessThanToken, function () {
+        } ],
+        [ SyntaxKind.LessThanLessThanToken, function () {
             return left << right;
-        })
-        .with(SyntaxKind.GreaterThanGreaterThanToken, function () {
+        } ],
+        [ SyntaxKind.GreaterThanGreaterThanToken, function () {
             return left >> right;
-        })
-        .with(SyntaxKind.GreaterThanGreaterThanGreaterThanToken, function () {
+        } ],
+        [ SyntaxKind.GreaterThanGreaterThanGreaterThanToken, function () {
             return left >>> right;
-        })
-        .otherwise(constant(undefined));
+        } ]
+    ]);
+    return operations.get(operator)?.();
 }
 /* eslint-enable no-bitwise -- Integer operator implementations end here. */
 
 function relationalOperand(value: PrimitiveValue): bigint | number | string {
-    return match(value)
-        .with(P.union(P.bigint, P.string), function (operand) {
-            return operand;
-        })
-        .otherwise(Number);
+    return typeof value === 'bigint' || typeof value === 'string' ? value : Number(value);
 }
 
 function relationalComparison(
@@ -67,20 +65,21 @@ function relationalComparison(
 ): boolean | undefined {
     const left = relationalOperand(first);
     const right = relationalOperand(second);
-    return match<number>(operator)
-        .with(SyntaxKind.LessThanToken, function () {
+    const operations = new Map<SyntaxKind, () => boolean>([
+        [ SyntaxKind.LessThanToken, function () {
             return left < right;
-        })
-        .with(SyntaxKind.LessThanEqualsToken, function () {
+        } ],
+        [ SyntaxKind.LessThanEqualsToken, function () {
             return left <= right;
-        })
-        .with(SyntaxKind.GreaterThanToken, function () {
+        } ],
+        [ SyntaxKind.GreaterThanToken, function () {
             return left > right;
-        })
-        .with(SyntaxKind.GreaterThanEqualsToken, function () {
+        } ],
+        [ SyntaxKind.GreaterThanEqualsToken, function () {
             return left >= right;
-        })
-        .otherwise(constant(undefined));
+        } ]
+    ]);
+    return operations.get(operator)?.();
 }
 
 const bigintBase = 2n;
