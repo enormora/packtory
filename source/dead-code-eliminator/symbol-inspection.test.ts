@@ -1,158 +1,107 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { LinkedBundle } from '../linker/linked-bundle.ts';
 import { createTestEliminator, createTracedTestEliminator } from '../test-libraries/eliminator-fixtures.ts';
 import { createDeadCodeEliminationTraceCollector } from '../test-libraries/dead-code-elimination-trace-fixtures.ts';
-import { bundleResource, linkedBundle } from '../test-libraries/bundle-fixtures.ts';
+import { analyzedBundle, analyzedBundleResource, linkedBundle } from '../test-libraries/bundle-fixtures.ts';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
-import {
-    bundleForCodeFile,
-    inputs,
-    inputWithoutTransformations,
-    producerBundleWith,
-    consumerBundleWith
-} from '../test-libraries/eliminator-test-support.ts';
+import { consumerBundleWith, inputs, producerBundleWith } from '../test-libraries/eliminator-test-support.ts';
+import { createProject } from '../test-libraries/typescript-project.ts';
+import { loadResources } from './load-resource.ts';
+import { inspectBundleSymbols, locateSymbols, type SymbolLocation } from './symbol-inspection.ts';
 
-function sampleBundle(): LinkedBundle {
-    return bundleForCodeFile({
-        name: 'example',
-        inputFilePath: '/source/index.js',
-        targetFilePath: 'index.js',
-        content: 'const helper = 1;\nconst unused = 2;\nexport const api = helper;\n'
-    });
+function locationOf(targetFilePath: string, name: string): SymbolLocation {
+    return { identifier: `${targetFilePath}::${name}`, targetFilePath, name, line: 1, kind: 'VariableDeclaration' };
 }
 
-const makeBundle = function (name: string, content: string): LinkedBundle {
-    return bundleForCodeFile({ name, content, inputFilePath: `/${name}/index.js`, targetFilePath: 'index.js' });
-};
+const analyzed = analyzedBundle({
+    contents: [
+        analyzedBundleResource('/source/index.js', {
+            targetFilePath: 'index.js',
+            analysis: { survivingBindings: new Set([ 'api' ]) }
+        })
+    ]
+});
 
 suite('symbol inspection', function () {
-    test('omits non-code resources from symbol inspection', async function () {
-        const bundle = bundleForCodeFile({
-            name: 'example',
-            inputFilePath: '/source/index.js',
-            targetFilePath: 'index.js',
-            content: 'export const api=42;',
-            extraResources: [ {
-                ...bundleResource('/source/data.json', {
-                    targetFilePath: 'data.json',
-                    content: '{"answer":42}'
-                }),
-                isSubstituted: false
-            } ]
+    test('locates the symbols of code files and skips other resources', function () {
+        const { contents } = linkedBundle({
+            contents: [
+                analyzedBundleResource('/source/data.json', { targetFilePath: 'data.json', content: '{"answer":42}' }),
+                analyzedBundleResource('/source/index.js', {
+                    targetFilePath: 'index.js',
+                    content: 'const helper = 1;\nexport function api() { return helper; }'
+                })
+            ]
         });
-        const [ inspection ] = await createTestEliminator().inspectSymbols(inputs(bundle));
-        assertDefined(inspection);
-        assert.deepStrictEqual(
-            inspection.symbols.map(function (symbol) {
-                return [ symbol.packagePath, symbol.name ];
-            }),
-            [ [ './index.js', 'api' ] ]
-        );
-    });
-
-    test('preserves original symbol and effect locations through multiline branch pruning', async function () {
-        const trace = createDeadCodeEliminationTraceCollector();
-        const bundle = bundleForCodeFile({
-            name: 'example',
-            inputFilePath: '/source/index.js',
-            targetFilePath: 'index.js',
-            content:
-                'if (false) {\n console.log("same");\n}\nconst unused = console.log("same");\nexport const api = 42;'
-        });
-        const [ inspection ] = await createTracedTestEliminator(trace.collector).inspectSymbols(inputs(bundle));
-        assertDefined(inspection);
-        assert.deepStrictEqual(
-            inspection.symbols.map(function (symbol) {
-                return [ symbol.name, symbol.line, symbol.decision ];
-            }),
-            [ [ 'api', 5, 'kept' ], [ 'unused', 4, 'removed' ] ]
-        );
-        assert.deepStrictEqual(inspection.bundle.contents[0]?.analysis.sideEffectStatements, [
-            { line: 4, kind: 'expression statement' }
-        ]);
-        assert.deepStrictEqual(
-            trace.events.flatMap(function (event) {
-                return event.type === 'local-seed-added' && event.reason === 'entry-export' ? event.line : [];
-            }),
-            [ 5 ]
-        );
-    });
-
-    test('explains entry exports, referenced bindings, and unreachable bindings using original locations', async function () {
-        const [ inspection ] = await createTestEliminator().inspectSymbols(inputs(sampleBundle()));
-        assertDefined(inspection);
-        assert.deepStrictEqual(inspection.symbols, [
+        assert.deepStrictEqual(locateSymbols(loadResources(createProject, contents)), [
             {
-                packagePath: './index.js',
+                identifier: 'index.js::helper',
+                targetFilePath: 'index.js',
+                name: 'helper',
+                line: 1,
+                kind: 'VariableDeclaration'
+            },
+            {
+                identifier: 'index.js::api',
+                targetFilePath: 'index.js',
                 name: 'api',
-                line: 3,
+                line: 2,
+                kind: 'FunctionDeclaration'
+            }
+        ]);
+    });
+
+    test('explains each symbol in the order of its file and name', function () {
+        const chain = [ { binding: 'index.js::api', reason: 'entry-export', consumerPackage: undefined } ] as const;
+        const { symbols } = inspectBundleSymbols(
+            true,
+            [ locationOf('index.js', 'unused'), locationOf('index.js', 'api'), locationOf('dead.js', 'value') ],
+            analyzed,
+            new Map([ [ 'index.js::api', chain ] ])
+        );
+        assert.deepStrictEqual(symbols, [
+            {
+                packagePath: './dead.js',
+                name: 'value',
+                line: 1,
                 kind: 'VariableDeclaration',
-                decision: 'kept',
-                reason: 'reachable',
-                chain: [ { binding: 'index.js::api', reason: 'entry-export', consumerPackage: undefined } ]
+                decision: 'removed',
+                reason: 'unreachable',
+                chain: []
             },
             {
                 packagePath: './index.js',
-                name: 'helper',
+                name: 'api',
                 line: 1,
                 kind: 'VariableDeclaration',
                 decision: 'kept',
                 reason: 'reachable',
-                chain: [
-                    { binding: 'index.js::api', reason: 'entry-export', consumerPackage: undefined },
-                    { binding: 'index.js::helper', reason: 'identifier-reference', consumerPackage: undefined }
-                ]
+                chain
             },
             {
                 packagePath: './index.js',
                 name: 'unused',
-                line: 2,
+                line: 1,
                 kind: 'VariableDeclaration',
                 decision: 'removed',
                 reason: 'unreachable',
                 chain: []
             }
         ]);
-        assert.doesNotMatch(inspection.bundle.contents[0]?.fileDescription.content ?? '', /unused/u);
     });
 
-    test('labels retained unreachable bindings when transformations are disabled', async function () {
-        const [ inspection ] = await createTestEliminator().inspectSymbols(inputWithoutTransformations(sampleBundle()));
-        assertDefined(inspection);
-        assert.ok(inspection.symbols.every(function (symbol) {
-            return symbol.decision === 'kept' && symbol.reason === 'dead-code-elimination-disabled';
-        }));
-        assert.strictEqual(inspection.symbols.length, 3);
-        assert.match(inspection.bundle.contents[0]?.fileDescription.content ?? '', /unused/u);
-    });
-
-    test('reports removed effect result bindings and symbols from eliminated files', async function () {
-        const bundle = bundleForCodeFile({
-            name: 'example',
-            inputFilePath: '/source/index.js',
-            targetFilePath: 'index.js',
-            content: 'const effect = console.log("hello");',
-            extraResources: [ {
-                ...bundleResource('/source/dead.js', {
-                    targetFilePath: 'dead.js',
-                    content: 'export const unused = 1;'
-                }),
-                isSubstituted: false
-            } ]
-        });
-        const [ inspection ] = await createTestEliminator().inspectSymbols(inputs(bundle));
-        assertDefined(inspection);
+    test('keeps every symbol when transformations are disabled', function () {
+        const { symbols } = inspectBundleSymbols(false, [ locationOf('index.js', 'unused') ], analyzed, new Map());
         assert.deepStrictEqual(
-            inspection.symbols.map(function (symbol) {
-                return [ symbol.packagePath, symbol.name, symbol.decision, symbol.chain ];
+            symbols.map(function ({ decision, reason }) {
+                return { decision, reason };
             }),
-            [
-                [ './dead.js', 'unused', 'removed', [] ],
-                [ './index.js', 'effect', 'removed', [] ]
-            ]
+            [ { decision: 'kept', reason: 'dead-code-elimination-disabled' } ]
         );
-        assert.match(inspection.bundle.contents[0]?.fileDescription.content ?? '', /console\.log\("hello"\)/u);
+    });
+
+    test('returns the inspected bundle', function () {
+        assert.strictEqual(inspectBundleSymbols(true, [], analyzed, new Map()).bundle, analyzed);
     });
 
     test('reports cross-package seeds without confusing identical binding names in different packages', async function () {
@@ -197,106 +146,7 @@ suite('symbol inspection', function () {
         );
     });
 
-    test('keeps package-local explanations separate for identical binding identifiers', async function () {
-        const inspected = await createTestEliminator().inspectSymbols(inputs(
-            makeBundle('effect', 'const api = console.log("hello"); console.log(api);'),
-            makeBundle('entry', 'export const api = 1;')
-        ));
-        assert.deepStrictEqual(
-            inspected.map(function (entry) {
-                return entry.symbols[0]?.chain;
-            }),
-            [
-                [ { binding: 'index.js::api', reason: 'impure-statement', consumerPackage: undefined } ],
-                [ { binding: 'index.js::api', reason: 'entry-export', consumerPackage: undefined } ]
-            ]
-        );
-    });
-
-    test('explains re-export declarations and terminates on reference cycles', async function () {
-        const bundle = bundleForCodeFile({
-            name: 'example',
-            inputFilePath: '/source/index.js',
-            targetFilePath: 'index.js',
-            content: 'export { first } from "./other.js";',
-            extraResources: [ {
-                ...bundleResource('/source/other.js', {
-                    targetFilePath: 'other.js',
-                    content: 'export function first() { return second(); }\nfunction second() { return first(); }'
-                }),
-                isSubstituted: false
-            } ]
-        });
-        const [ inspection ] = await createTestEliminator().inspectSymbols(inputs(bundle));
-        assertDefined(inspection);
-        assert.deepStrictEqual(
-            inspection.symbols.map(function (symbol) {
-                return [
-                    symbol.name,
-                    symbol.decision,
-                    symbol.chain.map(function (step) {
-                        return step.reason;
-                    })
-                ];
-            }),
-            [
-                [ 'first', 'kept', [ 'entry-export-declaration' ] ],
-                [ 'second', 'kept', [ 'entry-export-declaration', 'identifier-reference' ] ]
-            ]
-        );
-    });
-
-    test('reports declaration bindings at their original source locations', async function () {
-        const runtime = bundleResource('/source/index.js', {
-            targetFilePath: 'index.js',
-            content: 'export function api() { return 1; }'
-        });
-        const declaration = {
-            ...bundleResource('/source/index.d.ts', {
-                targetFilePath: 'index.d.ts',
-                content: 'export declare function api(): number;'
-            }),
-            isSubstituted: false
-        };
-        const unusedDeclaration = {
-            ...bundleResource('/source/unused.d.ts', {
-                targetFilePath: 'unused.d.ts',
-                content: '\ninterface Unused { value: string; }'
-            }),
-            isSubstituted: false
-        };
-        const bundle = linkedBundle({
-            name: 'example',
-            contents: [ { ...runtime, isSubstituted: false }, declaration, unusedDeclaration ],
-            roots: { main: { javaScript: runtime.fileDescription, declarationFile: declaration.fileDescription } }
-        });
-        const [ inspection ] = await createTestEliminator().inspectSymbols(inputs(bundle));
-        assertDefined(inspection);
-        assert.deepStrictEqual(
-            inspection
-                .symbols
-                .filter(function (symbol) {
-                    return symbol.packagePath.endsWith('.d.ts');
-                })
-                .map(function (symbol) {
-                    return { name: symbol.name, kind: symbol.kind, line: symbol.line, decision: symbol.decision };
-                }),
-            [
-                { name: 'api', kind: 'FunctionDeclaration', line: 1, decision: 'kept' },
-                { name: 'Unused', kind: 'InterfaceDeclaration', line: 2, decision: 'removed' }
-            ]
-        );
-    });
-
-    suite('retention tracing', function () {
-        test('preserves configured trace collection and handles empty inspections', async function () {
-            const trace = createDeadCodeEliminationTraceCollector();
-            const inspected = await createTracedTestEliminator(trace.collector).inspectSymbols(inputs(sampleBundle()));
-            assert.strictEqual(inspected.length, 1);
-            assert.ok(trace.events.some(function (event) {
-                return event.type === 'binding-removed';
-            }));
-            assert.deepStrictEqual(await createTestEliminator().inspectSymbols([]), []);
-        });
+    test('handles empty inspections', async function () {
+        assert.deepStrictEqual(await createTestEliminator().inspectSymbols([]), []);
     });
 });

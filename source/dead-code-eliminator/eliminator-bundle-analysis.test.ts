@@ -4,7 +4,7 @@ import { createProgressBroadcaster } from '../progress/progress-broadcaster.ts';
 import { analyzedBundle, bundleResource, linkedBundle } from '../test-libraries/bundle-fixtures.ts';
 import { createTestEliminator } from '../test-libraries/eliminator-fixtures.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
-import { inputs } from '../test-libraries/eliminator-test-support.ts';
+import { bundleForCodeFile, inputs, inputWithoutTransformations } from '../test-libraries/eliminator-test-support.ts';
 import type { AnalyzedBundle } from './analyzed-bundle.ts';
 import { createDeadCodeEliminator, type InspectableDeadCodeEliminator } from './eliminator.ts';
 
@@ -55,6 +55,18 @@ suite('eliminator bundle analysis', function () {
             const eliminator = createTestEliminator();
             const [ analyzed ] = await eliminator.eliminate(inputs(linkedBundle({ name: 'package' })));
             assert.strictEqual(analyzed?.name, 'package');
+        });
+
+        test('eliminate keeps unused declarations when transformations are disabled', async function () {
+            const content = 'function unused() {}\nexport const value = 1;';
+            const bundle = bundleForCodeFile({
+                name: 'package',
+                inputFilePath: '/source/index.js',
+                targetFilePath: 'index.js',
+                content
+            });
+            const [ analyzed ] = await createTestEliminator().eliminate(inputWithoutTransformations(bundle));
+            assert.strictEqual(analyzed?.contents[0]?.fileDescription.content, content);
         });
 
         test('eliminate reports an empty result when given no input', async function () {
