@@ -1,6 +1,5 @@
 import {
     noPublication,
-    publishedToRegistry,
     publishedReleaseStatus
 } from '../../bundle-emitter/publication-outcome.ts';
 import type { VersionTrigger } from '../../progress/progress-broadcaster.ts';
@@ -15,7 +14,6 @@ import {
     siblingsFromOptions,
     type AnalyzedBundle,
     type PublishDependencies,
-    type CurrentHeadPublishedVersion,
     type CurrentVersion,
     type DetermineVersionAndPublishOptions,
     type VersionedBundleWithManifest
@@ -25,12 +23,16 @@ import {
     type FinalizedBuildResult,
     type AlreadyPublishedBuildResult,
     type PreparedBuildResult,
-    type PublishableBuildResult,
     wasAlreadyPublished
 } from '../package-publication.ts';
-import { findPublishedTarget } from '../publish-target-preflight.ts';
+import {
+    checkBundleAlreadyPublished,
+    isVerifiedFinalizedPublish,
+    type PublishedCheckResult,
+    type PreparedPublicationOptions
+} from './publish-recovery.ts';
+import { verifyPreparedPublish, publishPreparedResultOrRecover } from './prepared-publication.ts';
 
-type PublishedCheckResult = Awaited<ReturnType<PublishDependencies['bundleEmitter']['checkBundleAlreadyPublished']>>;
 type VersionedBundleBuildContext = {
     readonly versionedBundle: VersionedBundleWithManifest;
     readonly currentVersion: CurrentVersion;
@@ -50,22 +52,7 @@ type BuildVersionedBundleForVersionInput = {
     readonly version: string;
     readonly substitutionPublicModuleSourcePaths: ReadonlySet<string> | undefined;
 };
-type PreparedPublicationOptions = {
-    readonly stage: boolean;
-    readonly buildOptions: Pick<BuildAndPublishOptions, 'name' | 'publishSettings' | 'registrySettings'>;
-};
-type PublicationInput<TOptions = PreparedPublicationOptions> = {
-    readonly dependencies: PublishDependencies;
-    readonly options: TOptions;
-    readonly result: PreparedBuildResult;
-};
-type PendingPublishInput = PublicationInput & { readonly result: PublishableBuildResult; };
-type ConfirmedPublishInput = PendingPublishInput & {
-    readonly candidate: Exclude<CurrentHeadPublishedVersion, undefined>;
-    readonly published: PublishedCheckResult;
-};
-const unconfirmedPublishRecovery = Symbol('unconfirmedPublishRecovery');
-type PublishRecoveryAttempt = FinalizedBuildResult | typeof unconfirmedPublishRecovery;
+
 function buildVersionedBundleForVersion(input: BuildVersionedBundleForVersionInput): VersionedBundleWithManifest {
     const { dependencies, analyzedBundle, options, version, substitutionPublicModuleSourcePaths } = input;
     dependencies.progressBroadcaster.emit('building', { packageName: options.name, version });
@@ -100,153 +87,6 @@ async function generateExtraFiles(
         buildOptions.publishSettings
     );
     return result ?? [];
-}
-
-async function checkBundleAlreadyPublished(
-    dependencies: PublishDependencies,
-    versionedBundle: VersionedBundleWithManifest,
-    buildOptions: Pick<BuildAndPublishOptions, 'registrySettings'>,
-    extraFiles: ExtraFiles
-): Promise<PublishedCheckResult> {
-    return dependencies.bundleEmitter.checkBundleAlreadyPublished({
-        bundle: versionedBundle,
-        registrySettings: buildOptions.registrySettings,
-        extraFiles
-    });
-}
-
-function isVerifiedFinalizedPublish(
-    candidate: Exclude<CurrentHeadPublishedVersion, undefined>,
-    result: PublishedCheckResult
-): result is Extract<PublishedCheckResult, { readonly alreadyPublishedAsLatest: true; }> {
-    if (!result.alreadyPublishedAsLatest) {
-        return false;
-    }
-    return (
-        result.previousReleaseArtifacts.value.version === candidate.version &&
-        result.previousReleaseArtifacts.value.gitHead === candidate.gitHead
-    );
-}
-
-function hasRecoveredPublishedVersion(
-    candidate: CurrentHeadPublishedVersion,
-    result: PublishableBuildResult
-): candidate is Exclude<CurrentHeadPublishedVersion, undefined> {
-    if (candidate === undefined) {
-        return false;
-    }
-    return candidate.version === result.bundle.version;
-}
-
-async function findRecoveryCandidate(
-    input: PublicationInput
-): Promise<CurrentHeadPublishedVersion> {
-    const { dependencies, options } = input;
-    const lookup = {
-        name: options.buildOptions.name,
-        registrySettings: options.buildOptions.registrySettings
-    };
-    return dependencies.bundleEmitter.findCurrentHeadPublishedVersion(lookup);
-}
-
-function confirmPublishedPackage(input: ConfirmedPublishInput): FinalizedBuildResult | undefined {
-    const { candidate, published, result } = input;
-    if (!isVerifiedFinalizedPublish(candidate, published)) {
-        return undefined;
-    }
-    return {
-        ...result,
-        publication: publishedToRegistry,
-        previousReleaseArtifacts: published.previousReleaseArtifacts
-    };
-}
-
-async function confirmPublishedPackageAfterFailure(
-    input: PendingPublishInput
-): Promise<FinalizedBuildResult | undefined> {
-    const candidate = await findRecoveryCandidate(input);
-    if (!hasRecoveredPublishedVersion(candidate, input.result)) {
-        return undefined;
-    }
-
-    const published = await checkBundleAlreadyPublished(
-        input.dependencies,
-        input.result.bundle,
-        input.options.buildOptions,
-        input.result.extraFiles
-    );
-
-    return confirmPublishedPackage({ ...input, candidate, published });
-}
-
-async function recoverPublishedPackageAfterFailure(
-    input: PendingPublishInput
-): Promise<FinalizedBuildResult | undefined> {
-    if (input.options.stage) {
-        return undefined;
-    }
-    return confirmPublishedPackageAfterFailure(input);
-}
-
-function publishRecoveryAttempt(result: FinalizedBuildResult | undefined): PublishRecoveryAttempt {
-    return result ?? unconfirmedPublishRecovery;
-}
-
-async function attemptPublishRecovery(input: PendingPublishInput): Promise<PublishRecoveryAttempt> {
-    return publishRecoveryAttempt(await recoverPublishedPackageAfterFailure(input));
-}
-
-async function verifyPreparedPublish(
-    input: PublicationInput<DetermineVersionAndPublishOptions>
-): Promise<PreparedBuildResult> {
-    const { dependencies, options, result } = input;
-    if (wasAlreadyPublished(result)) {
-        return result;
-    }
-    if (!options.stage) {
-        const publishedTarget = await findPublishedTarget(dependencies, options.buildOptions.registrySettings, result);
-        if (publishedTarget !== undefined) {
-            return publishedTarget;
-        }
-    }
-    await dependencies.publishedArtifactSmokeGate.verify({
-        analyzedBundle: options.analyzedBundle,
-        bundle: result.bundle,
-        extraFiles: result.extraFiles,
-        dependencyBundles: options.buildOptions.bundleDependencyClosure
-    });
-    return result;
-}
-
-async function publishPreparedResult(
-    dependencies: PublishDependencies,
-    options: PreparedPublicationOptions,
-    result: PublishableBuildResult
-): Promise<FinalizedBuildResult> {
-    const publication = await dependencies.bundleEmitter.publish({
-        bundle: result.bundle,
-        registrySettings: options.buildOptions.registrySettings,
-        publishSettings: options.buildOptions.publishSettings,
-        stage: options.stage,
-        extraFiles: result.extraFiles
-    });
-    return { ...result, publication };
-}
-
-async function publishPreparedResultOrRecover(
-    dependencies: PublishDependencies,
-    options: PreparedPublicationOptions,
-    result: PublishableBuildResult
-): Promise<FinalizedBuildResult> {
-    try {
-        return await publishPreparedResult(dependencies, options, result);
-    } catch (publishError: unknown) {
-        const recovery = await attemptPublishRecovery({ dependencies, options, result });
-        if (recovery !== unconfirmedPublishRecovery) {
-            return recovery;
-        }
-        throw publishError;
-    }
 }
 
 async function tryFinalizePublishedCurrentHead(
