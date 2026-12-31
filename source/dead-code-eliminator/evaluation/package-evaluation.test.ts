@@ -181,6 +181,13 @@ suite('package evaluation', function () {
                 'a local export specifier of an unresolvable import',
                 { 'index.js': 'import { wrap } from "./missing.js";\nexport { wrap };' }
             ],
+            [
+                'a function that changes the state of the package',
+                {
+                    'index.js':
+                        'const state = {};\nexport const wrap = (input) => { state.last = input; return input; };'
+                }
+            ],
             [ 'a reassigned function', { 'index.js': 'export function wrap(input) { return input; }\nwrap = other;' } ],
             [ 'an unknown export name', { 'index.js': 'export { other as wrap };' } ],
             [ 'an exported class', { 'index.js': 'class wrap {}\nexport { wrap };' } ],
