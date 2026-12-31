@@ -304,8 +304,10 @@ verifies dependency signatures, and publishes with npm OIDC and provenance.
 Automatic release gating requires the checked-out commit to match the main HEAD
 whose CI status was checked; a mismatch fails before release analysis or output.
 
-Development dependencies use focused overrides where their owners still pin
-vulnerable versions, preserving the existing Mocha and Stryker integration.
+Overrides replace vulnerable transitive versions that their owners still
+require, preserving the existing Mocha and Stryker integration. Each override
+puts the version selector on the owner only, because Renovate skips replaced
+packages that have one.
 The remaining [`braces` advisory](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm)
 has no patched release; it is confined to
 Verdaccio's development storage dependency graph.
