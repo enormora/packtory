@@ -1,5 +1,4 @@
 import { Node as TypeScriptMorphNode, type ExportDeclaration, type ImportDeclaration } from 'ts-morph';
-import { match } from 'ts-pattern';
 import { expressionWithWrappers } from '../expression-unwrapping.ts';
 import type { NamespaceConsumer } from './namespace-consumers.ts';
 import type { NamespaceExpressionContext } from './namespace-expression-demand.ts';
@@ -61,17 +60,14 @@ export function namespaceConsumerDemand(
     name: string,
     context: ConsumerContext
 ): NamespaceDemand {
-    return match(consumer)
-        .with({ type: 'import' }, function (edge) {
-            return importDemand(edge.declaration, name, context);
-        })
-        .with({ type: 'export' }, function (edge) {
-            return exportDemand(edge.declaration, name, context);
-        })
-        .otherwise(function (edge) {
-            const parent = expressionWithWrappers(edge.call).getParent();
-            return TypeScriptMorphNode.isAwaitExpression(parent)
-                ? namespacePropertyDemand(context.expression(parent), name)
-                : allNamespaceProperties;
-        });
+    if (consumer.type === 'import') {
+        return importDemand(consumer.declaration, name, context);
+    }
+    if (consumer.type === 'export') {
+        return exportDemand(consumer.declaration, name, context);
+    }
+    const parent = expressionWithWrappers(consumer.call).getParent();
+    return TypeScriptMorphNode.isAwaitExpression(parent)
+        ? namespacePropertyDemand(context.expression(parent), name)
+        : allNamespaceProperties;
 }
