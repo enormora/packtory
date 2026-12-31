@@ -1,3 +1,5 @@
+import { invert } from 'remeda';
+
 const headerByteLength = 24;
 const slotByteLength = 384;
 const labelByteLength = 64;
@@ -44,13 +46,7 @@ const stateToByteMap: Readonly<Record<SlotState, number>> = {
     canceled: slotStateCanceled
 };
 
-const byteToStateMap: Readonly<Record<number, SlotState>> = {
-    [slotStateEmpty]: 'empty',
-    [slotStateRunning]: 'running',
-    [slotStateSucceeded]: 'succeeded',
-    [slotStateFailed]: 'failed',
-    [slotStateCanceled]: 'canceled'
-};
+const byteToStateMap: Readonly<Record<number, SlotState>> = invert(stateToByteMap);
 
 export type SpinnerSharedLayout = {
     readonly bufferByteLength: number;
