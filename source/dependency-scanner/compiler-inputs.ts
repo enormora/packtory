@@ -6,7 +6,12 @@ import { contentDigest } from '../common/value-fingerprint.ts';
 
 const operations = [ 'readFile', 'fileExists', 'directoryExists', 'readDir', 'realpath' ] as const;
 type Operation = typeof operations[number];
-export const compilerInputsSchema = z.array(z.object({
+type CompilerInputShape = {
+    readonly operation: z.ZodMiniEnum<{ readonly [TOperation in Operation]: TOperation; }>;
+    readonly filePath: z.ZodMiniString<string>;
+    readonly value: z.ZodMiniString<string>;
+};
+export const compilerInputsSchema: z.ZodMiniArray<z.ZodMiniObject<CompilerInputShape>> = z.array(z.object({
     operation: z.enum(operations),
     filePath: z.string(),
     value: z.string()

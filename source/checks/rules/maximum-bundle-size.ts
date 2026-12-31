@@ -2,16 +2,20 @@ import { z } from 'zod/mini';
 import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.ts';
 import type { CheckRuleDefinition, RuleRunInput } from '../rule.ts';
 
-const ruleName = 'maximumBundleSize';
+type RuleName = 'maximumBundleSize';
+const ruleName: RuleName = 'maximumBundleSize';
 
 const byteLimitSchema = z.number().check(z.int(), z.nonnegative());
 
-const globalSchema = z.strictObject({
+type PerPackageShape = { readonly bytes: z.ZodMiniOptional<typeof byteLimitSchema>; };
+type GlobalShape = PerPackageShape & { readonly enabled: z.ZodMiniBoolean<boolean>; };
+
+const globalSchema: z.ZodMiniObject<GlobalShape, z.core.$strict> = z.strictObject({
     enabled: z.boolean(),
     bytes: z.optional(byteLimitSchema)
 });
 
-const perPackageSchema = z.strictObject({
+const perPackageSchema: z.ZodMiniObject<PerPackageShape, z.core.$strict> = z.strictObject({
     bytes: z.optional(byteLimitSchema)
 });
 

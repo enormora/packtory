@@ -3,19 +3,29 @@ import { nonEmptyStringSchema } from '../configuration/base-validations.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { PublishedPackageWithManifest } from '../published-package/published-package.ts';
 
-export const enabledOnlyGlobalSchema = z.strictObject({ enabled: z.boolean() });
+type EnabledOnlyShape = { readonly enabled: z.ZodMiniBoolean<boolean>; };
+type PathAllowListShape = {
+    readonly allowList: z.ZodMiniOptional<z.ZodMiniReadonly<z.ZodMiniArray<typeof nonEmptyStringSchema>>>;
+};
+type PathAllowListGlobalShape = EnabledOnlyShape & PathAllowListShape;
+
+export const enabledOnlyGlobalSchema: z.ZodMiniObject<EnabledOnlyShape, z.core.$strict> = z.strictObject({
+    enabled: z.boolean()
+});
 export const emptyPerPackageSchema = z.strictObject({});
 
-const pathAllowListShape = {
+const pathAllowListShape: PathAllowListShape = {
     allowList: z.optional(z.readonly(z.array(nonEmptyStringSchema)))
 };
 
-export const pathAllowListGlobalSchema = z.strictObject({
+export const pathAllowListGlobalSchema: z.ZodMiniObject<PathAllowListGlobalShape, z.core.$strict> = z.strictObject({
     enabled: z.boolean(),
     ...pathAllowListShape
 });
 
-export const pathAllowListPerPackageSchema = z.strictObject(pathAllowListShape);
+export const pathAllowListPerPackageSchema: z.ZodMiniObject<PathAllowListShape, z.core.$strict> = z.strictObject(
+    pathAllowListShape
+);
 
 type RuleGlobalConfiguration = {
     readonly enabled: boolean;

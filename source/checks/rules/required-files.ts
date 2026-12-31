@@ -4,16 +4,20 @@ import type { AnalyzedBundle } from '../../dead-code-eliminator/analyzed-bundle.
 import { nonEmptyStringSchema } from '../../configuration/base-validations.ts';
 import type { CheckRuleDefinition, RuleRunInput } from '../rule.ts';
 
-const ruleName = 'requiredFiles';
+type RuleName = 'requiredFiles';
+const ruleName: RuleName = 'requiredFiles';
 
 const fileListSchema = z.readonly(z.array(nonEmptyStringSchema));
 
-const globalSchema = z.strictObject({
+type PerPackageShape = { readonly files: z.ZodMiniOptional<typeof fileListSchema>; };
+type GlobalShape = PerPackageShape & { readonly enabled: z.ZodMiniBoolean<boolean>; };
+
+const globalSchema: z.ZodMiniObject<GlobalShape, z.core.$strict> = z.strictObject({
     enabled: z.boolean(),
     files: z.optional(fileListSchema)
 });
 
-const perPackageSchema = z.strictObject({
+const perPackageSchema: z.ZodMiniObject<PerPackageShape, z.core.$strict> = z.strictObject({
     files: z.optional(fileListSchema)
 });
 

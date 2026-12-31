@@ -1,7 +1,11 @@
 import { z } from 'zod/mini';
 
-const deadCodeEliminationSettingsFields = { enabled: z.boolean() };
-export const deadCodeEliminationSettingsSchema = z.readonly(z.strictObject(deadCodeEliminationSettingsFields));
+type DeadCodeEliminationSettingsShape = { readonly enabled: z.ZodMiniBoolean<boolean>; };
+
+const deadCodeEliminationSettingsFields: DeadCodeEliminationSettingsShape = { enabled: z.boolean() };
+export const deadCodeEliminationSettingsSchema: z.ZodMiniReadonly<
+    z.ZodMiniObject<DeadCodeEliminationSettingsShape, z.core.$strict>
+> = z.readonly(z.strictObject(deadCodeEliminationSettingsFields));
 
 export type DeadCodeEliminationSettings = z.infer<typeof deadCodeEliminationSettingsSchema>;
 

@@ -1,7 +1,12 @@
 import { z } from 'zod/mini';
 import { checkRuleSchemas } from '../checks/rules/registry.ts';
 
-export const checksSchema = z.readonly(
+type CheckRuleSchemas = typeof checkRuleSchemas;
+type ChecksShape<TSchema extends 'globalSchema' | 'perPackageSchema'> = {
+    readonly [TRule in keyof CheckRuleSchemas]: z.ZodMiniOptional<CheckRuleSchemas[TRule][TSchema]>;
+};
+
+export const checksSchema: z.ZodMiniReadonly<z.ZodMiniObject<ChecksShape<'globalSchema'>, z.core.$strict>> = z.readonly(
     z.strictObject({
         typeScriptIntegrity: z.optional(checkRuleSchemas.typeScriptIntegrity.globalSchema),
         noDuplicatedFiles: z.optional(checkRuleSchemas.noDuplicatedFiles.globalSchema),
@@ -16,7 +21,9 @@ export const checksSchema = z.readonly(
     })
 );
 
-export const checksPerPackageSchema = z.readonly(
+export const checksPerPackageSchema: z.ZodMiniReadonly<
+    z.ZodMiniObject<ChecksShape<'perPackageSchema'>, z.core.$strict>
+> = z.readonly(
     z.strictObject({
         typeScriptIntegrity: z.optional(checkRuleSchemas.typeScriptIntegrity.perPackageSchema),
         noDuplicatedFiles: z.optional(checkRuleSchemas.noDuplicatedFiles.perPackageSchema),

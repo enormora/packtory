@@ -8,17 +8,44 @@ import type {
 import type { LinkedBundle, LinkedBundleResource } from '../linker/linked-bundle.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource, FileAnalysis } from './analyzed-bundle.ts';
 
-const referenceSchema = z.object({
+type ReferenceShape = {
+    readonly targetFilePath: z.ZodMiniString<string>;
+    readonly sourceSpecifier: z.ZodMiniString<string>;
+    readonly emittedSpecifier: z.ZodMiniString<string>;
+};
+
+const referenceSchema: z.ZodMiniObject<ReferenceShape> = z.object({
     targetFilePath: z.string(),
     sourceSpecifier: z.string(),
     emittedSpecifier: z.string()
 });
-const dependencySchema = z.object({
+type DependencyShape = {
+    readonly name: z.ZodMiniString<string>;
+    readonly references: z.ZodMiniTuple<readonly [typeof referenceSchema], typeof referenceSchema>;
+};
+type SideEffectShape = {
+    readonly line: z.ZodMiniInt;
+    readonly kind: z.ZodMiniString<string>;
+};
+
+const dependencySchema: z.ZodMiniObject<DependencyShape> = z.object({
     name: z.string(),
     references: z.tuple([ referenceSchema ], referenceSchema)
 });
-const sideEffectSchema = z.object({ line: z.int().check(z.positive()), kind: z.string() });
-const resourceDeltaSchema = z.object({
+const sideEffectSchema: z.ZodMiniObject<SideEffectShape> = z.object({
+    line: z.int().check(z.positive()),
+    kind: z.string()
+});
+type ResourceDeltaShape = {
+    readonly targetFilePath: z.ZodMiniString<string>;
+    readonly content: z.ZodMiniNullable<z.ZodMiniString<string>>;
+    readonly directDependencies: z.ZodMiniArray<z.ZodMiniString<string>>;
+    readonly survivingBindings: z.ZodMiniArray<z.ZodMiniString<string>>;
+    readonly sideEffectImports: z.ZodMiniArray<z.ZodMiniString<string>>;
+    readonly sideEffectStatements: z.ZodMiniArray<typeof sideEffectSchema>;
+};
+
+const resourceDeltaSchema: z.ZodMiniObject<ResourceDeltaShape> = z.object({
     targetFilePath: z.string(),
     content: z.nullable(z.string()),
     directDependencies: z.array(z.string()),
@@ -27,8 +54,18 @@ const resourceDeltaSchema = z.object({
     sideEffectStatements: z.array(sideEffectSchema)
 });
 const affectedSideEffectPaths = z.readonly(z.array(z.string()));
-const sideEffectsFieldSchema = z.union([ z.literal(false), affectedSideEffectPaths ]);
-export const eliminationDeltaSchema = z.object({
+const sideEffectsFieldSchema: z.ZodMiniUnion<
+    readonly [z.ZodMiniLiteral<false>, z.ZodMiniReadonly<z.ZodMiniArray<z.ZodMiniString<string>>>]
+> = z.union([ z.literal(false), affectedSideEffectPaths ]);
+type EliminationDeltaShape = {
+    readonly name: z.ZodMiniString<string>;
+    readonly resources: z.ZodMiniArray<typeof resourceDeltaSchema>;
+    readonly linkedDependencies: z.ZodMiniArray<typeof dependencySchema>;
+    readonly externalDependencies: z.ZodMiniArray<typeof dependencySchema>;
+    readonly sideEffectsField: z.ZodMiniNullable<typeof sideEffectsFieldSchema>;
+};
+
+export const eliminationDeltaSchema: z.ZodMiniObject<EliminationDeltaShape> = z.object({
     name: z.string(),
     resources: z.array(resourceDeltaSchema),
     linkedDependencies: z.array(dependencySchema),

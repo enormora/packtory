@@ -5,7 +5,13 @@ import {
 } from '../../configuration/packtory-configuration-schema.ts';
 import { releasePullRequestSettingsSchema } from './release-pull-request-settings.ts';
 
-const releasePullRequestConfigurationContainerSchema = z.readonly(
+type ReleasePullRequestConfigurationContainerShape = {
+    readonly releasePullRequest: z.ZodMiniOptional<typeof releasePullRequestSettingsSchema>;
+};
+
+const releasePullRequestConfigurationContainerSchema: z.ZodMiniReadonly<
+    z.ZodMiniObject<ReleasePullRequestConfigurationContainerShape>
+> = z.readonly(
     z.object({ releasePullRequest: z.optional(releasePullRequestSettingsSchema) })
 );
 export const commandLineInterfacePacktoryConfigurationSchema = z.intersection(

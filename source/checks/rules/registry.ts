@@ -19,7 +19,20 @@ import {
 } from './type-script-integrity.ts';
 import { uniqueTargetPathsRule } from './unique-target-paths.ts';
 
-export const checkRuleSchemas = {
+type CheckRuleSchemas = {
+    readonly typeScriptIntegrity: typeof typeScriptIntegritySchemas;
+    readonly noDuplicatedFiles: typeof noDuplicatedFilesRule;
+    readonly requiredFiles: typeof requiredFilesRule;
+    readonly maximumBundleSize: typeof maximumBundleSizeRule;
+    readonly noUnusedBundleDependencies: typeof noUnusedBundleDependenciesRule;
+    readonly noDevelopmentDependencyImports: typeof noDevelopmentDependencyImportsRule;
+    readonly uniqueTargetPaths: typeof uniqueTargetPathsRule;
+    readonly noSideEffects: typeof noSideEffectsRule;
+    readonly noUnexposedExecutables: typeof noUnexposedExecutablesRule;
+    readonly nodeEngineCompatibility: typeof nodeEngineCompatibilitySchemas;
+};
+
+export const checkRuleSchemas: CheckRuleSchemas = {
     typeScriptIntegrity: typeScriptIntegritySchemas,
     noDuplicatedFiles: noDuplicatedFilesRule,
     requiredFiles: requiredFilesRule,

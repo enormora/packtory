@@ -6,7 +6,9 @@ import {
     type SourceManualVersioningSettings
 } from './manual-versioning-settings.ts';
 
-export const versioningSettingsSchema = z.readonly(
+export const versioningSettingsSchema: z.ZodMiniReadonly<
+    z.ZodMiniUnion<readonly [typeof automaticVersioningSettingsSchema, typeof manualVersioningSettingsSchema]>
+> = z.readonly(
     z.union([ automaticVersioningSettingsSchema, manualVersioningSettingsSchema ])
 );
 

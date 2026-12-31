@@ -12,9 +12,9 @@ export type VersionProviderInput = {
 };
 
 export type VersionProvider = (input: VersionProviderInput) => Promise<string> | string;
-const pullRequestLabelsVersionSource = 'pull-request-labels';
+type VersionSource = 'pull-request-labels';
 
-type VersionSource = typeof pullRequestLabelsVersionSource;
+const pullRequestLabelsVersionSource: VersionSource = 'pull-request-labels';
 
 type StaticManualSettings = {
     readonly automatic: false;
@@ -40,14 +40,31 @@ export type SourceManualVersioningSettings = {
     readonly minimumVersion?: never;
 };
 
-const staticManualVersioningSettingsSchema = z.readonly(
+type StaticManualVersioningSettingsShape = {
+    readonly automatic: z.ZodMiniLiteral<false>;
+    readonly version: typeof nonEmptyStringSchema;
+};
+type ProviderManualVersioningSettingsShape = {
+    readonly automatic: z.ZodMiniLiteral<false>;
+    readonly provideVersion: z.ZodMiniCustom<VersionProvider, VersionProvider>;
+};
+type SourceManualVersioningSettingsShape = {
+    readonly automatic: z.ZodMiniLiteral<false>;
+    readonly source: z.ZodMiniLiteral<VersionSource>;
+};
+
+const staticManualVersioningSettingsSchema: z.ZodMiniReadonly<
+    z.ZodMiniObject<StaticManualVersioningSettingsShape, z.core.$strict>
+> = z.readonly(
     z.strictObject({
         automatic: z.literal(false),
         version: nonEmptyStringSchema
     })
 );
 
-const providerManualVersioningSettingsSchema = z.readonly(
+const providerManualVersioningSettingsSchema: z.ZodMiniReadonly<
+    z.ZodMiniObject<ProviderManualVersioningSettingsShape, z.core.$strict>
+> = z.readonly(
     z.strictObject({
         automatic: z.literal(false),
         provideVersion: z.custom<VersionProvider>(function (value) {
@@ -56,14 +73,24 @@ const providerManualVersioningSettingsSchema = z.readonly(
     })
 );
 
-const sourceManualVersioningSettingsSchema = z.readonly(
+const sourceManualVersioningSettingsSchema: z.ZodMiniReadonly<
+    z.ZodMiniObject<SourceManualVersioningSettingsShape, z.core.$strict>
+> = z.readonly(
     z.strictObject({
         automatic: z.literal(false),
         source: z.literal(pullRequestLabelsVersionSource)
     })
 );
 
-export const manualVersioningSettingsSchema = z.readonly(
+export const manualVersioningSettingsSchema: z.ZodMiniReadonly<
+    z.ZodMiniUnion<
+        readonly [
+            typeof staticManualVersioningSettingsSchema,
+            typeof providerManualVersioningSettingsSchema,
+            typeof sourceManualVersioningSettingsSchema
+        ]
+    >
+> = z.readonly(
     z.union([
         staticManualVersioningSettingsSchema,
         providerManualVersioningSettingsSchema,

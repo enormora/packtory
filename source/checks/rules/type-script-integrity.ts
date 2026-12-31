@@ -7,12 +7,19 @@ import type { DeclarationIntegritySummarizer, DeclarationMode } from './type-scr
 import type { PackageResolutionAnalyzer } from './type-script-package-resolution.ts';
 import { summarizeResolutionReport } from './type-script-resolution-summary.ts';
 
-const ruleName = 'typeScriptIntegrity';
+type RuleName = 'typeScriptIntegrity';
+const ruleName: RuleName = 'typeScriptIntegrity';
 const checkedResolutionKinds: readonly ResolutionKind[] = [ 'node16-esm', 'bundler' ];
 const declarationModeValues: readonly [DeclarationMode, ...DeclarationMode[]] = [ 'all', 'exports-graph' ];
 const defaultDeclarationMode: DeclarationMode = 'all';
 
-const globalSchema = z.strictObject({
+type GlobalShape = {
+    readonly enabled: z.ZodMiniBoolean<boolean>;
+    readonly checkJs: z.ZodMiniOptional<z.ZodMiniBoolean<boolean>>;
+    readonly declarations: z.ZodMiniOptional<z.ZodMiniEnum<{ readonly [TMode in DeclarationMode]: TMode; }>>;
+};
+
+const globalSchema: z.ZodMiniObject<GlobalShape, z.core.$strict> = z.strictObject({
     enabled: z.boolean(),
     checkJs: z.optional(z.boolean()),
     declarations: z.optional(z.enum(declarationModeValues))
