@@ -1,370 +1,234 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { SyntaxKind } from 'ts-morph';
-import {
-    createPackageBundle,
-    topLevelValue,
-    valueInBundle,
-    type PackageFiles
-} from '../../test-libraries/package-evaluation-fixtures.ts';
-import { createFunctionEvaluation } from './function-evaluation.ts';
-import { createSourceEvaluation } from './constant-evaluation.ts';
-import { evaluated } from './primitive-value.ts';
+import type { Project, SourceFile, Statement } from 'ts-morph';
+import { createProject } from '../../test-libraries/typescript-project.ts';
+import { globalObjectRoot, type GlobalObjectWriters, type StateRoot } from './global-object.ts';
+import { createPackageStateTrust, type PackageStateTrust } from './package-state-trust.ts';
 
-const replaceable = 'export const make = { method() { let count = 0; count += 1; return count; }, ' +
-    'replace() { this.method = () => 2; } };';
-const importMake = 'import { make } from "color-lib";';
+const packageRoot = '/project/node_modules/color-lib';
+const importTool = 'import { tool } from "color-lib";';
+const readValue = `${importTool}\nconst value = tool.read();`;
 
-const capturedCounter = 'const read = (() => { let count = 1; function bump() { count += 1; } ' +
-    'return () => count; })();';
+type BundleFiles = Readonly<Record<string, string>>;
 
-const otherLibrary: PackageFiles = {
-    '../other-lib/package.json': '{"type":"module","exports":"./index.js"}',
-    '../other-lib/index.js': 'export const other = { run() { console.log("run"); } };'
-};
-
-function methodValue(bundle: PackageFiles, entry: string): unknown {
-    return valueInBundle({
-        analyzed: 'bundle',
-        bundle,
-        dependency: {
-            'index.js': `${replaceable}\nexport default {};`,
-            '/project/package.json': '{"type":"module"}',
-            ...otherLibrary
-        },
-        entry,
-        select: topLevelValue
+function createBundle(files: BundleFiles): Project {
+    return createProject({
+        withFiles: [
+            { filePath: `${packageRoot}/package.json`, content: '{"type":"module","exports":"./index.js"}' },
+            { filePath: `${packageRoot}/index.js`, content: 'export const tool = {};\nexport default {};' },
+            { filePath: '/project/node_modules/other-lib/package.json', content: '{"exports":"./index.js"}' },
+            { filePath: '/project/node_modules/other-lib/index.js', content: 'export const other = {};' },
+            ...Object.entries(files).map(function ([ name, content ]) {
+                return { filePath: `/project/source/${name}`, content };
+            })
+        ]
     });
 }
 
-function assertTrusted(bundle: PackageFiles, trusted: boolean): void {
-    const entry = Object.keys(bundle).find(function (name) {
-        return name.startsWith('index.');
-    }) ?? 'index.js';
-    assert.strictEqual(
-        JSON.stringify(methodValue(bundle, entry)) === JSON.stringify(evaluated(1)),
-        trusted
-    );
+function resolveInBundle(specifier: string, importer: SourceFile): SourceFile | undefined {
+    const filePath = specifier.startsWith('./')
+        ? `/project/source/${specifier.slice(2)}`
+        : `/project/node_modules/${specifier}/index.js`;
+    return importer.getProject().getSourceFile(filePath);
+}
+
+function keepsState(statement: Statement): boolean {
+    return !statement.getText().includes('replace()');
+}
+
+const noWriters: GlobalObjectWriters = { bundleWritesGlobals: false, packageRoots: [] };
+
+function trustIn(project: Project, writers: GlobalObjectWriters): PackageStateTrust {
+    return createPackageStateTrust(project.getSourceFiles(), resolveInBundle, keepsState, function () {
+        return writers;
+    });
+}
+
+function valueStatement(project: Project): Statement {
+    return project
+        .getSourceFileOrThrow('/project/source/index.js')
+        .getVariableDeclarationOrThrow('value')
+        .getVariableStatementOrThrow();
+}
+
+function trustsValue(files: BundleFiles, root: StateRoot, writers: GlobalObjectWriters): boolean {
+    const project = createBundle(files);
+    return trustIn(project, writers).trustsAt(root, valueStatement(project));
 }
 
 suite('package state trust', function () {
-    suite('statement order and imports', function () {
+    for (
+        const [ name, files, expected ] of [
+            [ 'nothing runs before', { 'index.js': readValue }, true ],
+            [
+                'an earlier statement changes the state',
+                { 'index.js': `${importTool}\ntool.replace();\nconst value = tool.read();` },
+                false
+            ],
+            [ 'a later statement changes the state', { 'index.js': `${readValue}\ntool.replace();` }, true ],
+            [
+                'the same statement changes the state',
+                { 'index.js': `${importTool}\nconst first = tool.replace(), value = tool.read();` },
+                false
+            ],
+            [
+                'an earlier statement keeps the state',
+                { 'index.js': `${importTool}\ntool.read();\nconst value = tool.read();` },
+                true
+            ],
+            [
+                'an earlier statement only uses another package',
+                {
+                    'index.js': `${importTool}\nimport { other } from "other-lib";\nother.replace();\n` +
+                        'const value = tool.read();'
+                },
+                true
+            ],
+            [
+                'an earlier call reaches the package through a bundle function',
+                {
+                    'index.js': `${importTool}\nfunction helper() { tool.read(); }\nhelper.replace();\n` +
+                        'const value = tool.read();'
+                },
+                false
+            ],
+            [
+                'mutually recursive functions never reach the package',
+                {
+                    'index.js': `${importTool}\nfunction first() { second(); }\nfunction second() { first(); }\n` +
+                        'first.replace();\nconst value = tool.read();'
+                },
+                true
+            ],
+            [
+                'only a declaration file connects an earlier call to the package',
+                {
+                    'index.js': `${importTool}\nhelper.replace();\nconst value = tool.read();`,
+                    'helper.d.ts': 'declare const helper: typeof import("color-lib").tool;'
+                },
+                true
+            ]
+        ] as const
+    ) {
+        test(`${expected ? 'trusts' : 'distrusts'} a package when ${name}`, function () {
+            assert.strictEqual(trustsValue(files, packageRoot, noWriters), expected);
+        });
+    }
+
+    suite('module order', function () {
+        const replaceTool = `${importTool}\ntool.replace();`;
         for (
-            const [ name, bundle, trusted ] of [
-                [ 'nothing runs before', { 'index.js': `${importMake}\nconst value = make.method();` }, true ],
+            const [ name, files, expected ] of [
+                [ 'an unordered module', { 'index.js': readValue, 'sibling.js': replaceTool }, false ],
                 [
-                    'an earlier statement changes the state',
-                    { 'index.js': `${importMake}\nmake.replace();\nconst value = make.method();` },
-                    false
-                ],
-                [
-                    'a later statement changes the state',
-                    { 'index.js': `${importMake}\nconst value = make.method();\nmake.replace();` },
+                    'an importer',
+                    { 'index.js': readValue, 'entry.js': `import "./index.js";\n${replaceTool}` },
                     true
                 ],
                 [
-                    'a sibling module changes the state',
+                    'a transitive importer',
                     {
-                        'index.js': `${importMake}\nconst value = make.method();`,
-                        'sibling.js': `${importMake}\nmake.replace();`
-                    },
-                    false
-                ],
-                [
-                    'the preceding statement closure reaches later statements through a sibling',
-                    {
-                        'index.js': `${importMake}\nconst value = make.method();\nmake.replace();`,
-                        'sibling.js': `${importMake}\nconst observed = make.method();`
-                    },
-                    false
-                ],
-                [
-                    'an importer changes the state afterwards',
-                    {
-                        'index.js': `${importMake}\nconst padding = "${'.'.repeat(80)}";\nconst value = make.method();`,
-                        'entry.js': `import "./index.js";\n${importMake}\nmake.replace();`
-                    },
-                    true
-                ],
-                [
-                    'an unrelated module never touches the package state',
-                    {
-                        'index.js': `${importMake}\nconst value = make.method();`,
-                        'entry.js': `import "./index.js";\n${importMake}\nmake.replace();`,
-                        'unrelated.js': 'export const untouched = 1;'
-                    },
-                    true
-                ],
-                [
-                    'a cyclic importer changes the state',
-                    {
-                        'index.js': `import "./entry.js";\n${importMake}\nconst value = make.method();`,
-                        'entry.js': `import "./index.js";\n${importMake}\nmake.replace();`
-                    },
-                    false
-                ],
-                [
-                    'a function writes through the import',
-                    {
-                        'index.js': `${importMake}\nconst value = make.method();`,
-                        'patch.js': `${importMake}\nexport function patch() { make.method = () => 3; }`
-                    },
-                    false
-                ],
-                [
-                    'a function writes through an aliased import',
-                    {
-                        'index.js': `${importMake}\nconst value = make.method();`,
-                        'patch.js':
-                            'import { make as tool } from "color-lib";\nexport function patch() { tool.method = 3; }'
-                    },
-                    false
-                ],
-                [
-                    'a function writes through a default import',
-                    {
-                        'index.js': `${importMake}\nconst value = make.method();`,
-                        'patch.js': 'import tool from "color-lib";\nexport function patch() { tool.method = 3; }'
-                    },
-                    false
-                ],
-                [
-                    'a function writes through a namespace import',
-                    {
-                        'index.js': `${importMake}\nconst value = make.method();`,
-                        'patch.js':
-                            'import * as tools from "color-lib";\nexport function patch() { tools.make.method = 3; }'
-                    },
-                    false
-                ],
-                [
-                    'an earlier part of the same statement changes the state',
-                    { 'index.js': `${importMake}\nconst first = make.replace(), value = make.method();` },
-                    false
-                ],
-                [
-                    'a transitive importer changes the state afterwards',
-                    {
-                        'index.js': `${importMake}\nconst value = make.method();`,
+                        'index.js': readValue,
                         'middle.js': 'import "./index.js";',
-                        'entry.js': `import "./middle.js";\n${importMake}\nmake.replace();`
+                        'entry.js': `import "./middle.js";\n${replaceTool}`
                     },
                     true
                 ],
                 [
-                    'an earlier call reaches the state through a bundle function',
+                    'a cyclic importer',
                     {
-                        'index.js': `${importMake}\nfunction helper() { make.replace(); }\nhelper();\n` +
-                            'const value = make.method();'
+                        'index.js': `import "./entry.js";\n${readValue}`,
+                        'entry.js': `import "./index.js";\n${replaceTool}`
                     },
                     false
                 ],
                 [
-                    'earlier calls of mutually recursive bundle functions never reach the package',
+                    'an importer next to an unresolvable import',
                     {
-                        'index.js': `${importMake}\nfunction first() { return second(); }\n` +
-                            'function second() { return first(); }\nfirst();\nconst value = make.method();'
+                        'index.js': `import "./missing.js";\n${readValue}`,
+                        'entry.js': `import "./index.js";\n${replaceTool}`
                     },
                     true
                 ],
                 [
-                    'an earlier statement only uses another package',
-                    {
-                        'index.js': `${importMake}\nimport { other } from "other-lib";\nother.run();\n` +
-                            'export function patch() { other.extra = 1; }\nconst value = make.method();'
-                    },
-                    true
-                ],
-                [
-                    'an earlier statement reads a variable another evaluation captured',
-                    {
-                        'index.js': `${importMake}\n${capturedCounter}\n` +
-                            'read() === 1 ? make.method() : make.replace();\nconst value = make.method();'
-                    },
+                    'a later statement that may run before an unordered module',
+                    { 'index.js': `${readValue}\ntool.replace();`, 'sibling.js': `${importTool}\ntool.read();` },
                     false
-                ],
-                [
-                    'the value reads a variable another evaluation captured',
-                    {
-                        'index.js': `${importMake}\n${capturedCounter}\n` +
-                            'const value = read() === 1 ? make.method() : 0;'
-                    },
-                    false
-                ],
-                [
-                    'the bundle imports an unresolvable module',
-                    { 'index.js': `import "./missing.js";\n${importMake}\nconst value = make.method();` },
-                    true
-                ],
-                [
-                    'a function only calls through the import',
-                    {
-                        'index.js': `${importMake}\nconst value = make.method();`,
-                        'patch.js': `${importMake}\nexport function patch() { make.replace(); }`
-                    },
-                    true
                 ]
             ] as const
         ) {
-            test(`decides trust when ${name}`, function () {
-                assertTrusted(bundle, trusted);
+            test(`${expected ? 'trusts' : 'distrusts'} a package that ${name} changes`, function () {
+                assert.strictEqual(trustsValue(files, packageRoot, noWriters), expected);
             });
         }
     });
 
-    suite('statement kinds', function () {
-        for (
-            const [ statement, trusted ] of [
-                [ 'function use() { return make.method(); }', true ],
-                [ 'export { make };', true ],
-                [ 'let pending, first = make.method();', true ],
-                [ 'undeclaredGlobal;', true ],
-                [ 'if (make()) {}', false ],
-                [ 'let later;\nlater = make.method();', false ],
-                [ 'if (make.method()) {}', false ],
-                [ 'class Holder { read() { return make.method(); } }', true ],
-                [ 'class Holder { tool = make.method(); }', true ],
-                [ 'class Holder { static tool = make.method(); }', false ],
-                [ 'class Holder { static { make.replace(); } }', false ],
-                [ 'class Base {}\nclass Holder extends Base { read() { return make.method(); } }', false ],
-                [ '@decorate class Holder { read() { return make.method(); } }', false ],
-                [ 'class Holder { read() { return make.method(); } static tool = 1; }', false ],
-                [ 'const first = make.replace();', false ],
-                [ 'const first = make.method(), second = make.replace();', false ]
-            ] as const
-        ) {
-            test(`treats an earlier ${statement} as ${trusted ? 'clean' : 'unknown'}`, function () {
-                assertTrusted({ 'index.js': `${importMake}\n${statement}\nconst value = make.method();` }, trusted);
-            });
-        }
-
-        for (
-            const [ statement, trusted ] of [
-                [ 'export default make.method();', true ],
-                [ 'export default make.replace();', false ]
-            ] as const
-        ) {
-            test(`evaluates an earlier ${statement}`, function () {
-                assertTrusted({
-                    'index.js': `${importMake}\nconst value = make.method();`,
-                    'sibling.js': `${importMake}\n${statement}`
-                }, trusted);
-            });
-        }
-
-        test('treats earlier type declarations as clean', function () {
-            assertTrusted({
-                'index.ts': `${importMake}\ninterface Shape { tool: typeof make; }\ntype Tool = typeof make.method;\n` +
-                    'const value = make.method();\nexport type { Shape, Tool };'
-            }, true);
-        });
-
-        test('follows the implementation of an overloaded bundle function', function () {
-            assertTrusted({
-                'index.ts':
-                    `${importMake}\nfunction helper(): void;\nfunction helper(input?: number) { make.replace(); }\n` +
-                    'helper();\nconst value = make.method();'
-            }, false);
-        });
-
-        test('ignores declaration files when following references', function () {
-            assertTrusted({
-                'index.js': `${importMake}\nhelper();\nconst value = make.method();`,
-                'helper.d.ts': 'declare function helper(tool?: typeof import("color-lib").make): void;\n' +
-                    'declare namespace Tools { const tool: typeof import("color-lib").make; }'
-            }, true);
-        });
+    test('ignores a statement that was removed after trust was established', function () {
+        const project = createBundle({ 'index.js': `${importTool}\ntool.replace();\nconst value = tool.read();` });
+        const trust = trustIn(project, noWriters);
+        const value = valueStatement(project);
+        trust.trustsAt(packageRoot, value);
+        const source = project.getSourceFileOrThrow('/project/source/index.js');
+        source.getStatements()[1]?.remove();
+        source.addVariableStatement({ declarations: [ { name: 'updated', initializer: 'tool.read()' } ] });
+        const updated = source.getVariableDeclarationOrThrow('updated').getVariableStatementOrThrow();
+        assert.strictEqual(trust.trustsAt(packageRoot, updated), true);
     });
 
-    suite('evaluation context', function () {
-        test('forgets a removed write when evaluating a new statement', function () {
-            const source = createPackageBundle({
-                analyzed: 'bundle',
-                bundle: { 'index.js': `${importMake}\nmake.replace();\nconst value = make.method();` },
-                dependency: { 'index.js': replaceable },
-                entry: 'index.js'
-            });
-            assert.notDeepStrictEqual(createSourceEvaluation(source).knownValue(topLevelValue(source)), evaluated(1));
-            source.getFirstDescendantByKindOrThrow(SyntaxKind.ExpressionStatement).remove();
-            source.addStatements('const updated = make.method();');
-            const updated = source.getVariableDeclarationOrThrow('updated').getInitializerOrThrow();
-            assert.deepStrictEqual(createSourceEvaluation(source).knownValue(updated), evaluated(1));
-        });
-
-        test('does not trust state while a function body evaluates', function () {
-            const value = valueInBundle({
-                analyzed: 'bundle',
-                bundle: { 'index.js': `${importMake}\nexport function read() { return make.method(); }` },
-                dependency: { 'index.js': replaceable },
-                entry: 'index.js',
-                select(source) {
-                    return source.getFirstDescendantByKindOrThrow(SyntaxKind.ReturnStatement).getExpressionOrThrow();
-                }
-            });
-            assert.notDeepStrictEqual(value, evaluated(1));
-        });
-
+    suite('global object', function () {
+        const replacedBefore = { 'index.js': `${importTool}\ntool.replace();\nconst value = tool.read();` };
         for (
-            const [ initialization, expected ] of [
-                [ 'config.value = 2;', undefined ],
-                [ 'config.value = 2;\nconfig.value = 1;', evaluated(1) ],
-                [ 'export const copy = config.value;', evaluated(1) ],
-                [ 'export default missing();', undefined ],
-                [ 'export default config.value;', evaluated(1) ]
+            const [ name, files, writers, expected ] of [
+                [ 'nothing writes globals', replacedBefore, noWriters, true ],
+                [
+                    'the bundle writes globals',
+                    { 'index.js': readValue },
+                    { bundleWritesGlobals: true, packageRoots: [] },
+                    false
+                ],
+                [
+                    'an unchanged package writes globals',
+                    { 'index.js': readValue },
+                    { bundleWritesGlobals: false, packageRoots: [ packageRoot ] },
+                    true
+                ],
+                [
+                    'a changed package writes globals',
+                    replacedBefore,
+                    { bundleWritesGlobals: false, packageRoots: [ packageRoot ] },
+                    false
+                ]
             ] as const
         ) {
-            test(`decides trust after a package initialization runs ${initialization}`, function () {
-                const value = valueInBundle({
-                    analyzed: 'bundle',
-                    bundle: { 'index.js': `${importMake}\nconst value = make.method();` },
-                    dependency: {
-                        'index.js':
-                            `import { config } from "../other-lib/index.js";\n${initialization}\n${replaceable}`,
-                        '../other-lib/package.json': '{"type":"module"}',
-                        '../other-lib/index.js': 'export const config = { value: 1 };'
-                    },
-                    entry: 'index.js',
-                    select: topLevelValue
-                });
-                assert.strictEqual(JSON.stringify(value) === JSON.stringify(evaluated(1)), expected !== undefined);
+            test(`${expected ? 'trusts' : 'distrusts'} the global object when ${name}`, function () {
+                assert.strictEqual(trustsValue(files, globalObjectRoot, writers), expected);
+            });
+        }
+    });
+
+    suite('consumer writes', function () {
+        for (
+            const [ content, expected ] of [
+                [ `${importTool}\nexport function use() { tool.read(); }`, true ],
+                [ `${importTool}\nexport function patch() { tool.read = 1; }`, false ],
+                [ 'import { tool as alias } from "color-lib";\nexport function patch() { alias.read = 1; }', false ],
+                [ 'import tool from "color-lib";\nexport function patch() { tool.read = 1; }', false ],
+                [ 'import * as all from "color-lib";\nexport function patch() { all.tool.read = 1; }', false ],
+                [ 'import { other } from "other-lib";\nexport function patch() { other.read = 1; }', true ]
+            ] as const
+        ) {
+            test(`${expected ? 'keeps' : 'loses'} the package shape with ${content}`, function () {
+                const project = createBundle({ 'index.js': content });
+                assert.strictEqual(trustIn(project, noWriters).consumersKeepShape(packageRoot), expected);
             });
         }
 
-        test('keeps trust when the package imports a package whose initialization fails', function () {
-            const value = valueInBundle({
-                analyzed: 'bundle',
-                bundle: { 'index.js': `${importMake}\nconst value = make.method();` },
-                dependency: {
-                    'index.js': `import "../other-lib/index.js";\n${replaceable}`,
-                    '../other-lib/package.json': '{"type":"module"}',
-                    '../other-lib/index.js': 'console.log("initialize");'
-                },
-                entry: 'index.js',
-                select: topLevelValue
-            });
-            assert.deepStrictEqual(value, evaluated(1));
-        });
-
-        test('does not trust state while a function body evaluates for a call', function () {
-            const source = createPackageBundle({
-                analyzed: 'bundle',
-                bundle: { 'index.js': `${importMake}\nexport function read() { return make.method(); }` },
-                dependency: { 'index.js': replaceable },
-                entry: 'index.js'
-            });
-            const value = createFunctionEvaluation(source).bodyValue(source.getFunctionOrThrow('read'));
-            assert.notDeepStrictEqual(value, evaluated(1));
-        });
-
-        test('reads package state that changed during its own initialization', function () {
-            const value = valueInBundle({
-                analyzed: 'all',
-                bundle: { 'index.js': `${importMake}\nconst value = make.method();` },
-                dependency: { 'index.js': `${replaceable}\nmake.replace();` },
-                entry: 'index.js',
-                select: topLevelValue
-            });
-            assert.deepStrictEqual(value, evaluated(2));
+        test('distrusts a package whose shape a consumer changes', function () {
+            const files = {
+                'index.js': readValue,
+                'patch.js': `${importTool}\nexport function patch() { tool.read = 1; }`
+            };
+            assert.strictEqual(trustsValue(files, packageRoot, noWriters), false);
         });
     });
 });

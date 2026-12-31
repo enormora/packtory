@@ -60,6 +60,29 @@ suite('package module initialization', function () {
         );
     });
 
+    suite('writes to another package', function () {
+        for (
+            const [ initialization, expected ] of [
+                [ 'config.value = 2;', undefined ],
+                [ 'config.value = 2;\nconfig.value = 1;', evaluated(1) ]
+            ] as const
+        ) {
+            test(`evaluates a package whose initialization runs ${initialization} on another package`, function () {
+                const value = valueWithPackage(
+                    'bundle',
+                    'import { read } from "color-lib";\nconst value = read();',
+                    {
+                        'index.js': `import { config } from "../other-lib/index.js";\n${initialization}\n` +
+                            'const state = { count: 1 };\nexport const read = () => state.count;',
+                        '../other-lib/package.json': '{"type":"module"}',
+                        '../other-lib/index.js': 'export const config = { value: 1 };'
+                    }
+                );
+                assert.deepStrictEqual(value, expected);
+            });
+        }
+    });
+
     test('leaves a module with dynamic scope uninitialized', function () {
         assert.strictEqual(
             valueWithPackage('all', 'import { wrap } from "color-lib";\nconst value = wrap("a");', {
@@ -94,38 +117,40 @@ suite('package module initialization', function () {
         );
     });
 
-    for (
-        const [ kind, expected ] of [
-            [ 'let', evaluated(2) ],
-            [ 'const', opaqueResult('value') ]
-        ] as const
-    ) {
-        test(`keeps a ${kind} binding whose initializer fails assignable only as declared`, function () {
+    suite('failing declarations', function () {
+        for (
+            const [ kind, expected ] of [
+                [ 'let', evaluated(2) ],
+                [ 'const', opaqueResult('value') ]
+            ] as const
+        ) {
+            test(`keeps a ${kind} binding whose initializer fails assignable only as declared`, function () {
+                assert.deepStrictEqual(
+                    valueWithPackage('all', 'import { read } from "color-lib";\nconst value = read;', {
+                        'index.js': `${kind} state = missing();\nstate = 2;\nexport const read = state;`
+                    }),
+                    expected
+                );
+            });
+        }
+
+        test('reads a binding whose initializer fails as unknown from later functions', function () {
             assert.deepStrictEqual(
-                valueWithPackage('all', 'import { read } from "color-lib";\nconst value = read;', {
-                    'index.js': `${kind} state = missing();\nstate = 2;\nexport const read = state;`
+                valueWithPackage('all', 'import { wrap } from "color-lib";\nconst value = wrap("a");', {
+                    'index.js': 'const state = missing();\nexport const wrap = (input) => [ state, input ][1];'
                 }),
-                expected
+                evaluated('a')
             );
         });
-    }
 
-    test('reads a binding whose initializer fails as unknown from later functions', function () {
-        assert.deepStrictEqual(
-            valueWithPackage('all', 'import { wrap } from "color-lib";\nconst value = wrap("a");', {
-                'index.js': 'const state = missing();\nexport const wrap = (input) => [ state, input ][1];'
-            }),
-            evaluated('a')
-        );
-    });
-
-    test('keeps bindings of the same statement initialized before a failing declarator', function () {
-        assert.deepStrictEqual(
-            valueWithPackage('all', 'import { first } from "color-lib";\nconst value = first;', {
-                'index.js': 'export const first = 1, second = missing();'
-            }),
-            evaluated(1)
-        );
+        test('keeps bindings of the same statement initialized before a failing declarator', function () {
+            assert.deepStrictEqual(
+                valueWithPackage('all', 'import { first } from "color-lib";\nconst value = first;', {
+                    'index.js': 'export const first = 1, second = missing();'
+                }),
+                evaluated(1)
+            );
+        });
     });
 
     test('reads a binding of an unfinished module as an unknown value', function () {

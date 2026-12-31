@@ -73,6 +73,7 @@ suite('binding stability', function () {
             [ 'cyclic aliases without escape', 'const object=alias;const alias=object;', true ],
             [ 'destructured alias', 'const object={};const {value}=object;consume(value);', false ],
             [ 'declaration name without initializer', 'let object;object={};', false ],
+            [ 'type query of a member', 'const object={value:1};type Value=typeof object.value;', true ],
             [ 'arrow member', 'const object={read:()=>1};object.read();', true ],
             [ 'function member', 'const object={read:function(){return 1;}};object.read();', true ],
             [ 'non-callable member', 'const object={read:1};object.read();', false ],
