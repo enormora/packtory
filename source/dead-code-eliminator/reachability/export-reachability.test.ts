@@ -1,7 +1,10 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { externalSeedsStartingWith, multiFileBindingsFor } from '../../test-libraries/reachability-test-support.ts';
-import { classifySideEffects } from '../side-effect-classifier.ts';
+import {
+    externalSeedsStartingWith,
+    multiFileBindingsFor,
+    reportNoSideEffects
+} from '../../test-libraries/reachability-test-support.ts';
 import { buildReachabilityIndex, type ReachabilityIndex } from './reachability.ts';
 
 function reachabilityFor(
@@ -16,7 +19,7 @@ function reachabilityFor(
             })
         ),
         entryPointFilePaths: new Set(publicPaths),
-        classifySideEffects,
+        classifySideEffects: reportNoSideEffects,
         trace: undefined
     });
 }

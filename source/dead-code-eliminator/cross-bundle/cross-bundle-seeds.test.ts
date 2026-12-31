@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import { classifySideEffects } from '../side-effect-classifier.ts';
 import { analyzedBundleResource, linkedBundle } from '../../test-libraries/bundle-fixtures.ts';
+import { reportNoSideEffects } from '../../test-libraries/reachability-test-support.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { extractTopLevelBindings } from '../reachability/binding-extractor.ts';
 import { bindingIdentifier } from '../reachability/binding-identifier.ts';
@@ -128,7 +128,7 @@ function inputFor(
         entryPointFilePaths: new Set(bundle.contents.map(function (resource) {
             return resource.fileDescription.targetFilePath;
         })),
-        classifySideEffects,
+        classifySideEffects: reportNoSideEffects,
         trace: disabledTrace
     });
     return { bundle, fileBindings, localReachable };
