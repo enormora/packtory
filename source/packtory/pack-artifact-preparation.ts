@@ -1,14 +1,11 @@
 import { Result } from 'true-myth';
 import type { FileDescription } from '../file-manager/file-description.ts';
 import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
-import {
-    vendorMaterializerFailureType,
-    type VendorMaterializer,
-    type VendorMaterializationSession,
-    type VendorMaterializerFailure,
-    type MaterializedExternals
+import type {
+    VendorMaterializer,
+    VendorMaterializationSession,
+    MaterializedExternals
 } from '../vendor-materializer/vendor-materializer.ts';
-import type { VendorEntry } from '../vendor-materializer/vendor-entry.ts';
 import { isNonEmpty } from '../common/non-empty.ts';
 import {
     collectBundleDependencies,
@@ -18,6 +15,7 @@ import {
 import { packPackageFailureType, type PackPackageFailure, type UnsatisfiedPeerDependency } from './packtory-results.ts';
 import type { ResolvedPackage } from './resolved-package.ts';
 import { slimManifestForVendoredArtifact } from './vendored-manifest.ts';
+import { mapMaterializerFailure } from './vendor-materialization-failure.ts';
 
 export type ArtifactDependencies = {
     readonly vendorMaterializer: VendorMaterializationSession;
@@ -32,34 +30,6 @@ type VendoredInputs = {
     readonly workspace: PackWorkspace;
     readonly built: VersionedBundleWithManifest;
 };
-
-function mapMaterializerFailure(packageName: string, error: VendorMaterializerFailure): PackPackageFailure {
-    if (error.type === vendorMaterializerFailureType.dependencyNotFound) {
-        return {
-            type: packPackageFailureType.vendorDependencyNotFound,
-            packageName,
-            sourcePackageName: error.sourcePackageName,
-            dependencyName: error.dependencyName
-        };
-    }
-
-    if (error.type === vendorMaterializerFailureType.symlinkTargetOutsidePackage) {
-        return {
-            type: packPackageFailureType.vendorSymlinkTargetOutsidePackage,
-            packageName,
-            vendoredPackageName: error.packageName,
-            entryRelativePath: error.entryRelativePath,
-            resolvedTargetPath: error.resolvedTargetPath
-        };
-    }
-
-    return {
-        type: packPackageFailureType.vendorInvalidDependencyName,
-        packageName,
-        sourcePackageName: error.sourcePackageName,
-        invalidDependencyName: error.invalidDependencyName
-    };
-}
 
 function buildUnsatisfiedPeers(
     peerRequirements: ReadonlyMap<string, readonly string[]>,
@@ -139,7 +109,7 @@ async function prepareVendoredArtifact(
 
 export type PreparedArtifact = {
     readonly bundle: VersionedBundleWithManifest;
-    readonly vendorEntries: readonly VendorEntry[];
+    readonly vendorEntries: MaterializedExternals['entries'];
     readonly extraFiles: readonly FileDescription[];
 };
 

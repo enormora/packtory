@@ -4,9 +4,9 @@ import {
     createVendorMaterializer,
     type MaterializedExternals,
     type VendorMaterializer,
-    type VendorMaterializerFailure,
     type ExternalDependencySource
 } from '../vendor-materializer/vendor-materializer.ts';
+import type { VendorMaterializerFailure } from '../vendor-materializer/vendor-materializer-failure.ts';
 import { createFakeFileManager, type FakeFileManager } from './fake-file-manager.ts';
 
 type ReadabilityResponse = { readonly value: { readonly isReadable: boolean; }; };
