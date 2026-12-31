@@ -1,80 +1,20 @@
-import { Node as TypeScriptMorphNode, SyntaxKind, type Identifier, type SourceFile } from 'ts-morph';
-import { bindingHasOnlyUses } from '../binding-uses.ts';
+import { Node as TypeScriptMorphNode, type Identifier } from 'ts-morph';
 import { hasDynamicScope } from '../dynamic-scope.ts';
-import { importBindingOf } from '../import-binding.ts';
 import { constantStatement } from '../evaluation/constant-binding.ts';
 import {
     allNamespaceProperties,
     mergeNamespaceDemand,
     noNamespaceProperties,
-    type NamespaceDemand
+    type NamespaceDemand,
+    type NamespaceDemandLookup
 } from './namespace-demand.ts';
-import type { NamespaceExpressionContext } from './namespace-expression-demand.ts';
+import { checkedReferences, type AnalyzedReferences } from './namespace-binding-references.ts';
+import { referenceDemand } from './namespace-reference-demand.ts';
+import { bindingName } from './namespace-binding-name.ts';
 
-export type NamespaceBindingContext = Pick<NamespaceExpressionContext, 'binding' | 'exported' | 'expression'> & {
-    readonly analyzedFiles: ReadonlySet<SourceFile>;
-    readonly references: (name: Identifier) => readonly (TypeScriptMorphNode | undefined)[];
+export type NamespaceBindingContext = AnalyzedReferences & NamespaceDemandLookup & {
     readonly isObserved: (reference: TypeScriptMorphNode) => boolean;
 };
-
-function importedBindingName(declaration: TypeScriptMorphNode): TypeScriptMorphNode | undefined {
-    const specifier = declaration.asKind(SyntaxKind.ImportSpecifier);
-    if (specifier !== undefined) {
-        return specifier.getAliasNode() ?? specifier.getNameNode();
-    }
-    return declaration.asKind(SyntaxKind.ImportClause)?.getDefaultImport() ??
-        declaration.asKind(SyntaxKind.NamespaceImport)?.getNameNode();
-}
-
-function bindingName(declaration: TypeScriptMorphNode): TypeScriptMorphNode | undefined {
-    return TypeScriptMorphNode.isVariableDeclaration(declaration)
-        ? declaration.getNameNode()
-        : importedBindingName(declaration);
-}
-
-function isModuleExportReference(reference: TypeScriptMorphNode): boolean {
-    const parent = reference.getParent();
-    return TypeScriptMorphNode.isStringLiteral(reference) && TypeScriptMorphNode.isExportSpecifier(parent) ||
-        reference.getKind() === SyntaxKind.DefaultKeyword && TypeScriptMorphNode.isExportAssignment(parent);
-}
-
-function isAnalyzedReference(
-    reference: TypeScriptMorphNode | undefined,
-    analyzedFiles: ReadonlySet<SourceFile>
-): reference is TypeScriptMorphNode {
-    if (reference === undefined || !analyzedFiles.has(reference.getSourceFile())) {
-        return false;
-    }
-    return TypeScriptMorphNode.isIdentifier(reference) || isModuleExportReference(reference);
-}
-
-function checkedReferences(
-    name: Identifier,
-    declaration: TypeScriptMorphNode,
-    context: NamespaceBindingContext
-): readonly TypeScriptMorphNode[] | undefined {
-    const raw = context.references(name);
-    const references = raw.filter(function (reference) {
-        return isAnalyzedReference(reference, context.analyzedFiles);
-    });
-    return references.length === raw.length && bindingHasOnlyUses(name, declaration, new Set(references))
-        ? references
-        : undefined;
-}
-
-function declaresBinding(reference: TypeScriptMorphNode): boolean {
-    const parent = reference.getParent();
-    return importBindingOf(parent) !== undefined ||
-        TypeScriptMorphNode.isVariableDeclaration(parent) && parent.getNameNode() === reference;
-}
-
-function referenceDemand(reference: TypeScriptMorphNode, context: NamespaceBindingContext): NamespaceDemand {
-    const parent = reference.getParent();
-    if (reference.getKind() === SyntaxKind.DefaultKeyword && TypeScriptMorphNode.isExportAssignment(parent)) {
-        return context.exported(parent.getSourceFile(), 'default');
-    }
-    return declaresBinding(reference) ? context.binding(reference.getParentOrThrow()) : context.expression(reference);
-}
 
 function initialDemand(
     declaration: TypeScriptMorphNode,

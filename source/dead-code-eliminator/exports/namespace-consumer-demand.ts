@@ -1,18 +1,16 @@
 import { Node as TypeScriptMorphNode, type ExportDeclaration, type ImportDeclaration } from 'ts-morph';
 import { expressionWithWrappers } from '../expression-unwrapping.ts';
 import type { NamespaceConsumer } from './namespace-consumers.ts';
-import type { NamespaceExpressionContext } from './namespace-expression-demand.ts';
 import {
     allNamespaceProperties,
     mergeNamespaceDemand,
     namespacePropertyDemand,
     noNamespaceProperties,
-    type NamespaceDemand
+    type NamespaceDemand,
+    type NamespaceDemandLookup
 } from './namespace-demand.ts';
 
-type ConsumerContext = Pick<NamespaceExpressionContext, 'binding' | 'exported' | 'expression'>;
-
-function importDemand(declaration: ImportDeclaration, name: string, context: ConsumerContext): NamespaceDemand {
+function importDemand(declaration: ImportDeclaration, name: string, context: NamespaceDemandLookup): NamespaceDemand {
     const clause = declaration.getImportClause();
     if (clause === undefined) {
         return noNamespaceProperties;
@@ -36,7 +34,7 @@ function importDemand(declaration: ImportDeclaration, name: string, context: Con
     return mergeNamespaceDemand(named, namespacePropertyDemand(namespaceDemand, name));
 }
 
-function exportDemand(declaration: ExportDeclaration, name: string, context: ConsumerContext): NamespaceDemand {
+function exportDemand(declaration: ExportDeclaration, name: string, context: NamespaceDemandLookup): NamespaceDemand {
     const namespace = declaration.getNamespaceExport();
     if (namespace !== undefined) {
         return namespacePropertyDemand(context.exported(declaration.getSourceFile(), namespace.getName()), name);
@@ -58,7 +56,7 @@ function exportDemand(declaration: ExportDeclaration, name: string, context: Con
 export function namespaceConsumerDemand(
     consumer: NamespaceConsumer,
     name: string,
-    context: ConsumerContext
+    context: NamespaceDemandLookup
 ): NamespaceDemand {
     if (consumer.type === 'import') {
         return importDemand(consumer.declaration, name, context);

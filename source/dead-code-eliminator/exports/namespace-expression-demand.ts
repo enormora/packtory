@@ -2,8 +2,7 @@ import {
     Node as TypeScriptMorphNode,
     type ElementAccessExpression,
     type PropertyAccessExpression,
-    type Expression,
-    type SourceFile
+    type Expression
 } from 'ts-morph';
 import { callObservesReceiver } from '../receiver-call.ts';
 import { constantStatement } from '../evaluation/constant-binding.ts';
@@ -16,13 +15,11 @@ import {
     namespaceMemberDemand,
     mergeNamespaceDemand,
     noNamespaceProperties,
-    type NamespaceDemand
+    type NamespaceDemand,
+    type NamespaceDemandLookup
 } from './namespace-demand.ts';
 
-export type NamespaceExpressionContext = {
-    readonly binding: (declaration: TypeScriptMorphNode) => NamespaceDemand;
-    readonly expression: (expression: TypeScriptMorphNode) => NamespaceDemand;
-    readonly exported: (source: SourceFile, name: string) => NamespaceDemand;
+export type NamespaceExpressionContext = NamespaceDemandLookup & {
     readonly primitive: PrimitiveEvaluator;
     readonly receiverDemand: (receiver: Expression, name: string) => NamespaceDemand;
 };
