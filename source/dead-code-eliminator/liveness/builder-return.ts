@@ -9,6 +9,7 @@ import {
     type FunctionExpression,
     type MethodDeclaration
 } from 'ts-morph';
+import { identifierOf } from '../binding-name.ts';
 import { returnCreationIsPure } from './returned-structure-purity.ts';
 
 export type BuilderFunction = ArrowFunction | FunctionDeclaration | FunctionExpression | MethodDeclaration;
@@ -33,7 +34,7 @@ export function builderReturnExpression(builder: BuilderFunction): Expression | 
 
 function builderParametersArePure(builder: BuilderFunction): boolean {
     return builder.getParameters().every(function (parameter) {
-        return TypeScriptMorphNode.isIdentifier(parameter.getNameNode()) && parameter.getInitializer() === undefined;
+        return identifierOf(parameter.getNameNode()) !== undefined && parameter.getInitializer() === undefined;
     });
 }
 

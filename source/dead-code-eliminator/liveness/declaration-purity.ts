@@ -6,6 +6,7 @@ import {
 import { constant } from 'remeda';
 import { bindingValueIsStable } from '../binding-stability.ts';
 import { bindingShapeIsStable } from '../binding-shape-stability.ts';
+import { identifierOf } from '../binding-name.ts';
 import type {
     BuilderFunction
 } from './builder-return.ts';
@@ -17,8 +18,8 @@ import {
 } from './object-export-purity.ts';
 
 function variableExportIsStable(declaration: VariableDeclaration): boolean {
-    const identifier = declaration.getNameNode();
-    if (!TypeScriptMorphNode.isIdentifier(identifier) || !bindingValueIsStable(identifier)) {
+    const identifier = identifierOf(declaration.getNameNode());
+    if (identifier === undefined || !bindingValueIsStable(identifier)) {
         return false;
     }
     return !TypeScriptMorphNode.isObjectLiteralExpression(declaration.getInitializer()) ||

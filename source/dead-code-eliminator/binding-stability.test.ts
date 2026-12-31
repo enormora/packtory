@@ -30,10 +30,11 @@ suite('binding stability', function () {
             assert.deepStrictEqual([ before, after ], [ true, false ]);
         });
 
-        test('rejects property names as local identifier bindings', function () {
-            const source = createProject().createSourceFile('input.ts', 'const object={"read":1};');
-            const property = source.getFirstDescendantByKindOrThrow(SyntaxKind.PropertyAssignment);
-            assert.strictEqual(bindingHasOnlyUses(property.getNameNode(), property, new Set()), false);
+        test('rejects binding patterns as local identifier bindings', function () {
+            const source = createProject().createSourceFile('input.ts', 'const { read } = { read: 1 };');
+            const [ declaration ] = source.getVariableDeclarations();
+            assertDefined(declaration);
+            assert.strictEqual(bindingHasOnlyUses(declaration.getNameNode(), declaration, new Set()), false);
         });
 
         test('rejects merged local declarations even when their references are allowed', function () {
@@ -225,7 +226,8 @@ suite('binding stability', function () {
         test('does not prove missing declarations', function () {
             const source = createProject().createSourceFile('input.ts', 'const value=missing;');
             const declaration = source.getVariableDeclarationOrThrow('value');
-            assert.strictEqual(bindingHasOnlyUses(declaration.getInitializerOrThrow(), declaration, new Set()), false);
+            const missing = declaration.getInitializerIfKindOrThrow(SyntaxKind.Identifier);
+            assert.strictEqual(bindingHasOnlyUses(missing, declaration, new Set()), false);
         });
     });
 });
