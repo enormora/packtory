@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { hasProp as hasProperty, isPlainObject } from 'remeda';
+import { isPlainObject } from 'remeda';
 import { normalizePublishedConfiguration } from './published-configuration.ts';
 
 export type ConfigurationLoaderDependencies = {
@@ -18,10 +18,10 @@ function isFunction(value: unknown): value is UnknownFunction {
 }
 
 function unwrapPublishedConfigurationModule(module: Readonly<Record<PropertyKey, unknown>>): unknown {
-    if (hasProperty(module, 'config')) {
+    if (module.config !== undefined) {
         return module.config;
     }
-    if (hasProperty(module, 'buildConfig')) {
+    if (module.buildConfig !== undefined) {
         const { buildConfig: buildPublishedConfiguration } = module;
         if (isFunction(buildPublishedConfiguration)) {
             return buildPublishedConfiguration();
@@ -33,11 +33,11 @@ function unwrapPublishedConfigurationModule(module: Readonly<Record<PropertyKey,
 }
 
 function unwrapConfigurationModule(module: Readonly<Record<PropertyKey, unknown>>): unknown {
-    if (hasProperty(module, 'configuration')) {
+    if (module.configuration !== undefined) {
         return module.configuration;
     }
 
-    if (hasProperty(module, 'buildConfiguration')) {
+    if (module.buildConfiguration !== undefined) {
         const { buildConfiguration } = module;
         if (isFunction(buildConfiguration)) {
             return buildConfiguration();

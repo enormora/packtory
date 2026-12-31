@@ -1,4 +1,4 @@
-import { map, omit, uniqueBy } from 'remeda';
+import { map, uniqueBy } from 'remeda';
 import { all, Result } from 'true-myth/result';
 import type { NonEmptyTuple } from 'type-fest';
 import {
@@ -57,8 +57,9 @@ function packageReadyForScheduling(
     publishSettings: PackageBeforeScheduling['publishSettings']
 ): PackageBeforeScheduling {
     const { packageConfiguration, ...layout } = resolvedRoots;
+    const { defaultModuleRoot, packageInterface, roots, ...settings } = packageConfiguration;
     return {
-        ...omit(packageConfiguration, [ 'defaultModuleRoot', 'packageInterface', 'roots' ]),
+        ...settings,
         ...sourceSettings,
         ...layout,
         publishSettings

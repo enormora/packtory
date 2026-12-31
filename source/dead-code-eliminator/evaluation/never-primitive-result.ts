@@ -1,4 +1,3 @@
-import { isIncludedIn } from 'remeda';
 import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
@@ -62,7 +61,7 @@ function calledFunction(call: CallExpression): ReturningFunction | undefined {
 }
 
 function createsObject(expression: Expression): boolean {
-    return isIncludedIn(expression.getKind(), [
+    const objectKinds = new Set<SyntaxKind>([
         SyntaxKind.NewExpression,
         SyntaxKind.ObjectLiteralExpression,
         SyntaxKind.ArrayLiteralExpression,
@@ -71,6 +70,7 @@ function createsObject(expression: Expression): boolean {
         SyntaxKind.ClassExpression,
         SyntaxKind.RegularExpressionLiteral
     ]);
+    return objectKinds.has(expression.getKind());
 }
 
 function expressionNeverPrimitive(expression: Expression, provesCall: CallProof): boolean {
