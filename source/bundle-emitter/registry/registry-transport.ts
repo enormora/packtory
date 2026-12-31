@@ -1,10 +1,10 @@
 import type { ProxyAgent } from 'proxy-agent';
+import { npmRegistryAddress } from '../../common/npm-registry.ts';
 import type { Clock } from '../../common/clock.ts';
 import { createRegistryAgent, type RegistryProxyResolver } from './registry-agent.ts';
-import {
-    npmRegistryAddress,
-    type NpmFetchOptions,
-    type RegistryAddressOptions
+import type {
+    NpmFetchOptions,
+    RegistryAddressOptions
 } from './registry-authentication-configuration.ts';
 
 type RegistryTransportOptions = {

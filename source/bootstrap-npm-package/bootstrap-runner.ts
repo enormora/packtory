@@ -1,3 +1,4 @@
+import { npmRegistryAddress } from '../common/npm-registry.ts';
 import type { PackagePublication, PublicationManifest, WebOneTimePasswordAddresses } from './package-publication.ts';
 import type { PlaceholderTarballBuilder } from './placeholder-tarball.ts';
 import type { WebLogin } from './web-login.ts';
@@ -21,7 +22,6 @@ export type BootstrapRunner = {
     readonly run: (input: BootstrapInput) => Promise<void>;
 };
 
-const registryAddress = 'https://registry.npmjs.org/';
 const workaroundAddress = 'https://github.com/npm/cli/issues/8544';
 const distTag = 'bootstrap';
 
@@ -87,7 +87,7 @@ export function createBootstrapRunner(dependencies: Readonly<BootstrapRunnerDepe
             const tarball = await placeholderTarballBuilder.build({ manifest, readmeContent });
 
             log('Opening browser for npm web login');
-            const session = await webLogin.login({ registryAddress, hostname: input.hostname });
+            const session = await webLogin.login({ registryAddress: npmRegistryAddress, hostname: input.hostname });
             log(buildAuthenticatedMessage(session.username));
 
             log(buildPublishLogMessage(input.packageName, manifest.version));
@@ -95,7 +95,7 @@ export function createBootstrapRunner(dependencies: Readonly<BootstrapRunnerDepe
                 manifest,
                 tarball,
                 token: session.token,
-                registryAddress,
+                registryAddress: npmRegistryAddress,
                 distTag,
                 promptForOneTimePassword
             });

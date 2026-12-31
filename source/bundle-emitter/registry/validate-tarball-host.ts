@@ -1,5 +1,5 @@
 import type { RegistrySettings } from '../../configuration/registry-settings.ts';
-import { npmRegistryAddress } from './registry-authentication-configuration.ts';
+import { npmRegistryAddress } from '../../common/npm-registry.ts';
 
 function resolveConfiguredOrigin(registrySettings: Readonly<RegistrySettings>): string {
     const configuredAddress = new URL(registrySettings.registryAddress ?? npmRegistryAddress);

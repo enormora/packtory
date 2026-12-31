@@ -6,8 +6,6 @@ import type {
     RegistrySettings
 } from '../../configuration/registry-settings.ts';
 
-export const npmRegistryAddress = 'https://registry.npmjs.org/';
-
 export type NpmFetchOptions = Readonly<NonNullable<Parameters<typeof _npmFetch>[1]>>;
 export type RegistryAddressOptions = Pick<NpmFetchOptions, 'registry'>;
 
@@ -34,11 +32,6 @@ export type AuthenticationResolution = AnonymousRequest | AuthenticatedRequest;
 
 export function resolveRegistryAddress(registrySettings: Readonly<RegistrySettings>): string | undefined {
     return registrySettings.registryAddress;
-}
-
-export function isNpmRegistry(registry: string | undefined): boolean {
-    const resolvedRegistryAddress = new URL(registry ?? npmRegistryAddress);
-    return resolvedRegistryAddress.href === npmRegistryAddress;
 }
 
 const publishAuthenticationRequiredErrorMessage = 'registrySettings.authentication must be configured to publish.';
