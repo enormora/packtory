@@ -1,31 +1,37 @@
-import { flat, hasAtLeast, identity, map } from 'remeda';
+import { flat, identity, map } from 'remeda';
 import { Result } from 'true-myth';
-import type { PackageWithPlan } from '../configuration/package-graph-builder.ts';
 import type { ValidatedConfiguration } from '../configuration/validation.ts';
 import type { DependencyGenerations, NonEmptyDependencyGenerations } from '../directed-graph/graph.ts';
 import type { ProgressBroadcastProvider } from '../progress/progress-broadcaster.ts';
-import type { PackageConfiguration, PackageForBuild } from '../configuration/configuration.ts';
+import type { PackageWithPlan } from '../configuration/package-graph-builder.ts';
 import type { PartialError, SkippedPackage } from './operation-failures.ts';
 import {
     bindPublicationDependencySchedule,
     bindValidatedDirectSchedule,
-    type CompletedBundleDependencies,
-    type ResolvedBundleDependencies,
     type ScheduledEntry
 } from './options/bundle-dependency-resolution.ts';
-import { optionsForScheduledEntry, type DependentOperation, type PackageExecution } from './schedule-execution.ts';
+import {
+    finalizedPackageResults,
+    summarizeGenerationResults,
+    toError,
+    type FailedGeneration,
+    type PackageGeneration,
+    type PackageSuccess
+} from './generation-results.ts';
+import {
+    optionsForScheduledEntry,
+    type ConfigurationWithPackages,
+    type DependencyOperation,
+    type DependentOperation,
+    type IndependentOperation,
+    type PackageExecution
+} from './schedule-execution.ts';
 
 export type PackageGenerations<T> = DependencyGenerations<T>;
 export type NonEmptyPackageGenerations<T> = NonEmptyDependencyGenerations<T>;
-type PackageGeneration<T> = PackageGenerations<T>[number];
 
 type ScheduledFailure<T> = Pick<PartialError<T>, 'failures' | 'skipped'> & {
     readonly succeededGenerations: PackageGenerations<T>;
-};
-
-type FailedGeneration<TResult> = {
-    readonly succeededGenerations: readonly [] | readonly [PackageGeneration<TResult>];
-    readonly failures: PartialError<TResult>['failures'];
 };
 
 export type CompletedScheduleResult<T> = Result<NonEmptyDependencyGenerations<T>, ScheduledFailure<T>>;
@@ -46,7 +52,7 @@ export type Scheduler = {
         TResult,
         TNext,
         TOptions,
-        TConfiguration extends { readonly packages: readonly PackageConfiguration[]; },
+        TConfiguration extends ConfigurationWithPackages,
         TPackage = unknown
     >(
         input: DependencyOperation<TResult, TNext, TOptions, TConfiguration, TPackage>
@@ -60,113 +66,7 @@ type SchedulerDependencies = {
     readonly progressBroadcastProvider: ProgressBroadcastProvider;
 };
 
-function toError(error: unknown): Error {
-    if (error instanceof Error) {
-        return error;
-    }
-
-    return new Error('Unknown error');
-}
-
-function finalizedPackageResults<TResult, TOptions, TSelection>(
-    succeeded: PackageGeneration<PackageSuccess<TResult, TOptions, TSelection>>
-): PackageGeneration<TResult> {
-    return map(succeeded, function ({ result }) {
-        return result;
-    });
-}
-
-function summarizeGenerationResults<TResult, TOptions, TSelection>(
-    generation: PackageGeneration<PromiseSettledResult<PackageSuccess<TResult, TOptions, TSelection>>>
-): Result<PackageGeneration<PackageSuccess<TResult, TOptions, TSelection>>, FailedGeneration<TResult>> {
-    const [ first ] = generation;
-    const succeeded: PackageSuccess<TResult, TOptions, TSelection>[] = [];
-    const failures: Error[] = [];
-    generation.values().drop(1).forEach(function (settled) {
-        if (settled.status === 'fulfilled') {
-            succeeded.push(settled.value);
-        } else {
-            failures.push(toError(settled.reason));
-        }
-    });
-    if (first.status === 'rejected') {
-        return Result.err({
-            succeededGenerations: hasAtLeast(succeeded, 1) ? [ finalizedPackageResults(succeeded) ] : [],
-            failures: [ toError(first.reason), ...failures ]
-        });
-    }
-
-    const completed: PackageGeneration<PackageSuccess<TResult, TOptions, TSelection>> = [
-        first.value,
-        ...succeeded
-    ];
-    if (hasAtLeast(failures, 1)) {
-        return Result.err({ succeededGenerations: [ finalizedPackageResults(completed) ], failures });
-    }
-
-    return Result.ok(completed);
-}
-
-type PackageSuccess<TResult, TOptions, TSelection> = {
-    readonly selection: TSelection;
-    readonly options: TOptions;
-    readonly result: TResult;
-};
-
 type GenerationFailure<TResult> = Result<never, ScheduledFailure<TResult>>;
-
-type DirectSchedule = { readonly dependencyScope: 'direct'; };
-
-type DirectDependencyOperation<
-    TResult,
-    TNext,
-    TOptions,
-    TConfiguration extends { readonly packages: readonly PackageConfiguration[]; }
-> = DependentOperation<
-    TResult,
-    TNext,
-    TOptions,
-    TConfiguration,
-    PackageForBuild,
-    ResolvedBundleDependencies<TNext>,
-    DirectSchedule
->;
-
-type ClosureSchedule<TPackage> = {
-    readonly dependencyScope: 'closure';
-    readonly packageGenerations: NonEmptyDependencyGenerations<PackageWithPlan & TPackage>;
-};
-
-type ClosureDependencyOperation<
-    TResult,
-    TNext,
-    TOptions,
-    TConfiguration extends { readonly packages: readonly PackageConfiguration[]; },
-    TPackage
-> = DependentOperation<
-    TResult,
-    TNext,
-    TOptions,
-    TConfiguration,
-    PackageWithPlan & TPackage,
-    CompletedBundleDependencies<TNext>,
-    ClosureSchedule<TPackage>
->;
-
-type IndependentOperation<TResult, TPackage> = PackageExecution<TResult, NoInfer<TPackage>> & {
-    readonly packageGenerations: NonEmptyPackageGenerations<TPackage>;
-    readonly packageName: (entry: NoInfer<TPackage>) => string;
-};
-
-type DependencyOperation<
-    TResult,
-    TNext,
-    TOptions,
-    TConfiguration extends { readonly packages: readonly PackageConfiguration[]; },
-    TPackage
-> =
-    ClosureDependencyOperation<TResult, TNext, TOptions, TConfiguration, TPackage> |
-    DirectDependencyOperation<TResult, TNext, TOptions, TConfiguration>;
 
 type ExecutionPlan<TResult, TOptions, TPackage, TSelection> = {
     readonly selectPackage: (entry: TPackage) => TSelection;
@@ -218,7 +118,7 @@ export function createScheduler(dependencies: SchedulerDependencies): Scheduler 
     }
 
     function emitScheduledEventForAllPackages<
-        TConfiguration extends { readonly packages: readonly PackageConfiguration[]; }
+        TConfiguration extends ConfigurationWithPackages
     >(
         configuration: ValidatedConfiguration<TConfiguration>
     ): void {
@@ -282,7 +182,7 @@ export function createScheduler(dependencies: SchedulerDependencies): Scheduler 
         TResult,
         TNext,
         TOptions,
-        TConfiguration extends { readonly packages: readonly PackageConfiguration[]; },
+        TConfiguration extends ConfigurationWithPackages,
         TPackage,
         TDependencies
     >(
@@ -326,7 +226,7 @@ export function createScheduler(dependencies: SchedulerDependencies): Scheduler 
             TResult,
             TNext,
             TOptions,
-            TConfiguration extends { readonly packages: readonly PackageConfiguration[]; },
+            TConfiguration extends ConfigurationWithPackages,
             TPackage
         >(input: DependencyOperation<TResult, TNext, TOptions, TConfiguration, TPackage>) {
             if (input.dependencyScope === 'direct') {
