@@ -4,7 +4,7 @@ import type { Node as TypeScriptMorphNodeType } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { dataSlot, type AbstractValue, type AllocatedRecord } from './abstract-value.ts';
 import { createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';
-import { createLocalScope, writableBinding } from './evaluation-context.ts';
+import { createLocalScope, writableBinding } from './local-scope.ts';
 import { createStateJournal } from './journal-creation.ts';
 import type { StateJournal } from './state-journal.ts';
 import { changesAreUnobservable } from './unobservable-change.ts';

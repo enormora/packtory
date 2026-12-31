@@ -3,9 +3,10 @@ import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
-import type { Completion, EvaluationContext } from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import { createCallEvaluator } from './callee-evaluation.ts';
 import { evaluated } from './primitive-value.ts';
+import type { Completion } from './completion.ts';
 
 suite('function completion boundaries', function () {
     for (

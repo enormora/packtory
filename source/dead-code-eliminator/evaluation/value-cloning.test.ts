@@ -16,7 +16,7 @@ import {
     type Closure,
     type LocalScope
 } from './abstract-value.ts';
-import { readOnlyBinding, writableBinding, createLocalScope } from './evaluation-context.ts';
+import { readOnlyBinding, writableBinding, createLocalScope } from './local-scope.ts';
 import { createBoundClosureValue, createClosureValue } from './function-object.ts';
 import { createArrayRecord, createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';
 import { createValueCloning } from './value-cloning.ts';

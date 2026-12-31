@@ -1,7 +1,8 @@
 import type { Identifier, Node as TypeScriptMorphNodeType } from 'ts-morph';
-import { referenceMayUseBinding, bindingReferenceTargets } from './reference-target.ts';
+import { referenceMayUseBinding } from './reference-target.ts';
 import type { ReferenceObserver } from './binding-stability.ts';
 import { identifierOf, type BindingName } from './binding-name.ts';
+import { bindingReferenceTargets } from './binding-references.ts';
 
 export function bindingReferencesOnlyObserveValue(name: Identifier, observe: ReferenceObserver): boolean {
     return bindingReferenceTargets(name).every(observe);

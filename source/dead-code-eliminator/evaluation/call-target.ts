@@ -16,7 +16,7 @@ import {
 } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
-import { declarationOf } from './evaluation-context.ts';
+import { declarationOf } from './resolved-declaration.ts';
 import { declarationBindingIsStable } from './declaration-binding-stability.ts';
 
 export function localFunction(node: TypeScriptMorphNode | undefined): LocalFunction | undefined {

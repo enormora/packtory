@@ -2,7 +2,6 @@ import {
     Node as TypeScriptMorphNode,
     type GetAccessorDeclaration,
     type MethodDeclaration,
-    type Node as TypeScriptMorphNodeType,
     type ObjectLiteralElementLike,
     type ObjectLiteralExpression,
     type PropertyAssignment,
@@ -10,25 +9,17 @@ import {
     type ShorthandPropertyAssignment
 } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import {
-    isPrimitiveResult,
-    isRecordResult,
-    objectOfResult,
-    accessorSlot,
-    dataSlot,
-    type AbstractValue,
-    type AccessorSlot,
-    type AllocatedRecord,
-    type ObjectPrototype
-} from './abstract-value.ts';
+import { isPrimitiveResult, isRecordResult, type AbstractValue, type ObjectPrototype } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
-import { readProperty } from './object-model.ts';
 import { createClosureValue } from './function-object.ts';
 import { evaluatePropertyKey } from './property-key-evaluation.ts';
-import { ownEntriesOf } from './slot-store.ts';
 
 type DataEntry = { readonly kind: 'data'; readonly key: string; readonly value: AbstractValue; };
-type AccessorEntry = { readonly kind: 'getter' | 'setter'; readonly key: string; readonly value: AbstractValue; };
+export type AccessorEntry = {
+    readonly kind: 'getter' | 'setter';
+    readonly key: string;
+    readonly value: AbstractValue;
+};
 type PrototypeEntry = { readonly kind: 'prototype'; readonly value: AbstractValue; };
 type SpreadEntry = { readonly kind: 'spread'; readonly value: AbstractValue; };
 type NamedProperty = GetAccessorDeclaration | MethodDeclaration | PropertyAssignment | SetAccessorDeclaration;
@@ -108,55 +99,4 @@ export function evaluateRecordLayout(
         }
     }
     return { prototype, members };
-}
-
-function copyEnumerableSlots(
-    record: AllocatedRecord,
-    source: AbstractValue,
-    site: TypeScriptMorphNodeType,
-    context: EvaluationContext
-): boolean {
-    const object = objectOfResult(source);
-    return (object === undefined ? undefined : ownEntriesOf(object, context))?.every(function ([ key, slot ]) {
-        if (!slot.enumerable) {
-            return true;
-        }
-        const value = readProperty(source, key, site, context);
-        return value !== undefined && record.defineSlot(key, dataSlot(value));
-    }) === true;
-}
-
-function spreadCopy(
-    record: AllocatedRecord,
-    source: AbstractValue,
-    site: TypeScriptMorphNodeType,
-    context: EvaluationContext
-): boolean {
-    if (isPrimitiveResult(source)) {
-        return typeof source.value !== 'string' || source.value === '';
-    }
-    return copyEnumerableSlots(record, source, site, context);
-}
-
-function mergedAccessorSlot(record: AllocatedRecord, entry: AccessorEntry): AccessorSlot {
-    const existing = record.ownSlot(entry.key);
-    return accessorSlot(
-        entry.kind === 'getter' ? entry.value : existing?.getter,
-        entry.kind === 'setter' ? entry.value : existing?.setter
-    );
-}
-
-export function defineMember(
-    record: AllocatedRecord,
-    entry: MemberEntry,
-    site: TypeScriptMorphNodeType,
-    context: EvaluationContext
-): boolean {
-    if (entry.kind === 'spread') {
-        return spreadCopy(record, entry.value, site, context);
-    }
-    if (entry.kind === 'data') {
-        return record.defineSlot(entry.key, dataSlot(entry.value));
-    }
-    return record.defineSlot(entry.key, mergedAccessorSlot(record, entry));
 }

@@ -1,10 +1,11 @@
 import { Node as TypeScriptMorphNode, type Block, type IfStatement, type Statement } from 'ts-morph';
-import { normalCompletion, type Completion, type EvaluationContext } from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import type { AbstractValue } from './abstract-value.ts';
 import { speculativeContext } from './short-circuit-evaluation.ts';
 import { hoistBlockFunctions } from './hoisted-locals.ts';
 import { eitherResult } from './value-distribution.ts';
 import { truthinessOf } from './value-outcome.ts';
+import { normalCompletion, type Completion } from './completion.ts';
 
 type BlockStep = { readonly completion: Completion | undefined; readonly returned: readonly AbstractValue[]; };
 

@@ -13,7 +13,7 @@ import {
     type JournalAction
 } from '../../test-libraries/journal-recording-fixtures.ts';
 import { isRecordKey, dataSlot, type AllocatedRecord } from './abstract-value.ts';
-import { writableBinding } from './evaluation-context.ts';
+import { writableBinding } from './local-scope.ts';
 import type { JournalOperation } from './journal-operation.ts';
 import { checksHold, clonedOperation, dependencyChecks } from './journal-replay.ts';
 import { createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';

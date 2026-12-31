@@ -1,11 +1,8 @@
-import {
-    Node as TypeScriptMorphNode,
-    type Identifier,
-    type Node as TypeScriptMorphNodeType
-} from 'ts-morph';
+import { Node as TypeScriptMorphNode, type Identifier, type Node as TypeScriptMorphNodeType } from 'ts-morph';
 import { expressionWithWrappers, unwrapExpression } from '../expression-unwrapping.ts';
-import { bindingReferenceTargets, referenceAliasName, referenceDeclaresBinding } from '../reference-target.ts';
+import { referenceAliasName, referenceDeclaresBinding } from '../reference-target.ts';
 import { identifierOf } from '../binding-name.ts';
+import { bindingReferenceTargets } from '../binding-references.ts';
 import { opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { constantDominatesRead } from './constant-availability.ts';
 import { bindingDeclarationsOf } from './global-reference.ts';

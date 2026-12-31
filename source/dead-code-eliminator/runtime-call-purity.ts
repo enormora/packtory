@@ -1,12 +1,9 @@
 import { Node as TypeScriptMorphNode, type Expression } from 'ts-morph';
 import { constantStatement } from './evaluation/constant-binding.ts';
 import { unwrapExpression } from './expression-unwrapping.ts';
-import { declarationOf } from './evaluation/evaluation-context.ts';
+import { declarationOf } from './evaluation/resolved-declaration.ts';
 import type { ImportedExpressionOrigin } from './evaluation/abstract-value.ts';
-import {
-    callResultPath,
-    resolveImportedExpressionPropertyPath
-} from './imported-expression-origin.ts';
+import { callResultPath, resolveImportedExpressionPropertyPath } from './imported-expression-origin.ts';
 import { followChain } from './successor-chain.ts';
 import { exportPurityForOrigin } from './liveness/external-purity-summary.ts';
 

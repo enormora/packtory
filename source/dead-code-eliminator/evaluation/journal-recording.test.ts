@@ -14,7 +14,7 @@ import {
     type JournalAction
 } from '../../test-libraries/journal-recording-fixtures.ts';
 import { accessorSlot, dataSlot, type AbstractValue, type Allocation } from './abstract-value.ts';
-import { readOnlyBinding, writableBinding } from './evaluation-context.ts';
+import { readOnlyBinding, writableBinding } from './local-scope.ts';
 import { createJournalRecording } from './journal-recording.ts';
 import { createArrayRecord, createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';
 import { createReadOnlyJournal } from './state-journal.ts';

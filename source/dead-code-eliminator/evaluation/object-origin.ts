@@ -8,7 +8,7 @@ import {
 import { bindingHasOnlyUses } from '../binding-uses.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { constantStatement } from './constant-binding.ts';
-import { declarationOf } from './evaluation-context.ts';
+import { declarationOf } from './resolved-declaration.ts';
 import { constantDominatesRead } from './constant-availability.ts';
 
 export type ObjectOrigin = {

@@ -7,9 +7,10 @@ import {
 import { unwrapExpression } from './expression-unwrapping.ts';
 import { hasDynamicScope } from './dynamic-scope.ts';
 import { builderCallIsPure, type BuilderFunction } from './liveness/builder-return.ts';
-import { referenceAliasName, referenceDeclaresBinding, bindingReferenceTargets } from './reference-target.ts';
+import { referenceAliasName, referenceDeclaresBinding } from './reference-target.ts';
 import { referenceIsModuleBinding, type ReferenceObserver, type RuntimeCallProof } from './binding-stability.ts';
 import { bindingReferencesOnlyObserveValue } from './binding-uses.ts';
+import { bindingReferenceTargets } from './binding-references.ts';
 
 function sourceMemberFunction(declaration: TypeScriptMorphNodeType): BuilderFunction | undefined {
     if (

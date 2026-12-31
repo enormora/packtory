@@ -13,7 +13,7 @@ import {
     type LocalScope,
     type PropertySlot
 } from './abstract-value.ts';
-import { createLocalScope, readOnlyBinding, writableBinding } from './evaluation-context.ts';
+import { createLocalScope, readOnlyBinding, writableBinding } from './local-scope.ts';
 import { createArrayRecord, createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';
 import { mapAlternatives } from './value-alternatives.ts';
 import {

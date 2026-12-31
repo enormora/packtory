@@ -1,7 +1,9 @@
 import { Node as TypeScriptMorphNode, type ClassDeclaration, type Statement, type TryStatement } from 'ts-morph';
-import { normalCompletion, type Completion, type EvaluationContext, writableBinding } from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluateClassValue } from './class-value.ts';
 import { executeIterationLoop } from './iteration-statement-evaluation.ts';
+import { normalCompletion, type Completion } from './completion.ts';
+import { writableBinding } from './local-scope.ts';
 
 function completeFinally(completion: Completion, finalCompletion: Completion | undefined): Completion | undefined {
     if (finalCompletion === undefined) {

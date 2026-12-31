@@ -1,8 +1,9 @@
 import { VariableDeclarationKind, type VariableDeclaration, type VariableDeclarationList } from 'ts-morph';
-import { readOnlyBinding, writableBinding, type EvaluationContext } from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import { initializeLocalBinding } from './binding-evaluation.ts';
 import { evaluated } from './primitive-value.ts';
 import { resourceBindingIsHarmless } from './resource-binding.ts';
+import { readOnlyBinding, writableBinding } from './local-scope.ts';
 
 function initializeHoistedDeclaration(declaration: VariableDeclaration, context: EvaluationContext): boolean {
     const reference = context.locals.get(declaration);

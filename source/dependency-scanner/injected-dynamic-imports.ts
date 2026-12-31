@@ -9,7 +9,7 @@ import {
     type ObjectLiteralExpression,
     type StringLiteral
 } from 'ts-morph';
-import { bindingReferenceTargets } from '../dead-code-eliminator/reference-target.ts';
+import { bindingReferenceTargets } from '../dead-code-eliminator/binding-references.ts';
 import { symbolDeclarations } from './symbol-declarations.ts';
 import { collectInjectedImportCalls, type InjectedImportCall } from './injected-import-call.ts';
 import { importingFunctionsForSymbol, importingFunctionsForValue } from './importing-function.ts';

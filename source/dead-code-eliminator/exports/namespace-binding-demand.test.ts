@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
-import { bindingReferenceTargets } from '../reference-target.ts';
+import { bindingReferenceTargets } from '../binding-references.ts';
 import { namespaceBindingDemand } from './namespace-binding-demand.ts';
 import { allNamespaceProperties, namespaceMemberDemand, noNamespaceProperties } from './namespace-demand.ts';
 

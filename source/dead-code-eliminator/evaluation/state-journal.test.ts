@@ -8,7 +8,7 @@ import {
     type AllocatedRecord,
     type PropertySlot
 } from './abstract-value.ts';
-import { readOnlyBinding, writableBinding } from './evaluation-context.ts';
+import { readOnlyBinding, writableBinding } from './local-scope.ts';
 import { createArrayRecord, createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';
 import { createReadOnlyJournal } from './state-journal.ts';
 import { createStateJournal } from './journal-creation.ts';

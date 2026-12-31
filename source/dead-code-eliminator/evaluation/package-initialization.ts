@@ -4,7 +4,7 @@ import type { RuntimeModuleResolver } from './package-resolution.ts';
 import type { AllocatedRecord, Allocation, LocalScope } from './abstract-value.ts';
 import { createOrdinaryRecord } from './allocated-record.ts';
 import { globalObjectRoot, type StateRoot } from './global-object.ts';
-import { createLocalScope } from './evaluation-context.ts';
+import { createLocalScope } from './local-scope.ts';
 import {
     initializeModuleScope,
     type ModuleEvaluation,

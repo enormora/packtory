@@ -8,11 +8,9 @@ import {
 } from 'ts-morph';
 import { identity, isDefined, isString, sortBy } from 'remeda';
 import { resolvePackageModule } from './package-resolution.ts';
-import {
-    maximumReexportDepth,
-    isNamedDeclaration,
-    exportedNameOf
-} from './package-export.ts';
+import { maximumReexportDepth } from './package-export.ts';
+import { isNamedDeclaration } from './package-declaration.ts';
+import { exportedNameOf } from './local-specifier-export.ts';
 
 export type ExportNames = readonly string[] | undefined;
 
