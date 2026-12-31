@@ -115,19 +115,14 @@ function localEntry(context: ExportContext, name: string): ExportEntry<ExportMod
 }
 
 function resolvedEntry(context: ExportContext, entry: ModuleExportEntry): ExportEntry<ExportModule> {
-    return match(entry)
-        .with({ kind: 'local' }, function (value) {
-            return localEntry(context, value.local);
-        })
-        .with({ kind: 'anonymous' }, function () {
-            return bindingEntry(context.model.source, '*default*');
-        })
-        .with({ kind: 'namespace' }, function (value) {
-            return namespaceEntry(exportTarget(context, value.specifier));
-        })
-        .otherwise(function (value) {
-            return forwardedEntry(exportTarget(context, value.specifier), value.name);
-        });
+    if (entry.kind === 'local') {
+        return localEntry(context, entry.local);
+    }
+    if (entry.kind === 'anonymous') {
+        return bindingEntry(context.model.source, '*default*');
+    }
+    const target = exportTarget(context, entry.specifier);
+    return entry.kind === 'namespace' ? namespaceEntry(target) : forwardedEntry(target, entry.name);
 }
 
 function resolvedModule(context: ExportContext): ModuleExports<ExportModule> {
