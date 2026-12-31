@@ -11,7 +11,7 @@ import {
     type PacktoryConfigurationSettings,
     type ParsedPacktoryConfiguration
 } from './configuration.ts';
-import { validateChangelogSettings } from './changelog-settings.ts';
+import { validateChangelogSettings } from './changelog-settings-validation.ts';
 import {
     hasConfigurationIssues,
     prependConfigurationIssues,
