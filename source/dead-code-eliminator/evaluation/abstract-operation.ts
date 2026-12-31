@@ -122,6 +122,16 @@ function looseNullishEqualityResult(
         : undefined;
 }
 
+function primitiveBinaryResult(
+    operator: SyntaxKind,
+    left: AbstractValue,
+    right: AbstractValue
+): AbstractValue | undefined {
+    return isPrimitiveResult(left) && isPrimitiveResult(right)
+        ? evaluatePrimitiveBinary(operator, left.value, right.value)
+        : undefined;
+}
+
 function singleBinaryResult(
     operator: SyntaxKind,
     left: AbstractValue,
@@ -131,7 +141,7 @@ function singleBinaryResult(
         return strictEqualityResult(operator, left, right);
     }
     return looseNullishEqualityResult(operator, left, right) ??
-        evaluatePrimitiveBinary(operator, left.value, right.value) ??
+        primitiveBinaryResult(operator, left, right) ??
         oversizedBigIntResult(operator, left, right) ??
         coercedPrimitiveResult(operator, left, right);
 }

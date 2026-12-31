@@ -1,5 +1,4 @@
-import { match, P } from 'ts-pattern';
-import { constant, isString } from 'remeda';
+import { isString } from 'remeda';
 import { SyntaxKind } from 'ts-morph';
 import { evaluated, type EvaluatedValue, type PrimitiveValue } from './primitive-value.ts';
 
@@ -157,12 +156,6 @@ function numberBinary(operator: SyntaxKind, left: number, right: number): Evalua
     return value === undefined ? undefined : evaluated(value);
 }
 
-function primitiveOperand(value: unknown): EvaluatedValue | undefined {
-    return match(value)
-        .with(P.union(P.bigint, P.boolean, P.number, P.string, null, undefined), evaluated)
-        .otherwise(constant(undefined));
-}
-
 function primitiveText(value: PrimitiveValue): string | undefined {
     return typeof value === 'bigint' && boundedBigInt(value) === undefined ? undefined : String(value);
 }
@@ -204,7 +197,7 @@ function numericBinary(
     return typeof left === 'number' && typeof right === 'number' ? numberBinary(operator, left, right) : undefined;
 }
 
-function knownPrimitiveBinary(
+export function evaluatePrimitiveBinary(
     operator: SyntaxKind,
     left: PrimitiveValue,
     right: PrimitiveValue
@@ -220,19 +213,6 @@ function knownPrimitiveBinary(
     return comparison === undefined
         ? numericBinary(operator, numericOperand(left), numericOperand(right))
         : evaluated(comparison);
-}
-
-export function evaluatePrimitiveBinary(
-    operator: SyntaxKind,
-    left: unknown,
-    right: unknown
-): EvaluatedValue | undefined {
-    const first = primitiveOperand(left);
-    const second = primitiveOperand(right);
-    if (first === undefined || second === undefined) {
-        return undefined;
-    }
-    return knownPrimitiveBinary(operator, first.value, second.value);
 }
 
 function isOverflowingBigIntOperator(operator: SyntaxKind): boolean {

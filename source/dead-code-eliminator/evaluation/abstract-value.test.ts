@@ -64,6 +64,20 @@ suite('abstract values', function () {
         }
     });
 
+    suite('symbol operands', function () {
+        const symbol = { value: Symbol('key') };
+        for (
+            const [ name, left, right ] of [
+                [ 'appending', evaluated('x'), symbol ],
+                [ 'prepending', symbol, evaluated('x') ]
+            ] as const
+        ) {
+            test(`rejects ${name} a symbol`, function () {
+                assert.strictEqual(evaluateAbstractBinary(SyntaxKind.PlusToken, left, right), undefined);
+            });
+        }
+    });
+
     suite('loose equality with nullish values', function () {
         for (
             const [ name, operator, left, right, expected ] of [
