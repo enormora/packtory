@@ -3,7 +3,7 @@ import { suite, test } from 'mocha';
 import type { Node as TypeScriptMorphNode } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import type { AbstractValue, BindingCell } from './abstract-value.ts';
-import { createLocalScope, writableBinding } from './evaluation-context.ts';
+import { createLocalScope, writableBinding } from './local-scope.ts';
 import { cellChangeIsUnobservable } from './identity-tracking-binding.ts';
 import { createOrdinaryRecord } from './allocated-record.ts';
 

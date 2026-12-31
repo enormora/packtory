@@ -4,10 +4,10 @@ import { isRecordResult, opaqueResult, type AbstractValue } from './abstract-val
 import { createCallEvaluator } from './callee-evaluation.ts';
 import type { PackageModule } from './evaluation-environment.ts';
 import type { PackageState } from './package-initialization.ts';
-import type { PackageExportDeclaration } from './package-export.ts';
 import { shareableConstantValue } from './shareable-constant.ts';
 import { createNamespaceValue } from './package-binding.ts';
 import { intrinsicUndefinedValue } from './global-reference.ts';
+import type { PackageExportDeclaration } from './package-declaration.ts';
 
 type PackageModules = (source: SourceFile) => PackageModule;
 

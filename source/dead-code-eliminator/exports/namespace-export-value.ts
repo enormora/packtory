@@ -1,6 +1,6 @@
 import { Node as TypeScriptMorphNode, type Expression, type SourceFile } from 'ts-morph';
 import { constantStatement } from '../evaluation/constant-binding.ts';
-import { declarationOf } from '../evaluation/evaluation-context.ts';
+import { declarationOf } from '../evaluation/resolved-declaration.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { followChain } from '../successor-chain.ts';
 import type { BindingDescriptor } from '../reachability/binding-extractor.ts';

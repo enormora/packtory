@@ -6,15 +6,10 @@ import {
     type Statement,
     type WhileStatement
 } from 'ts-morph';
-import {
-    completeIteration,
-    completeLoop,
-    normalCompletion,
-    type Completion,
-    type EvaluationContext
-} from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import { truthinessOf } from './value-outcome.ts';
 import { declareLocals } from './local-declaration.ts';
+import { completeIteration, completeLoop, normalCompletion, type Completion } from './completion.ts';
 
 type Loop = {
     readonly body: Statement;

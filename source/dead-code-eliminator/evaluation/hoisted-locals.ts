@@ -9,9 +9,11 @@ import {
 } from 'ts-morph';
 import { identifierOf } from '../binding-name.ts';
 import type { ExecutableFunction } from './call-target.ts';
-import { declarationOf, type EvaluationContext, writableBinding } from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import { createClosureValue } from './function-object.ts';
 import { evaluated } from './primitive-value.ts';
+import { writableBinding } from './local-scope.ts';
+import { declarationOf } from './resolved-declaration.ts';
 
 function hoistedDeclarations(scope: TypeScriptMorphNodeType | undefined): readonly VariableDeclaration[] {
     const declarations: VariableDeclaration[] = [];

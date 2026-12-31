@@ -4,7 +4,7 @@ import {
     readBindingSyntax,
     type BindingSyntaxNode
 } from '../source/dead-code-eliminator/reachability/binding-syntax.ts';
-import { bindingReferenceTargets } from '../source/dead-code-eliminator/reference-target.ts';
+import { bindingReferenceTargets } from '../source/dead-code-eliminator/binding-references.ts';
 import { prepareLocalRuntimeSource } from '../source/dead-code-eliminator/transform/local-source-preparation.ts';
 import { createSourcePreparation } from '../source/source-transformation/source-preparation.ts';
 import {

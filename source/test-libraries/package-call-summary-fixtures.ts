@@ -1,13 +1,10 @@
 import { SyntaxKind, type CallExpression, type SourceFile } from 'ts-morph';
 import type { AbstractValue, Closure } from '../dead-code-eliminator/evaluation/abstract-value.ts';
 import { createCallEvaluator } from '../dead-code-eliminator/evaluation/callee-evaluation.ts';
-import {
-    writableBinding,
-    createLocalScope,
-    type EvaluationContext
-} from '../dead-code-eliminator/evaluation/evaluation-context.ts';
+import type { EvaluationContext } from '../dead-code-eliminator/evaluation/evaluation-context.ts';
 import { createClosureValue } from '../dead-code-eliminator/evaluation/function-object.ts';
 import { createOrdinaryRecord } from '../dead-code-eliminator/evaluation/allocated-record.ts';
+import { writableBinding, createLocalScope } from '../dead-code-eliminator/evaluation/local-scope.ts';
 import { createBoundedEvaluationContext } from './bounded-evaluation-context.ts';
 import { createPackageBundle } from './package-evaluation-fixtures.ts';
 import { createProject } from './typescript-project.ts';

@@ -3,9 +3,10 @@ import { bindingValueIsStable } from '../binding-stability.ts';
 import { createModuleGraphAnalysis, type ExportGraphInput } from './module-graph-analysis.ts';
 import { resolveImportedExport } from './module-export-resolver.ts';
 import { dynamicImportDependencies } from './dynamic-import-dependency.ts';
-import { createExportGraphModules, type GraphModule } from './export-graph-modules.ts';
+import { createExportGraphModules } from './export-graph-modules.ts';
 import { collectBindingDependencies } from './binding-dependencies.ts';
 import type { ExportGraph } from './module-export-model.ts';
+import type { GraphModule } from './export-graph-module.ts';
 
 export function createExportGraph(input: ExportGraphInput): ExportGraph {
     const analysis = createModuleGraphAnalysis(input, bindingValueIsStable);

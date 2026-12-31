@@ -2,10 +2,11 @@ import type { ParameterDeclaration } from 'ts-morph';
 import { identifierOf } from '../binding-name.ts';
 import type { AbstractValue } from './abstract-value.ts';
 import { parameterBindingIsStable, runtimeParameters, type ExecutableFunction } from './call-target.ts';
-import { writableBinding, type EvaluationContext } from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import { createArrayRecord } from './allocated-record.ts';
 import { evaluated } from './primitive-value.ts';
 import { strictlyEqualResults } from './value-equality.ts';
+import { writableBinding } from './local-scope.ts';
 
 function parameterValue(
     parameter: ParameterDeclaration,

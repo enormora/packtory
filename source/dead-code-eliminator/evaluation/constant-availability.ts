@@ -7,7 +7,7 @@ import {
     type VariableDeclaration
 } from 'ts-morph';
 import { isIncludedIn } from 'remeda';
-import { declarationOf } from './evaluation-context.ts';
+import { declarationOf } from './resolved-declaration.ts';
 import { intrinsicUndefined } from './global-reference.ts';
 import { evaluated } from './primitive-value.ts';
 import type { AbstractValue } from './abstract-value.ts';

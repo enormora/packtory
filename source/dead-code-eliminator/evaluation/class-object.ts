@@ -1,4 +1,3 @@
-import { takeWhile } from 'remeda';
 import type { Node as TypeScriptMorphNodeType } from 'ts-morph';
 import {
     isClassResult,
@@ -6,8 +5,6 @@ import {
     isIntrinsicResult,
     isPrimitiveResult,
     objectOfResult,
-    opaqueResult,
-    dataSlot,
     type AbstractValue,
     type AllocatedRecord,
     type ClassNode,
@@ -17,8 +14,8 @@ import {
 } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { readProperty } from './object-model.ts';
-import { evaluated } from './primitive-value.ts';
 import { createOrdinaryRecord } from './allocated-record.ts';
+import { defineClassSlots } from './class-slots.ts';
 
 type ClassParent = { readonly value: AbstractValue | undefined; readonly prototype: ObjectPrototype; };
 
@@ -62,31 +59,6 @@ export function classParent(node: ClassNode, context: EvaluationContext): ClassP
     }
     const prototype = parentPrototype(value, heritage, context);
     return prototype === undefined ? undefined : { value, prototype };
-}
-
-function constructorLength(node: ClassNode): AbstractValue {
-    const [ declaredConstructor ] = node.getConstructors();
-    const parameters = declaredConstructor?.getParameters() ?? [];
-    return evaluated(
-        takeWhile(parameters, function isCountedParameter(parameter) {
-            return parameter.getInitializer() === undefined && !parameter.isRestParameter();
-        })
-            .length
-    );
-}
-
-function className(node: ClassNode): AbstractValue {
-    const name = node.getName();
-    return name === undefined ? opaqueResult('primitive') : evaluated(name);
-}
-
-function defineClassSlots(node: ClassNode, value: ClassResult, prototype: AllocatedRecord): void {
-    const { object } = value.value;
-    const hidden = { enumerable: false, writable: false };
-    object.defineSlot('length', { ...dataSlot(constructorLength(node)), ...hidden });
-    object.defineSlot('name', { ...dataSlot(className(node)), ...hidden });
-    object.defineSlot('prototype', { ...dataSlot({ value: prototype }), ...hidden, configurable: false });
-    prototype.defineSlot('constructor', { ...dataSlot(value), enumerable: false });
 }
 
 export function createClassObject(node: ClassNode, parent: ClassParent, context: EvaluationContext): ClassBody {

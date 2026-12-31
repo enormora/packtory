@@ -6,25 +6,15 @@ import {
     type ForOfStatement,
     type Statement
 } from 'ts-morph';
-import type {
-    AbstractValue
-} from './abstract-value.ts';
+import type { AbstractValue } from './abstract-value.ts';
 import { initializeLocalBinding } from './binding-evaluation.ts';
-import {
-    completeIteration,
-    completeLoop,
-    normalCompletion,
-    readOnlyBinding,
-    type Completion,
-    type EvaluationContext,
-    writableBinding
-} from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
-import {
-    readProperty
-} from './object-model.ts';
+import { readProperty } from './object-model.ts';
 import { knownArrayLength } from './slot-store.ts';
 import { propertyKeys, type IterationValue } from './enumerable-key.ts';
+import { completeIteration, completeLoop, normalCompletion, type Completion } from './completion.ts';
+import { readOnlyBinding, writableBinding } from './local-scope.ts';
 
 type IterationStatement = ForInStatement | ForOfStatement;
 

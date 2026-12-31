@@ -8,11 +8,7 @@ import {
     type VariableStatement,
     type Statement
 } from 'ts-morph';
-import {
-    normalCompletion,
-    type Completion,
-    type EvaluationContext
-} from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
 import { evaluateSwitch } from './switch-evaluation.ts';
 import { executeStructuredStatement } from './structured-statement-evaluation.ts';
@@ -20,6 +16,7 @@ import { truthinessOf } from './value-outcome.ts';
 import { declareLocals } from './local-declaration.ts';
 import { executeBlock } from './block-evaluation.ts';
 import { executeFor, executeWhileOrDo } from './loop-evaluation.ts';
+import { normalCompletion, type Completion } from './completion.ts';
 
 function executeBreak(statement: BreakStatement): Completion | undefined {
     return statement.getLabel() === undefined ? { type: 'break' } : undefined;

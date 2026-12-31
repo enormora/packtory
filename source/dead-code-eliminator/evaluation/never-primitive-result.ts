@@ -13,9 +13,10 @@ import { bindingValueIsStable } from '../binding-stability.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { resolveImportedExpressionPropertyPath } from '../imported-expression-origin.ts';
 import { constantInitializer } from './constant-binding.ts';
-import { declarationOf } from './evaluation-context.ts';
-import { isPackageSource, packageExportBinding, type PackageBinding } from './package-export.ts';
+import { declarationOf } from './resolved-declaration.ts';
+import { isPackageSource, packageExportBinding } from './package-export.ts';
 import { resolvePackageModule } from './package-resolution.ts';
+import type { PackageBinding } from './package-declaration.ts';
 
 type ReturningFunction = ArrowFunction | FunctionDeclaration | FunctionExpression;
 type CallProof = (call: CallExpression) => boolean;

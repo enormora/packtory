@@ -13,7 +13,7 @@ import { hasDynamicScope } from '../dynamic-scope.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { collectBindingDependencies } from '../exports/binding-dependencies.ts';
 import { constantDominatesRead } from './constant-availability.ts';
-import { declarationOf } from './evaluation-context.ts';
+import { declarationOf } from './resolved-declaration.ts';
 import { createCallTargetResolver } from './call-target.ts';
 import { functionConstructionIsPure } from './empty-constructor.ts';
 

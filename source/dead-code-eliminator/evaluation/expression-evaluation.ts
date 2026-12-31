@@ -2,7 +2,7 @@ import { Node as TypeScriptMorphNode, type Expression, type Node as TypeScriptMo
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import type { AbstractValue } from './abstract-value.ts';
-import { packageInterpretationValue } from './reference-evaluation.ts';
+import { packageInterpretationValue } from './package-interpretation.ts';
 import { expressionValue } from './expression-value.ts';
 
 const unknownExpressions = new WeakMap<EvaluationContext, WeakSet<Expression>>();

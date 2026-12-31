@@ -6,14 +6,13 @@ import {
     type Identifier,
     type PropertyAccessExpression
 } from 'ts-morph';
-import {
-    resolveImportedExpressionPropertyPath
-} from '../imported-expression-origin.ts';
+import { resolveImportedExpressionPropertyPath } from '../imported-expression-origin.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import type { ImportedExpressionOrigin } from './abstract-value.ts';
 import { constantDominatesRead } from './constant-availability.ts';
-import { declarationOf, maximumEvaluationDepth } from './evaluation-context.ts';
+import { maximumEvaluationDepth } from './evaluation-context.ts';
 import type { PrimitiveEvaluator } from './constant-evaluation.ts';
+import { declarationOf } from './resolved-declaration.ts';
 
 type FollowOrigin = (expression: Expression) => ImportedExpressionOrigin | undefined;
 

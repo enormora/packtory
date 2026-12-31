@@ -1,9 +1,10 @@
 import type { Node as TypeScriptMorphNode, SourceFile, Identifier } from 'ts-morph';
-import { constantBinding, type ConstantBinding } from './imported-constant.ts';
+import { constantBinding, type ConstantBinding } from './constant-export.ts';
 import { createSourceEvaluations, type SourceEvaluation } from './constant-evaluation.ts';
 import { intrinsicUndefined } from './global-reference.ts';
-import { declarationOf, type EvaluationContext } from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import type { EvaluatedValue } from './primitive-value.ts';
+import { declarationOf } from './resolved-declaration.ts';
 
 export type ModuleBindingEvaluator = (declaration: TypeScriptMorphNode) => EvaluatedValue | undefined;
 type BindingEvaluationDependencies = {

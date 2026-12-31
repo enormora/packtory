@@ -18,9 +18,8 @@ import { evaluateFunctionInScope } from './function-scope-evaluation.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { readProperty } from './object-model.ts';
 import { evaluated } from './primitive-value.ts';
-import { distributedResult } from './value-distribution.ts';
-import { typeOfResult } from './value-outcome.ts';
 import { createOrdinaryRecord } from './allocated-record.ts';
+import { constructedResult } from './constructed-result.ts';
 
 type Construction = {
     readonly target: AbstractValue;
@@ -32,24 +31,6 @@ type Construction = {
 type InstanceInitialization = (instance: AllocatedRecord) => AbstractValue | undefined;
 
 export type ConstructorValue = ClassResult | ClosureResult;
-
-function returnsObject(value: AbstractValue): boolean | undefined {
-    if (isPrimitiveResult(value)) {
-        return false;
-    }
-    const type = typeOfResult(value);
-    return type === undefined ? undefined : type === 'object' || type === 'function';
-}
-
-function constructedResult(instance: AllocatedRecord, returned: AbstractValue): AbstractValue | undefined {
-    return distributedResult(returned, function (alternative) {
-        const objectReturned = returnsObject(alternative);
-        if (objectReturned === undefined) {
-            return undefined;
-        }
-        return objectReturned ? alternative : { value: instance };
-    });
-}
 
 function instancePrototype(prototype: AbstractValue): ObjectPrototype {
     if (isPrimitiveResult(prototype)) {

@@ -3,7 +3,7 @@ import { suite, test } from 'mocha';
 import { SyntaxKind, type VariableDeclaration } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
-import { localBindingReferences } from '../reference-target.ts';
+import { localBindingReferences } from '../binding-references.ts';
 import { createNamespaceReadObservation } from './namespace-read-observation.ts';
 
 suite('namespace read observation', function () {

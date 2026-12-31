@@ -1,5 +1,3 @@
-import { match } from 'ts-pattern';
-import { constant } from 'remeda';
 import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
@@ -9,33 +7,14 @@ import {
     type PrefixUnaryExpression
 } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { bindingReference, type EvaluationContext } from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
 import { evaluateAbstractBinary } from './abstract-operation.ts';
-import type {
-    AbstractValue,
-    EvaluationReference
-} from './abstract-value.ts';
+import type { AbstractValue, EvaluationReference } from './abstract-value.ts';
 import { recordPropertyReference } from './record-evaluation.ts';
 import { shortCircuitSelection, type ShortCircuitSelection } from './value-outcome.ts';
-
-function compoundAssignmentOperator(operator: SyntaxKind): SyntaxKind | undefined {
-    return match<number>(operator)
-        .with(SyntaxKind.PlusEqualsToken, constant(SyntaxKind.PlusToken))
-        .with(SyntaxKind.MinusEqualsToken, constant(SyntaxKind.MinusToken))
-        .with(SyntaxKind.AsteriskEqualsToken, constant(SyntaxKind.AsteriskToken))
-        .with(SyntaxKind.SlashEqualsToken, constant(SyntaxKind.SlashToken))
-        .with(SyntaxKind.PercentEqualsToken, constant(SyntaxKind.PercentToken))
-        .otherwise(constant(undefined));
-}
-
-function logicalAssignmentOperator(operator: SyntaxKind): SyntaxKind | undefined {
-    return match<number>(operator)
-        .with(SyntaxKind.AmpersandAmpersandEqualsToken, constant(SyntaxKind.AmpersandAmpersandToken))
-        .with(SyntaxKind.BarBarEqualsToken, constant(SyntaxKind.BarBarToken))
-        .with(SyntaxKind.QuestionQuestionEqualsToken, constant(SyntaxKind.QuestionQuestionToken))
-        .otherwise(constant(undefined));
-}
+import { bindingReference } from './binding-reference.ts';
+import { compoundAssignmentOperator, logicalAssignmentOperator } from './assignment-operator.ts';
 
 function evaluateReference(expression: Expression, context: EvaluationContext): EvaluationReference | undefined {
     if (!context.consume()) {

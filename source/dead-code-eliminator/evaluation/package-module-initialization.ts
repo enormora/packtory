@@ -6,17 +6,12 @@ import {
     type VariableStatement
 } from 'ts-morph';
 import { opaqueResult, type Allocation, type LocalScope } from './abstract-value.ts';
-import {
-    createEvaluationBudget,
-    createLocalScope,
-    readOnlyBinding,
-    type EvaluationContext,
-    writableBinding
-} from './evaluation-context.ts';
+import { createEvaluationBudget, type EvaluationContext } from './evaluation-context.ts';
 import { hoistModuleDeclarations } from './hoisted-locals.ts';
 import { createEvaluationContext } from './initial-evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
 import type { StateJournal } from './state-journal.ts';
+import { createLocalScope, readOnlyBinding, writableBinding } from './local-scope.ts';
 
 const moduleInitializationSteps = 100_000;
 

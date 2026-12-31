@@ -1,7 +1,7 @@
 import { Node as TypeScriptMorphNode, type CallExpression, type SourceFile } from 'ts-morph';
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import { expressionWithWrappers } from '../expression-unwrapping.ts';
-import { localBindingReferences } from '../reference-target.ts';
+import { localBindingReferences } from '../binding-references.ts';
 import { bindingValueIsStable } from '../binding-stability.ts';
 import { bindingIgnoresReceiver } from '../exports/namespace-receiver-analysis.ts';
 import { createNamespaceCallProperties } from '../exports/namespace-call-properties.ts';

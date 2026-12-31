@@ -1,10 +1,11 @@
 import { Node as TypeScriptMorphNode } from 'ts-morph';
 import type { AbstractValue, LocalScope } from './abstract-value.ts';
 import type { ExecutableFunction } from './call-target.ts';
-import type { Completion, EvaluationContext } from './evaluation-context.ts';
+import type { EvaluationContext } from './evaluation-context.ts';
 import { initializeHoistedLocals } from './hoisted-locals.ts';
 import { bindParameters } from './parameter-binding.ts';
 import { evaluated } from './primitive-value.ts';
+import type { Completion } from './completion.ts';
 
 export type CallFrame = { readonly scope: LocalScope; readonly thisValue: AbstractValue | undefined; };
 

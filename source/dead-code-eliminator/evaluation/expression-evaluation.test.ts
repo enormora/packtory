@@ -3,7 +3,7 @@ import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { createBoundedEvaluationContext } from '../../test-libraries/bounded-evaluation-context.ts';
-import { writableBinding } from './evaluation-context.ts';
+import { writableBinding } from './local-scope.ts';
 import { evaluateExpression } from './expression-evaluation.ts';
 
 suite('bounded expression evaluation', function () {

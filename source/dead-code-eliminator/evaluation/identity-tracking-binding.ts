@@ -1,12 +1,8 @@
-import {
-    Node as TypeScriptMorphNode,
-    SyntaxKind,
-    type Identifier,
-    type VariableDeclaration
-} from 'ts-morph';
+import { Node as TypeScriptMorphNode, SyntaxKind, type Identifier, type VariableDeclaration } from 'ts-morph';
 import { objectOfResult, type Allocation } from './abstract-value.ts';
-import { declarationOf, declarationOfCell } from './evaluation-context.ts';
+import { declarationOf } from './resolved-declaration.ts';
 import type { CellChange } from './state-journal.ts';
+import { declarationOfCell } from './local-scope.ts';
 
 function isComparedOrAssigned(identifier: Identifier): boolean {
     const parent = identifier.getParentOrThrow();
