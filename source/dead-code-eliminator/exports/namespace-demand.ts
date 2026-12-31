@@ -1,8 +1,17 @@
+import type { Node as TypeScriptMorphNode, SourceFile } from 'ts-morph';
 import { createWorklist } from '../../common/worklist.ts';
 
 export const allNamespaceProperties = Symbol('allNamespaceProperties');
+
 export type NamespaceDemand = ReadonlyMap<string, NamespaceDemand> | typeof allNamespaceProperties;
+
 export const noNamespaceProperties: ReadonlyMap<string, NamespaceDemand> = new Map();
+
+export type NamespaceDemandLookup = {
+    readonly binding: (declaration: TypeScriptMorphNode) => NamespaceDemand;
+    readonly expression: (expression: TypeScriptMorphNode) => NamespaceDemand;
+    readonly exported: (source: SourceFile, name: string) => NamespaceDemand;
+};
 
 type PropertyDemands = ReadonlyMap<string, NamespaceDemand>;
 type DemandCompletion = (demand: NamespaceDemand) => void;
