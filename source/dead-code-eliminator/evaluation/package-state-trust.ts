@@ -6,7 +6,7 @@ import {
     type SourceFile,
     type Statement
 } from 'ts-morph';
-import { bindingShapeIsStable } from '../binding-stability.ts';
+import { bindingShapeIsStable } from '../binding-shape-stability.ts';
 import { breadthFirstClosure } from '../../directed-graph/breadth-first-closure.ts';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { isPackageSource } from './package-export.ts';

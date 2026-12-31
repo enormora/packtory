@@ -4,7 +4,7 @@ import {
     type Expression,
     type PropertyAccessExpression
 } from 'ts-morph';
-import { staticPropertyName } from '../liveness/builder-return.ts';
+import { staticPropertyName } from '../liveness/object-data-shape.ts';
 import { isIntrinsicResult, isPrimitiveResult, type AbstractValue } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluationEnvironmentOf } from './evaluation-environment.ts';

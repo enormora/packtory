@@ -1,6 +1,6 @@
 import { Node as TypeScriptMorphNode, type Expression, type Identifier, type VariableDeclaration } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { objectLiteralIsSpreadSafe } from '../liveness/builder-return.ts';
+import { objectLiteralIsSpreadSafe } from '../liveness/object-data-shape.ts';
 import { isRecordResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { constantArrayStaysIterable, constantObjectStaysSpreadSafe } from './constant-shape.ts';
 

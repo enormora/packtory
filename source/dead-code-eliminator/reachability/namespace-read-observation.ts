@@ -5,12 +5,12 @@ import {
     type ObjectBindingPattern,
     type VariableDeclaration
 } from 'ts-morph';
-import { bindingHasOnlyUses } from '../binding-stability.ts';
+import { bindingHasOnlyUses } from '../binding-uses.ts';
 import { constantStatement } from '../evaluation/constant-binding.ts';
 import { expressionWithWrappers, unwrapExpression } from '../expression-unwrapping.ts';
 import { callObservesReceiver } from '../receiver-call.ts';
 import { numericLiteralValue } from '../evaluation/primitive-value.ts';
-import { staticPropertyName } from '../liveness/builder-return.ts';
+import { staticPropertyName } from '../liveness/object-data-shape.ts';
 
 export type CalledNamespaceProperties = ((name: string) => ReadonlySet<string> | undefined) | undefined;
 

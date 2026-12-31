@@ -1,5 +1,5 @@
 import { Node as TypeScriptMorphNode, SyntaxKind, type Identifier, type SourceFile } from 'ts-morph';
-import { bindingHasOnlyUses } from '../binding-stability.ts';
+import { bindingHasOnlyUses } from '../binding-uses.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import { importBindingOf } from '../import-binding.ts';
 import { constantStatement } from '../evaluation/constant-binding.ts';

@@ -11,7 +11,8 @@ import {
 } from 'ts-morph';
 import { isDefined } from 'remeda';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { returnCreationIsPure, staticPropertyName } from '../liveness/builder-return.ts';
+import { returnCreationIsPure } from '../liveness/builder-return.ts';
+import { staticPropertyName } from '../liveness/object-data-shape.ts';
 import type { PrimitiveEvaluator } from './constant-evaluation.ts';
 import type { PrimitiveValue } from './primitive-value.ts';
 

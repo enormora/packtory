@@ -2,7 +2,6 @@ import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
     VariableDeclarationKind,
-    type BindingElement,
     type Expression,
     type ObjectBindingPattern,
     type VariableDeclaration,
@@ -10,42 +9,17 @@ import {
 } from 'ts-morph';
 import type { SourcePreparation } from '../../source-transformation/source-preparation.ts';
 import type { SourceTextEdit } from '../../source-transformation/text-edits.ts';
-import { bindingHasOnlyUses } from '../binding-stability.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import { createRuntimeSourceEvaluation, type PrimitiveEvaluator } from '../evaluation/constant-evaluation.ts';
 import { unescapedObjectOrigin, type ObjectOrigin } from '../evaluation/object-origin.ts';
 import {
     objectReadShape,
-    propertyIsDefined,
-    type ObjectReadShape,
-    type PureObjectPropertyRead
+    type ObjectReadShape
 } from '../evaluation/object-read-shape.ts';
-import { returnCreationIsPure, staticPropertyName } from '../liveness/builder-return.ts';
 import { sourceReplacement, type SourcePart } from './source-replacement.ts';
+import { elementCanDisappear } from './binding-element-removal.ts';
 
 type ObjectBinding = { readonly pattern: ObjectBindingPattern; readonly initializer: Expression | undefined; };
-
-function defaultCanDisappear(
-    element: BindingElement,
-    field: PureObjectPropertyRead,
-    evaluate: PrimitiveEvaluator
-): boolean {
-    const fallback = element.getInitializer();
-    return fallback === undefined || propertyIsDefined(field.value) || evaluate(fallback) !== undefined ||
-        returnCreationIsPure(fallback, new Set());
-}
-
-function elementCanDisappear(element: BindingElement, shape: ObjectReadShape, evaluate: PrimitiveEvaluator): boolean {
-    const name = element.getNameNode();
-    const key = staticPropertyName(element);
-    if (
-        key === undefined || element.getDotDotDotToken() !== undefined || !bindingHasOnlyUses(name, element, new Set())
-    ) {
-        return false;
-    }
-    const field = shape.propertyRead(key);
-    return field?.getIsPure === true && defaultCanDisappear(element, field, evaluate);
-}
 
 function objectBindingDeclaration(statement: VariableStatement): VariableDeclaration | undefined {
     if (

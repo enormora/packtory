@@ -16,7 +16,7 @@ import { hasDynamicScope } from '../dynamic-scope.ts';
 import { createUnusedValueResolver, type UnusedValueResolver } from '../evaluation/unused-value-effects.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import type { ExpressionPurityChecker } from '../imported-expression-origin.ts';
-import { bindingHasOnlyUses } from '../binding-stability.ts';
+import { bindingHasOnlyUses } from '../binding-uses.ts';
 import { runtimeSourceIsValid } from '../runtime-source-validity.ts';
 import { sourceReplacement, type SourcePart } from './source-replacement.ts';
 
