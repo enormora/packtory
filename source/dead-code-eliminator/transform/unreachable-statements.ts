@@ -1,3 +1,4 @@
+import { hasAtLeast } from 'remeda';
 import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
@@ -7,6 +8,7 @@ import {
     type IfStatement,
     type VariableStatement
 } from 'ts-morph';
+import type { NonEmptyTuple } from 'type-fest';
 import type { SourcePreparation } from '../../source-transformation/source-preparation.ts';
 import type { SourceTextEdit } from '../../source-transformation/text-edits.ts';
 import { hasDynamicScope } from '../dynamic-scope.ts';
@@ -91,8 +93,8 @@ function unreachableSource(statement: Statement): readonly SourcePart[] | undefi
     return declaresBinding(statement) || TypeScriptMorphNode.isEmptyStatement(statement) ? undefined : [];
 }
 
-type UnreachableStatementPreparation = Pick<SourcePreparation, 'sourceFile'> & {
-    readonly applyEdits: (edits: readonly SourceTextEdit[]) => void;
+export type UnreachableStatementPreparation = Pick<SourcePreparation, 'sourceFile'> & {
+    readonly applyEdits: (edits: NonEmptyTuple<SourceTextEdit>) => void;
 };
 
 export function removeUnreachableStatements(preparation: UnreachableStatementPreparation): void {
@@ -118,7 +120,7 @@ export function removeUnreachableStatements(preparation: UnreachableStatementPre
             return sourceReplacement(statement, replacement);
         });
     });
-    if (edits.length > 0) {
+    if (hasAtLeast(edits, 1)) {
         preparation.applyEdits(edits);
     }
 }
