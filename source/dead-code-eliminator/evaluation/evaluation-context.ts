@@ -18,6 +18,14 @@ import {
     type ReadonlyBindingCell,
     type WritableBindingCell
 } from './abstract-value.ts';
+import { evaluated } from './primitive-value.ts';
+
+export type PropertyAccess = {
+    readonly key: string;
+    readonly receiver: AbstractValue;
+    readonly site: TypeScriptMorphNode;
+    readonly context: EvaluationContext;
+};
 
 export const maximumEvaluationDepth = 32;
 
@@ -72,10 +80,12 @@ export function createLocalScope(initial: ReadonlyMap<TypeScriptMorphNodeType, B
         }
     };
 }
+
 type NormalCompletion = { readonly type: 'normal'; };
 type LoopControlCompletion = { readonly type: 'break' | 'continue'; };
 type ReturnCompletion = { readonly type: 'return'; readonly value: AbstractValue; };
 export type Completion = LoopControlCompletion | NormalCompletion | ReturnCompletion;
+
 export const normalCompletion: Completion = { type: 'normal' };
 
 export function completeIteration(completion: Completion | undefined): Completion | undefined {
@@ -156,4 +166,8 @@ export function bindingReference(expression: Expression, context: EvaluationCont
     return trustsAllocation(cell.allocation, context)
         ? context.journal.cell(cell)
         : capturedReference(cell, declaration);
+}
+
+export function argumentAt(invocation: Invocation, index: number): AbstractValue {
+    return invocation.values[index] ?? evaluated(undefined);
 }

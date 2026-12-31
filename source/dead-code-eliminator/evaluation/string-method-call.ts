@@ -1,9 +1,10 @@
 import { Node as TypeScriptMorphNode, type CallExpression, type PropertyAccessExpression } from 'ts-morph';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import { distributedResult, type AbstractValue } from './abstract-value.ts';
+import type { AbstractValue } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
 import { evaluated } from './primitive-value.ts';
+import { distributedResult } from './value-distribution.ts';
 
 type StringMethod = (receiver: string, argumentValues: readonly AbstractValue[]) => AbstractValue | undefined;
 

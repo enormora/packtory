@@ -1,17 +1,17 @@
-import { isTruthy } from 'remeda';
-import {
-    SyntaxKind,
-    type ArrowFunction,
-    type ClassDeclaration,
-    type ClassExpression,
-    type FunctionDeclaration,
-    type FunctionExpression,
-    type GetAccessorDeclaration,
-    type MethodDeclaration,
-    type SetAccessorDeclaration,
-    type Node as TypeScriptMorphNode
+import type {
+    ArrowFunction,
+    ClassDeclaration,
+    ClassExpression,
+    FunctionDeclaration,
+    FunctionExpression,
+    GetAccessorDeclaration,
+    MethodDeclaration,
+    SetAccessorDeclaration,
+    Node as TypeScriptMorphNode
 } from 'ts-morph';
 import type { EvaluatedValue, PrimitiveValue } from './primitive-value.ts';
+
+export type TerminalPrototype = Exclude<ObjectPrototype, AllocatedRecord>;
 
 export type ImportedCallResult = { readonly type: 'call-result'; };
 
@@ -128,19 +128,16 @@ export type ClassValue = {
 
 export type ClassResult = { readonly value: ClassValue; };
 
-type Alternatives = readonly [AbstractValue, ...AbstractValue[]];
+export type Alternatives = readonly [AbstractValue, ...AbstractValue[]];
 
-type AlternativesResult = {
+export type AlternativesResult = {
     readonly value: {
         readonly opaque?: never;
         readonly ownSlot?: never;
         readonly alternatives: Alternatives;
     };
 };
-
-const maximumAlternatives = 4;
-
-type OpaqueKind = 'array' | 'callable' | 'object' | 'oversized-bigint' | 'primitive' | 'value';
+export type OpaqueKind = 'array' | 'callable' | 'object' | 'oversized-bigint' | 'primitive' | 'value';
 
 type UnattributedOpaqueValue = {
     readonly opaque: OpaqueKind;
@@ -209,38 +206,6 @@ export function isIntrinsicResult(result: AbstractValue): result is IntrinsicRes
     return result.value !== null && typeof result.value === 'object' && Object.hasOwn(result.value, 'intrinsic');
 }
 
-function isAlternativesResult(result: AbstractValue): result is AlternativesResult {
-    return result.value !== null && typeof result.value === 'object' && Object.hasOwn(result.value, 'alternatives');
-}
-
-export function alternativesOf(result: AbstractValue): Alternatives {
-    return isAlternativesResult(result) ? result.value.alternatives : [ result ];
-}
-
-export function mapAlternatives(
-    result: AbstractValue,
-    map: (alternative: AbstractValue) => AbstractValue
-): AbstractValue {
-    if (!isAlternativesResult(result)) {
-        return map(result);
-    }
-    const [ first, ...rest ] = result.value.alternatives;
-    return { value: { alternatives: [ map(first), ...rest.map(map) ] } };
-}
-
-function isSameAlternative(left: AbstractValue, right: AbstractValue): boolean {
-    return Object.is(left.value, right.value);
-}
-
-function agreedOutcome<Outcome>(
-    alternatives: readonly AbstractValue[],
-    outcome: (alternative: AbstractValue) => Outcome | undefined
-): Outcome | undefined {
-    const outcomes = new Set(alternatives.map(outcome));
-    const [ agreed ] = outcomes;
-    return outcomes.size === 1 ? agreed : undefined;
-}
-
 export function opaqueResult(kind: OpaqueKind): OpaqueResult {
     return { value: { opaque: kind, origin: undefined } };
 }
@@ -261,157 +226,11 @@ export function isOpaqueArrayResult(result: AbstractValue): boolean {
     return isOpaqueResult(result) && result.value.opaque === 'array';
 }
 
-function hasUnknownPrimitiveShape(result: AbstractValue): boolean {
-    return isOpaqueResult(result) && (result.value.opaque === 'primitive' || result.value.opaque === 'value');
-}
-
 export function isCoercionSafe(result: AbstractValue): boolean {
     if (isOpaqueResult(result)) {
         return result.value.opaque === 'primitive';
     }
     return isPrimitiveResult(result) && typeof result.value !== 'bigint';
-}
-
-function singleTruthiness(result: AbstractValue): boolean | undefined {
-    if (hasUnknownPrimitiveShape(result)) {
-        return undefined;
-    }
-    return isTruthy(result.value);
-}
-
-function singleNullishOutcome(result: AbstractValue): boolean | undefined {
-    if (hasUnknownPrimitiveShape(result)) {
-        return undefined;
-    }
-    return result.value === null || result.value === undefined;
-}
-
-function singleKnownCondition(result: AbstractValue): 'falsyNonNullish' | 'nullish' | 'truthy' | undefined {
-    if (hasUnknownPrimitiveShape(result)) {
-        return undefined;
-    }
-    const { value } = result;
-    if (isTruthy(value)) {
-        return 'truthy';
-    }
-    return value === null || value === undefined ? 'nullish' : 'falsyNonNullish';
-}
-
-export function knownConditionOf(result: AbstractValue): 'falsyNonNullish' | 'nullish' | 'truthy' | undefined {
-    return agreedOutcome(alternativesOf(result), singleKnownCondition);
-}
-
-export function truthinessOf(result: AbstractValue): boolean | undefined {
-    return agreedOutcome(alternativesOf(result), singleTruthiness);
-}
-
-export function nullishOf(result: AbstractValue): boolean | undefined {
-    return agreedOutcome(alternativesOf(result), singleNullishOutcome);
-}
-
-export type ShortCircuitSelection = 'either' | 'left' | 'right';
-
-function leftIsSelected(operator: SyntaxKind, left: AbstractValue): boolean | undefined {
-    if (operator === SyntaxKind.AmpersandAmpersandToken) {
-        const truthy = truthinessOf(left);
-        return truthy === undefined ? undefined : !truthy;
-    }
-    if (operator === SyntaxKind.BarBarToken) {
-        return truthinessOf(left);
-    }
-    const nullish = nullishOf(left);
-    return nullish === undefined ? undefined : !nullish;
-}
-
-export function shortCircuitSelection(operator: SyntaxKind, left: AbstractValue): ShortCircuitSelection | undefined {
-    const shortCircuiting = [
-        SyntaxKind.AmpersandAmpersandToken,
-        SyntaxKind.BarBarToken,
-        SyntaxKind.QuestionQuestionToken
-    ]
-        .includes(operator);
-    if (!shortCircuiting) {
-        return undefined;
-    }
-    const selected = leftIsSelected(operator, left);
-    if (selected === undefined) {
-        return 'either';
-    }
-    return selected ? 'left' : 'right';
-}
-
-function distinctAlternatives(left: AbstractValue, right: AbstractValue): Alternatives {
-    let distinct = alternativesOf(left);
-    for (const alternative of alternativesOf(right)) {
-        const known = distinct.some(function (candidate) {
-            return isSameAlternative(candidate, alternative);
-        });
-        if (!known) {
-            distinct = [ ...distinct, alternative ];
-        }
-    }
-    return distinct;
-}
-
-export function eitherResult(left: AbstractValue, right: AbstractValue): AbstractValue {
-    const distinct = distinctAlternatives(left, right);
-    if (distinct.length === 1) {
-        return left;
-    }
-    return distinct.length > maximumAlternatives
-        ? opaqueResult(distinct.every(isCoercionSafe) ? 'primitive' : 'value')
-        : { value: { alternatives: distinct } };
-}
-
-function joinedWith(
-    joined: AbstractValue | undefined,
-    evaluateNext: () => AbstractValue | undefined
-): AbstractValue | undefined {
-    if (joined === undefined) {
-        return undefined;
-    }
-    const next = evaluateNext();
-    return next === undefined ? undefined : eitherResult(joined, next);
-}
-
-export function distributedResult(
-    operand: AbstractValue,
-    evaluate: (alternative: AbstractValue) => AbstractValue | undefined
-): AbstractValue | undefined {
-    const [ first, ...rest ] = alternativesOf(operand);
-    let joined = evaluate(first);
-    for (const alternative of rest) {
-        joined = joinedWith(joined, function () {
-            return evaluate(alternative);
-        });
-    }
-    return joined;
-}
-
-export function distributedArguments(
-    values: readonly AbstractValue[],
-    evaluate: (values: readonly AbstractValue[]) => AbstractValue | undefined
-): AbstractValue | undefined {
-    const alternatives = values.find(isAlternativesResult);
-    if (alternatives === undefined) {
-        return evaluate(values);
-    }
-    const position = values.indexOf(alternatives);
-    return distributedResult(alternatives, function (alternative) {
-        return distributedArguments(values.with(position, alternative), evaluate);
-    });
-}
-
-export function distributedPairResult(
-    left: AbstractValue,
-    right: AbstractValue,
-    evaluate: (leftAlternative: AbstractValue, rightAlternative: AbstractValue) => AbstractValue | undefined
-): AbstractValue | undefined {
-    return distributedResult(left, function (leftAlternative) {
-        return distributedResult(right, function (rightAlternative) {
-            return evaluate(leftAlternative, rightAlternative);
-        });
-    });
 }
 
 export function isRecordResult(result: AbstractValue): result is RecordResult {
@@ -426,49 +245,34 @@ export function objectOfResult(result: AbstractValue): AllocatedRecord | undefin
     return isClosureResult(result) || isClassResult(result) ? result.value.object : undefined;
 }
 
-type JavaScriptType = 'bigint' | 'boolean' | 'function' | 'number' | 'object' | 'string' | 'symbol' | 'undefined';
-
-const opaqueTypeNames: Readonly<Record<OpaqueKind, JavaScriptType | undefined>> = {
-    array: 'object',
-    callable: 'function',
-    object: 'object',
-    'oversized-bigint': 'bigint',
-    primitive: undefined,
-    value: undefined
-};
-
-function singleTypeOf(result: AbstractValue): JavaScriptType | undefined {
-    if (isClosureResult(result) || isClassResult(result)) {
-        return 'function';
-    }
-    if (isIntrinsicResult(result)) {
-        return result.value.kind;
-    }
-    return isOpaqueResult(result) ? opaqueTypeNames[result.value.opaque] : typeof result.value;
-}
-
-export function typeOfResult(result: AbstractValue): JavaScriptType | undefined {
-    return agreedOutcome(alternativesOf(result), singleTypeOf);
-}
-
-function singleStrictEquality(left: AbstractValue, right: AbstractValue): boolean | undefined {
-    if (isOpaqueResult(left) || isOpaqueResult(right)) {
-        return undefined;
-    }
-    if (isIntrinsicResult(left) && isIntrinsicResult(right)) {
-        return left.value.intrinsic === right.value.intrinsic ? true : undefined;
-    }
-    return left.value === right.value;
-}
-
-export function strictlyEqualResults(left: AbstractValue, right: AbstractValue): boolean | undefined {
-    return agreedOutcome(alternativesOf(left), function (leftAlternative) {
-        return agreedOutcome(alternativesOf(right), function (rightAlternative) {
-            return singleStrictEquality(leftAlternative, rightAlternative);
-        });
-    });
-}
-
 export function primitiveResult(result: AbstractValue | undefined): EvaluatedValue | undefined {
     return result !== undefined && isPrimitiveResult(result) ? result : undefined;
+}
+
+export function isRecordKey(key: EntryKey): key is AllocatedRecord {
+    return typeof key === 'object' && key !== null;
+}
+
+export function accessorSlot(getter: AbstractValue | undefined, setter: AbstractValue | undefined): AccessorSlot {
+    return {
+        kind: 'accessor',
+        value: undefined,
+        getter,
+        setter,
+        writable: false,
+        enumerable: true,
+        configurable: true
+    };
+}
+
+export function dataSlot(value: AbstractValue): DataSlot {
+    return {
+        kind: 'data',
+        value,
+        getter: undefined,
+        setter: undefined,
+        writable: true,
+        enumerable: true,
+        configurable: true
+    };
 }

@@ -1,17 +1,14 @@
-import { objectOfResult, typeOfResult, type AbstractValue } from './abstract-value.ts';
+import { objectOfResult, dataSlot, type AbstractValue } from './abstract-value.ts';
 import type { IntrinsicFunction } from './collection-method-call.ts';
 import type { EvaluationContext, Invocation } from './evaluation-context.ts';
 import {
-    arrayLengthOf,
-    createArrayRecord,
-    dataSlot,
-    knownArrayLength,
-    propertyPresence,
-    readProperty,
-    slotStore,
-    type SlotStore
+    readProperty
 } from './object-model.ts';
 import { evaluated } from './primitive-value.ts';
+import { typeOfResult } from './value-outcome.ts';
+import { createArrayRecord } from './allocated-record.ts';
+import { arrayLengthOf, knownArrayLength, slotStore, type SlotStore } from './slot-store.ts';
+import { propertyPresence } from './property-presence.ts';
 
 function receiverArrayStore(invocation: Invocation, context: EvaluationContext): SlotStore | undefined {
     const record = objectOfResult(invocation.thisValue ?? evaluated(undefined));

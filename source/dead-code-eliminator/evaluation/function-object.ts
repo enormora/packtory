@@ -2,6 +2,7 @@ import { Node as TypeScriptMorphNode } from 'ts-morph';
 import { takeWhile } from 'remeda';
 import {
     opaqueResult,
+    dataSlot,
     type AbstractValue,
     type AllocatedRecord,
     type Allocation,
@@ -12,7 +13,7 @@ import {
     type LocalScope
 } from './abstract-value.ts';
 import { runtimeParameters } from './call-target.ts';
-import { createOrdinaryRecord, dataSlot } from './object-model.ts';
+import { createOrdinaryRecord } from './allocated-record.ts';
 import { evaluated } from './primitive-value.ts';
 
 function functionName(closure: ClosureFunction): AbstractValue {

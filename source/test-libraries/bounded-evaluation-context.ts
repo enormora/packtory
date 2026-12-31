@@ -1,7 +1,7 @@
 import { createLocalScope, type EvaluationContext } from '../dead-code-eliminator/evaluation/evaluation-context.ts';
 import { evaluateExpression } from '../dead-code-eliminator/evaluation/expression-evaluation.ts';
 import { evaluateStatement } from '../dead-code-eliminator/evaluation/statement-evaluation.ts';
-import { createStateJournal } from '../dead-code-eliminator/evaluation/state-journal.ts';
+import { createStateJournal } from '../dead-code-eliminator/evaluation/journal-creation.ts';
 
 export function createBoundedEvaluationContext(depth: number, fuel: number): EvaluationContext {
     let remaining = fuel;

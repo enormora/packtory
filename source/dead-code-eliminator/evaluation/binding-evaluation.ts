@@ -6,7 +6,6 @@ import {
 } from 'ts-morph';
 import { evaluatePropertyKey } from './property-key-evaluation.ts';
 import {
-    distributedResult,
     isRecordResult,
     type AbstractValue,
     type Allocation,
@@ -14,6 +13,7 @@ import {
 } from './abstract-value.ts';
 import { readProperty } from './object-model.ts';
 import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
+import { distributedResult } from './value-distribution.ts';
 
 type LocalBinding = BindingElement | VariableDeclaration;
 type BindingInitializer = (element: BindingElement, value: AbstractValue, context: EvaluationContext) => boolean;

@@ -8,8 +8,10 @@ import { isDefined } from 'remeda';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { maximumEvaluationDepth, type EvaluationContext } from './evaluation-context.ts';
 import { isOpaqueArrayResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
-import { createArrayRecord, knownArrayLength, readProperty } from './object-model.ts';
+import { readProperty } from './object-model.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
+import { createArrayRecord } from './allocated-record.ts';
+import { knownArrayLength } from './slot-store.ts';
 
 type ArrayEntry = AbstractValue | 'hole';
 

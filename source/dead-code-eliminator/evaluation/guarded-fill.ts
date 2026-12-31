@@ -6,15 +6,10 @@ import {
     type Node as TypeScriptMorphNodeType,
     type VariableDeclaration
 } from 'ts-morph';
-import { isDefined } from 'remeda';
 import { unwrapExpression } from '../expression-unwrapping.ts';
-import type { Allocation } from './abstract-value.ts';
 import { declarationOf } from './evaluation-context.ts';
-import { cellChangeIsUnobservable } from './identity-tracking-binding.ts';
-import { wasInstalledAsPrototype } from './object-model.ts';
-import type { FillGuard, StateJournal } from './state-journal.ts';
+import type { FillGuard } from './state-journal.ts';
 import { constDeclarationOf } from './const-declaration.ts';
-import { prototypesStayPrivate } from './prototype-exposure.ts';
 
 type Membership = { readonly collection: VariableDeclaration; readonly key: VariableDeclaration; };
 
@@ -98,23 +93,4 @@ export function fillGuardAt(site: TypeScriptMorphNodeType): FillGuard | undefine
     const known = fillGuards.get(site) ?? { guard: findFillGuard(site) };
     fillGuards.set(site, known);
     return known.guard;
-}
-
-export function changesAreUnobservable(journal: StateJournal, allocation: Allocation): boolean {
-    const { altersExistingState, cellChanges, slotAdditions, entryAdditions } = journal.changes();
-    const guards = entryAdditions.map(function ({ guard }) {
-        return guard;
-    });
-    const scopes = guards.filter(isDefined).map(function ({ scope }) {
-        return scope;
-    });
-    const fills = [ ...slotAdditions, ...entryAdditions ];
-    const fillsStayPrivate = fills.length === 0 || guards.every(isDefined) && prototypesStayPrivate(scopes);
-    const slotsAreInstalledFirst = slotAdditions.every(function ({ record, writtenFirst }) {
-        return writtenFirst && wasInstalledAsPrototype(record);
-    });
-    const cellsStayUnobservable = cellChanges.every(function (change) {
-        return cellChangeIsUnobservable(change, allocation);
-    });
-    return !altersExistingState && fillsStayPrivate && slotsAreInstalledFirst && cellsStayUnobservable;
 }

@@ -14,7 +14,7 @@ import {
     writableBinding
 } from './evaluation-context.ts';
 import { hoistModuleDeclarations } from './hoisted-locals.ts';
-import { createEvaluationContext } from './local-call.ts';
+import { createEvaluationContext } from './initial-evaluation-context.ts';
 import { evaluated } from './primitive-value.ts';
 import type { StateJournal } from './state-journal.ts';
 

@@ -5,7 +5,7 @@ import { createBoundedEvaluationContext } from '../../test-libraries/bounded-eva
 import { valueWithPackage } from '../../test-libraries/package-evaluation-fixtures.ts';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { collectionFunctions } from './collection-method-call.ts';
-import { createCollectionRecord } from './object-model.ts';
+import { createCollectionRecord } from './allocated-record.ts';
 import { evaluated, type EvaluatedValue } from './primitive-value.ts';
 import { createReadOnlyJournal } from './state-journal.ts';
 

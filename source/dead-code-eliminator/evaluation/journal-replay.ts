@@ -1,14 +1,18 @@
 import { zip } from 'remeda';
 import type { AbstractValue, PropertySlot, SlotEntries } from './abstract-value.ts';
-import type {
-    Dependency,
-    DependencySources,
-    JournalOperation,
-    JournalRead,
-    JournalWrite
-} from './journal-recording.ts';
-import { slotsAgree, valuesAgree, type StateJournal } from './state-journal.ts';
-import type { ValueCloning } from './value-cloning.ts';
+import {
+    isDependency,
+    isWrite,
+    type Dependency,
+    type DependencySources,
+    type JournalOperation,
+    type JournalRead,
+    type JournalWrite
+} from './journal-operation.ts';
+import type { StateJournal } from './state-journal.ts';
+import type { ValueCloning } from './value-identity.ts';
+import { valuesAgree } from './value-equality.ts';
+import { slotsAgree } from './slot-agreement.ts';
 
 function sameSlot(current: PropertySlot | undefined, recorded: PropertySlot | undefined): boolean {
     return current === undefined ? recorded === undefined : slotsAgree(recorded, current);
@@ -54,10 +58,6 @@ function dependencyHolds(operation: Dependency, sources: DependencySources): boo
     return !operation.dependency || readStillHolds(operation, sources.journal);
 }
 
-function isDependency(operation: JournalOperation): operation is Dependency {
-    return Object.hasOwn(operation, 'dependency');
-}
-
 export function dependencyChecks(operations: readonly JournalOperation[]): readonly DependencyCheck[] {
     return operations.filter(isDependency).map(function (operation): DependencyCheck {
         return function (sources) {
@@ -70,10 +70,6 @@ export function checksHold(checks: readonly DependencyCheck[], sources: Dependen
     return checks.every(function (check) {
         return check(sources);
     });
-}
-
-function isWrite(operation: JournalOperation): operation is JournalWrite {
-    return !isDependency(operation);
 }
 
 function clonedEntryValue(value: AbstractValue | undefined, cloning: ValueCloning): AbstractValue | undefined {

@@ -4,9 +4,7 @@ import type { EvaluationContext } from './evaluation-context.ts';
 import { createIdentityNumbering, fingerprintInputs, type InputFingerprint } from './input-fingerprint.ts';
 import { symbolsCreatedIn } from './intrinsic-call.ts';
 import {
-    createJournalRecording,
-    type DependencySources,
-    type JournalOperation
+    createJournalRecording
 } from './journal-recording.ts';
 import {
     checksHold,
@@ -17,7 +15,8 @@ import {
     type ReplayStep
 } from './journal-replay.ts';
 import { isPackageSource } from './package-export.ts';
-import { createValueCloning, type ValueIdentity } from './value-cloning.ts';
+import { createValueCloning } from './value-cloning.ts';
+import type { DependencySources, JournalOperation } from './journal-operation.ts';
 
 export type PackageCall = {
     readonly closure: Closure;
@@ -29,7 +28,7 @@ type Invoke = (context: EvaluationContext) => AbstractValue | undefined;
 
 type CallSummary = {
     readonly allocation: Allocation;
-    readonly inputs: readonly ValueIdentity[];
+    readonly inputs: InputFingerprint['identities'];
     readonly checks: readonly DependencyCheck[];
     readonly steps: readonly ReplayStep[];
     readonly result: AbstractValue | undefined;
@@ -134,7 +133,7 @@ function callInputs(call: PackageCall, context: EvaluationContext): CallInputs |
 
 function instantiated(
     summary: CallSummary,
-    inputs: readonly ValueIdentity[],
+    inputs: InputFingerprint['identities'],
     context: EvaluationContext
 ): AbstractValue | undefined {
     const cloning = createValueCloning(summary.allocation, context.allocation, zip(summary.inputs, inputs));
@@ -150,7 +149,11 @@ type Recording = {
     readonly isReusable: boolean;
 };
 
-function snapshot(recording: Recording, inputs: readonly ValueIdentity[], context: EvaluationContext): CallSummary {
+function snapshot(
+    recording: Recording,
+    inputs: InputFingerprint['identities'],
+    context: EvaluationContext
+): CallSummary {
     const allocation = {};
     const cloning = createValueCloning(context.allocation, allocation, []);
     return {

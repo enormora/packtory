@@ -1,8 +1,10 @@
-import type { BinaryExpression, Expression } from 'ts-morph';
-import { eitherResult, shortCircuitSelection, type AbstractValue } from './abstract-value.ts';
+import type { BinaryExpression, Expression, ConditionalExpression } from 'ts-morph';
+import type { AbstractValue } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
 import { evaluateCallWithoutLocalTargets } from './opaque-call.ts';
 import { createReadOnlyJournal } from './state-journal.ts';
+import { eitherResult } from './value-distribution.ts';
+import { shortCircuitSelection, truthinessOf } from './value-outcome.ts';
 
 export function speculativeContext(context: EvaluationContext): EvaluationContext {
     return {
@@ -14,7 +16,7 @@ export function speculativeContext(context: EvaluationContext): EvaluationContex
     };
 }
 
-export function speculativeValue(expression: Expression, context: EvaluationContext): AbstractValue | undefined {
+function speculativeValue(expression: Expression, context: EvaluationContext): AbstractValue | undefined {
     const speculative = speculativeContext(context);
     return speculative.evaluate(expression, speculative);
 }
@@ -43,4 +45,25 @@ export function evaluateLogicalOperands(
     return selection === 'right'
         ? context.evaluate(expression.getRight(), context)
         : speculativeRightValue(expression, left, context);
+}
+
+function eitherBranchValue(expression: ConditionalExpression, context: EvaluationContext): AbstractValue | undefined {
+    const whenTrue = speculativeValue(expression.getWhenTrue(), context);
+    const whenFalse = speculativeValue(expression.getWhenFalse(), context);
+    return whenTrue === undefined || whenFalse === undefined ? undefined : eitherResult(whenTrue, whenFalse);
+}
+
+export function evaluateConditional(
+    expression: ConditionalExpression,
+    context: EvaluationContext
+): AbstractValue | undefined {
+    const condition = context.evaluate(expression.getCondition(), context);
+    if (condition === undefined) {
+        return undefined;
+    }
+    const truthy = truthinessOf(condition);
+    if (truthy === undefined) {
+        return eitherBranchValue(expression, context);
+    }
+    return context.evaluate(truthy ? expression.getWhenTrue() : expression.getWhenFalse(), context);
 }

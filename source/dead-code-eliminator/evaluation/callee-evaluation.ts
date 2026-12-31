@@ -1,177 +1,33 @@
-import {
-    Node as TypeScriptMorphNode,
-    type CallExpression,
-    type SourceFile
+import type {
+    CallExpression,
+    SourceFile
 } from 'ts-morph';
 import { isDefined } from 'remeda';
 import {
-    annotatedPackageClosureValue,
-    applyIntrinsicCallee,
     callsLocalBinding,
-    receivedCallee,
     shortCircuitsOptionalCall
 } from './closure-context.ts';
 import {
-    distributedArguments,
-    distributedResult,
-    isClosureResult,
-    isPrimitiveResult,
-    primitiveResult,
-    type AbstractValue
-} from './abstract-value.ts';
-import {
     createCallTargetResolver,
     functionIsSynchronous,
-    sourceIsStrict,
-    type CallTargetResolver,
-    type ExecutableFunction,
-    type LocalFunction
+    type CallTargetResolver
 } from './call-target.ts';
 import {
-    createLocalScope,
     maximumEvaluationDepth,
     type EvaluationContext
 } from './evaluation-context.ts';
-import { evaluated, type EvaluatedValue, type PrimitiveValue } from './primitive-value.ts';
-import { evaluateFunctionInScope } from './function-scope-evaluation.ts';
-import { annotatedCallValue, nonLocalCallValue } from './opaque-call.ts';
-import { evaluateClosureCall } from './closure-call.ts';
-
-type CalleeEvaluation = (
-    target: LocalFunction,
-    argumentValues: readonly AbstractValue[],
-    context: EvaluationContext
-) => AbstractValue | undefined;
-
-const evaluatingCall = Symbol('Evaluating call');
-
-type NumberIdentity = (value: number) => bigint;
-type CallResults = {
-    readonly argument: (value: PrimitiveValue) => CallResults;
-    readonly evaluate: (invoke: () => AbstractValue | undefined) => AbstractValue | undefined;
-};
-
-function createNumberIdentity(): NumberIdentity {
-    const encoded = new DataView(new ArrayBuffer(Float64Array.BYTES_PER_ELEMENT));
-    return function (value) {
-        encoded.setFloat64(0, value);
-        return encoded.getBigUint64(0);
-    };
-}
-
-function plainCallThis(target: ExecutableFunction, context: EvaluationContext): AbstractValue | undefined {
-    if (TypeScriptMorphNode.isArrowFunction(target)) {
-        return context.thisValue;
-    }
-    return sourceIsStrict(target.getSourceFile()) ? evaluated(undefined) : undefined;
-}
-
-export function evaluateFunctionCall(
-    target: LocalFunction,
-    values: readonly AbstractValue[],
-    context: EvaluationContext
-): AbstractValue | undefined {
-    return evaluateFunctionInScope(target, values, context, {
-        scope: createLocalScope(new Map()),
-        thisValue: plainCallThis(target, context)
-    });
-}
-
-function primitiveArguments(values: readonly AbstractValue[]): readonly PrimitiveValue[] | undefined {
-    return values.every(isPrimitiveResult)
-        ? values.map(function (value) {
-            return value.value;
-        })
-        : undefined;
-}
-
-function createCallResults(numberIdentity: NumberIdentity): CallResults {
-    const numericArguments = new Map<PrimitiveValue, CallResults>();
-    const primitiveArgumentsByValue = new Map<PrimitiveValue, CallResults>();
-    let result: EvaluatedValue | typeof evaluatingCall | null = null;
-    function evaluateAndCache(invoke: () => AbstractValue | undefined): AbstractValue | undefined {
-        const value = invoke();
-        result = primitiveResult(value) ?? null;
-        return value;
-    }
-
-    return {
-        argument(value) {
-            const numeric = typeof value === 'number';
-            const argumentsToEvaluate = numeric ? numericArguments : primitiveArgumentsByValue;
-            const key = numeric ? numberIdentity(value) : value;
-            const cached = argumentsToEvaluate.get(key);
-            if (cached !== undefined) {
-                return cached;
-            }
-            const next = createCallResults(numberIdentity);
-            argumentsToEvaluate.set(key, next);
-            return next;
-        },
-        evaluate(invoke) {
-            if (result !== null) {
-                return result === evaluatingCall ? undefined : result;
-            }
-            result = evaluatingCall;
-            try {
-                return evaluateAndCache(invoke);
-            } catch (error: unknown) {
-                result = null;
-                throw error;
-            }
-        }
-    };
-}
-
-function createCalleeEvaluation(): CalleeEvaluation {
-    const functions = new WeakMap<LocalFunction, CallResults>();
-    const numberIdentity = createNumberIdentity();
-    return function (target, values, context) {
-        const invoke = function (): AbstractValue | undefined {
-            return evaluateFunctionCall(target, values, context);
-        };
-        const argumentsToEvaluate = primitiveArguments(values);
-        if (argumentsToEvaluate === undefined) {
-            return invoke();
-        }
-        const root = functions.get(target) ?? createCallResults(numberIdentity);
-        functions.set(target, root);
-        return argumentsToEvaluate
-            .reduce(function (current, value) {
-                return current.argument(value);
-            }, root)
-            .evaluate(invoke);
-    };
-}
-
-export const applyFunction: EvaluationContext['apply'] = function (invocation, context) {
-    return distributedResult(invocation.callee, function (alternative) {
-        if (!isClosureResult(alternative)) {
-            return applyIntrinsicCallee(alternative, invocation, context);
-        }
-        return evaluateClosureCall(alternative.value, invocation, context) ??
-            annotatedPackageClosureValue(alternative.value);
-    });
-};
-
-function calleeValueCall(
-    call: CallExpression,
-    values: readonly AbstractValue[],
-    context: EvaluationContext
-): AbstractValue | undefined {
-    const target = receivedCallee(call.getExpression(), context);
-    const closureValue = target === undefined
-        ? undefined
-        : applyFunction({ callee: target.callee, thisValue: target.thisValue, values, site: call }, context);
-    return closureValue ?? nonLocalCallValue(call, values, context);
-}
+import { evaluated } from './primitive-value.ts';
+import { annotatedCallValue } from './opaque-call.ts';
+import { distributedArguments } from './value-distribution.ts';
+import { createCalleeEvaluation, type CalleeEvaluation } from './function-call-evaluation.ts';
+import { calleeValueCall } from './function-application.ts';
 
 function evaluateCall(
     call: CallExpression,
     context: EvaluationContext,
     resolveTarget: CallTargetResolver,
     evaluateResult: CalleeEvaluation
-): AbstractValue | undefined {
+): ReturnType<EvaluationContext['call']> {
     if (context.depth >= maximumEvaluationDepth) {
         return undefined;
     }

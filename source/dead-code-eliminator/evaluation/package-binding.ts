@@ -1,13 +1,13 @@
 import { Node as TypeScriptMorphNode, type SourceFile } from 'ts-morph';
-import { opaqueResult, type AbstractValue, type PropertySlot, type SlotEntries } from './abstract-value.ts';
-import { createFixedRecord, dataSlot } from './object-model.ts';
+import { opaqueResult, dataSlot, type AbstractValue, type PropertySlot, type SlotEntries } from './abstract-value.ts';
+import { createFixedRecord } from './allocated-record.ts';
 import type { PackageModule } from './evaluation-environment.ts';
 import {
     packageExportBinding,
-    packageExportNames,
     type PackageBinding,
     type PackageExportDeclaration
 } from './package-export.ts';
+import { packageExportNames } from './package-export-name.ts';
 
 type PackageModules = (source: SourceFile) => PackageModule;
 

@@ -1,4 +1,3 @@
-import { match } from 'ts-pattern';
 import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
@@ -7,15 +6,8 @@ import {
     type ForOfStatement,
     type Statement
 } from 'ts-morph';
-import { constant, isDefined } from 'remeda';
-import {
-    isPrimitiveResult,
-    nullishOf,
-    objectOfResult,
-    type AbstractValue,
-    type AllocatedRecord,
-    type PropertySlot,
-    type SlotEntries
+import type {
+    AbstractValue
 } from './abstract-value.ts';
 import { initializeLocalBinding } from './binding-evaluation.ts';
 import {
@@ -29,18 +21,12 @@ import {
 } from './evaluation-context.ts';
 import { intrinsicIntegrityOf } from './evaluation-environment.ts';
 import {
-    knownArrayLength,
-    prototypeChain,
-    readProperty,
-    slotStore,
-    terminalPrototypeOf,
-    type TerminalPrototype
+    readProperty
 } from './object-model.ts';
-import { evaluated } from './primitive-value.ts';
+import { knownArrayLength } from './slot-store.ts';
+import { propertyKeys, type IterationValue } from './enumerable-key.ts';
 
 type IterationStatement = ForInStatement | ForOfStatement;
-
-type IterationValue = () => AbstractValue | undefined;
 
 function boundIterationContext(
     statement: IterationStatement,
@@ -103,80 +89,6 @@ function arrayElements(
         return function () {
             return readProperty(iterated, String(index), statement, context);
         };
-    });
-}
-
-function builtInPrototypeOwners(terminal: TerminalPrototype): readonly string[] | undefined {
-    return match(terminal)
-        .with('object', function () {
-            return [ 'Object' ];
-        })
-        .with('array', function () {
-            return [ 'Array', 'Object' ];
-        })
-        .with('function', function () {
-            return [ 'Function', 'Object' ];
-        })
-        .otherwise(constant(undefined));
-}
-
-function inheritsNoEnumerableKeys(record: AllocatedRecord, site: Statement): boolean {
-    const terminal = terminalPrototypeOf(record);
-    if (terminal === null) {
-        return true;
-    }
-    const owners = builtInPrototypeOwners(terminal);
-    const integrity = intrinsicIntegrityOf(site.getSourceFile());
-    return owners?.every(function (owner) {
-        return integrity.holdsOnlyBuiltInMembers([ owner, 'prototype' ]);
-    }) === true;
-}
-
-function chainEntries(record: AllocatedRecord, context: EvaluationContext): SlotEntries | undefined {
-    const entries = prototypeChain(record).map(function (current) {
-        return slotStore(current, context)?.ownEntries();
-    });
-    return entries.every(isDefined) ? entries.flat() : undefined;
-}
-
-function enumerableKeys(record: AllocatedRecord, context: EvaluationContext): readonly string[] | undefined {
-    const entries = chainEntries(record, context);
-    const hasSymbolKey = entries?.some(function ([ key ]) {
-        return key.startsWith('@@');
-    });
-    if (entries === undefined || hasSymbolKey === true) {
-        return undefined;
-    }
-    const visible = new Map<string, PropertySlot>();
-    for (const [ key, slot ] of entries) {
-        if (!visible.has(key)) {
-            visible.set(key, slot);
-        }
-    }
-    return Array
-        .from(visible)
-        .filter(function ([ , slot ]) {
-            return slot.enumerable;
-        })
-        .map(function ([ key ]) {
-            return key;
-        });
-}
-
-function propertyKeys(
-    statement: ForInStatement,
-    target: AbstractValue,
-    context: EvaluationContext
-): readonly IterationValue[] | undefined {
-    if (isPrimitiveResult(target)) {
-        return nullishOf(target) === true ? [] : undefined;
-    }
-    const record = objectOfResult(target);
-    if (record === undefined || !inheritsNoEnumerableKeys(record, statement)) {
-        return undefined;
-    }
-    return enumerableKeys(record, context)?.map(function (key) {
-        return constant(evaluated(key));
     });
 }
 

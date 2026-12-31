@@ -14,9 +14,9 @@ import {
     symbolCreation,
     type Invoke
 } from '../../test-libraries/package-call-summary-fixtures.ts';
-import { objectOfResult, type AbstractValue, type AllocatedRecord, type Closure } from './abstract-value.ts';
+import { objectOfResult, dataSlot, type AbstractValue, type AllocatedRecord, type Closure } from './abstract-value.ts';
 import type { EvaluationContext } from './evaluation-context.ts';
-import { createArrayRecord, createOrdinaryRecord, dataSlot } from './object-model.ts';
+import { createArrayRecord, createOrdinaryRecord } from './allocated-record.ts';
 import { summarizedPackageCall, type PackageCall } from './package-call-summary.ts';
 import { createReadOnlyJournal } from './state-journal.ts';
 

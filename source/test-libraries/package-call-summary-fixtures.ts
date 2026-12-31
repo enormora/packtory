@@ -7,7 +7,7 @@ import {
     type EvaluationContext
 } from '../dead-code-eliminator/evaluation/evaluation-context.ts';
 import { createClosureValue } from '../dead-code-eliminator/evaluation/function-object.ts';
-import { createOrdinaryRecord } from '../dead-code-eliminator/evaluation/object-model.ts';
+import { createOrdinaryRecord } from '../dead-code-eliminator/evaluation/allocated-record.ts';
 import { createBoundedEvaluationContext } from './bounded-evaluation-context.ts';
 import { createPackageBundle } from './package-evaluation-fixtures.ts';
 import { createProject } from './typescript-project.ts';

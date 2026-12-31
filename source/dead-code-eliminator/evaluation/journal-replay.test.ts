@@ -12,13 +12,13 @@ import {
     writtenFirstAfter,
     type JournalAction
 } from '../../test-libraries/journal-recording-fixtures.ts';
-import type { AllocatedRecord } from './abstract-value.ts';
+import { isRecordKey, dataSlot, type AllocatedRecord } from './abstract-value.ts';
 import { writableBinding } from './evaluation-context.ts';
-import type { JournalOperation } from './journal-recording.ts';
+import type { JournalOperation } from './journal-operation.ts';
 import { checksHold, clonedOperation, dependencyChecks } from './journal-replay.ts';
-import { createCollectionRecord, createOrdinaryRecord, dataSlot } from './object-model.ts';
-import { createStateJournal } from './state-journal.ts';
-import { createValueCloning, isRecordKey } from './value-cloning.ts';
+import { createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';
+import { createStateJournal } from './journal-creation.ts';
+import { createValueCloning } from './value-cloning.ts';
 
 suite('journal replay', function () {
     suite('dependency validation', function () {

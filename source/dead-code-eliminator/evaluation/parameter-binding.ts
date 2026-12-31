@@ -1,9 +1,10 @@
 import { Node as TypeScriptMorphNode, type ParameterDeclaration } from 'ts-morph';
-import { strictlyEqualResults, type AbstractValue } from './abstract-value.ts';
+import type { AbstractValue } from './abstract-value.ts';
 import { parameterBindingIsStable, runtimeParameters, type ExecutableFunction } from './call-target.ts';
 import { writableBinding, type EvaluationContext } from './evaluation-context.ts';
-import { createArrayRecord } from './object-model.ts';
+import { createArrayRecord } from './allocated-record.ts';
 import { evaluated } from './primitive-value.ts';
+import { strictlyEqualResults } from './value-equality.ts';
 
 function parameterValue(
     parameter: ParameterDeclaration,

@@ -3,6 +3,8 @@ import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import {
     opaqueResult,
+    accessorSlot,
+    dataSlot,
     type AbstractValue,
     type AllocatedRecord,
     type Allocation,
@@ -14,13 +16,7 @@ import {
 import { readOnlyBinding, writableBinding, createLocalScope } from './evaluation-context.ts';
 import { createBoundClosureValue, createClosureValue } from './function-object.ts';
 import { createIdentityNumbering, fingerprintInputs, type IdentityNumbering } from './input-fingerprint.ts';
-import {
-    accessorSlot,
-    createArrayRecord,
-    createCollectionRecord,
-    createOrdinaryRecord,
-    dataSlot
-} from './object-model.ts';
+import { createArrayRecord, createCollectionRecord, createOrdinaryRecord } from './allocated-record.ts';
 
 const fresh: Allocation = {};
 const source = createProject().createSourceFile(

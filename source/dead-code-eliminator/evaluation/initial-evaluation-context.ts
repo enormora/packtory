@@ -6,8 +6,8 @@ import {
 } from './evaluation-context.ts';
 import { evaluateExpression } from './expression-evaluation.ts';
 import { evaluateStatement } from './statement-evaluation.ts';
-import { applyFunction } from './callee-evaluation.ts';
-import { createStateJournal } from './state-journal.ts';
+import { applyFunction } from './function-application.ts';
+import { createStateJournal } from './journal-creation.ts';
 
 const maximumEvaluationSteps = 2048;
 

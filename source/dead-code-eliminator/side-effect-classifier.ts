@@ -2,7 +2,7 @@ import { Node as TypeScriptMorphNode, type SourceFile, type Statement } from 'ts
 import type { ExpressionPurityChecker } from './imported-expression-origin.ts';
 import { createExpressionPurityChecker } from './expression-purity.ts';
 import type { ClassPropertyKeyResolver } from './class-purity.ts';
-import { truthinessOf } from './evaluation/abstract-value.ts';
+import { truthinessOf } from './evaluation/value-outcome.ts';
 import { createRuntimeSourceEvaluation, type SourceEvaluation } from './evaluation/constant-evaluation.ts';
 import { evaluationEnvironmentOf } from './evaluation/evaluation-environment.ts';
 import { classifyStatement } from './statement-classifiers.ts';

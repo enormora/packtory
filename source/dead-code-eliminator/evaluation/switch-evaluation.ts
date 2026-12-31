@@ -1,6 +1,7 @@
 import { Node as TypeScriptMorphNode, type CaseClause, type CaseOrDefaultClause, type SwitchStatement } from 'ts-morph';
-import { strictlyEqualResults, type AbstractValue } from './abstract-value.ts';
+import type { AbstractValue } from './abstract-value.ts';
 import { normalCompletion, type Completion, type EvaluationContext } from './evaluation-context.ts';
+import { strictlyEqualResults } from './value-equality.ts';
 
 function caseMatches(
     clause: CaseClause,

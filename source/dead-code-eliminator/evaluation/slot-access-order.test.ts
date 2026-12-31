@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import type { AllocatedRecord } from './abstract-value.ts';
-import { createOrdinaryRecord } from './object-model.ts';
+import { createOrdinaryRecord } from './allocated-record.ts';
 import { createSlotAccessOrder, type SlotAccessOrder } from './slot-access-order.ts';
 
 type RecordName = 'first' | 'second';
