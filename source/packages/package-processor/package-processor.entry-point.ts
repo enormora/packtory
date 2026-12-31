@@ -13,7 +13,7 @@ import { createPackageProcessing } from '../../packtory/package-processing/packa
 
 const { packageProcessor: operations } = createPackageProcessing({
     continuousIntegrationEnvironment: readContinuousIntegrationEnvironment(process.env)
-});
+}, undefined);
 
 type MainPackageManifest = ResourceResolveOptions['mainPackageManifest'];
 type ManifestInput = Except<MainPackageManifest, 'type'> & { readonly type: unknown; };

@@ -1,6 +1,15 @@
 import fileSystem from 'node:fs';
 import { InMemoryFileSystemHost, RealFileSystemHost, type FileSystemHost } from '@ts-morph/common';
 import { ModuleKind, ModuleResolutionKind, Project, ScriptTarget } from 'ts-morph';
+import { z } from 'zod/mini';
+import type {
+    AnalyzedBundle,
+    DeadCodeEliminator,
+    EliminationInput
+} from '../../dead-code-eliminator/analyzed-bundle.ts';
+import { maybeEmitElimination } from '../../dead-code-eliminator/elimination-emitter.ts';
+import { eliminationInputIdentity } from '../../dead-code-eliminator/elimination-input-identity.ts';
+import { compilerInputsSchema, observeCompilerInputs } from '../../dependency-scanner/compiler-inputs.ts';
 import { createWorkspaceInspector } from '../../report/inspectors/inspect-workspace.ts';
 import { createArtifactsBuilder, type ArtifactsBuilder } from '../../artifacts/artifacts-builder.ts';
 import { createBundleEmitter, type BundleEmitter } from '../../bundle-emitter/emitter.ts';
@@ -23,7 +32,11 @@ import type { FileManager } from '../../file-manager/file-manager.ts';
 import { createFileManager } from '../../file-manager/node-file-manager.ts';
 import { linkBundle } from '../../linker/linker.ts';
 import type { VersionSourceResolver } from '../map-configuration.ts';
-import { createProgressBroadcaster, type ProgressBroadcaster } from '../../progress/progress-broadcaster.ts';
+import {
+    createProgressBroadcaster,
+    type ProgressBroadcaster,
+    type ProgressBroadcastProvider
+} from '../../progress/progress-broadcaster.ts';
 import { withStageTimings } from '../../report/decorators.ts';
 import { createResourceResolver, type ResourceResolver } from '../../resource-resolver/resource-resolver.ts';
 import { createTarballBuilder } from '../../tar/tarball-builder.ts';
@@ -44,7 +57,10 @@ import {
 import {
     createSoftwareBillOfMaterialsSerializer
 } from '../../software-bill-of-materials/software-bill-of-materials-serializer.ts';
-import { createPacktoryToolVersionResolver } from '../../software-bill-of-materials/tool-version.ts';
+import {
+    createPacktoryAnalysisIdentityResolver,
+    createPacktoryToolVersionResolver
+} from '../../software-bill-of-materials/tool-version.ts';
 import { createNodeArtifactSmokeGate } from '../published-artifact/published-artifact.entry-point.ts';
 import { createNpmRegistryClient } from '../../bundle-emitter/registry/registry.entry-point.ts';
 import { createPackageProcessor, type PackageProcessor } from './package-processor.ts';
@@ -67,6 +83,21 @@ export type PackageProcessingRuntime = {
     readonly repositoryFolder: string;
 };
 
+type Eliminate = DeadCodeEliminator['eliminateGenerations'];
+type ObservedElimination<T> = {
+    readonly outputs: T;
+    readonly inputs: unknown;
+};
+type EliminationRuntime = {
+    readonly eliminate: Eliminate;
+    readonly fingerprint: (inputs: Parameters<Eliminate>[0]) => string | null;
+    readonly observe: <T>(run: (eliminate: Eliminate) => Promise<T>) => Promise<ObservedElimination<T>>;
+    readonly validate: (inputs: unknown) => Promise<boolean>;
+    readonly report: (bundles: readonly (readonly [EliminationInput['bundle'], AnalyzedBundle])[]) => void;
+    readonly resolveVersions: () => Promise<string>;
+};
+export type DecorateElimination = (analysis: EliminationRuntime) => Eliminate;
+
 export type PackageProcessingOptions = {
     readonly promptForOneTimePassword?: (() => Promise<string | undefined>) | undefined;
     readonly continuousIntegrationEnvironment: ContinuousIntegrationEnvironment;
@@ -75,8 +106,8 @@ export type PackageProcessingOptions = {
 };
 
 function getEnvironmentVariable(variableName: string): string | undefined {
-    const environment = process.env[variableName];
-    return environment === undefined || environment.length === 0 ? undefined : environment;
+    const value = process.env[variableName];
+    return value === '' ? undefined : value;
 }
 
 function createDependencyScannerWith(
@@ -137,12 +168,15 @@ function createDeadCodeEliminationProject(hostFileSystem: FileSystemHost): Proje
     });
 }
 
-function buildDeadCodeEliminator(progressBroadcaster: ProgressBroadcaster): InspectableDeadCodeEliminator {
+function buildDeadCodeEliminator(
+    progressBroadcaster: ProgressBroadcastProvider,
+    createHost: () => FileSystemHost
+): InspectableDeadCodeEliminator {
     return createDeadCodeEliminator({
-        progressBroadcaster: progressBroadcaster.provider,
+        progressBroadcaster,
         trace: undefined,
         createProject() {
-            return createDeadCodeEliminationProject(new RealFileSystemHost());
+            return createDeadCodeEliminationProject(createHost());
         }
     });
 }
@@ -159,6 +193,33 @@ type PackageProcessingDependencies = {
     readonly readCurrentGitHead: CurrentGitHeadReader;
     readonly repositoryFolder: string;
 };
+
+function decoratePackageElimination(
+    parts: PackageProcessingDependencies,
+    decorate: DecorateElimination
+): InspectableDeadCodeEliminator {
+    const { deadCodeEliminator, inputValidator, progressBroadcaster: { provider } } = parts;
+    return {
+        ...deadCodeEliminator,
+        eliminateGenerations: decorate({
+            eliminate: deadCodeEliminator.eliminateGenerations,
+            fingerprint: eliminationInputIdentity,
+            async observe(run) {
+                const observation = observeCompilerInputs(new RealFileSystemHost());
+                const { eliminateGenerations } = buildDeadCodeEliminator(provider, function () {
+                    return observation.fileSystemHost;
+                });
+                return { outputs: await run(eliminateGenerations), inputs: observation.snapshot() };
+            },
+            async validate(inputs) {
+                const parsed = z.safeParse(compilerInputsSchema, inputs);
+                return parsed.success && await inputValidator.isCurrent(parsed.data);
+            },
+            report: maybeEmitElimination.bind(undefined, provider),
+            resolveVersions: createPacktoryAnalysisIdentityResolver({ importPackageManifest })
+        })
+    };
+}
 
 function createPackageProcessingDependencies(options: PackageProcessingOptions): PackageProcessingDependencies {
     const repositoryFolder = options.repositoryFolder ?? process.cwd();
@@ -185,16 +246,21 @@ function createPackageProcessingDependencies(options: PackageProcessingOptions):
         bundleEmitter: buildBundleEmitter(options, artifactsBuilder, readCurrentGitHead),
         resourceResolver: createResourceResolver({ fileManager, dependencyScanner }),
         softwareBillOfMaterialsFileBuilder: buildSoftwareBillOfMaterialsFileBuilder(fileManager),
-        deadCodeEliminator: buildDeadCodeEliminator(progressBroadcaster),
+        deadCodeEliminator: buildDeadCodeEliminator(progressBroadcaster.provider, function () {
+            return new RealFileSystemHost();
+        }),
         readCurrentGitHead,
         repositoryFolder
     };
 }
 
 export function createPackageProcessing(
-    options: PackageProcessingOptions
+    options: PackageProcessingOptions,
+    decorate: DecorateElimination | undefined
 ): PackageProcessingRuntime {
     const parts = createPackageProcessingDependencies(options);
+    const { bundleEmitter, resourceResolver, softwareBillOfMaterialsFileBuilder, ...runtime } = parts;
+    const { artifactsBuilder, fileManager, progressBroadcaster: { provider }, repositoryFolder } = runtime;
     const inspectWorkspace = createWorkspaceInspector(function () {
         return new Project({
             useInMemoryFileSystem: true,
@@ -203,47 +269,44 @@ export function createPackageProcessing(
         });
     });
     const versionManager = createVersionManager({
-        progressBroadcaster: parts.progressBroadcaster.provider,
+        progressBroadcaster: provider,
         inspectWorkspace
     });
     const basePackageProcessor = createPackageProcessor({
         inspectWorkspace,
-        progressBroadcaster: parts.progressBroadcaster.provider,
+        progressBroadcaster: provider,
         versionManager,
-        bundleEmitter: parts.bundleEmitter,
+        bundleEmitter,
         linker: { linkBundle },
-        resourceResolver: parts.resourceResolver,
-        softwareBillOfMaterialsFileBuilder: parts.softwareBillOfMaterialsFileBuilder,
+        resourceResolver,
+        softwareBillOfMaterialsFileBuilder,
         eliminateBundle: parts.deadCodeEliminator.eliminateBundle,
-        fileManager: parts.fileManager,
+        fileManager,
         publishedArtifactSmokeGate: createNodeArtifactSmokeGate({
             createProject() {
                 return createDeadCodeEliminationProject(new InMemoryFileSystemHost());
             },
-            collectContents: parts.artifactsBuilder.collectContents,
-            fileManager: parts.fileManager,
-            repositoryFolder: parts.repositoryFolder
+            collectContents: artifactsBuilder.collectContents,
+            fileManager,
+            repositoryFolder
         }),
-        repositoryFolder: parts.repositoryFolder
+        repositoryFolder
     });
-    const packageProcessor = withStageTimings(basePackageProcessor, parts.progressBroadcaster.provider);
+    const packageProcessor = withStageTimings(basePackageProcessor, provider);
     const packEmitter = createPackEmitter({
-        artifactsBuilder: parts.artifactsBuilder,
-        fileManager: parts.fileManager
+        artifactsBuilder,
+        fileManager
     });
-    const vendorMaterializer = createVendorMaterializer({ fileManager: parts.fileManager });
+    const vendorMaterializer = createVendorMaterializer({ fileManager });
 
     return {
-        inputValidator: parts.inputValidator,
-        fileManager: parts.fileManager,
+        ...runtime,
         packageProcessor,
-        progressBroadcaster: parts.progressBroadcaster,
-        deadCodeEliminator: parts.deadCodeEliminator,
-        artifactsBuilder: parts.artifactsBuilder,
+        deadCodeEliminator: decorate === undefined
+            ? parts.deadCodeEliminator
+            : decoratePackageElimination(parts, decorate),
         versionManager,
         packEmitter,
-        vendorMaterializer,
-        readCurrentGitHead: parts.readCurrentGitHead,
-        repositoryFolder: parts.repositoryFolder
+        vendorMaterializer
     };
 }

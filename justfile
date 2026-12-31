@@ -69,3 +69,9 @@ benchmark:
 
 publish-dry-run: compile
     packtory publish
+
+publish:
+    packtory publish --no-dry-run
+
+release-gate:
+    node ./target/build/source/packages/github-release-gate/github-release-gate.entry-point.js
