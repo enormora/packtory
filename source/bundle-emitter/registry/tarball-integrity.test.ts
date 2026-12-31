@@ -120,6 +120,12 @@ suite('tarball-integrity', function () {
             }, /^Error: Registry returned invalid dist\.shasum "9ef2570c89e65b9fe47687b0b49e122e59354befx"$/u);
         });
 
+        test('rejects dist.shasum metadata with uppercase characters', function () {
+            assert.throws(function () {
+                assertTarballIntegrity(tarball, { integrity: undefined, shasum: matchingShasum.toUpperCase() });
+            }, /^Error: Registry returned invalid dist\.shasum "9EF2570C89E65B9FE47687B0B49E122E59354BEF"$/u);
+        });
+
         test('rejects when dist.integrity matches but dist.shasum does not', function () {
             assert.throws(function () {
                 assertTarballIntegrity(tarball, { integrity: matchingIntegrity, shasum: mismatchingShasum });
