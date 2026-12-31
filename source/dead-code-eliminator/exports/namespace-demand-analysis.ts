@@ -1,6 +1,7 @@
 import type { Node as TypeScriptMorphNode, SourceFile } from 'ts-morph';
 import { createRuntimeSourceEvaluation, createSourceEvaluations } from '../evaluation/constant-evaluation.ts';
 import { bindingReferenceTargets, createBindingReferenceResolver } from '../binding-references.ts';
+import type { NamespaceDeclaration } from './namespace-declaration.ts';
 import type { ExportTargetResolver } from './module-export-resolver.ts';
 import { createExportedNamespaceDemand, type ExportedNamespace } from './exported-namespace-demand.ts';
 import { namespaceBindingDemand, type NamespaceBindingContext } from './namespace-binding-demand.ts';
@@ -16,7 +17,7 @@ export type NamespaceDemandPolicy = Pick<NamespaceExpressionContext, 'receiverDe
     readonly isObserved: NamespaceBindingContext['isObserved'];
 };
 export type NamespaceDemandAnalysis = {
-    readonly properties: (declaration: TypeScriptMorphNode) => ReadonlySet<string> | undefined;
+    readonly properties: (declaration: NamespaceDeclaration) => ReadonlySet<string> | undefined;
     readonly exportProperties: (source: SourceFile, name: string) => ReadonlySet<string> | undefined;
 };
 

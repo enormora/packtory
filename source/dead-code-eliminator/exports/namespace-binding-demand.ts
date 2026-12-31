@@ -10,6 +10,7 @@ import {
 } from './namespace-demand.ts';
 import { checkedReferences, type AnalyzedReferences } from './namespace-binding-references.ts';
 import { referenceDemand } from './namespace-reference-demand.ts';
+import type { NamespaceDeclaration } from './namespace-declaration.ts';
 import { bindingName } from './namespace-binding-name.ts';
 
 export type NamespaceBindingContext = AnalyzedReferences & NamespaceDemandLookup & {
@@ -17,7 +18,7 @@ export type NamespaceBindingContext = AnalyzedReferences & NamespaceDemandLookup
 };
 
 function initialDemand(
-    declaration: TypeScriptMorphNode,
+    declaration: NamespaceDeclaration,
     name: Identifier,
     context: NamespaceBindingContext
 ): NamespaceDemand | undefined {
@@ -34,7 +35,7 @@ function initialDemand(
 }
 
 export function namespaceBindingDemand(
-    declaration: TypeScriptMorphNode,
+    declaration: NamespaceDeclaration,
     context: NamespaceBindingContext
 ): NamespaceDemand {
     const name = bindingName(declaration);
