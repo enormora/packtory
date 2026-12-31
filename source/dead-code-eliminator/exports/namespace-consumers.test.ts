@@ -9,7 +9,7 @@ type ConsumerGraph = NamespaceConsumers & { readonly source: (name: string) => S
 
 function graphFor(files: Readonly<Record<string, string>>): ConsumerGraph {
     const fixture = createExportModuleFixture(files, []);
-    return { ...collectNamespaceConsumers(fixture.sources, fixture.resolveModule), source: fixture.source };
+    return { ...collectNamespaceConsumers(new Set(fixture.sources), fixture.resolveModule), source: fixture.source };
 }
 
 suite('namespace consumers', function () {
