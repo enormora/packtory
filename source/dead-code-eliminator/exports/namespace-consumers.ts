@@ -19,7 +19,7 @@ export type NamespaceConsumers = {
 };
 
 export function collectNamespaceConsumers(
-    files: readonly SourceFile[],
+    files: ReadonlySet<SourceFile>,
     resolveModule: ExportTargetResolver
 ): NamespaceConsumers {
     const consumers = new Map<SourceFile, NamespaceConsumer[]>();
