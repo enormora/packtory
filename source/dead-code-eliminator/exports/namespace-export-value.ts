@@ -1,11 +1,9 @@
 import { Node as TypeScriptMorphNode, type Expression, type SourceFile } from 'ts-morph';
-import { match } from 'ts-pattern';
-import { constant, hasProp } from 'remeda';
 import { constantStatement } from '../evaluation/constant-binding.ts';
 import { declarationOf } from '../evaluation/evaluation-context.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
+import { followChain } from '../successor-chain.ts';
 import type { BindingDescriptor } from '../reachability/binding-extractor.ts';
-import { collectBindingDependencies } from './binding-dependencies.ts';
 import type { ModuleExportEntry, ModuleExportModel } from './module-export-model.ts';
 import {
     resolveImportedExport,
@@ -14,16 +12,19 @@ import {
     type ImportedExport
 } from './module-export-resolver.ts';
 
-type ExportSearch = { readonly model: ModuleExportModel; readonly entry: ModuleExportEntry; };
-type BindingSearch = { readonly model: ModuleExportModel; readonly binding: BindingDescriptor; };
-type NamespaceValue = { readonly namespace: SourceFile; };
-type NamespaceRequest = BindingSearch | ExportSearch;
-type NamespaceSearch = NamespaceRequest | NamespaceValue;
-type NamespaceSite = BindingDescriptor | ModuleExportEntry;
-type NamespaceNode = NamespaceSite | NamespaceValue;
-type NamespaceRequests = ReadonlyMap<NamespaceNode, NamespaceRequest> & {
-    readonly set: (site: NamespaceNode, request: NamespaceRequest) => void;
+type ExportSearch = {
+    readonly model: ModuleExportModel;
+    readonly entry: ModuleExportEntry;
+    readonly binding?: never;
+    readonly namespace?: never;
 };
+type BindingSearch = {
+    readonly model: ModuleExportModel;
+    readonly binding: BindingDescriptor;
+    readonly namespace?: never;
+};
+type NamespaceValue = { readonly namespace: SourceFile; };
+type NamespaceSearch = BindingSearch | ExportSearch | NamespaceValue;
 type NamespaceContext = {
     readonly models: ReadonlyMap<SourceFile, ModuleExportModel>;
     readonly resolveModule: ExportTargetResolver;
@@ -83,24 +84,15 @@ function followBinding(search: BindingSearch, context: NamespaceContext): Namesp
 
 function followExport(search: ExportSearch, context: NamespaceContext): NamespaceSearch | undefined {
     const { model, entry } = search;
-    return match(entry)
-        .with({ kind: 'local' }, function (value): NamespaceSearch | undefined {
-            const binding = model.locals.get(value.local);
-            return binding === undefined ? undefined : { model, binding };
-        })
-        .with({ kind: 'namespace' }, function (value): NamespaceSearch | undefined {
-            const request = value.specifier === undefined
-                ? undefined
-                : resolveModuleExport(model.source, value.specifier, undefined, context.resolveModule);
-            return importedSearch(request, context);
-        })
-        .with({ kind: 'anonymous' }, constant(undefined))
-        .otherwise(function (value): NamespaceSearch | undefined {
-            return importedSearch(
-                resolveModuleExport(model.source, value.specifier, value.name, context.resolveModule),
-                context
-            );
-        });
+    if (entry.kind === 'local') {
+        const binding = model.locals.get(entry.local);
+        return binding === undefined ? undefined : { model, binding };
+    }
+    if (entry.kind === 'anonymous' || entry.specifier === undefined) {
+        return undefined;
+    }
+    const name = entry.kind === 'namespace' ? undefined : entry.name;
+    return importedSearch(resolveModuleExport(model.source, entry.specifier, name, context.resolveModule), context);
 }
 
 function initialSearch(
@@ -121,52 +113,26 @@ function initialSearch(
     return localBindingSearch(declaration, model);
 }
 
-function namespaceSite(search: NamespaceRequest): NamespaceSite {
-    return hasProp(search, 'binding') ? search.binding : search.entry;
-}
-
-function* namespaceNeighbors(
-    search: NamespaceRequest,
-    context: NamespaceContext,
-    requests: NamespaceRequests
-): Generator<NamespaceNode> {
-    const next = hasProp(search, 'binding') ? followBinding(search, context) : followExport(search, context);
-    if (next === undefined) {
-        return;
+function followSearch(search: NamespaceSearch, context: NamespaceContext): NamespaceSearch | undefined {
+    if (search.namespace !== undefined) {
+        return undefined;
     }
-    if (hasProp(next, 'namespace')) {
-        yield next;
-        return;
-    }
-    const site = namespaceSite(next);
-    requests.set(site, next);
-    yield site;
+    return search.binding === undefined ? followExport(search, context) : followBinding(search, context);
 }
 
 function resolveNamespaceSearch(
     initial: NamespaceSearch | undefined,
     context: NamespaceContext
 ): SourceFile | undefined {
-    if (initial === undefined) {
-        return undefined;
-    }
-    if (hasProp(initial, 'namespace')) {
-        return initial.namespace;
-    }
-    const requests = new Map<NamespaceNode, NamespaceRequest>([ [ namespaceSite(initial), initial ] ]);
-    const leaves = collectBindingDependencies<NamespaceNode>(namespaceSite(initial), {
-        get(site) {
-            const search = requests.get(site);
-            return search === undefined ? undefined : function () {
-                return namespaceNeighbors(search, context, requests);
-            };
+    const searches = followChain(initial, {
+        identityOf(search) {
+            return search.namespace ?? search.binding ?? search.entry;
+        },
+        successorOf(search) {
+            return followSearch(search, context);
         }
     });
-    return leaves
-        .find(function (leaf) {
-            return hasProp(leaf, 'namespace');
-        })
-        ?.namespace;
+    return Array.from(searches).at(-1)?.namespace;
 }
 
 export function resolveNamespaceImport(
