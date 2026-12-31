@@ -1,8 +1,6 @@
-import { Node as TypeScriptMorphNode, SyntaxKind, type CallExpression, type SourceFile } from 'ts-morph';
+import type { SourceFile } from 'ts-morph';
 import { isDefined, prop } from 'remeda';
 import { match } from 'ts-pattern';
-import { dynamicImportProperties } from '../reachability/dynamic-import-properties.ts';
-import { dynamicImportSpecifier } from '../dynamic-import-specifier.ts';
 import type { ModuleExportModel } from './module-export-model.ts';
 import type { ExportTargetResolver } from './module-export-resolver.ts';
 import type { ModuleGraphTargets } from './module-evaluation-dependencies.ts';
@@ -52,44 +50,4 @@ export function moduleExportDependencies(
                 ? []
                 : links.namespaceTargets(target, links.demand.exportProperties(model.source, name));
         });
-}
-
-type DynamicImportLinks = Pick<ModuleExportLinks, 'namespaceTargets' | 'resolveModule'> & {
-    readonly evaluated: ModuleGraphTargets['evaluated'];
-    readonly sources: readonly SourceFile[];
-};
-
-function unknownDynamicDependencies(links: DynamicImportLinks): readonly string[] {
-    return links
-        .sources
-        .filter(function (source) {
-            return !source.isDeclarationFile();
-        })
-        .flatMap(function (source) {
-            return [ links.evaluated(source), ...links.namespaceTargets(source, undefined) ].filter(isDefined);
-        });
-}
-
-export function dynamicImportDependencies(
-    call: CallExpression,
-    links: DynamicImportLinks
-): readonly string[] | undefined {
-    if (call.getExpression().getKind() !== SyntaxKind.ImportKeyword) {
-        return undefined;
-    }
-    const specifier = dynamicImportSpecifier(call);
-    if (specifier === undefined) {
-        return unknownDynamicDependencies(links);
-    }
-    const source = links.resolveModule(call.getSourceFile(), specifier);
-    if (source === undefined) {
-        return TypeScriptMorphNode.isStringLiteral(call.getArguments()[0])
-            ? undefined
-            : unknownDynamicDependencies(links);
-    }
-    return [
-        links.evaluated(source),
-        ...links.namespaceTargets(source, dynamicImportProperties(call, source))
-    ]
-        .filter(isDefined);
 }
