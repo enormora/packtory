@@ -6,8 +6,7 @@ import { bundleForCodeFile, inputs } from '../../../source/test-libraries/elimin
 import { createProject } from '../../../source/test-libraries/typescript-project.ts';
 import { isPureExpression } from '../../../source/test-libraries/expression-purity-test-support.ts';
 import {
-    schemaPackageFile,
-    schemaPackageManifest
+    schemaPackageFile
 } from '../../../source/dead-code-eliminator/pure-expression-test-support.ts';
 import {
     createDeadCodeEliminator,
@@ -206,7 +205,6 @@ suite('external builder runtime safety', function () {
                         filePath: '/project/source/index.ts',
                         content
                     },
-                    schemaPackageManifest(),
                     schemaPackageFile(fixture.dependency)
                 ]
             });

@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { createProject } from '../../test-libraries/typescript-project.ts';
 import { resolveProjectModule } from '../../test-libraries/project-module-resolver.ts';
-import { schemaPackageFile, schemaPackageManifest, type ProjectFile } from '../pure-expression-test-support.ts';
+import { schemaPackageFile, type ProjectFile } from '../pure-expression-test-support.ts';
 import { importedResult, isRecordResult, opaqueResult, type AbstractValue } from './abstract-value.ts';
 import { createSourceEvaluation } from './constant-evaluation.ts';
 import { establishEvaluationEnvironment } from './evaluation-environment-establishment.ts';
@@ -28,7 +28,7 @@ const summarizedPackage = [
 
 function valueWithPackageFiles(content: string, packageFiles: readonly ProjectFile[]): AbstractValue | undefined {
     const project = createProject({
-        withFiles: [ { filePath: '/project/source/index.ts', content }, schemaPackageManifest(), ...packageFiles ]
+        withFiles: [ { filePath: '/project/source/index.ts', content }, ...packageFiles ]
     });
     const source = project.getSourceFileOrThrow('/project/source/index.ts');
     establishEvaluationEnvironment(project.getSourceFiles(), resolveProjectModule);
