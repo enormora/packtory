@@ -5,6 +5,7 @@ import {
     type Node as TypeScriptMorphNodeType,
     type SourceFile
 } from 'ts-morph';
+import { computeOnce } from '../../common/compute-once.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { constDeclarationOf } from './const-declaration.ts';
 import { resolvesToGlobal } from './global-reference.ts';
@@ -64,15 +65,12 @@ function scanPrototypeExposures(scope: TypeScriptMorphNodeType): readonly TypeSc
     });
 }
 
-const prototypeExposures = new WeakMap<
-    TypeScriptMorphNodeType,
-    { readonly nodes: readonly TypeScriptMorphNodeType[]; }
->();
+const prototypeExposures = new WeakMap<TypeScriptMorphNodeType, readonly TypeScriptMorphNodeType[]>();
 
 function packagePrototypeExposures(scope: TypeScriptMorphNodeType): readonly TypeScriptMorphNodeType[] {
-    const known = prototypeExposures.get(scope) ?? { nodes: scanPrototypeExposures(scope) };
-    prototypeExposures.set(scope, known);
-    return known.nodes;
+    return computeOnce(prototypeExposures, scope, function () {
+        return scanPrototypeExposures(scope);
+    });
 }
 
 export function prototypesStayPrivate(scopes: readonly TypeScriptMorphNodeType[]): boolean {

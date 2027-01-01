@@ -5,6 +5,7 @@ import {
     resolveInstalledPackage,
     packageManifestPathIn
 } from '../common/package-layout.ts';
+import { computeOnce } from '../common/compute-once.ts';
 import { createWorklist, type Worklist } from '../common/worklist.ts';
 import type { DirectoryEntry, FileManager } from '../file-manager/file-manager.ts';
 import type { VendorEntry } from './vendor-entry.ts';
@@ -376,9 +377,9 @@ export function createVendorMaterializer(dependencies: VendorMaterializerDepende
             return {
                 async materializeExternals(options) {
                     const key = JSON.stringify(options.dependencySources);
-                    const result = inventories.get(key) ?? session.materializeExternals(options);
-                    inventories.set(key, result);
-                    return result;
+                    return computeOnce(inventories, key, async function () {
+                        return session.materializeExternals(options);
+                    });
                 }
             };
         },

@@ -1,18 +1,15 @@
 import { constant } from 'remeda';
-import {
-    Node as TypeScriptMorphNode,
-    type Identifier,
-    type ImportDeclaration,
-    type SourceFile,
-    type Statement
+import type {
+    SourceFile,
+    Statement
 } from 'ts-morph';
 import { bindingShapeIsStable } from '../binding-stability.ts';
 import { breadthFirstClosure } from '../../directed-graph/breadth-first-closure.ts';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { isPackageSource } from './package-export.ts';
 import type { GlobalObjectWriters, StateRoot } from './global-object.ts';
-import { dependencySpecifiers, packageRootOf } from './package-module-graph.ts';
-import { createReachability, createRecursionSafeMemo, type Memo } from './state-root-reachability.ts';
+import { dependencySpecifiers, readRootImportNames } from './package-module-graph.ts';
+import { createMemo, createReachability, createRecursionSafeMemo, type Memo } from './state-root-reachability.ts';
 import { resolveModuleOnce } from './package-resolution.ts';
 
 export type StatementCleanliness = (statement: Statement) => boolean;
@@ -21,54 +18,6 @@ export type PackageStateTrust = {
     readonly consumersKeepShape: (root: StateRoot) => boolean;
     readonly trustsAt: (root: StateRoot, statement: Statement) => boolean;
 };
-
-function createMemo<Key, Value>(): Memo<Key, Value> {
-    const values = new Map<Key, { readonly value: Value; }>();
-    return function (key, compute) {
-        const known = values.get(key) ?? { value: compute() };
-        values.set(key, known);
-        return known.value;
-    };
-}
-
-function importedRoot(declaration: ImportDeclaration, resolve: RuntimeModuleResolver): StateRoot | undefined {
-    const module = resolveModuleOnce(resolve, declaration.getModuleSpecifierValue(), declaration.getSourceFile());
-    return module === undefined ? undefined : packageRootOf(module);
-}
-
-function importedNames(declaration: ImportDeclaration): readonly Identifier[] {
-    const named = declaration.getNamedImports().map(function (specifier) {
-        return specifier.getAliasNode() ?? specifier.getNameNode();
-    });
-    return [ declaration.getDefaultImport(), declaration.getNamespaceImport(), ...named ]
-        .filter(function isIdentifierName(name): name is Identifier {
-            return TypeScriptMorphNode.isIdentifier(name);
-        });
-}
-
-function indexImportsByRoot(
-    source: SourceFile,
-    resolve: RuntimeModuleResolver
-): ReadonlyMap<StateRoot | undefined, readonly ImportDeclaration[]> {
-    return Map.groupBy(source.getImportDeclarations(), function (declaration) {
-        return importedRoot(declaration, resolve);
-    });
-}
-
-function readRootImportNames(
-    sources: readonly SourceFile[],
-    resolve: RuntimeModuleResolver
-): (root: StateRoot) => readonly Identifier[] {
-    const bySnapshot = new WeakMap<SourceFile['compilerNode'], ReturnType<typeof indexImportsByRoot>>();
-    return function (root) {
-        return sources.flatMap(function (source) {
-            const snapshot = source.compilerNode;
-            const byRoot = bySnapshot.get(snapshot) ?? indexImportsByRoot(source, resolve);
-            bySnapshot.set(snapshot, byRoot);
-            return (byRoot.get(root) ?? []).flatMap(importedNames);
-        });
-    };
-}
 
 function createConsumerShapeTrust(
     sources: readonly SourceFile[],

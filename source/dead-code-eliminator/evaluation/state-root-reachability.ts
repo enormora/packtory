@@ -1,8 +1,19 @@
 import { SyntaxKind, type Identifier, type Node as TypeScriptMorphNodeType } from 'ts-morph';
+import { computeOnce } from '../../common/compute-once.ts';
 import { isPackageSource } from './package-export.ts';
 import { packageRootOf } from './package-module-graph.ts';
 
 export type Memo<Key, Value> = (key: Key, compute: () => Value) => Value;
+
+export function createMemo<Key, Value>(): Memo<Key, Value> {
+    const values = new Map<Key, { readonly value: Value; }>();
+    return function (key, compute) {
+        return computeOnce(values, key, function () {
+            return { value: compute() };
+        })
+            .value;
+    };
+}
 
 export function createRecursionSafeMemo<Key>(): Memo<Key, boolean> {
     const values = new Map<Key, boolean>();

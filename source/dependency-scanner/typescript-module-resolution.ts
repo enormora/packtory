@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { ts as typeScript, type Project, type SourceFile } from 'ts-morph';
+import { computeOnce } from '../common/compute-once.ts';
 
 type TypescriptModuleFilePathResolution = {
     readonly moduleSpecifier: string;
@@ -121,13 +122,13 @@ function parsedManifestAt(
     filePath: string
 ): Readonly<Record<string, unknown>> | undefined {
     const project = containingSourceFile.getProject();
-    const parsedManifests = parsedManifestsByProject.get(project) ?? new Map<string, ParsedManifest>();
-    parsedManifestsByProject.set(project, parsedManifests);
-    const known = parsedManifests.get(filePath) ?? {
-        manifest: parsePackageManifest(readPackageManifestContent(containingSourceFile, filePath))
-    };
-    parsedManifests.set(filePath, known);
-    return known.manifest;
+    const parsedManifests = computeOnce(parsedManifestsByProject, project, function (): Map<string, ParsedManifest> {
+        return new Map();
+    });
+    return computeOnce(parsedManifests, filePath, function () {
+        return { manifest: parsePackageManifest(readPackageManifestContent(containingSourceFile, filePath)) };
+    })
+        .manifest;
 }
 
 function readPackageManifest(

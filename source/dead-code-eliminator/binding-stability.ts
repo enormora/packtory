@@ -6,6 +6,7 @@ import {
     type Node as TypeScriptMorphNodeType,
     type ts
 } from 'ts-morph';
+import { computeOnce } from '../common/compute-once.ts';
 import { unwrapExpression } from './expression-unwrapping.ts';
 import { hasDynamicScope } from './dynamic-scope.ts';
 import { builderCallIsPure, type BuilderFunction } from './liveness/builder-return.ts';
@@ -36,7 +37,7 @@ function referencePreservesBinding(reference: BindingReference, name: Identifier
     return node === name || referenceDeclaresBinding(node) || referenceIsModuleBinding(node);
 }
 
-type StabilityResults = WeakMap<ts.Node, { readonly stable: boolean; }>;
+type StabilityResults = WeakMap<ts.Node, boolean>;
 
 const stabilityResults = new WeakMap<ts.SourceFile, StabilityResults>();
 
@@ -48,11 +49,12 @@ function referencesPreserveBinding(name: Identifier): boolean {
 
 export function bindingValueIsStable(name: Identifier): boolean {
     const snapshot = name.getSourceFile().compilerNode;
-    const results = stabilityResults.get(snapshot) ?? new WeakMap<ts.Node, { readonly stable: boolean; }>();
-    stabilityResults.set(snapshot, results);
-    const result = results.get(name.compilerNode) ?? { stable: referencesPreserveBinding(name) };
-    results.set(name.compilerNode, result);
-    return result.stable;
+    const results = computeOnce(stabilityResults, snapshot, function (): StabilityResults {
+        return new WeakMap();
+    });
+    return computeOnce(results, name.compilerNode, function () {
+        return referencesPreserveBinding(name);
+    });
 }
 
 function bindingReferencesOnlyObserveValue(name: Identifier, observe: ReferenceObserver): boolean {
