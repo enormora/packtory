@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
-import type { CollapseRule } from '@pr-log/core';
+import { type ChangelogEntryInput, type CollapseRule, createPrLogEngine } from '@pr-log/core';
 import type { ChangelogSettings } from '../../configuration/changelog-settings.ts';
 import { createPullRequestLogConfiguration } from './changelog-pull-request-log-configuration.ts';
 
@@ -30,7 +30,112 @@ function isSameTitleCollapseRule(rule: CollapseRule | undefined): rule is SameTi
     return rule !== undefined && Object.hasOwn(rule, 'collapse');
 }
 
+const parserUpgrades: readonly ChangelogEntryInput[] = [
+    { id: 2, label: 'upgrade', title: 'Update dependency `parser` to `v1.10.0`' },
+    { id: 1, label: 'upgrade', title: 'Update dependency parser to v1.9.0' }
+];
+
+function renderDependencyUpgradeChangelog(
+    settings: NonNullable<ChangelogSettings['pullRequestLog']>,
+    mergedPullRequests: readonly ChangelogEntryInput[]
+): string {
+    const config = createPullRequestLogConfiguration({ pullRequestLog: settings });
+    const engine = createPrLogEngine({ config, githubToken: undefined, workingDirectory: '.' });
+    return engine.renderChangelog({
+        config,
+        currentDate: new Date(0),
+        githubRepo: 'example/project',
+        mergedPullRequests,
+        unreleased: true,
+        versionNumber: undefined
+    });
+}
+
 suite('changelog-pr-log-config', function () {
+    suite('dependency upgrade grouping', function () {
+        const parserUpgradeLink = '[#2](https://github.com/example/project/pull/2)';
+        const earlierParserUpgradeLink = '[#1](https://github.com/example/project/pull/1)';
+
+        test('groups dependency upgrades when enabled', function () {
+            assert.strictEqual(
+                renderDependencyUpgradeChangelog({ collapseDependencyUpgrades: true }, parserUpgrades),
+                [
+                    '### Dependency Upgrades',
+                    '',
+                    `* Update dependency parser to v1.10.0 (${parserUpgradeLink}, ${earlierParserUpgradeLink})`,
+                    '',
+                    ''
+                ]
+                    .join('\n')
+            );
+        });
+
+        const disabledSettings = [
+            { name: 'omitted', settings: {} },
+            { name: 'false', settings: { collapseDependencyUpgrades: false } }
+        ];
+        for (const { name, settings } of disabledSettings) {
+            test(`leaves dependency upgrades separate with the setting ${name}`, function () {
+                assert.strictEqual(
+                    renderDependencyUpgradeChangelog(settings, parserUpgrades),
+                    [
+                        '### Dependency Upgrades',
+                        '',
+                        `* Update dependency \`parser\` to \`v1.10.0\` (${parserUpgradeLink})`,
+                        `* Update dependency parser to v1.9.0 (${earlierParserUpgradeLink})`,
+                        '',
+                        ''
+                    ]
+                        .join('\n')
+                );
+            });
+        }
+
+        test('applies matching custom rules before the dependency upgrade rules', function () {
+            const settings = {
+                collapseDependencyUpgrades: true,
+                collapseRules: [ {
+                    label: 'upgrade',
+                    pattern: '^Update dependency `?(?<dependency>parser)`? to .+$',
+                    replace: 'Refresh $<dependency>',
+                    collapse: 'same'
+                } ]
+            } as const;
+            const markdown = renderDependencyUpgradeChangelog(settings, [
+                ...parserUpgrades,
+                { id: 4, label: 'upgrade', title: 'Lock file maintenance' },
+                { id: 3, label: 'upgrade', title: 'Lock file maintenance' }
+            ]);
+            const maintenanceLinks = [
+                '[#4](https://github.com/example/project/pull/4)',
+                '[#3](https://github.com/example/project/pull/3)'
+            ]
+                .join(', ');
+
+            assert.strictEqual(
+                markdown,
+                [
+                    '### Dependency Upgrades',
+                    '',
+                    `* Refresh parser (${parserUpgradeLink}, ${earlierParserUpgradeLink})`,
+                    `* Lock file maintenance (${maintenanceLinks})`,
+                    '',
+                    ''
+                ]
+                    .join('\n')
+            );
+        });
+
+        test('preserves ignored labels when dependency upgrade grouping is enabled', function () {
+            const ignoredLabels = [ 'skip-changelog' ];
+            const config = createPullRequestLogConfiguration({
+                pullRequestLog: { collapseDependencyUpgrades: true, ignoredLabels }
+            });
+
+            assert.deepStrictEqual(config.ignoredLabels, ignoredLabels);
+        });
+    });
+
     test('creates pr-log config from defaults and configured settings', function () {
         const pullRequestLogConfiguration = createPullRequestLogConfiguration({
             pullRequestLog: {
