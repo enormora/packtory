@@ -235,6 +235,26 @@ suite('state journal', function () {
             assert.strictEqual(journal.isRestored(), true);
         });
 
+        test('does not repeat committed slots in a later commit', function () {
+            const record = recordWith({});
+            const journal = createStateJournal();
+            journal.defineSlot(record, 'value', dataSlot({ value: 1 }));
+            journal.commit(record);
+            record.defineSlot('value', dataSlot({ value: 2 }));
+            journal.commit(record);
+            assert.deepStrictEqual(record.ownSlot('value'), dataSlot({ value: 2 }));
+        });
+
+        test('does not repeat committed entries in a later commit', function () {
+            const collection = createCollectionRecord(persistent, 'Map');
+            const journal = createStateJournal();
+            journal.defineEntry(collection, 'key', { value: 1 });
+            journal.commit(collection);
+            collection.defineEntry('key', { value: 2 });
+            journal.commit(collection);
+            assert.deepStrictEqual(collection.entry('key'), { value: 2 });
+        });
+
         test('commits recorded collection entries', function () {
             const collection = createCollectionRecord(persistent, 'Set');
             collection.defineEntry('removed', { value: 'removed' });

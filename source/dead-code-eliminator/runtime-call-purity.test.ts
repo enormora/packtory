@@ -23,6 +23,11 @@ const cases: readonly (readonly [string, string, boolean])[] = [
         true
     ],
     [
+        'import { make } from "schema-lib"; const schema = make().method();',
+        'export function make() { return { method() { console.log("effect"); return {}; } }; }',
+        false
+    ],
+    [
         'import { make } from "schema-lib"; let alias = make; const schema = alias();',
         'export function make() { return {}; }',
         false

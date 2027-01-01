@@ -204,6 +204,20 @@ suite('declaration removal', function () {
     });
 
     suite('import repair traces', function () {
+        test('records a dropped namespace of a retained import', function () {
+            const source = withSource('import kept, * as removed from "./dep.js";');
+            const { plan, events } = recordingPlan(new Set([ 'kept' ]));
+            repairImportDeclarations(source, plan, true);
+            assert.deepStrictEqual(events, [ {
+                type: 'import-repaired',
+                bundleName: 'package',
+                targetFilePath: 'index.ts',
+                moduleSpecifier: './dep.js',
+                repairKind: 'binding-dropped',
+                bindingName: 'removed'
+            } ]);
+        });
+
         test('records every dropped binding of a retained import', function () {
             const source = withSource('import removedDefault, { kept, removedNamed as renamed } from "./dep.js";');
             const { plan, events } = recordingPlan(new Set([ 'kept' ]));

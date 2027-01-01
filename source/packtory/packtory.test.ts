@@ -26,6 +26,16 @@ function createPacktoryThatSharesSourceFile(): PacktoryUnderTest {
     });
 }
 
+function recordConfiguredPackages(
+    progressBroadcaster: PacktoryUnderTest['progressBroadcaster']
+): readonly string[] {
+    const packageNames: string[] = [];
+    progressBroadcaster.consumer.on('effectiveConfigurationResolved', function ({ packageName }) {
+        packageNames.push(packageName);
+    });
+    return packageNames;
+}
+
 suite('packtory', function () {
     suite('resolve', function () {
         test('resolveAndLinkAll() returns config issues when the config without registry is invalid', async function () {
@@ -127,6 +137,29 @@ suite('packtory', function () {
                 assert.strictEqual(getOkResult(result, 'Expected buildAndPublishAll() should succeed').length, 1);
                 assert.strictEqual(tryBuildAndPublish.callCount, 1);
                 assertDefined(getReport());
+            });
+
+            test('buildAndPublishAll() announces the configuration of every package', async function () {
+                const { packtory, progressBroadcaster } = createPacktoryUnderTest();
+                const packageNames = recordConfiguredPackages(progressBroadcaster);
+
+                await packtory.buildAndPublishAll(
+                    createConfigurationWithoutRegistry({ packages: twoPackageEntries }),
+                    { dryRun: true, stage: false }
+                );
+
+                assert.deepStrictEqual(packageNames, [ 'package-a', 'package-b' ]);
+            });
+
+            test('planReleaseAgainstLatestPublished() announces the configuration of every package', async function () {
+                const { packtory, progressBroadcaster } = createPacktoryUnderTest();
+                const packageNames = recordConfiguredPackages(progressBroadcaster);
+
+                await packtory.planReleaseAgainstLatestPublished(
+                    createConfigurationWithRegistry({ packages: twoPackageEntries })
+                );
+
+                assert.deepStrictEqual(packageNames, [ 'package-a', 'package-b' ]);
             });
 
             test('buildAndPublishAll() runs real publishes when registry auth is configured', async function () {

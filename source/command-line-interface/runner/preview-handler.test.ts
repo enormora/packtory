@@ -51,6 +51,34 @@ suite('preview-handler', function () {
         assert.strictEqual(pageSpy.callCount, 1);
     });
 
+    test('runPreviewHandler stops the spinners before paging the preview', async function () {
+        const events: string[] = [];
+
+        await runPreviewHandler({
+            log() {
+                return undefined;
+            },
+            async pageOutput() {
+                events.push('page');
+            },
+            openFile: fake.resolves(true),
+            createTemporaryFilePath() {
+                return '/var/folders/preview.html';
+            },
+            packtory: packtoryStub(emptyOutcome()),
+            spinnerRenderer: {
+                stopAll() {
+                    events.push('stop');
+                }
+            },
+            configurationLoader: createConfigurationLoaderStub(),
+            fileManager: createFakeFileManager(),
+            flags: { open: false, packageName: undefined, allFiles: false }
+        });
+
+        assert.deepStrictEqual(events, [ 'stop', 'page', 'stop' ]);
+    });
+
     test('runPreviewHandler returns 1 when the build fails', async function () {
         const result = Result.err(configurationError([ 'Invalid configuration' ]));
         const outcome = emptyOutcome({ result });

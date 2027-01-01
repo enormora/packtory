@@ -14,18 +14,23 @@ const project = createProject();
 
 type AnalyzeProject = DependencyScannerDependencies['typescriptProjectAnalyzer']['analyzeProject'];
 type LocateSourceMap = DependencyScannerDependencies['sourceMapFileLocator']['locate'];
-type ProjectForScan = ReturnType<AnalyzeProject>;
+type ProjectForScan = Awaited<ReturnType<AnalyzeProject>>;
 type AnalyzeProjectSpy = SinonSpy<Parameters<AnalyzeProject>, ProjectForScan>;
 
 type ProjectOverrides = {
+    readonly includeEntryFiles?: ProjectForScan['includeEntryFiles'];
     readonly getReferencedModules?: SinonSpy;
     readonly getProject?: SinonSpy;
 };
 
 function createFakeAnalyzeProject(overrides: ProjectOverrides = {}): AnalyzeProjectSpy {
-    const { getReferencedModules = fake.returns([]), getProject = fake.returns(project) } = overrides;
+    const {
+        includeEntryFiles = fake(),
+        getReferencedModules = fake.returns([]),
+        getProject = fake.returns(project)
+    } = overrides;
     const analyzedProject: ProjectForScan = {
-        includeEntryFiles: fake(),
+        includeEntryFiles,
         getReferencedModules,
         getProject
     };
@@ -179,6 +184,26 @@ suite('scanner', function () {
                     ]
                 }
             });
+        });
+
+        test('adds the entry file to the analyzed project', async function () {
+            const includedFiles: string[] = [];
+            const dependencyScanner = dependencyScannerFactory({
+                analyzeProject: createFakeAnalyzeProject({
+                    includeEntryFiles(filePaths) {
+                        includedFiles.push(...filePaths);
+                    }
+                })
+            });
+
+            await dependencyScanner.scan(
+                '/foo/bar.js',
+                '/foo',
+                { mainPackageManifest: defaultMainPackageManifest },
+                prop('filePath')
+            );
+
+            assert.deepStrictEqual(includedFiles, [ '/foo/bar.js' ]);
         });
 
         test('passes the resolveDeclarationFiles option to the project analyzer', async function () {

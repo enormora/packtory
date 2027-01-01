@@ -94,6 +94,12 @@ suite('collection methods', function () {
                     evaluated(1)
                 ],
                 [
+                    'accepts an added set entry behind a membership test',
+                    'const seen = new Set(); export function has(key) { const target = key; ' +
+                    'if (!seen.has(target)) { seen.add(target); } return 1; }',
+                    evaluated(1)
+                ],
+                [
                     'rejects an added set entry',
                     'const seen = new Set(); export function has(key) { seen.add(key); return 1; }',
                     undefined

@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import { ClientRequest } from 'node:http';
 import { Readable } from 'node:stream';
 import { suite, test } from 'mocha';
+import { ProxyAgent } from 'proxy-agent';
 import { createStubInstance } from 'sinon';
 import { createFakeClock } from '../../test-libraries/fake-clock.ts';
 import { createRegistryJavaScriptObjectNotationFetch, withRegistryTransport } from './registry-transport.ts';
@@ -65,6 +66,14 @@ suite('registry transport', function () {
         clock.tick(300_000);
         assert.strictEqual(result, 'completed');
         assert.strictEqual(signals[0]?.aborted, false);
+    });
+
+    test('closes the proxy connections after completing a request', async function () {
+        const proxyAgent = createStubInstance(ProxyAgent);
+        await withRegistryTransport({ clock: createFakeClock(), resolveProxy }, {}, async function (options) {
+            options.agent.cache.set('proxy', proxyAgent);
+        });
+        assert.strictEqual(proxyAgent.destroy.callCount, 1);
     });
 
     test('aborts the transport when reading metadata fails', async function () {

@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { suite, test, type AsyncFunc as AsynchronousTestFunction } from 'mocha';
 import { type SinonSpy, fake } from 'sinon';
+import { InMemoryFileSystemHost } from 'ts-morph';
 import { createInMemoryFileSystemHost } from '../test-libraries/delegating-file-system-host.ts';
 import {
     createFileSystemAdapters,
@@ -333,6 +334,16 @@ suite('typescript-file-host', function () {
                 expectedUpstreamCalls: [ [ 'foo/node_modules/@typesomething/foo' ] ]
             })
         );
+    });
+
+    suite('inherited methods', function () {
+        test('keeps the methods that the wrapped host inherits when filtering declaration files', function () {
+            const { fileSystemHostFilteringDeclarationFiles } = createFileSystemAdapters({
+                fileSystemHost: new InMemoryFileSystemHost()
+            });
+
+            assert.strictEqual(fileSystemHostFilteringDeclarationFiles.getCurrentDirectory(), '/');
+        });
     });
 
     suite('virtual package json', function () {

@@ -274,6 +274,15 @@ suite('changelog-settings', function () {
             ]);
         });
 
+        test('validation reports a path that is repeated several times only once', function () {
+            const output = { kind: 'repository-file', path: 'CHANGELOG.md' } as const;
+            const result = validateChangelogSettings(configurationWith({ outputs: [ output, output, output ] }));
+
+            assert.deepStrictEqual(result, [
+                'changelog.outputs must not contain duplicate repository-file path "CHANGELOG.md"'
+            ]);
+        });
+
         test('validation rejects package-file destinations that resolve to the same file', function () {
             const result = validateChangelogSettings({
                 changelog: { outputs: [ { kind: 'package-file', path: 'CHANGELOG.md' } ] },

@@ -15,6 +15,12 @@ suite('unused argument proofs', function () {
                 `${effect}export const value=consume(effect());`
             ],
             [
+                'a call inside a removed argument',
+                'index.js',
+                `${effect}function pure(unused){return 1;}export const value=effect(pure(42));`,
+                `${effect}function pure(unused){return 1;}export const value=effect();`
+            ],
+            [
                 'an unused argument after a used one',
                 'index.js',
                 'function effect(value,unused){console.log(value);}export const value=effect(first(),2);',

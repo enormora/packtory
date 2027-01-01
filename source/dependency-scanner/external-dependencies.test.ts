@@ -18,7 +18,7 @@ suite('external-dependencies', function () {
         const collector = createExternalDependencyCollector();
         const specifier = { name: 'lodash', sourceSpecifier: 'lodash/map', emittedSpecifier: 'lodash/map.js' };
         const alternative = { ...specifier, emittedSpecifier: 'lodash/map.mjs' };
-        collector.addReferences([ specifier, alternative, specifier ], 'index.js');
+        collector.addReferences([ specifier, alternative, specifier, alternative ], 'index.js');
         const first = collector.collect();
         collector.addReference('lodash', specifier, 'secondary.js');
 

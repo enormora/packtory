@@ -186,6 +186,32 @@ suite('release-handler', function () {
             assert.match(String(dependencies.log.lastCall.args[0]), /publish failed/u);
         });
 
+        test('stops the spinners before reporting a publish failure and when it finishes', async function () {
+            const events: string[] = [];
+            const publishWithFailure = failedPublish();
+            const dependencies = createDependencies({
+                buildAndPublishAll: fake(async function (): Promise<unknown> {
+                    events.push('publish');
+                    return publishWithFailure();
+                }),
+                flags: { publish: true, tag: false, push: false, githubRelease: false, noDryRun: true },
+                log: fake(function () {
+                    events.push('report');
+                })
+            });
+
+            await runReleaseHandler({
+                ...dependencies,
+                spinnerRenderer: {
+                    stopAll() {
+                        events.push('stop');
+                    }
+                }
+            });
+
+            assert.deepStrictEqual(events, [ 'stop', 'publish', 'stop', 'report', 'stop' ]);
+        });
+
         test('does not print staged receipts for release publish partial failures', async function () {
             const dependencies = createDependencies({
                 buildAndPublishAll: failedPartialPublish(),

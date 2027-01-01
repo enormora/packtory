@@ -309,17 +309,34 @@ suite('dependency metadata', function () {
         });
     });
 
-    test('recomputeDependencyMetadata retains declaration references and removes missing resource references', function () {
-        const declaration = analyzedBundleResource('/source/index.d.ts', {
-            content: '/// <reference types="dep" />\nexport interface Api {}'
-        });
-        const dependency = dependencyWithReferences('dep', [
-            { targetFilePath: 'index.d.ts', sourceSpecifier: 'dep', emittedSpecifier: 'dep' },
-            { targetFilePath: 'missing.js', sourceSpecifier: 'dep', emittedSpecifier: 'dep' }
-        ]);
-        const result = recomputePackageDependency(dependency, [ declaration ]);
+    suite('replaced and missing resources', function () {
+        test('recomputeDependencyMetadata drops references of a resource that an included file replaces', function () {
+            const resource = { targetFilePath: 'index.js', content: 'import "dep";' };
+            const dependency = dependencyWithReferences('dep', [
+                { targetFilePath: 'index.js', sourceSpecifier: 'dep', emittedSpecifier: 'dep' }
+            ]);
 
-        assert.deepStrictEqual(result?.references, dependency.references.slice(0, 1));
+            assert.strictEqual(
+                recomputePackageDependency(dependency, [
+                    analyzedBundleResource('/source/index.js', resource),
+                    analyzedBundleResource('/included/index.js', { ...resource, isExplicitlyIncluded: true })
+                ]),
+                undefined
+            );
+        });
+
+        test('recomputeDependencyMetadata retains declaration references and removes missing resource references', function () {
+            const declaration = analyzedBundleResource('/source/index.d.ts', {
+                content: '/// <reference types="dep" />\nexport interface Api {}'
+            });
+            const dependency = dependencyWithReferences('dep', [
+                { targetFilePath: 'index.d.ts', sourceSpecifier: 'dep', emittedSpecifier: 'dep' },
+                { targetFilePath: 'missing.js', sourceSpecifier: 'dep', emittedSpecifier: 'dep' }
+            ]);
+            const result = recomputePackageDependency(dependency, [ declaration ]);
+
+            assert.deepStrictEqual(result?.references, dependency.references.slice(0, 1));
+        });
     });
 
     test('indexSourceFiles indexes every loaded source by its emitted path', function () {

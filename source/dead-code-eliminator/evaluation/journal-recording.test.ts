@@ -156,6 +156,28 @@ suite('journal recording', function () {
         });
     });
 
+    suite('recorded journal', function () {
+        test('notes a fill guard in the underlying journal', function () {
+            const collection = createCollectionRecord(preexisting, 'Set');
+            const guard = { scope: identifier() };
+            const journal = createStateJournal();
+            const recorder = createRecording(journal);
+            recorder.journal.defineEntry(collection, 'key', { value: 1 });
+            recorder.journal.noteFillGuard(collection, 'key', guard);
+
+            assert.deepStrictEqual(journal.changes().entryAdditions, [ { collection, key: 'key', guard } ]);
+        });
+
+        test('commits to the underlying journal', function () {
+            const record = createOrdinaryRecord(preexisting, null);
+            const recorder = createRecording();
+            recorder.journal.defineSlot(record, 'value', dataSlot({ value: 1 }));
+            recorder.journal.commit(record);
+
+            assert.deepStrictEqual(record.ownSlot('value'), dataSlot({ value: 1 }));
+        });
+    });
+
     suite('replayability', function () {
         test('accepts a call that only reads and writes existing state', function () {
             const record = recordWithValue({ value: 1 });
