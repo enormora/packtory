@@ -1,7 +1,7 @@
 Reuse the previous program per project and give every watch update a distinct timestamp.
 --- a/node_modules/@stryker-mutator/typescript-checker/dist/src/typescript-compiler.js
 +++ b/node_modules/@stryker-mutator/typescript-checker/dist/src/typescript-compiler.js
-@@ -6,6 +6,20 @@
+@@ -6,6 +6,21 @@
  import { TSFileNode } from './grouping/ts-file-node.js';
  import * as pluginTokens from './plugin-tokens.js';
  const FILE_CHANGE_DETECTED_DIAGNOSTIC_CODE = 6032;
@@ -9,7 +9,8 @@ Reuse the previous program per project and give every watch update a distinct ti
 +    return {
 +        ...host,
 +        getSourceFile(fileName, options, onError, shouldCreateNewSourceFile) {
-+            const cached = programs.get(project)?.getSourceFile(fileName);
++            const previous = programs.get(project)?.getSourceFile(fileName);
++            const cached = previous?.redirectInfo?.unredirected ?? previous;
 +            if (!shouldCreateNewSourceFile && cached &&
 +                cached.impliedNodeFormat === options.impliedNodeFormat &&
 +                cached.text === host.readFile(fileName)) {
@@ -22,7 +23,7 @@ Reuse the previous program per project and give every watch update a distinct ti
  export class TypescriptCompiler {
      log;
      options;
-@@ -29,8 +43,19 @@
+@@ -29,8 +44,19 @@
          guardTSVersion();
          this.guardTSConfigFileExists();
          const buildModeEnabled = determineBuildModeEnabled(this.tsconfigFile);
@@ -42,7 +43,7 @@ Reuse the previous program per project and give every watch update a distinct ti
              readFile: (fileName) => {
                  if (this.fileNameIsBuildInfo(fileName)) {
                      return undefined;
-@@ -57,7 +82,7 @@
+@@ -57,7 +83,7 @@
              watchFile: (fileName, callback) => {
                  const file = this.fs.getFile(fileName);
                  if (file) {
@@ -51,7 +52,7 @@ Reuse the previous program per project and give every watch update a distinct ti
                  }
                  return {
                      close: () => {
-@@ -74,8 +99,15 @@
+@@ -74,8 +100,15 @@
                      close() { },
                  };
              },
