@@ -5,7 +5,11 @@ import {
     requiredCommonPackageSettingsSchema
 } from './common-package-settings-schemas.ts';
 import { optionalPackageSettingsSchema } from './optional-package-settings-schema.ts';
-import { packageEntryFields, requirePackageEntries, type ParsedPackageEntrySettings } from './package-entry-settings.ts';
+import {
+    packageEntryFields,
+    requirePackageEntries,
+    type ParsedPackageEntrySettings
+} from './package-entry-settings.ts';
 import { perPackageSettingsShape } from './per-package-settings-schema.ts';
 
 type PackageSettingsFields = typeof packageEntryFields & typeof perPackageSettingsShape;

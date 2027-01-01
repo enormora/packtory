@@ -76,8 +76,11 @@ function hasLegacyRoots(
 export function resolveEntryLayout(
     configuration: ParsedPackageConfiguration
 ): Result<ParsedLegacyPackageConfiguration, ConfigurationIssues> {
-    const { publicEntries, privateEntries } = configuration;
-    return publicEntries === undefined && privateEntries === undefined && hasLegacyRoots(configuration)
+    const { name, publicEntries, privateEntries } = configuration;
+    if (publicEntries !== undefined || privateEntries !== undefined) {
+        return requireNamedEntries(configuration);
+    }
+    return hasLegacyRoots(configuration)
         ? Result.ok(configuration)
-        : requireNamedEntries(configuration);
+        : Result.err([ `Package "${name}" must declare roots or publicEntries` ]);
 }

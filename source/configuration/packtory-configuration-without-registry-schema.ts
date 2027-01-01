@@ -149,7 +149,7 @@ function attachPackageSources<Package extends ParsedPackageConfiguration>(
     };
 }
 
-export const configurationWithPackageSourcesSchema: $ZodType<ConfigurationWithPackageSources> = z.union([
+const packageSourceVariants: NonEmptyTuple<z.ZodMiniType<ConfigurationWithPackageSources>> = [
     z.pipe(
         packageConfigurationWithOptionalCommonPackageSettingsSchema,
         z.transform(function (configuration) {
@@ -197,4 +197,8 @@ export const configurationWithPackageSourcesSchema: $ZodType<ConfigurationWithPa
             });
         })
     )
-]);
+];
+
+export const configurationWithPackageSourcesSchema: $ZodType<ConfigurationWithPackageSources> = z.union(
+    packageSourceVariants
+);

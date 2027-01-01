@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { Result } from 'true-myth';
 import type { PackageForBuild } from './configuration.ts';
+import { resolvePackageRoots } from './root-configuration-validation.ts';
 import { validateConfigurationWithoutRegistry } from './validation.ts';
 
 const librarySource = { javaScript: 'runtime/parse.js', declarationFile: 'types/parse.d.mts' };
@@ -101,6 +102,11 @@ suite('package entries', function () {
         });
     });
 
+    test('rejects a package without a root or entry layout', function () {
+        const result = resolvePackageRoots({ name: 'parser' });
+        assert.deepStrictEqual(result, Result.err([ 'Package "parser" must declare roots or publicEntries' ]));
+    });
+
     const invalidEntries = [
         {
             reason: 'duplicate entry names across public and private entries',
@@ -120,6 +126,11 @@ suite('package entries', function () {
         {
             reason: 'entries mixed with legacy roots',
             configuration: { roots: {}, publicEntries: { parser: libraryEntry } },
+            issue: 'Package "parser" cannot combine package entries with roots, defaultModuleRoot or packageInterface'
+        },
+        {
+            reason: 'private entries mixed with legacy roots',
+            configuration: { roots: { parser: librarySource }, privateEntries: { worker: privateSource } },
             issue: 'Package "parser" cannot combine package entries with roots, defaultModuleRoot or packageInterface'
         },
         {
