@@ -47,11 +47,11 @@ apply-stryker-patch name:
     @git apply --reverse --check --quiet patches/stryker-{{name}}.patch || git apply patches/stryker-{{name}}.patch
 
 [private]
-patch-stryker: (apply-stryker-patch "core-9.6.1-checker-transport") \
-                (apply-stryker-patch "instrumenter-9.6.1-coverage-counters") \
-                (apply-stryker-patch "mocha-runner-9.6.1-test-title-matching") \
-                (apply-stryker-patch "typescript-checker-9.6.1-grouping") \
-                (apply-stryker-patch "typescript-checker-9.6.1-source-files")
+patch-stryker: (apply-stryker-patch "core-10.3.0-checker-transport") \
+                (apply-stryker-patch "instrumenter-10.3.0-coverage-counters") \
+                (apply-stryker-patch "mocha-runner-10.3.0-test-title-matching") \
+                (apply-stryker-patch "typescript-checker-10.3.0-grouping") \
+                (apply-stryker-patch "typescript-checker-10.3.0-source-files")
 
 test-mutation *ARGS: patch-stryker
     # Avoid the Node 26 crash when serializing large checker messages (https://github.com/nodejs/node/issues/66489).
