@@ -295,14 +295,19 @@ compliance mapping (NTIA Minimum Elements, EU CRA Annex I, SLSA, etc.)
 
 ## Repository release controls
 
-Packtory's own CI rejects known npm advisories in its runtime dependency graph.
+Packtory's own CI does not check for npm advisories, so its result depends only
+on the commit. GitHub reports advisories as Dependabot alerts. Renovate opens
+update pull requests for affected direct dependencies and overrides without
+waiting for the regular release age. A known advisory does not block a release.
 The publish workflow installs from the lockfile without lifecycle scripts,
 verifies dependency signatures, and publishes with npm OIDC and provenance.
 Automatic release gating requires the checked-out commit to match the main HEAD
 whose CI status was checked; a mismatch fails before release analysis or output.
 
-Development dependencies use focused overrides where their owners still pin
-vulnerable versions, preserving the existing Mocha and Stryker integration.
+Overrides replace vulnerable transitive versions that their owners still
+require, preserving the existing Mocha and Stryker integration. Each override
+puts the version selector on the owner only, because Renovate skips replaced
+packages that have one.
 The remaining [`braces` advisory](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm)
 has no patched release; it is confined to
 Verdaccio's development storage dependency graph.
