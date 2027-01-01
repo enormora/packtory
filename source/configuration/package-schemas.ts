@@ -5,38 +5,43 @@ import {
     requiredCommonPackageSettingsSchema
 } from './common-package-settings-schemas.ts';
 import { optionalPackageSettingsSchema } from './optional-package-settings-schema.ts';
+import { requirePackageEntries, type ParsedPackageEntrySettings } from './package-entry-settings.ts';
 import { perPackageSettingsSchema } from './per-package-settings-schema.ts';
 
-type PackageSchema<Common extends z.ZodMiniObject> = Readonly<
-    z.ZodMiniReadonly<
-        z.ZodMiniObject<
-            z.util.Extend<
-                z.util.Extend<Common['shape'], z.util.Writeable<typeof optionalPackageSettingsSchema.shape>>,
-                z.util.Writeable<typeof perPackageSettingsSchema.shape>
-            >,
-            Common['_zod']['config']
-        >
+type PackageSettingsSchema<Common extends z.ZodMiniObject> = Readonly<
+    z.ZodMiniObject<
+        z.util.Extend<
+            z.util.Extend<Common['shape'], z.util.Writeable<typeof optionalPackageSettingsSchema.shape>>,
+            z.util.Writeable<typeof perPackageSettingsSchema.shape>
+        >,
+        Common['_zod']['config']
     >
 >;
 
-function createPackageSchema<Common extends z.ZodMiniObject>(commonSettings: Common): PackageSchema<Common> {
-    return z.readonly(
-        z.extend(z.extend(commonSettings, optionalPackageSettingsSchema.shape), perPackageSettingsSchema.shape)
-    );
+type PackageSchema<Common extends z.ZodMiniObject> = Readonly<z.ZodMiniReadonly<PackageSettingsSchema<Common>>>;
+
+function packageSettingsSchema<Common extends z.ZodMiniObject>(commonSettings: Common): PackageSettingsSchema<Common> {
+    return z.extend(z.extend(commonSettings, optionalPackageSettingsSchema.shape), perPackageSettingsSchema.shape);
+}
+
+function requireEntries<Package extends z.ZodMiniType<ParsedPackageEntrySettings>>(
+    schema: Package
+): z.ZodMiniReadonly<Package> {
+    return z.readonly(schema.check(requirePackageEntries));
 }
 
 const partialRequiredCommonPackageSettingsSchema = z.partial(requiredCommonPackageSettingsSchema);
 
 export const packageSchemaWithAllCommonSettings: PackageSchema<typeof requiredCommonPackageSettingsSchema> =
-    createPackageSchema(requiredCommonPackageSettingsSchema);
+    requireEntries(packageSettingsSchema(requiredCommonPackageSettingsSchema));
 
 export const packageSchemaWithPartialCommonSettings: PackageSchema<typeof partialRequiredCommonPackageSettingsSchema> =
-    createPackageSchema(partialRequiredCommonPackageSettingsSchema);
+    requireEntries(packageSettingsSchema(partialRequiredCommonPackageSettingsSchema));
 
 export const packageSchemaWithMandatorySourcesFolder: PackageSchema<
     typeof commonPackageSettingsSourcesFolderRequiredSchema
-> = createPackageSchema(commonPackageSettingsSourcesFolderRequiredSchema);
+> = requireEntries(packageSettingsSchema(commonPackageSettingsSourcesFolderRequiredSchema));
 
 export const packageSchemaWithMandatoryMainPackageManifest: PackageSchema<
     typeof commonPackageSettingsMainPackageManifestRequiredSchema
-> = createPackageSchema(commonPackageSettingsMainPackageManifestRequiredSchema);
+> = requireEntries(packageSettingsSchema(commonPackageSettingsMainPackageManifestRequiredSchema));

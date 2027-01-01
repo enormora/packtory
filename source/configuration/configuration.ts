@@ -5,9 +5,8 @@ import type {
     PackageChecksSettings as PackageChecksSettingsBase
 } from './checks-schema.ts';
 import type { MainPackageManifest } from './package-manifest.ts';
-import type { PackageInterface } from './package-interface.ts';
+import type { PackageEntrySettings, ParsedPackageEntrySettings } from './package-entry-settings.ts';
 import type { OptionalPackageSettings } from './optional-package-settings-schema.ts';
-import type { Root } from './root.ts';
 import type { VersioningSettings } from './versioning-settings.ts';
 import type { ChangelogSettings } from './changelog-settings.ts';
 import type { RegistrySettings } from './registry-settings.ts';
@@ -28,25 +27,35 @@ type PackageConfigurationBase = CommonPackageSettings & {
     readonly checks?: PackageChecksSettings | undefined;
 };
 
-export type ParsedPackageConfiguration = PackageConfigurationBase & {
-    readonly roots: Readonly<Record<string, Root>>;
-    readonly defaultModuleRoot?: string | undefined;
-    readonly packageInterface?: PackageInterface | undefined;
+type LegacyEntrySettings = Pick<ParsedPackageEntrySettings, 'defaultModuleRoot' | 'packageInterface'> & {
+    readonly roots: NonNullable<ParsedPackageEntrySettings['roots']>;
 };
 
-type ImplicitPackageConfiguration = PackageConfigurationBase & {
-    readonly roots: Readonly<Record<string, Root>>;
+export type ParsedLegacyPackageConfiguration = LegacyEntrySettings & PackageConfigurationBase;
+
+export type ParsedPackageConfiguration = PackageConfigurationBase & ParsedPackageEntrySettings;
+
+type ImplicitPackageRootSettings = {
+    readonly roots: LegacyEntrySettings['roots'];
     readonly defaultModuleRoot?: string | undefined;
     readonly packageInterface?: undefined;
 };
 
-type ExplicitPackageConfiguration = PackageConfigurationBase & {
-    readonly roots: Readonly<Record<string, Root>>;
+type ExplicitPackageRootSettings = {
+    readonly roots: LegacyEntrySettings['roots'];
     readonly defaultModuleRoot?: undefined;
-    readonly packageInterface: PackageInterface;
+    readonly packageInterface: NonNullable<LegacyEntrySettings['packageInterface']>;
 };
 
-export type PackageConfiguration = ExplicitPackageConfiguration | ImplicitPackageConfiguration;
+type LegacyPackageRootSettings = ExplicitPackageRootSettings | ImplicitPackageRootSettings;
+export type PackageConfiguration = LegacyPackageRootSettings & PackageConfigurationBase;
+
+type AuthoredLegacyLayout = LegacyPackageRootSettings & {
+    readonly publicEntries?: never;
+    readonly privateEntries?: never;
+};
+
+export type AuthoredPackageLayout = AuthoredLegacyLayout | PackageEntrySettings;
 
 export type BuildSourceSettings = {
     readonly sourcesFolder: string;
@@ -104,6 +113,13 @@ export type PacktoryConfigurationWithoutRegistry = PacktoryConfigurationSettings
 };
 
 export type PacktoryConfiguration = PacktoryConfigurationWithoutRegistry & {
+    readonly registrySettings?: RegistrySettings | undefined;
+};
+
+type AuthoredPackageConfiguration = AuthoredPackageLayout & PackageConfigurationBase;
+
+export type PacktoryConfigurationInput = PacktoryConfigurationSettings & {
+    readonly packages: readonly AuthoredPackageConfiguration[];
     readonly registrySettings?: RegistrySettings | undefined;
 };
 

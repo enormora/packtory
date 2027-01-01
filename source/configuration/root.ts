@@ -14,9 +14,10 @@ const declarationRootPathSchema = z.pipe(
 );
 
 const scriptRootFields = { javaScript: nonEmptyStringSchema, declarationFile: z.optional(nonEmptyStringSchema) };
+export const scriptRootSchema = z.strictObject(scriptRootFields);
 const jsonRootPathSchema = z.templateLiteral([ z.string(), '.json' ]);
 const rootVariants = z.union([
-    z.strictObject(scriptRootFields),
+    scriptRootSchema,
     z.strictObject({ json: jsonRootPathSchema }),
     z.strictObject({ declarationFile: declarationRootPathSchema })
 ]);

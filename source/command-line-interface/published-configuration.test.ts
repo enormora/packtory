@@ -3,6 +3,19 @@ import { suite, test } from 'mocha';
 import { normalizePublishedConfiguration } from './published-configuration.ts';
 
 suite('published configuration adapter', function () {
+    test('preserves public and private entry names while normalizing source settings', function () {
+        assert.deepStrictEqual(
+            normalizePublishedConfiguration({
+                publicEntries: { js: { source: { js: 'entry.js' }, specifiers: [ '.' ] } },
+                privateEntries: { js: { js: 'worker.js' } }
+            }),
+            {
+                publicEntries: { js: { source: { javaScript: 'entry.js' }, specifiers: [ '.' ] } },
+                privateEntries: { js: { javaScript: 'worker.js' } }
+            }
+        );
+    });
+
     test('translates published fields and strategy values without rewriting npm manifests or ordinary strings', function () {
         const manifest = { name: 'auto', config: { auth: 'env' }, dependencies: { sbom: '1.0.0' } };
         const published = {

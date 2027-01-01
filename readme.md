@@ -67,11 +67,11 @@ export const configuration = {
     packages: [
         {
             name: 'first-package',
-            roots: { main: { javaScript: 'first.js' } }
+            publicEntries: { main: { source: { javaScript: 'first.js' }, specifiers: [ '.' ] } }
         },
         {
             name: 'second-package',
-            roots: { main: { javaScript: 'second.js' } },
+            publicEntries: { main: { source: { javaScript: 'second.js' }, specifiers: [ '.' ] } },
             bundleDependencies: [ 'first-package' ]
         }
     ]
@@ -303,19 +303,35 @@ The configuration for `packtory` is an object with the following properties:
         - It must contain `"type": "module"`.
         - Needed to obtain version numbers of third-party dependencies.
 
-    - **`roots`** (Required, Object):
-        - A map of root ids to source files, e.g. `{ main: { javaScript: 'file.js', declarationFile: 'file.d.ts' } }`.
+    - **`publicEntries`** (Object):
+        - Name each entry and give it a `source` with a nonempty `specifiers` or `binNames` list, or both. Use `.` for the package export and `./name` for a subpath. Only JavaScript sources can declare `binNames`, and their scripts need a shebang.
+        - A source can be assigned to a variable and reused directly. Different specifiers or executable names for the same source belong on the same entry.
+        - `privateEntries` maps names directly to sources packaged for internal use without module exports or executable names. It is optional and requires a public entry when it contains sources.
         - A root can contain `javaScript` with an optional `declarationFile`, `json` pointing to a `.json` file, or only `declarationFile` pointing to a `.d.ts`, `.d.mts`, or `.d.cts` file.
         - JSON roots emit direct file exports. Declaration-only roots emit `types` exports without a runtime target, and their transitive declaration imports are included.
-        - These roots can be combined within a package, including packages without any JavaScript.
-        - Use `roots: {}` for JSON-only or other file-only packages, with their contents listed in `additionalFiles`. Each file is exported at its target path, with no JavaScript entry point.
-        - JavaScript and declaration roots seed dependency scanning. JSON roots are copied unchanged; references such as `extends` or `$ref` do not infer dependencies. Roots are internal build anchors, not automatically the full published API.
-        - On bin-only packages, `declarationFile` can describe package-level types for TypeScript annotations such as `import("package").Type`; it does not make the bin a runtime module API.
+        - JavaScript and declaration sources seed dependency scanning. JSON sources are copied unchanged. List local files referenced by JSON separately.
+        - On bin-only packages, `declarationFile` can describe package-level types for TypeScript annotations such as `import("package").Type` without exposing a runtime module.
+
+        ```javascript
+        const parserSource = { javaScript: 'dist/parse.js', declarationFile: 'types/parse.d.mts' };
+        const workerSource = { javaScript: 'dist/parse-worker.js' };
+
+        const parserPackage = {
+            name: '@example/parser',
+            publicEntries: {
+                parser: { source: parserSource, specifiers: [ '.', './parse' ], binNames: [ 'parse' ] },
+                schema: { source: { json: 'schema.json' }, specifiers: [ './schema.json' ] }
+            },
+            privateEntries: { worker: workerSource }
+        };
+        ```
+
+        Use `publicEntries: {}` for file-only packages with their contents listed in `additionalFiles`. Each file is exported at its target path.
 
         ```javascript
         {
             name: '@example/tsconfigs',
-            roots: {},
+            publicEntries: {},
             additionalFiles: [
                 { inputFilePath: 'tsconfig.json', targetFilePath: 'tsconfig.json' },
                 { inputFilePath: 'node.json', targetFilePath: 'presets/node.json' },
@@ -326,34 +342,10 @@ The configuration for `packtory` is an object with the following properties:
 
         Consumers can extend `@example/tsconfigs/tsconfig.json` or `@example/tsconfigs/presets/node.json`. Files are copied unchanged; list every referenced local JSON file as a root or in `additionalFiles`. File-only packages use the same versioning and publishing settings as code packages. The main manifest still requires `"type": "module"`.
 
-    - **`defaultModuleRoot`** (Optional in single-root packages, required in implicit multi-root packages):
-        - Selects which root becomes the package root export `"."` when `packageInterface` is not configured.
-
-    - **`packageInterface`** (Optional, Object):
-        - Switches packtory into explicit package-surface mode.
-        - `modules` declares the published JavaScript, JSON, or declaration-only exports with `{ root, export }`.
-        - `executables` declares published executables with `{ root, name }`.
-        - Packages with `executables` and no `modules` are supported as bin-only packages. If their bin root has a `declarationFile`, packtory emits a type-only `"."` export.
-        - If omitted, packtory derives `exports` implicitly from roots and cross-package substitution needs.
-
-        For a package containing types and JSON without JavaScript:
-
-        ```javascript
-        {
-            name: '@example/settings',
-            roots: {
-                types: { declarationFile: 'index.d.ts' },
-                schema: { json: 'schema.json' }
-            },
-            packageInterface: {
-                modules: [
-                    { root: 'types', export: '.' },
-                    { root: 'schema', export: './schema.json' }
-                ]
-            },
-            additionalFiles: [ { inputFilePath: 'readme.md', targetFilePath: 'readme.md' } ]
-        }
-        ```
+    - **Legacy entry settings**:
+        - `roots` maps names to sources. `packageInterface.modules` and `packageInterface.executables` associate those names with exports and bins. `packageInterface.privateRoots` selects private names.
+        - Without `packageInterface`, the sole root or `defaultModuleRoot` becomes the `.` export. Other roots use their packaged file paths as subpaths. Packtory can also expose files used by cross-package substitution.
+        - `packtory configuration inspect` flags packages with implicit exports. To migrate, copy the existing manifest's `exports` keys and `bin` names to the matching sources in `publicEntries`. Move internal sources to `privateEntries` and remove `roots`, `defaultModuleRoot`, and `packageInterface`. File-only packages can keep `roots: {}` or move to `publicEntries: {}`.
 
     - **`includeSourceMapFiles`** (Optional, Boolean, Default: `false`):
         - If `true`, the bundler will look for and include source map files in the final package.

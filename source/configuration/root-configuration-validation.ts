@@ -1,12 +1,18 @@
 import { hasAtLeast } from 'remeda';
 import { Result } from 'true-myth';
 import { explicitPackageSurface, implicitPackageSurface } from '../package-surface/surface.ts';
-import type { PackageConfiguration, PackageRootLayout, ParsedPackageConfiguration } from './configuration.ts';
+import type {
+    PackageConfiguration,
+    PackageRootLayout,
+    ParsedLegacyPackageConfiguration,
+    ParsedPackageConfiguration
+} from './configuration.ts';
 import { prependConfigurationIssues, type ConfigurationIssues } from './configuration-issues.ts';
+import { resolveEntryLayout } from './package-entry-layout.ts';
 
-type PackageRoots = Pick<ParsedPackageConfiguration, 'name' | 'roots'>;
+type PackageRoots = Pick<ParsedLegacyPackageConfiguration, 'name' | 'roots'>;
 type ExplicitPackageRoots = PackageRoots & {
-    readonly packageInterface: NonNullable<ParsedPackageConfiguration['packageInterface']>;
+    readonly packageInterface: NonNullable<ParsedLegacyPackageConfiguration['packageInterface']>;
 };
 export type ResolvedPackageRoots = PackageRootLayout & {
     readonly packageConfiguration: PackageConfiguration;
@@ -177,7 +183,7 @@ function validateDuplicateRootJavaScriptTargets(packageConfiguration: PackageRoo
 }
 
 function resolveImplicitSurface(
-    packageConfiguration: ParsedPackageConfiguration
+    packageConfiguration: ParsedLegacyPackageConfiguration
 ): Result<PackageRootLayout, ConfigurationIssues> {
     const { defaultModuleRoot, name, roots } = packageConfiguration;
     if (defaultModuleRoot !== undefined && !Object.hasOwn(roots, defaultModuleRoot)) {
@@ -210,13 +216,13 @@ function resolveExplicitSurface(
 }
 
 function hasConsistentRootMode(
-    packageConfiguration: ParsedPackageConfiguration
+    packageConfiguration: ParsedLegacyPackageConfiguration
 ): packageConfiguration is PackageConfiguration {
     return packageConfiguration.packageInterface === undefined || packageConfiguration.defaultModuleRoot === undefined;
 }
 
-export function resolvePackageRoots(
-    packageConfiguration: ParsedPackageConfiguration
+function resolveDeclaredRoots(
+    packageConfiguration: ParsedLegacyPackageConfiguration
 ): Result<ResolvedPackageRoots, ConfigurationIssues> {
     const duplicateRootIssues = validateDuplicateRootJavaScriptTargets(packageConfiguration);
     const { name, roots, packageInterface } = packageConfiguration;
@@ -236,4 +242,10 @@ export function resolvePackageRoots(
     return hasAtLeast(duplicateRootIssues, 1)
         ? Result.err(duplicateRootIssues)
         : Result.ok({ packageConfiguration, ...layout.value });
+}
+
+export function resolvePackageRoots(
+    packageConfiguration: ParsedPackageConfiguration
+): Result<ResolvedPackageRoots, ConfigurationIssues> {
+    return resolveEntryLayout(packageConfiguration).andThen(resolveDeclaredRoots);
 }

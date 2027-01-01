@@ -1,4 +1,4 @@
-import type { PacktoryConfiguration as PublicPacktoryConfiguration } from '../../configuration/configuration.ts';
+import type { PacktoryConfigurationInput } from '../../configuration/configuration.ts';
 import type {
     VersionProviderInput as PublicVersionProviderInput
 } from '../../configuration/manual-versioning-settings.ts';
@@ -66,7 +66,7 @@ export const {
 } = packtory;
 export const progressBroadcastConsumer: PublicProgressBroadcastConsumer = progressBroadcaster.consumer;
 
-export type PacktoryConfiguration = PublicPacktoryConfiguration;
+export type PacktoryConfiguration = PacktoryConfigurationInput;
 export type VersionProviderInput = PublicVersionProviderInput;
 export type BuildAndPublishAllOptions = PublicBuildAndPublishAllOptions;
 export type BuildReport = PublicBuildReport;

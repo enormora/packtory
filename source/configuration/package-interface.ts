@@ -3,7 +3,7 @@ import { nonEmptyStringSchema } from './base-validations.ts';
 
 export type PackageExportKey = '.' | `./${string}`;
 
-const exportKeySchema = z.pipe(
+export const exportKeySchema = z.pipe(
     z.string(),
     z.custom<PackageExportKey, string>(function (value: string) {
         return value === '.' || value.startsWith('./');

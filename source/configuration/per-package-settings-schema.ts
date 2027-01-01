@@ -1,11 +1,8 @@
 import { z } from 'zod/mini';
 import { checksPerPackageSchema } from './checks-schema.ts';
 import { nonEmptyStringSchema } from './base-validations.ts';
-import { packageInterfaceSchema } from './package-interface.ts';
-import { rootSchema } from './root.ts';
+import { packageEntryFields, requirePackageEntries } from './package-entry-settings.ts';
 import { versioningSettingsSchema } from './versioning-settings.ts';
-
-const rootsSchema = z.readonly(z.record(nonEmptyStringSchema, rootSchema));
 
 const basePerPackageSettingsShape = {
     name: nonEmptyStringSchema,
@@ -16,11 +13,13 @@ const basePerPackageSettingsShape = {
     checks: z.optional(checksPerPackageSchema)
 } as const;
 
-const perPackageSettingsShape = {
+type PerPackageSettingsShape = typeof basePerPackageSettingsShape & typeof packageEntryFields;
+
+const perPackageSettingsShape: PerPackageSettingsShape = {
     ...basePerPackageSettingsShape,
-    roots: rootsSchema,
-    defaultModuleRoot: z.optional(nonEmptyStringSchema),
-    packageInterface: z.optional(packageInterfaceSchema)
+    ...packageEntryFields
 } as const;
 
-export const perPackageSettingsSchema = z.strictObject(perPackageSettingsShape);
+export const perPackageSettingsSchema: z.ZodMiniObject<PerPackageSettingsShape, z.core.$strict> = z
+    .strictObject(perPackageSettingsShape)
+    .check(requirePackageEntries);
