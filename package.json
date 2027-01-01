@@ -112,7 +112,7 @@
     },
     "overrides": {
         "@npmcli/package-json@^8.0.1": {
-            "glob": "15.0.19"
+            "glob": "15.0.20"
         },
         "@pr-log/core@0.0.5": {
             "semver": "7.8.6"
@@ -124,7 +124,7 @@
             "minimatch": "11.0.25"
         },
         "cacache@^21.0.2": {
-            "glob": "15.0.19"
+            "glob": "15.0.20"
         },
         "eslint-plugin-functional@^10.0.1": {
             "deepmerge-ts": "8.0.2"
@@ -134,11 +134,11 @@
         },
         "mocha@11.8.0": {
             "diff": "8.0.3",
-            "glob": "15.0.19",
+            "glob": "15.0.20",
             "serialize-javascript": "7.1.4"
         },
         "test-exclude@^8.0.0": {
-            "glob": "15.0.19"
+            "glob": "15.0.20"
         },
         "typed-rest-client@^2.3.1": {
             "qs": "6.17.1"
