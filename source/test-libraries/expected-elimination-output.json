@@ -3904,7 +3904,7 @@
                             },
                             {
                                 "path": "package-producer/shared.js",
-                                "content": "import { plugin } from \"./plugin.js\";\nexport const sharedConfig = {\n    plugins: {\n        example: plugin\n    },\n    rules: {\n        \"example/basic-rule\": \"error\"\n    }\n};\n"
+                                "content": "import { plugin } from \"./plugin.js\";\n\nexport const sharedConfig = {\n    plugins: {\n        example: plugin\n    },\n    rules: {\n        \"example/basic-rule\": \"error\"\n    }\n};\n"
                             },
                             {
                                 "path": "package-producer/plugin.js",
