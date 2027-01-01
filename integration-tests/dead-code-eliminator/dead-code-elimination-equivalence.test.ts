@@ -1,4 +1,4 @@
-import fastCheck from 'fast-check';
+import { assert as assertProperty, property as defineProperty } from 'fast-check';
 import { suite, test } from 'mocha';
 import type { GeneratedDeadCodeEliminationProgram } from '../../source/test-libraries/dead-code-elimination-generated-programs.ts';
 import {
@@ -35,8 +35,8 @@ suite('dead code elimination equivalence', function () {
         for (const kind of deadCodeEliminationCoreCaseKinds) {
             for (let run = 0; run < coreRunsPerCaseKind; run += 1) {
                 test(`preserves behavior for generated ${kind} cases, run ${run + 1}`, async function () {
-                    await fastCheck.assert(
-                        fastCheck.asyncProperty(
+                    await assertProperty(
+                        defineProperty(
                             deadCodeEliminationCoreProgramArbitraryFor(kind),
                             async function (program) {
                                 await assertEquivalent(program);
@@ -52,8 +52,8 @@ suite('dead code elimination equivalence', function () {
     });
     for (const run of broadRuns) {
         test(`preserves behavior for generated broad module graphs, run ${run}`, async function () {
-            await fastCheck.assert(
-                fastCheck.asyncProperty(deadCodeEliminationBroadProgramArbitrary, async function (program) {
+            await assertProperty(
+                defineProperty(deadCodeEliminationBroadProgramArbitrary, async function (program) {
                     await assertEquivalent(program);
                 }),
                 {

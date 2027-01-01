@@ -1,5 +1,15 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import {
+    type Arbitrary,
+    array,
+    assert as assertProperty,
+    boolean,
+    property as defineProperty,
+    record,
+    shuffledSubarray,
+    stringMatching,
+    uniqueArray
+} from 'fast-check';
 import { suite, test } from 'mocha';
 import { prop, unique } from 'remeda';
 import { Maybe } from 'true-myth';
@@ -10,7 +20,7 @@ import {
     type LocalFile
 } from './dependency-graph.ts';
 
-const filePathArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,7}\.js$/u);
+const filePathArbitrary = stringMatching(/^[a-z][\da-z-]{0,7}\.js$/u);
 
 function generatedEntryAt<T>(entries: readonly T[], index: number): T {
     const entry = entries[index];
@@ -20,11 +30,10 @@ function generatedEntryAt<T>(entries: readonly T[], index: number): T {
     return entry;
 }
 
-const dependencyFilesArbitrary: fastCheck.Arbitrary<DependencyFiles> = fastCheck
-    .uniqueArray(filePathArbitrary, {
-        minLength: 1,
-        maxLength: 3
-    })
+const dependencyFilesArbitrary: Arbitrary<DependencyFiles> = uniqueArray(filePathArbitrary, {
+    minLength: 1,
+    maxLength: 3
+})
     .chain(function (filePaths) {
         const fileIndexes = Array.from(filePaths.keys());
         const possibleConnections = fileIndexes.flatMap(function (fromIndex) {
@@ -37,17 +46,16 @@ const dependencyFilesArbitrary: fastCheck.Arbitrary<DependencyFiles> = fastCheck
             });
         });
 
-        return fastCheck
-            .record({
-                sourceMapFlags: fastCheck.array(fastCheck.boolean(), {
-                    minLength: filePaths.length,
-                    maxLength: filePaths.length
-                }),
-                externalDependencyNames: fastCheck.array(fastCheck.stringMatching(/^[a-z][\da-z-]{0,7}$/u), {
-                    maxLength: 3
-                }),
-                connections: fastCheck.shuffledSubarray(possibleConnections)
-            })
+        return record({
+            sourceMapFlags: array(boolean(), {
+                minLength: filePaths.length,
+                maxLength: filePaths.length
+            }),
+            externalDependencyNames: array(stringMatching(/^[a-z][\da-z-]{0,7}$/u), {
+                maxLength: 3
+            }),
+            connections: shuffledSubarray(possibleConnections)
+        })
             .map(function (options) {
                 const graph = createDependencyGraph(prop('filePath'));
 
@@ -82,11 +90,10 @@ const dependencyFilesArbitrary: fastCheck.Arbitrary<DependencyFiles> = fastCheck
             });
     });
 
-const localFilesArbitrary: fastCheck.Arbitrary<readonly LocalFile[]> = fastCheck
-    .uniqueArray(filePathArbitrary, {
-        minLength: 1,
-        maxLength: 3
-    })
+const localFilesArbitrary: Arbitrary<readonly LocalFile[]> = uniqueArray(filePathArbitrary, {
+    minLength: 1,
+    maxLength: 3
+})
     .map(function (filePaths) {
         return filePaths.map(function (filePath) {
             const localFile: LocalFile = {
@@ -100,9 +107,9 @@ const localFilesArbitrary: fastCheck.Arbitrary<readonly LocalFile[]> = fastCheck
     });
 
 suite('dependency-graph', function () {
-    test('flatten() only references known file paths or generated source-map files', function () {
-        fastCheck.assert(
-            fastCheck.property(dependencyFilesArbitrary, function (dependencyFiles) {
+    test('flatten() only references known file paths or generated source-map files', async function () {
+        await assertProperty(
+            defineProperty(dependencyFilesArbitrary, function (dependencyFiles) {
                 const filePaths = new Set(
                     dependencyFiles.localFiles.map(function (file) {
                         return file.filePath;
@@ -125,9 +132,9 @@ suite('dependency-graph', function () {
         );
     });
 
-    test('mergeDependencyFiles() preserves uniqueness by file path', function () {
-        fastCheck.assert(
-            fastCheck.property(localFilesArbitrary, localFilesArbitrary, function (firstLocalFiles, secondLocalFiles) {
+    test('mergeDependencyFiles() preserves uniqueness by file path', async function () {
+        await assertProperty(
+            defineProperty(localFilesArbitrary, localFilesArbitrary, function (firstLocalFiles, secondLocalFiles) {
                 const first: DependencyFiles = {
                     localFiles: firstLocalFiles,
                     externalDependencies: new Map()

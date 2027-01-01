@@ -1,5 +1,5 @@
 import path from 'node:path';
-import fastCheck from 'fast-check';
+import { type Arbitrary, boolean, integer, oneof, string, stringMatching, tuple } from 'fast-check';
 import type { LinkedBundle, LinkedBundleResource } from '../linker/linked-bundle.ts';
 import { bundleResource, linkedBundle } from './bundle-fixtures.ts';
 import type { DeadCodeEliminationEntry } from './dead-code-elimination-output-assertions.ts';
@@ -72,23 +72,21 @@ function objectExpression(values: readonly [GeneratedExpression, GeneratedExpres
     return { source: `({ alpha: ${values[0].source}, beta: ${values[1].source} })` };
 }
 
-const deadCodeEliminationSimpleExpressionArbitrary: fastCheck.Arbitrary<GeneratedExpression> = fastCheck.oneof(
-    fastCheck.string({ maxLength: 12 }).map(stringExpression),
-    fastCheck.integer({ min: -100, max: 100 }).map(numberExpression),
-    fastCheck.boolean().map(booleanExpression)
+const deadCodeEliminationSimpleExpressionArbitrary: Arbitrary<GeneratedExpression> = oneof(
+    string({ maxLength: 12 }).map(stringExpression),
+    integer({ min: -100, max: 100 }).map(numberExpression),
+    boolean().map(booleanExpression)
 );
 
-export const deadCodeEliminationExpressionArbitrary: fastCheck.Arbitrary<GeneratedExpression> = fastCheck.oneof(
+export const deadCodeEliminationExpressionArbitrary: Arbitrary<GeneratedExpression> = oneof(
     deadCodeEliminationSimpleExpressionArbitrary,
-    fastCheck
-        .tuple(deadCodeEliminationSimpleExpressionArbitrary, deadCodeEliminationSimpleExpressionArbitrary)
+    tuple(deadCodeEliminationSimpleExpressionArbitrary, deadCodeEliminationSimpleExpressionArbitrary)
         .map(arrayExpression),
-    fastCheck
-        .tuple(deadCodeEliminationSimpleExpressionArbitrary, deadCodeEliminationSimpleExpressionArbitrary)
+    tuple(deadCodeEliminationSimpleExpressionArbitrary, deadCodeEliminationSimpleExpressionArbitrary)
         .map(objectExpression)
 );
 
-export const deadCodeEliminationEventNameArbitrary = fastCheck.stringMatching(/^[a-z][a-z0-9]{0,7}$/u);
+export const deadCodeEliminationEventNameArbitrary = stringMatching(/^[a-z][a-z0-9]{0,7}$/u);
 
 function deadCodeEliminationSourcePathFor(targetFilePath: string): string {
     return `/source/${targetFilePath}`;

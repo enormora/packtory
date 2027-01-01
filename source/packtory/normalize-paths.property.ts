@@ -1,33 +1,32 @@
 import assert from 'node:assert';
 import path from 'node:path';
-import fastCheck from 'fast-check';
+import { array, assert as assertProperty, option, property as defineProperty, stringMatching, tuple } from 'fast-check';
 import { suite, test } from 'mocha';
 import { normalizeAdditionalFile, normalizeRoot } from './normalize-paths.ts';
 
-const pathSegmentArbitrary = fastCheck.stringMatching(/^[\w.-]+$/u);
+const pathSegmentArbitrary = stringMatching(/^[\w.-]+$/u);
 
-const relativePathArbitrary = fastCheck
-    .array(pathSegmentArbitrary, {
-        minLength: 1,
-        maxLength: 4
-    })
+const relativePathArbitrary = array(pathSegmentArbitrary, {
+    minLength: 1,
+    maxLength: 4
+})
     .map(function (segments) {
         return segments.join('/');
     });
 
-const absolutePathArbitrary = fastCheck.tuple(relativePathArbitrary, relativePathArbitrary).map(
+const absolutePathArbitrary = tuple(relativePathArbitrary, relativePathArbitrary).map(
     function ([ folder, filePath ]) {
         return path.join(path.sep, folder, filePath);
     }
 );
 
 suite('normalize-paths', function () {
-    test('normalizeRoot() keeps absolute paths unchanged and resolves relative paths against the source folder', function () {
-        fastCheck.assert(
-            fastCheck.property(
+    test('normalizeRoot() keeps absolute paths unchanged and resolves relative paths against the source folder', async function () {
+        await assertProperty(
+            defineProperty(
                 relativePathArbitrary,
                 relativePathArbitrary,
-                fastCheck.option(relativePathArbitrary, { nil: undefined }),
+                option(relativePathArbitrary, { nil: undefined }),
                 function (sourceFolder, javaScript, declarationFile) {
                     const relativeRoot = declarationFile === undefined
                         ? { javaScript }
@@ -47,11 +46,11 @@ suite('normalize-paths', function () {
             )
         );
 
-        fastCheck.assert(
-            fastCheck.property(
+        await assertProperty(
+            defineProperty(
                 absolutePathArbitrary,
                 relativePathArbitrary,
-                fastCheck.option(absolutePathArbitrary, { nil: undefined }),
+                option(absolutePathArbitrary, { nil: undefined }),
                 function (javaScript, sourceFolder, declarationFile) {
                     const absoluteRoot = declarationFile === undefined
                         ? { javaScript }
@@ -69,9 +68,9 @@ suite('normalize-paths', function () {
         );
     });
 
-    test('normalizeAdditionalFile() keeps the target path and resolves only the source path', function () {
-        fastCheck.assert(
-            fastCheck.property(
+    test('normalizeAdditionalFile() keeps the target path and resolves only the source path', async function () {
+        await assertProperty(
+            defineProperty(
                 relativePathArbitrary,
                 relativePathArbitrary,
                 relativePathArbitrary,
@@ -86,8 +85,8 @@ suite('normalize-paths', function () {
             )
         );
 
-        fastCheck.assert(
-            fastCheck.property(
+        await assertProperty(
+            defineProperty(
                 relativePathArbitrary,
                 absolutePathArbitrary,
                 relativePathArbitrary,
@@ -103,12 +102,12 @@ suite('normalize-paths', function () {
         );
     });
 
-    test('normalizeRoot() is idempotent once all paths are normalized', function () {
-        fastCheck.assert(
-            fastCheck.property(
+    test('normalizeRoot() is idempotent once all paths are normalized', async function () {
+        await assertProperty(
+            defineProperty(
                 absolutePathArbitrary,
                 relativePathArbitrary,
-                fastCheck.option(relativePathArbitrary, { nil: undefined }),
+                option(relativePathArbitrary, { nil: undefined }),
                 function (sourceFolder, javaScript, declarationFile) {
                     const root = declarationFile === undefined ? { javaScript } : { javaScript, declarationFile };
                     const normalizedOnce = normalizeRoot(root, sourceFolder);
@@ -120,9 +119,9 @@ suite('normalize-paths', function () {
         );
     });
 
-    test('normalizeAdditionalFile() is idempotent once the source path is normalized', function () {
-        fastCheck.assert(
-            fastCheck.property(
+    test('normalizeAdditionalFile() is idempotent once the source path is normalized', async function () {
+        await assertProperty(
+            defineProperty(
                 absolutePathArbitrary,
                 relativePathArbitrary,
                 relativePathArbitrary,

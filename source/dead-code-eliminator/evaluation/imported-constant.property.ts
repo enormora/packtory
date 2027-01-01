@@ -1,5 +1,14 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import {
+    assert as assertProperty,
+    boolean,
+    constant,
+    constantFrom,
+    double,
+    oneof,
+    property as defineProperty,
+    string
+} from 'fast-check';
 import { suite, test } from 'mocha';
 import { SyntaxKind } from 'ts-morph';
 import { assertDefined } from '../../test-libraries/deep-subset-assertion.ts';
@@ -16,19 +25,19 @@ const importStatements: Readonly<Record<ImportMode, string>> = {
 };
 
 suite('imported constant properties', function () {
-    test('preserves primitive values through named, namespace, and default imports', function () {
-        const values = fastCheck.oneof(
-            fastCheck.double(),
-            fastCheck.constantFrom(-0, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY),
-            fastCheck.string({ maxLength: 32 }),
-            fastCheck.boolean(),
-            fastCheck.constant(null),
-            fastCheck.constant(undefined)
+    test('preserves primitive values through named, namespace, and default imports', async function () {
+        const values = oneof(
+            double(),
+            constantFrom(-0, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY),
+            string({ maxLength: 32 }),
+            boolean(),
+            constant(null),
+            constant(undefined)
         );
-        fastCheck.assert(
-            fastCheck.property(
+        await assertProperty(
+            defineProperty(
                 values,
-                fastCheck.constantFrom<ImportMode>('named', 'namespace', 'default'),
+                constantFrom<ImportMode>('named', 'namespace', 'default'),
                 function (value, mode) {
                     const literal = primitiveSource({ value });
                     const expression = mode === 'namespace' ? 'library.key' : 'key';

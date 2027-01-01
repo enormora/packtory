@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import { assert as assertProperty, property as defineProperty } from 'fast-check';
 import { suite, test } from 'mocha';
 import {
     deadCodeEliminationMetamorphicProgramArbitraryFor,
@@ -95,8 +95,8 @@ suite('dead code elimination metamorphic equivalence', function () {
     for (const kind of deadCodeEliminationMetamorphicTransformKinds) {
         for (let chunk = 0; chunk < transformChunks; chunk += 1) {
             test(`preserves behavior for generated ${kind} transforms, chunk ${chunk + 1}`, async function () {
-                await fastCheck.assert(
-                    fastCheck.asyncProperty(
+                await assertProperty(
+                    defineProperty(
                         deadCodeEliminationMetamorphicProgramArbitraryFor(kind),
                         async function (input) {
                             await assertMetamorphicEquivalent(input);

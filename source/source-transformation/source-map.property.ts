@@ -6,26 +6,33 @@ import {
     presortedDecodedMap,
     TraceMap
 } from '@jridgewell/trace-mapping';
-import fastCheck from 'fast-check';
+import {
+    assert as assertProperty,
+    constantFrom,
+    integer,
+    property as defineProperty,
+    record,
+    stringMatching
+} from 'fast-check';
 import { suite, test } from 'mocha';
 import { applySourceTextEdits, toSourceMapTransform } from './text-edits.ts';
 import { recomposeSourceMap } from './source-map.ts';
 
 suite('source map semantic equivalence', function () {
-    test('preserves source and name indices through successive edits without authored files', function () {
-        const validationProperty = fastCheck.property(
-            fastCheck.record({
-                sourceRoot: fastCheck.constantFrom(
+    test('preserves source and name indices through successive edits without authored files', async function () {
+        const validationProperty = defineProperty(
+            record({
+                sourceRoot: constantFrom(
                     '',
                     'authored',
                     '../authored',
                     '/authored',
                     'https://example.com/src/'
                 ),
-                padding: fastCheck.integer({ min: 1, max: 8 }),
-                name: fastCheck.stringMatching(/^[a-z]{1,8}$/u),
-                originalLine: fastCheck.integer({ min: 0, max: 20 }),
-                originalColumn: fastCheck.integer({ min: 0, max: 40 })
+                padding: integer({ min: 1, max: 8 }),
+                name: stringMatching(/^[a-z]{1,8}$/u),
+                originalLine: integer({ min: 0, max: 20 }),
+                originalColumn: integer({ min: 0, max: 40 })
             }),
             function ({ sourceRoot, padding, name, originalLine, originalColumn }) {
                 const code = 'const dead = 1;\nexport const live = 42;\n';
@@ -67,7 +74,7 @@ suite('source map semantic equivalence', function () {
                 });
             }
         );
-        fastCheck.assert(
+        await assertProperty(
             validationProperty,
             { numRuns: 50, seed: 20_261_107 }
         );

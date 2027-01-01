@@ -1,5 +1,17 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import {
+    type Arbitrary,
+    array,
+    assert as assertProperty,
+    boolean,
+    constant,
+    dictionary,
+    integer,
+    letrec,
+    oneof,
+    property as defineProperty,
+    string
+} from 'fast-check';
 import { suite, test } from 'mocha';
 import type { PackageJson as PackageManifest } from 'type-fest';
 import { serializePackageManifest } from './serialize.ts';
@@ -11,27 +23,26 @@ type JavaScriptObjectNotationValue = JavaScriptObjectNotationPrimitive | readonl
 };
 type PackageManifestLike = Readonly<Record<string, JavaScriptObjectNotationValue>>;
 
-const primitiveArbitrary = fastCheck.oneof(
-    fastCheck.boolean(),
-    fastCheck.constant(null),
-    fastCheck.integer(),
-    fastCheck.string()
+const primitiveArbitrary = oneof(
+    boolean(),
+    constant(null),
+    integer(),
+    string()
 );
 
-const javaScriptObjectNotationValueArbitrary = fastCheck
-    .letrec(function (tie) {
-        return {
-            value: fastCheck.oneof(
-                primitiveArbitrary,
-                fastCheck.array(tie('value'), { maxLength: 5 }),
-                fastCheck.dictionary(fastCheck.string(), tie('value'), { maxKeys: 5 })
-            )
-        };
-    })
-    .value as fastCheck.Arbitrary<JavaScriptObjectNotationValue>;
+const javaScriptObjectNotationValueArbitrary = letrec(function (tie) {
+    return {
+        value: oneof(
+            primitiveArbitrary,
+            array(tie('value'), { maxLength: 5 }),
+            dictionary(string(), tie('value'), { maxKeys: 5 })
+        )
+    };
+})
+    .value as Arbitrary<JavaScriptObjectNotationValue>;
 
-const packageManifestLikeArbitrary: fastCheck.Arbitrary<PackageManifestLike> = fastCheck.dictionary(
-    fastCheck.string(),
+const packageManifestLikeArbitrary: Arbitrary<PackageManifestLike> = dictionary(
+    string(),
     javaScriptObjectNotationValueArbitrary,
     {
         maxKeys: 5
@@ -100,9 +111,9 @@ function canonicalizeValue(
 }
 
 suite('serialize', function () {
-    test('serializePackageManifest() returns valid JSON with recursively sorted object keys', function () {
-        fastCheck.assert(
-            fastCheck.property(packageManifestLikeArbitrary, function (value) {
+    test('serializePackageManifest() returns valid JSON with recursively sorted object keys', async function () {
+        await assertProperty(
+            defineProperty(packageManifestLikeArbitrary, function (value) {
                 const result = serializePackageManifest(value);
                 const parsed = JSON.parse(result) as JavaScriptObjectNotationValue;
 
@@ -111,9 +122,9 @@ suite('serialize', function () {
         );
     });
 
-    test('serializePackageManifest() is stable once a package json has been serialized', function () {
-        fastCheck.assert(
-            fastCheck.property(packageManifestLikeArbitrary, function (value) {
+    test('serializePackageManifest() is stable once a package json has been serialized', async function () {
+        await assertProperty(
+            defineProperty(packageManifestLikeArbitrary, function (value) {
                 const serialized = serializePackageManifest(value);
                 const reparsed = JSON.parse(serialized) as PackageManifestLike;
 

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import fastCheck from 'fast-check';
+import { type Arbitrary, constantFrom, record } from 'fast-check';
 import type { LinkedBundle } from '../linker/linked-bundle.ts';
 import type { ArtifactModuleReference } from '../dependency-scanner/artifact-module-reference.ts';
 import {
@@ -430,16 +430,15 @@ export function deadCodeEliminationSourceTargetSkewRegression(): GeneratedDeadCo
     });
 }
 
-export const deadCodeEliminationSourceTargetSkewProgramArbitrary: fastCheck.Arbitrary<
+export const deadCodeEliminationSourceTargetSkewProgramArbitrary: Arbitrary<
     GeneratedDeadCodeEliminationProgram
-> = fastCheck
-    .record({
-        expression: expressionArbitrary,
-        eventName: eventNameArbitrary,
-        inputExtension: fastCheck.constantFrom(...inputExtensions),
-        runtimeExtension: fastCheck.constantFrom(...runtimeTargetExtensions),
-        declarationExtension: fastCheck.constantFrom(...declarationTargetExtensions),
-        sourceMapMode: fastCheck.constantFrom(...sourceMapModes),
-        targetLayout: fastCheck.constantFrom(...targetLayouts)
-    })
+> = record({
+    expression: expressionArbitrary,
+    eventName: eventNameArbitrary,
+    inputExtension: constantFrom(...inputExtensions),
+    runtimeExtension: constantFrom(...runtimeTargetExtensions),
+    declarationExtension: constantFrom(...declarationTargetExtensions),
+    sourceMapMode: constantFrom(...sourceMapModes),
+    targetLayout: constantFrom(...targetLayouts)
+})
     .map(sourceTargetSkewProgram);
