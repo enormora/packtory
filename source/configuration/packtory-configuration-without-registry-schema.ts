@@ -137,9 +137,10 @@ type ConfigurationWithPackages<Package> = PacktoryConfigurationSettings & {
 };
 
 function attachPackageSources<Package extends ParsedPackageConfiguration>(
-    { packages, ...settings }: ConfigurationWithPackages<Package>,
+    configuration: ConfigurationWithPackages<Package>,
     sourceSettings: (packageConfiguration: Package) => BuildSourceSettings
 ): ConfigurationWithPackageSources {
+    const { packages, ...settings } = configuration;
     return {
         settings,
         packagesWithSources: map(packages, function (packageConfiguration) {

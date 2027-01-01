@@ -26,7 +26,7 @@ type RootReferences = {
     readonly entries: readonly RootReference[];
 };
 
-function collectModuleReferences({ packageInterface }: ExplicitPackageRoots): RootReferences {
+function collectModuleReferences(packageInterface: ExplicitPackageRoots['packageInterface']): RootReferences {
     return {
         label: 'module export',
         duplicateLabel: 'export key',
@@ -36,7 +36,7 @@ function collectModuleReferences({ packageInterface }: ExplicitPackageRoots): Ro
     };
 }
 
-function collectExecutableReferences({ packageInterface }: ExplicitPackageRoots): RootReferences {
+function collectExecutableReferences(packageInterface: ExplicitPackageRoots['packageInterface']): RootReferences {
     return {
         label: 'bin',
         duplicateLabel: 'bin name',
@@ -46,7 +46,7 @@ function collectExecutableReferences({ packageInterface }: ExplicitPackageRoots)
     };
 }
 
-function collectPrivateReferences({ packageInterface }: ExplicitPackageRoots): RootReferences {
+function collectPrivateReferences(packageInterface: ExplicitPackageRoots['packageInterface']): RootReferences {
     return {
         label: 'private root',
         duplicateLabel: 'private root',
@@ -91,14 +91,15 @@ function collectUnusedRootIssues(
     return Object.keys(configuration.roots).flatMap(function (root) {
         return referencedRoots.has(root)
             ? []
-            : [ `Package "${configuration.name}" defines unused root "${root}" in explicit mode` ];
+            : `Package "${configuration.name}" defines unused root "${root}" in explicit mode`;
     });
 }
 
 function validateExplicitRootConfiguration(configuration: ExplicitPackageRoots): readonly string[] {
-    const modules = collectModuleReferences(configuration);
-    const executables = collectExecutableReferences(configuration);
-    const privateRoots = collectPrivateReferences(configuration);
+    const { packageInterface } = configuration;
+    const modules = collectModuleReferences(packageInterface);
+    const executables = collectExecutableReferences(packageInterface);
+    const privateRoots = collectPrivateReferences(packageInterface);
     const publicEntries = [ ...modules.entries, ...executables.entries ];
     const publicRootNames = collectRootNames(publicEntries);
     const referencedRootNames = collectRootNames([ ...publicEntries, ...privateRoots.entries ]);

@@ -5,14 +5,16 @@ import {
     requiredCommonPackageSettingsSchema
 } from './common-package-settings-schemas.ts';
 import { optionalPackageSettingsSchema } from './optional-package-settings-schema.ts';
-import { requirePackageEntries, type ParsedPackageEntrySettings } from './package-entry-settings.ts';
-import { perPackageSettingsSchema } from './per-package-settings-schema.ts';
+import { packageEntryFields, requirePackageEntries, type ParsedPackageEntrySettings } from './package-entry-settings.ts';
+import { perPackageSettingsShape } from './per-package-settings-schema.ts';
+
+type PackageSettingsFields = typeof packageEntryFields & typeof perPackageSettingsShape;
 
 type PackageSettingsSchema<Common extends z.ZodMiniObject> = Readonly<
     z.ZodMiniObject<
         z.util.Extend<
             z.util.Extend<Common['shape'], z.util.Writeable<typeof optionalPackageSettingsSchema.shape>>,
-            z.util.Writeable<typeof perPackageSettingsSchema.shape>
+            z.util.Writeable<PackageSettingsFields>
         >,
         Common['_zod']['config']
     >
@@ -21,7 +23,8 @@ type PackageSettingsSchema<Common extends z.ZodMiniObject> = Readonly<
 type PackageSchema<Common extends z.ZodMiniObject> = Readonly<z.ZodMiniReadonly<PackageSettingsSchema<Common>>>;
 
 function composePackageSettings<Common extends z.ZodMiniObject>(commonSettings: Common): PackageSettingsSchema<Common> {
-    return z.extend(z.extend(commonSettings, optionalPackageSettingsSchema.shape), perPackageSettingsSchema.shape);
+    const packageSettingsFields: PackageSettingsFields = { ...perPackageSettingsShape, ...packageEntryFields };
+    return z.extend(z.extend(commonSettings, optionalPackageSettingsSchema.shape), packageSettingsFields);
 }
 
 function requireEntries<Package extends z.ZodMiniType<ParsedPackageEntrySettings>>(
