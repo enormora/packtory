@@ -163,7 +163,6 @@ type TopologicalLayers<TNode> = {
 function collectTopologicalLayers<TNode>(
     candidates: readonly TopologyCandidate<TNode>[]
 ): TopologicalLayers<TNode> {
-    const unscheduled = new Set(candidates);
     let generation: readonly TopologyCandidate<TNode>[] = candidates.filter(function (candidate) {
         return candidate.isReady();
     });
@@ -173,12 +172,14 @@ function collectTopologicalLayers<TNode>(
         }
 
         layers.push(map(generation, function (candidate) {
-            unscheduled.delete(candidate);
             return candidate.node;
         }));
         generation = nextTopologicalGeneration(generation);
         return layers;
     }, []);
+    const unscheduled = new Set(candidates.filter(function (candidate) {
+        return !candidate.isReady();
+    }));
     return { generations, unscheduled };
 }
 
