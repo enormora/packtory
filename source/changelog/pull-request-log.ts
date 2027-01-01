@@ -8,6 +8,7 @@ import type {
     PullRequestChangedFile as LibraryChangedFile
 } from '@pr-log/core';
 import type { Except } from 'type-fest';
+import type { PullRequestManifestFields, PullRequestManifestFieldsReader } from './pull-request-manifest-history.ts';
 
 export type PullRequestLogConfiguration = Readonly<LibraryConfiguration>;
 export type PullRequestChangedFile = Readonly<LibraryChangedFile>;
@@ -46,6 +47,7 @@ type InternalInput<Input> = {
 };
 type MethodInput<Method extends keyof LibraryEngine> = InternalInput<Parameters<LibraryEngine[Method]>[0]>;
 type ChangelogBaseReference = { readonly reference: string; };
+type ManifestFieldsInput = { readonly baseReference: string; };
 type ResolveVersionInput = Except<MethodInput<'resolveVersionNumber'>, 'mergedPullRequests'> & {
     readonly mergedPullRequests: readonly PullRequestWithLabel[];
 };
@@ -61,6 +63,7 @@ export type PullRequestLogEngine = {
     readonly readPullRequestChangedFiles: (
         input: MethodInput<'readPullRequestChangedFiles'>
     ) => ReturnType<LibraryEngine['readPullRequestChangedFiles']>;
+    readonly readPullRequestManifestFields: (input: ManifestFieldsInput) => Promise<PullRequestManifestFields>;
     readonly readPullRequestLabels: (
         input: MethodInput<'readPullRequestLabels'>
     ) => ReturnType<LibraryEngine['readPullRequestLabels']>;
@@ -101,7 +104,10 @@ function toInternalLabeledRequest(request: LibraryPullRequestWithLabel): PullReq
     return { ...fields, identifier };
 }
 
-function adaptPullRequestLogEngine(engine: LibraryEngine): PullRequestLogEngine {
+function adaptPullRequestLogEngine(
+    engine: LibraryEngine,
+    readManifestFields: PullRequestManifestFieldsReader
+): PullRequestLogEngine {
     return {
         async resolveChangelogBaseReference({ explicitBaseReference, ...input }) {
             const result = await engine.resolveChangelogBaseRef({ ...input, explicitBaseRef: explicitBaseReference });
@@ -123,6 +129,9 @@ function adaptPullRequestLogEngine(engine: LibraryEngine): PullRequestLogEngine 
                 githubRepo: githubRepository,
                 pullRequests: pullRequests.map(toLibraryRequest)
             });
+        },
+        async readPullRequestManifestFields({ baseReference }) {
+            return readManifestFields(baseReference);
         },
         async readPullRequestLabels({ githubRepository, pullRequests }) {
             return engine.readPullRequestLabels({
@@ -189,15 +198,20 @@ function adaptPullRequestLogEngine(engine: LibraryEngine): PullRequestLogEngine 
     };
 }
 type LibraryEngineFactory = (options: Readonly<LibraryEngineOptions>) => LibraryEngine;
+type ManifestFieldsReaderFactory = (workingDirectory: string) => PullRequestManifestFieldsReader;
 
 export function createPullRequestLogEngineFactory(
-    createLibraryEngine: LibraryEngineFactory
+    createLibraryEngine: LibraryEngineFactory,
+    createManifestFieldsReader: ManifestFieldsReaderFactory
 ): (options: Readonly<PullRequestLogEngineOptions>) => PullRequestLogEngine {
     return function ({ configuration, githubApplicationProgrammingInterfaceBaseAddress, ...options }) {
-        return adaptPullRequestLogEngine(createLibraryEngine({
-            ...options,
-            config: configuration,
-            githubApiBaseUrl: githubApplicationProgrammingInterfaceBaseAddress
-        }));
+        return adaptPullRequestLogEngine(
+            createLibraryEngine({
+                ...options,
+                config: configuration,
+                githubApiBaseUrl: githubApplicationProgrammingInterfaceBaseAddress
+            }),
+            createManifestFieldsReader(options.workingDirectory)
+        );
     };
 }

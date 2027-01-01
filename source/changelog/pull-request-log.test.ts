@@ -17,12 +17,19 @@ type EngineFixture = {
     readonly engine: PullRequestLogEngine;
     readonly libraryEngine: RecordedLibraryEngine;
     readonly createLibraryEngine: SinonSpy;
+    readonly createManifestFieldsReader: SinonSpy;
+    readonly readManifestFields: SinonSpy;
     readonly libraryRequest: LibraryRequest;
     readonly request: PullRequestWithLabel;
     readonly changedFiles: Awaited<ReturnType<LibraryEngine['readPullRequestChangedFiles']>>;
     readonly labels: Awaited<ReturnType<LibraryEngine['readPullRequestLabels']>>;
     readonly extractedSection: ReturnType<LibraryEngine['extractChangelogReleaseSection']>;
 };
+
+function createManifestFieldsFixture(): Pick<EngineFixture, 'createManifestFieldsReader' | 'readManifestFields'> {
+    const readManifestFields = fake.resolves(new Map([ [ 42, [ 'engines' ] ] ]));
+    return { readManifestFields, createManifestFieldsReader: fake.returns(readManifestFields) };
+}
 
 function createEngine(): EngineFixture {
     const libraryRequest = { id: 42, title: 'Release', label: 'feature' };
@@ -53,7 +60,8 @@ function createEngine(): EngineFixture {
         updateChangelog: fake.returns('updated changelog')
     };
     const createLibraryEngine = fake.returns(libraryEngine);
-    const engine = createPullRequestLogEngineFactory(createLibraryEngine)({
+    const manifestFields = createManifestFieldsFixture();
+    const engine = createPullRequestLogEngineFactory(createLibraryEngine, manifestFields.createManifestFieldsReader)({
         workingDirectory: '/project',
         githubToken: 'token',
         configuration
@@ -66,6 +74,7 @@ function createEngine(): EngineFixture {
         extractedSection,
         libraryEngine,
         createLibraryEngine,
+        ...manifestFields,
         engine
     };
 }
@@ -115,6 +124,16 @@ suite('pull request log adapter', function () {
                 githubRepo: 'owner/project',
                 baseRef: 'main'
             } ]);
+        });
+
+        test('reads manifest fields from the working directory since the base reference', async function () {
+            const { createManifestFieldsReader, readManifestFields, engine } = createEngine();
+            assert.deepStrictEqual(
+                await engine.readPullRequestManifestFields({ baseReference: 'base' }),
+                new Map([ [ 42, [ 'engines' ] ] ])
+            );
+            assert.deepStrictEqual(createManifestFieldsReader.firstCall.args, [ '/project' ]);
+            assert.deepStrictEqual(readManifestFields.firstCall.args, [ 'base' ]);
         });
 
         test('translates changed-file lookup requests', async function () {

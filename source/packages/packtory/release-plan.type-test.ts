@@ -49,6 +49,7 @@ describe('ReleasePlanResult', function () {
         expect<ReleasePlanPackage['artifactFiles']>().type.toBe<readonly string[]>();
         expect<ReleasePlanPackage['changedArtifactFiles']>().type.toBe<readonly [] | readonly string[]>();
         expect<ReleasePlanPackage['sourceFiles']>().type.toBe<readonly string[]>();
+        expect<ReleasePlanPackage['changelogManifestFields']>().type.toBe<readonly string[]>();
         expect<ReleasePlanPackage['changelogDependencyNames']>().type.toBe<readonly string[]>();
         expect<ReleasePlanPackage['changelogDependencyUpdates']>().type.toBe<
             readonly { readonly name: string; readonly version: string; }[]

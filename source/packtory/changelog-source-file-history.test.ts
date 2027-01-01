@@ -24,6 +24,7 @@ function packagePlan(
         artifactFiles: [],
         changedArtifactFiles: [],
         sourceFiles: [],
+        changelogManifestFields: [],
         changelogDependencyNames: [],
         changelogDependencyUpdates: [],
         changelogSourceFiles

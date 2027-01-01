@@ -50,6 +50,7 @@ suite('runner release-pull-request and pack', function () {
                     artifactFiles: [ 'index.js' ],
                     changedArtifactFiles: [ 'index.js' ],
                     sourceFiles: [ 'source/package-a/index.ts' ],
+                    changelogManifestFields: [],
                     changelogDependencyNames: [],
                     changelogDependencyUpdates: [],
                     changelogSourceFiles: [ 'source/package-a/index.ts' ]

@@ -38,6 +38,7 @@ function releasePackage(): ReleasePlanPackage {
         changedArtifactFiles: [],
         sourceFiles: [],
         changelogSourceFiles: [],
+        changelogManifestFields: [],
         changelogDependencyNames: [],
         changelogDependencyUpdates: []
     };
@@ -57,6 +58,7 @@ function createEngine(
         renderGroupedTargetChangelog: fake.returns(''),
         renderTargetChangelog: fake.returns(''),
         resolveChangelogBaseReference: fake.resolves({ reference: 'package-a-base' }),
+        readPullRequestManifestFields: fake.resolves(new Map()),
         resolveLatestSemverChangelogBaseReference: fake.resolves({ reference: 'latest-semver' }),
         resolvePullRequestLabels: fake(
             async function (input: PullRequestLabelsInput): Promise<readonly PullRequestWithLabel[]> {

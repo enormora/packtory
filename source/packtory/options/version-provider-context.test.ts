@@ -51,10 +51,11 @@ suite('version-provider-context', function () {
                 ignoredAttributionPaths: [ 'CHANGELOG.md' ],
                 versioning: { automatic: true }
             }),
-            false
+            { changedManifestFields: [ 'engines' ], stage: false }
         );
 
         assert.deepStrictEqual(context, {
+            changedManifestFields: [ 'engines' ],
             ignoredAttributionPaths: [ 'CHANGELOG.md' ],
             registrySettings: {},
             stage: false,
@@ -71,7 +72,7 @@ suite('version-provider-context', function () {
                 ignoredAttributionPaths: [ 'CHANGELOG.md' ],
                 mainPackageManifest: { type: 'module', dependencies: { commander: '^14.0.0' } }
             }),
-            false
+            { changedManifestFields: [ 'engines' ], stage: false }
         );
 
         assert.deepStrictEqual(context.targetSourceFiles, [ 'package-lock.json', 'package.json', 'source/index.js' ]);
@@ -84,7 +85,7 @@ suite('version-provider-context', function () {
             providerVersioningOptions({
                 additionalPackageManifestAttributes: { engines: { node: '^24.0.0' } }
             }),
-            false
+            { changedManifestFields: [ 'engines' ], stage: false }
         );
 
         assert.deepStrictEqual(context.targetSourceFiles, [ 'package.json' ]);

@@ -11,6 +11,7 @@ import { compareValues } from '../common/sort-values.ts';
 import { releaseAnalysisClassification, type GeneratedChangelog, type ReleasePlanPackage } from './packtory-results.ts';
 import { isPackageManifestInputPath } from './changelog-source-attribution.ts';
 import { expandChangelogSourceFilesForHistory } from './changelog-source-file-history.ts';
+import { changesPublishedPackage, dependencyUpdateLabel } from './published-pull-requests.ts';
 
 type ChangelogTarget = {
     readonly packagePlan: ReleasePlanPackage;
@@ -23,16 +24,12 @@ type CollectedPullRequests = {
     readonly manifestDependencyPullRequests: readonly PullRequestWithLabel[];
     readonly pullRequests: readonly PullRequestWithLabel[];
 };
-type PullRequestTargetContext = {
-    readonly changedFilesByPullRequest: ReadonlyMap<number, readonly PullRequestChangedFile[]>;
-    readonly dependencyPullRequestIdentifiers: ReadonlySet<number>;
-    readonly targetSourceFiles: ReadonlySet<string>;
-};
 
 type PullRequestLogMethods = readonly [
     'collectMergedPullRequests',
     'filterPullRequestsByTargetFiles',
     'readPullRequestChangedFiles',
+    'readPullRequestManifestFields',
     'renderGroupedTargetChangelog',
     'renderTargetChangelog',
     'resolveChangelogBaseReference',
@@ -41,10 +38,6 @@ type PullRequestLogMethods = readonly [
 ];
 
 type PullRequestLogMethod = PullRequestLogMethods[number];
-
-function dependencyUpdateLabel(): string {
-    return 'upgrade';
-}
 
 function dependencyUpdateTitleFor(update: ChangelogDependencyUpdate): string {
     return `Update ${update.name} to ${update.version}`;
@@ -150,42 +143,6 @@ function mergePullRequests<T extends PullRequest>(pullRequests: readonly T[]): r
     return Array.from(pullRequestsByIdentifier.values());
 }
 
-function targetFilePath(file: PullRequestChangedFile): string {
-    return file.path.split(path.sep).join('/');
-}
-
-function touchesPackageManifestInput(changedFiles: readonly PullRequestChangedFile[]): boolean {
-    return changedFiles.some(function (changedFile) {
-        return isPackageManifestInputPath(targetFilePath(changedFile));
-    });
-}
-
-function touchesNonManifestTargetSource(
-    changedFiles: readonly PullRequestChangedFile[],
-    targetSourceFiles: ReadonlySet<string>
-): boolean {
-    return changedFiles.some(function (changedFile) {
-        const filePath = targetFilePath(changedFile);
-        return targetSourceFiles.has(filePath) && !isPackageManifestInputPath(filePath);
-    });
-}
-
-function shouldKeepPackagePullRequest(
-    pullRequest: PullRequestWithLabel,
-    context: PullRequestTargetContext
-): boolean {
-    if (
-        context.dependencyPullRequestIdentifiers.has(pullRequest.identifier) ||
-        pullRequest.label !== dependencyUpdateLabel()
-    ) {
-        return true;
-    }
-
-    const changedFiles = context.changedFilesByPullRequest.get(pullRequest.identifier) ?? [];
-    return touchesNonManifestTargetSource(changedFiles, context.targetSourceFiles) ||
-        !touchesPackageManifestInput(changedFiles);
-}
-
 async function resolveBaseReferenceFor(
     pullRequestLogEngine: GenerateChangelogInput['pullRequestLogEngine'],
     packagePlan: ReleasePlanPackage,
@@ -219,6 +176,9 @@ async function collectTargetPullRequests(
     const changedFilesByPullRequest = await input.pullRequestLogEngine.readPullRequestChangedFiles({
         githubRepository: input.githubRepository,
         pullRequests
+    });
+    const manifestFieldsByPullRequest = await input.pullRequestLogEngine.readPullRequestManifestFields({
+        baseReference
     });
     const targetSourceFiles = expandChangelogSourceFilesForHistory({
         changedFilesByPullRequest,
@@ -258,11 +218,13 @@ async function collectTargetPullRequests(
             return dependencyPullRequestIdentifiers.has(pullRequest.identifier);
         }),
         pullRequests: labeledPullRequests.filter(function (pullRequest) {
-            return shouldKeepPackagePullRequest(pullRequest, {
-                changedFilesByPullRequest,
-                dependencyPullRequestIdentifiers,
-                targetSourceFiles: new Set(targetSourceFiles)
-            });
+            return dependencyPullRequestIdentifiers.has(pullRequest.identifier) ||
+                changesPublishedPackage(pullRequest, {
+                    changedFilesByPullRequest,
+                    manifestFieldsByPullRequest,
+                    publishedManifestFields: packagePlan.changelogManifestFields,
+                    targetSourceFiles
+                });
         })
     };
 }

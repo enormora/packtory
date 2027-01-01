@@ -5,6 +5,7 @@ import { nonEmptyStringSchema } from './base-validations.ts';
 export type VersionProviderInput = {
     readonly packageName: string;
     readonly currentVersion: string | undefined;
+    readonly changedManifestFields: readonly string[] | undefined;
     readonly targetSourceFiles: readonly string[];
     readonly ignoredAttributionPaths: readonly string[];
     readonly registrySettings: RegistrySettings;

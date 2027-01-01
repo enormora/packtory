@@ -96,6 +96,58 @@ suite('package-processor publish provider versioning', function () {
         assert.partialDeepStrictEqual(provideVersion.firstCall.args, [ { currentVersion: '1.2.3' } ]);
     });
 
+    test('tells the provider which manifest fields differ from the published package', async function () {
+        const provideVersion = fake.returns('1.2.4');
+        const currentVersionedBundle = {
+            ...createVersionedBundle(),
+            manifestFile: {
+                filePath: 'package.json' as const,
+                content: '{"license":"MIT","engines":{"node":">=24"}}',
+                isExecutable: false
+            }
+        };
+        const { processor } = createProcessor({
+            determineCurrentVersion: fake.resolves(Maybe.just('1.2.3')),
+            addVersion: fake.returns(currentVersionedBundle),
+            checkBundleAlreadyPublished: fake.resolves({
+                alreadyPublishedAsLatest: false,
+                previousReleaseArtifacts: Maybe.just({
+                    version: '1.2.3',
+                    publishedAt: undefined,
+                    gitHead: 'published-head',
+                    files: [ {
+                        filePath: 'package/package.json',
+                        content: '{"license":"MIT","engines":{"node":">=22"}}',
+                        isExecutable: false
+                    } ]
+                })
+            })
+        });
+
+        await processor.tryBuildAndPublish(tryBuildOptions({ automatic: false, provideVersion }));
+
+        assert.partialDeepStrictEqual(provideVersion.firstCall.args, [ { changedManifestFields: [ 'engines' ] } ]);
+    });
+
+    test('names every manifest field when the current version has no published artifacts', async function () {
+        const provideVersion = fake.returns('1.2.4');
+        const { processor } = createProcessor({
+            determineCurrentVersion: fake.resolves(Maybe.just('1.2.3')),
+            addVersion: fake.returns({
+                ...createVersionedBundle(),
+                manifestFile: { filePath: 'package.json', content: '{"license":"MIT"}', isExecutable: false }
+            }),
+            checkBundleAlreadyPublished: fake.resolves({
+                alreadyPublishedAsLatest: false,
+                previousReleaseArtifacts: Maybe.nothing()
+            })
+        });
+
+        await processor.tryBuildAndPublish(tryBuildOptions({ automatic: false, provideVersion }));
+
+        assert.partialDeepStrictEqual(provideVersion.firstCall.args, [ { changedManifestFields: [ 'license' ] } ]);
+    });
+
     test('asks the provider directly when there is no current version to check', async function () {
         const { addVersion, versions } = versionedBundleBuilder();
         const determineCurrentVersion = fake.resolves(Maybe.nothing());
@@ -122,7 +174,9 @@ suite('package-processor publish provider versioning', function () {
             [ determineCurrentVersion.callCount, determineCurrentVersion.firstCall.args ],
             [ 1, expectedCurrentVersionLookup ]
         );
-        assert.partialDeepStrictEqual(provideVersion.firstCall.args, [ { currentVersion: undefined } ]);
+        assert.partialDeepStrictEqual(provideVersion.firstCall.args, [
+            { changedManifestFields: undefined, currentVersion: undefined }
+        ]);
     });
 
     test('publishes the supplied initial version without applying an automatic bump', async function () {

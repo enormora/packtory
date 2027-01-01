@@ -33,6 +33,7 @@ export function releasePackage(overrides: ReleasePlanPackageOverrides = {}): Rel
         artifactFiles: [ 'index.js' ],
         sourceFiles: [ 'source/package-a.ts' ],
         changelogSourceFiles: [ 'source/package-a.ts' ],
+        changelogManifestFields: [],
         changelogDependencyNames: [],
         changelogDependencyUpdates: [],
         ...overrides,
@@ -132,6 +133,7 @@ export function createEngine(overrides: EngineOverrides = {}): PullRequestLogEng
     } ];
 
     return {
+        readPullRequestManifestFields: fake.resolves(new Map()),
         resolveLatestSemverChangelogBaseReference: fake.resolves({ reference: 'latest-semver' }),
         resolveChangelogBaseReference: overrides.resolveChangelogBaseReference ??
             fake.resolves({ reference: 'old-head' }),

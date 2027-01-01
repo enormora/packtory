@@ -1,4 +1,4 @@
-import { bundleRelativePath, packageManifestFilePath } from '../common/package-layout.ts';
+import { bundleRelativePath } from '../common/package-layout.ts';
 import { compareValues } from '../common/sort-values.ts';
 import type { AnalyzedBundle } from '../dead-code-eliminator/analyzed-bundle.ts';
 import type { FileDescription } from '../file-manager/file-description.ts';
@@ -19,7 +19,9 @@ import {
     attributeSelectedChangelogSourceFiles,
     attributeChangelogSourceFiles,
     changedPackageManifestDependencyNames,
+    changedPublishedManifestFields,
     collectManifestChangelogSourceFiles,
+    packageManifestContentFrom,
     packageManifestDependencyVersions,
     type ChangelogSourceAttributionDependencies
 } from './changelog-source-attribution.ts';
@@ -150,12 +152,12 @@ function releasePlanArtifactsFrom(
         };
 }
 
-function previousManifestContent(files: readonly FileDescription[] | undefined): string | undefined {
-    return files
-        ?.find(function (file) {
-            return bundleRelativePath(file.filePath) === packageManifestFilePath;
-        })
-        ?.content;
+function changelogManifestFieldsFrom(
+    previousFiles: readonly FileDescription[],
+    currentFiles: readonly FileDescription[]
+): readonly string[] {
+    const currentManifest = packageManifestContentFrom(currentFiles);
+    return currentManifest === undefined ? [] : changedPublishedManifestFields(previousFiles, currentManifest);
 }
 
 async function attributedChangelogSourceFiles(input: AttributedChangelogSourceFilesInput): Promise<readonly string[]> {
@@ -180,7 +182,8 @@ export async function createReleasePlanPackage(
     const comparison = releaseArtifactComparisonOf(buildResult);
     const artifacts = releasePlanArtifactsFrom(comparison, input.releaseArtifactFiles);
     const changelogSourceFiles = collectReleasePlanManifestChangelogSourceFiles(input.changelogSourceOptions);
-    const previousManifest = previousManifestContent(comparison.previous?.files);
+    const previousFiles = comparison.previous?.files ?? [];
+    const previousManifest = packageManifestContentFrom(previousFiles);
     const { packageManifest } = buildResult.bundle;
     const changelogDependencyNames = previousManifest === undefined
         ? []
@@ -193,6 +196,7 @@ export async function createReleasePlanPackage(
         ...artifacts,
         artifactFiles: packageRelativeFiles(input.releaseArtifactFiles),
         sourceFiles: sourceFilesFrom(analyzedBundle),
+        changelogManifestFields: changelogManifestFieldsFrom(previousFiles, input.releaseArtifactFiles),
         changelogDependencyNames,
         changelogDependencyUpdates,
         changelogSourceFiles: await attributedChangelogSourceFiles({
