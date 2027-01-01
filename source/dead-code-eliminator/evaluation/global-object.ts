@@ -22,12 +22,16 @@ function isDeclaredGlobal(name: string, site: TypeScriptMorphNode): boolean {
     return checker.resolveName(name, undefined, ts.SymbolFlags.Value, false) !== undefined;
 }
 
+export function isHostObjectName(name: string | undefined): name is 'process' {
+    return name === 'process';
+}
+
 export function globalMemberValue(key: string, site: TypeScriptMorphNode): AbstractValue | undefined {
     const intrinsic = intrinsicNamedValue(key, site);
     if (intrinsic !== undefined || !isPackageSource(site.getSourceFile())) {
         return intrinsic;
     }
-    return isDeclaredGlobal(key, site) ? undefined : evaluated(undefined);
+    return isHostObjectName(key) || isDeclaredGlobal(key, site) ? undefined : evaluated(undefined);
 }
 
 function globalObjectValue(identifier: Identifier): AbstractValue | undefined {

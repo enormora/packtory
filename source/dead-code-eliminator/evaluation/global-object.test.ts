@@ -31,6 +31,11 @@ const writingPackage = {
         'export const make = { method() { return globalThis.__colorConfig.mode; }, ' +
         'reset() { globalThis.__colorConfig = { mode: 2 }; } };'
 };
+const processInstallingPackage = {
+    'index.js': 'const slot = { value: { mode: 1 }, writable: true, configurable: true };\n' +
+        'const name = "process";\nObject.defineProperty(globalThis, name, slot);\n' +
+        'export const make = { method() { return globalThis.process.mode; } };'
+};
 const evaluatingPackage = {
     'index.js': 'import { run } from "./helper.js";\n' +
         'globalThis.__colorConfig ?? (globalThis.__colorConfig = { mode: 1 });\n' +
@@ -95,6 +100,13 @@ suite('global object', function () {
         );
     });
 
+    test('does not assume that the host process is missing', function () {
+        assert.strictEqual(
+            methodValue(`${importMake}\nconst value = make.method();`, 'return typeof globalThis.process;'),
+            undefined
+        );
+    });
+
     test('does not assume a missing global for bundle code', function () {
         assert.strictEqual(valueWithPackage('all', 'const value = globalThis.anything;', {}), undefined);
     });
@@ -112,6 +124,18 @@ suite('global object', function () {
     for (
         const [ name, setup, dependency, expected ] of [
             [ 'trusts it while no load-time code calls a writing function', '', writingPackage, evaluated(1) ],
+            [
+                'trusts it while the bundle leaves the installed process alone',
+                '',
+                processInstallingPackage,
+                evaluated(1)
+            ],
+            [
+                'distrusts it when the bundle writes a member of the installed process',
+                'process.mode = 2;\n',
+                processInstallingPackage,
+                undefined
+            ],
             [
                 'distrusts it after load-time code calls a writing function',
                 'make.reset();\n',

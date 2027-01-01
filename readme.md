@@ -269,6 +269,7 @@ The configuration for `packtory` is an object with the following properties:
     - `pullRequestLog.ignoredLabels` skips pull request labels during changelog attribution.
     - `pullRequestLog.versionBumps` configures the `major`, `minor`, and `patch` label groups used by `versioning.source: 'pull-request-labels'`.
     - `pullRequestLog.dateFormat` customizes rendered changelog dates.
+    - Set `pullRequestLog.collapseDependencyUpgrades` to `true` to combine version chains, keep the highest target version across repeated dependency upgrades, and group repeated maintenance titles on the `upgrade` label. Custom collapse rules run first. The default is `false`.
     - `pullRequestLog.collapseRules` groups repeated pull request entries with a configured label, regular expression, replacement, and optional chain, highest-version, or same-title collapse fields.
     - `pullRequestLog.labelLookupIntervalMilliseconds` and `pullRequestLog.maximumRateLimitRetryCount` tune GitHub label lookup timing and retry behavior.
     - `targetScopedLabelPattern` customizes package-specific labels. It must contain `{targetName}` and `{label}`.

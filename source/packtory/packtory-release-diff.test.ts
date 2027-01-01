@@ -1,18 +1,18 @@
-/* eslint-disable import/max-dependencies -- orchestrator integration tests cast partial mocks of complex orchestrator types */
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { Result } from 'true-myth';
 import { publishedReleaseArtifactsFixture } from '../test-libraries/published-release-artifact-fixtures.ts';
-import type { ArtifactsBuilder } from '../artifacts/artifacts-builder.ts';
 import {
     buildAndPublishResultFixture,
     publishableConfigurationFixtures,
     resolvedPublishScheduleFixture,
     versionedPublishBundleFixture
 } from '../test-libraries/publish-stage-fixtures.ts';
-import { createIteratingScheduler } from '../test-libraries/iterating-scheduler.ts';
-import { stubPackageProcessor, stubProgressBroadcaster } from '../test-libraries/orchestrator-stub-fixtures.ts';
-import { versionedBundleWithManifest } from '../test-libraries/bundle-fixtures.ts';
+import {
+    stubPackageProcessor,
+    stubProgressBroadcaster,
+    unusedScheduler
+} from '../test-libraries/orchestrator-stub-fixtures.ts';
 import type { PreparedBuildResult } from './package-publication.ts';
 import {
     createDiffAgainstLatestPublishedValidated,
@@ -21,7 +21,7 @@ import {
 import type { ReleaseDiffAllResult } from './packtory-results.ts';
 import { createScheduler, type Scheduler as PackageScheduler } from './scheduler.ts';
 
-const emptyArtifacts: Pick<ArtifactsBuilder, 'collectContents'> = {
+const emptyArtifacts: ReleaseDiffOrchestratorDependencies['artifactsBuilder'] = {
     collectContents() {
         return [];
     }
@@ -88,18 +88,15 @@ function expectPartialError(result: ReleaseDiffAllResult): Extract<ReleaseDiffEr
 suite('packtory-release-diff', function () {
     test('runs dry-run publish preparation with staged publishing disabled', async function () {
         let sawDryRunStageFlag = false;
-        const diff = createDiff(createIteratingScheduler([ 'package-a' ]), {
+        const scheduler = createScheduler({ progressBroadcastProvider: stubProgressBroadcaster.provider });
+        const diff = createDiff(scheduler, {
             ...stubPackageProcessor,
             async tryBuildAndPublish(options) {
                 sawDryRunStageFlag = true;
                 assert.strictEqual(options.stage, false);
                 return {
                     status: 'already-published',
-                    bundle: versionedBundleWithManifest({
-                        name: 'package-a',
-                        version: '1.0.0',
-                        packageManifest: { name: 'package-a', version: '1.0.0' }
-                    }),
+                    bundle: versionedPublishBundleFixture('package-a', '1.0.0'),
                     extraFiles: [],
                     publication: { type: 'none' },
                     previousReleaseArtifacts: publishedReleaseArtifactsFixture({
@@ -118,7 +115,7 @@ suite('packtory-release-diff', function () {
     });
 
     test('returns a config Err when resolve-and-link returns a non-partial failure (unchanged passthrough)', async function () {
-        const diff = createDiff(createIteratingScheduler([]));
+        const diff = createDiff(unusedScheduler);
 
         const result = await diff(publishableConfigurationFixtures([ 'package-a' ]), async function () {
             return Result.err({ type: 'configuration', issues: [ 'bad' ] });
@@ -131,7 +128,7 @@ suite('packtory-release-diff', function () {
     });
 
     test('returns a partial Err with empty succeeded and the resolve-stage failures when resolve-and-link returns a partial failure', async function () {
-        const diff = createDiff(createIteratingScheduler([]));
+        const diff = createDiff(unusedScheduler);
         const resolveFailures = [ new Error('resolve a'), new Error('resolve b') ] as const;
 
         const result = await diff(publishableConfigurationFixtures([ 'package-a' ]), async function () {

@@ -1,5 +1,9 @@
-import { defaultPrLogConfig as defaultPullRequestLogConfiguration } from '@pr-log/core/lib/pr-log-config.js';
-import type { CollapseRule, PrLogConfig as PullRequestLogConfiguration } from '@pr-log/core';
+import {
+    type CollapseRule,
+    createDependencyUpgradeCollapseRules,
+    defaultPrLogConfig as defaultPullRequestLogConfiguration,
+    type PrLogConfig as PullRequestLogConfiguration
+} from '@pr-log/core';
 import type { ChangelogSettings } from '../../configuration/changelog-settings.ts';
 
 type PullRequestLogSettings = NonNullable<ChangelogSettings['pullRequestLog']>;
@@ -79,7 +83,11 @@ function resolveDateFormat(settings: PullRequestLogSettings | undefined): string
 }
 
 function resolveCollapseRules(settings: PullRequestLogSettings | undefined): readonly CollapseRule[] {
-    return settings?.collapseRules?.map(createCollapseRule) ?? defaultPullRequestLogConfiguration.collapseRules;
+    const collapseRules = settings?.collapseRules?.map(createCollapseRule) ??
+        defaultPullRequestLogConfiguration.collapseRules;
+    return settings?.collapseDependencyUpgrades === true
+        ? [ ...collapseRules, ...createDependencyUpgradeCollapseRules() ]
+        : collapseRules;
 }
 
 function resolveLabelLookupIntervalMilliseconds(settings: PullRequestLogSettings | undefined): number {

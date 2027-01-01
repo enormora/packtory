@@ -34,11 +34,11 @@
         "@octokit/core": "7.0.8",
         "@octokit/plugin-paginate-rest": "16.0.0",
         "@octokit/types": "18.0.0",
-        "@pr-log/core": "0.0.5",
+        "@pr-log/core": "0.0.6",
         "@schema-hub/zod-error-formatter": "0.0.25",
         "@ts-morph/common": "0.29.1",
         "@types/common-tags": "1.8.4",
-        "@types/hosted-git-info": "3.0.5",
+        "@types/hosted-git-info": "10.1.0",
         "@types/libnpmpublish": "11.2.0",
         "@types/npm-registry-fetch": "8.0.9",
         "cmd-ts": "0.15.0",
@@ -111,23 +111,37 @@
         "node": "^24.15.0 || ^26.0.0"
     },
     "overrides": {
+        "@npmcli/package-json@^8.0.1": {
+            "glob": "15.0.14"
+        },
         "@pr-log/core@0.0.5": {
-            "semver@<7.8.6": "7.8.6"
+            "semver": "7.8.6"
+        },
+        "@verdaccio/core@>=9.0.0-next-9.49": {
+            "minimatch": "11.0.25"
+        },
+        "@verdaccio/package-filter@>=14.0.0-next-9.73": {
+            "minimatch": "11.0.25"
+        },
+        "cacache@^21.0.2": {
+            "glob": "15.0.14"
         },
         "eslint-plugin-functional@^10.0.1": {
-            "deepmerge-ts@<8.0.0": "8.0.2"
+            "deepmerge-ts": "8.0.2"
         },
-        "glob@<15.0.14": "15.0.14",
         "micromark-extension-math@^3.1.0": {
-            "katex@<0.19.1": "0.19.1"
+            "katex": "0.19.1"
         },
-        "minimatch@>=11.0.0 <11.0.25": "11.0.25",
         "mocha@11.8.0": {
-            "diff@<8.0.3": "8.0.3",
-            "serialize-javascript@<7.1.4": "7.1.4"
+            "diff": "8.0.3",
+            "glob": "15.0.14",
+            "serialize-javascript": "7.1.4"
+        },
+        "test-exclude@^8.0.0": {
+            "glob": "15.0.14"
         },
         "typed-rest-client@^2.3.1": {
-            "qs@<6.17.1": "6.17.1"
+            "qs": "6.17.1"
         }
     }
 }
