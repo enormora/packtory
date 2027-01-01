@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { InMemoryFileSystemHost, ModuleKind, ModuleResolutionKind, Project, ScriptTarget } from 'ts-morph';
+import { InMemoryFileSystemHost, ModuleKind, ModuleResolutionKind, Project, ScriptTarget, ts } from 'ts-morph';
 import { observeCompilerInputs } from '../dependency-scanner/compiler-inputs.ts';
 
 type FileDescription = {
@@ -18,6 +18,7 @@ export function createProject(options: Options = {}): Project {
         compilerOptions: {
             allowJs: true,
             module,
+            moduleDetection: ts.ModuleDetectionKind.Legacy,
             esModuleInterop: true,
             noLib: true,
             target: ScriptTarget.ES2022,

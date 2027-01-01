@@ -13,7 +13,7 @@ function replacement(emittedSpecifier: string): ImportPathReplacement {
 }
 
 function replaceImportPaths(
-    project: Project | undefined,
+    project: Readonly<Project> | undefined,
     inputFilePath: string,
     sourceContent: string,
     replacements: Replacements

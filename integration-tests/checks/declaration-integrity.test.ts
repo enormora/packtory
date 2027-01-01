@@ -126,6 +126,10 @@ suite('declaration integrity against the real TypeScript compiler', function () 
         assert.deepStrictEqual(issues, [
             'Package "known-extensions" failed TypeScript integrity in node16-esm: common.d.cts:1 TS2305: ' +
             "Module '\"./leaf.js\"' has no exported member 'Missing'.",
+            'Package "known-extensions" failed TypeScript integrity in node16-esm: common.d.cts:1 TS1479: ' +
+            "The current file is a CommonJS module whose imports will produce 'require' calls; however, the referenced " +
+            "file is an ECMAScript module and cannot be imported with 'require'. Consider writing a dynamic " +
+            '\'import("./leaf.js")\' call instead.',
             'Package "known-extensions" failed TypeScript integrity in node16-esm: esm.d.mts:1 TS2305: ' +
             "Module '\"./leaf.js\"' has no exported member 'Missing'.",
             'Package "known-extensions" failed TypeScript integrity in bundler: common.d.cts:1 TS2305: ' +
@@ -136,6 +140,10 @@ suite('declaration integrity against the real TypeScript compiler', function () 
     });
 
     test('follows extensionless and index declaration imports', function () {
+        const integrityFailure = 'Package "extensionless" failed TypeScript integrity in node16-esm:';
+        const missingExtension =
+            "Relative import paths need explicit file extensions in ECMAScript imports when '--moduleResolution' is " +
+            "'node16' or 'nodenext'. Consider adding an extension to the import path.";
         const issues = checkDeclarations(
             'extensionless',
             { exports: { '.': { types: './index.d.ts', import: './index.js' } } },
@@ -164,6 +172,8 @@ suite('declaration integrity against the real TypeScript compiler', function () 
         assert.deepStrictEqual(issues, [
             'Package "extensionless" failed TypeScript integrity in node16-esm: folder/index.d.ts:1 TS2305: ' +
             "Module '\"../leaf.js\"' has no exported member 'Missing'.",
+            `${integrityFailure} index.d.ts:1 TS2834: ${missingExtension}`,
+            `${integrityFailure} index.d.ts:2 TS2834: ${missingExtension}`,
             'Package "extensionless" failed TypeScript integrity in node16-esm: plain.d.ts:1 TS2305: ' +
             "Module '\"./leaf.js\"' has no exported member 'Missing'.",
             'Package "extensionless" failed TypeScript integrity in bundler: folder/index.d.ts:1 TS2305: ' +
