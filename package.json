@@ -135,7 +135,7 @@
         "mocha@11.8.0": {
             "diff": "8.0.3",
             "glob": "15.0.20",
-            "serialize-javascript": "7.1.4"
+            "serialize-javascript": "7.1.7"
         },
         "test-exclude@^8.0.0": {
             "glob": "15.0.20"
