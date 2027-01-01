@@ -28,6 +28,7 @@ const writingFunction = 'export const other = { reset() { globalThis.__colorConf
 const evaluatingFunction =
     'export const other = { run(code) { return eval(code); }, compute() { return compute(); } };';
 const initializingPackage = 'globalThis.__otherConfig = {};\nexport const other = { compute() { return compute(); } };';
+const processWritingFunction = 'export const other = { exit() { process.exitCode = compute(); } };';
 const quietPackage = 'export const other = { compute() { return compute(); } };';
 
 suite('global object trust', function () {
@@ -51,6 +52,16 @@ suite('global object trust', function () {
             ],
             [ 'the bundle writes a local object', 'const local = {};\nlocal.flag = 1;', quietPackage, evaluated(1) ],
             [ 'the bundle replaces a built-in global', 'globalThis.Symbol = 1;', quietPackage, evaluated(1) ],
+            [ 'the bundle writes a member of the host process', 'process.exitCode = 1;', quietPackage, evaluated(1) ],
+            [ 'the bundle writes a nested process member', 'process.env.MODE = "a";', quietPackage, evaluated(1) ],
+            [
+                'load-time code calls a function that writes a process member',
+                'other.exit();',
+                processWritingFunction,
+                evaluated(1)
+            ],
+            [ 'the bundle replaces the host process', 'globalThis.process = compute();', quietPackage, undefined ],
+            [ 'the bundle writes through a global object alias', 'top.__colorConfig = {};', quietPackage, undefined ],
             [ 'the bundle writes a computed global', 'globalThis[compute()] = 1;', quietPackage, undefined ],
             [ 'the bundle writes a named global', 'globalThis.__colorConfig = { mode: 3 };', quietPackage, undefined ]
         ] as const
