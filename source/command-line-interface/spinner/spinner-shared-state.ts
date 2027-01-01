@@ -81,7 +81,6 @@ export type SpinnerSharedAccessors = {
     readonly waitForRenderedMutation: (mutation: number, timeoutMilliseconds: number) => boolean;
     readonly requestShutdown: () => void;
     readonly isShutdownRequested: () => boolean;
-    readonly bumpSlotGeneration: (slotIndex: number) => void;
     readonly writeSlot: (slotIndex: number, state: SlotState, label: string, message: string) => void;
     readonly readSlot: (slotIndex: number) => SpinnerSlotSnapshot;
 };
@@ -308,7 +307,6 @@ function writeStringIntoSlot(views: Views, slotIndex: number, slice: SlotStringS
     const target = views
         .slotBytes(slotIndex)
         .subarray(slice.contentOffset, slice.contentOffset + slice.contentCapacity);
-    target.fill(0);
     const { written } = textEncoder.encodeInto(value, target);
     views.slotData(slotIndex).setUint16(slice.lengthOffset, written, true);
 }
@@ -421,13 +419,11 @@ export function createSpinnerSharedAccessors(
         isShutdownRequested() {
             return atomics.load(views.headerInt32, headerControlIndex) !== controlIdleValue;
         },
-        bumpSlotGeneration(slotIndex) {
-            atomics.add(views.slotInt32(slotIndex), slotGenerationIndex, 1);
-        },
         writeSlot(slotIndex, state, label, message) {
             views.slotData(slotIndex).setUint8(slotStateOffset, stateToByte(state));
             writeStringIntoSlot(views, slotIndex, labelSlice, label);
             writeStringIntoSlot(views, slotIndex, messageSlice, message);
+            atomics.add(views.slotInt32(slotIndex), slotGenerationIndex, 1);
         },
         readSlot: readStableSlot
     };

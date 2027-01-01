@@ -14,7 +14,6 @@ type SlotUpdate = {
 
 function writeSlot(accessors: SpinnerSharedAccessors, update: SlotUpdate): void {
     accessors.writeSlot(update.slotIndex, update.state, update.label, update.message);
-    accessors.bumpSlotGeneration(update.slotIndex);
     accessors.markMutation();
 }
 

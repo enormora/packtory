@@ -44,6 +44,18 @@ suite('spinner-boot', function () {
         });
     });
 
+    test('bootSpinnerRuntime announces the initial slot as a pending mutation', function () {
+        const runtime = bootSpinnerRuntime({
+            spawnWorker: noop,
+            standardOutputFileDescriptor: 1,
+            standardOutputColumns: 80,
+            initialLabel: 'lbl',
+            initialMessage: 'msg'
+        });
+
+        assert.strictEqual(runtime.accessors.getLatestMutation(), 1);
+    });
+
     test('bootSpinnerRuntime leaves all other slots empty', function () {
         const runtime = bootSpinnerRuntime({
             slotCount: 4,
