@@ -3,7 +3,7 @@ name: Continuous integration
 
 on:
     push:
-        branches: [main]
+        branches: [main, verify-inferred-schemas-1, verify-inferred-schemas-2]
     pull_request:
         types: [opened, reopened, synchronize]
     merge_group:
