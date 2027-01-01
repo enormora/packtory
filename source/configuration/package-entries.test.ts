@@ -27,76 +27,78 @@ function scheduleEntries(entries: Readonly<Record<string, unknown>>): PackageFor
 }
 
 suite('package entries', function () {
-    test('schedules a shared source once for multiple specifiers and executable names', function () {
-        const { roots, surface } = scheduleEntries({
-            publicEntries: { parser: libraryEntry },
-            privateEntries: { worker: privateSource }
-        });
-        assert.deepStrictEqual(
-            { roots, surface },
-            {
-                roots: { parser: librarySource, worker: privateSource },
-                surface: {
-                    mode: 'explicit',
-                    packageInterface: {
-                        modules: [ { root: 'parser', export: '.' }, { root: 'parser', export: './parse' } ],
-                        executables: [ { root: 'parser', name: 'parse' }, { root: 'parser', name: 'parse-file' } ],
-                        privateRoots: [ 'worker' ]
+    suite('scheduled entries', function () {
+        test('schedules a shared source once for multiple specifiers and executable names', function () {
+            const { roots, surface } = scheduleEntries({
+                publicEntries: { parser: libraryEntry },
+                privateEntries: { worker: privateSource }
+            });
+            assert.deepStrictEqual(
+                { roots, surface },
+                {
+                    roots: { parser: librarySource, worker: privateSource },
+                    surface: {
+                        mode: 'explicit',
+                        packageInterface: {
+                            modules: [ { root: 'parser', export: '.' }, { root: 'parser', export: './parse' } ],
+                            executables: [ { root: 'parser', name: 'parse' }, { root: 'parser', name: 'parse-file' } ],
+                            privateRoots: [ 'worker' ]
+                        }
                     }
                 }
-            }
-        );
-    });
-
-    test('schedules declaration-only and JSON sources under their declared specifiers', function () {
-        const schemaSource = { json: 'schema.json' };
-        const typesSource = { declarationFile: 'types/index.d.ts' };
-        const { roots, surface } = scheduleEntries({
-            publicEntries: {
-                schema: { source: schemaSource, specifiers: [ './schema' ] },
-                types: { source: typesSource, specifiers: [ '.' ] }
-            }
+            );
         });
-        assert.deepStrictEqual(
-            { roots, surface },
-            {
-                roots: { schema: schemaSource, types: typesSource },
-                surface: {
-                    mode: 'explicit',
-                    packageInterface: {
-                        modules: [ { root: 'schema', export: './schema' }, { root: 'types', export: '.' } ]
+
+        test('schedules declaration-only and JSON sources under their declared specifiers', function () {
+            const schemaSource = { json: 'schema.json' };
+            const typesSource = { declarationFile: 'types/index.d.ts' };
+            const { roots, surface } = scheduleEntries({
+                publicEntries: {
+                    schema: { source: schemaSource, specifiers: [ './schema' ] },
+                    types: { source: typesSource, specifiers: [ '.' ] }
+                }
+            });
+            assert.deepStrictEqual(
+                { roots, surface },
+                {
+                    roots: { schema: schemaSource, types: typesSource },
+                    surface: {
+                        mode: 'explicit',
+                        packageInterface: {
+                            modules: [ { root: 'schema', export: './schema' }, { root: 'types', export: '.' } ]
+                        }
                     }
                 }
-            }
-        );
-    });
-
-    test('schedules an executable-only entry without a module export', function () {
-        const { surface } = scheduleEntries({
-            publicEntries: {
-                parser: { source: librarySource, binNames: [ 'parse' ] }
-            }
+            );
         });
-        assert.deepStrictEqual(surface, {
-            mode: 'explicit',
-            packageInterface: {
-                executables: [ { root: 'parser', name: 'parse' } ]
-            }
+
+        test('schedules an executable-only entry without a module export', function () {
+            const { surface } = scheduleEntries({
+                publicEntries: {
+                    parser: { source: librarySource, binNames: [ 'parse' ] }
+                }
+            });
+            assert.deepStrictEqual(surface, {
+                mode: 'explicit',
+                packageInterface: {
+                    executables: [ { root: 'parser', name: 'parse' } ]
+                }
+            });
         });
-    });
 
-    test('schedules an empty public entries map in files-only mode', function () {
-        const { roots, surface } = scheduleEntries({ publicEntries: {} });
-        assert.deepStrictEqual({ roots, surface }, { roots: {}, surface: { mode: 'files' } });
-    });
+        test('schedules an empty public entries map in files-only mode', function () {
+            const { roots, surface } = scheduleEntries({ publicEntries: {} });
+            assert.deepStrictEqual({ roots, surface }, { roots: {}, surface: { mode: 'files' } });
+        });
 
-    test('normalizes a files-only package to settings without a package interface', function () {
-        const result = validateConfigurationWithoutRegistry(configurationFor({
-            publicEntries: {},
-            privateEntries: {}
-        }));
-        assert.ok(result.isOk, JSON.stringify(result));
-        assert.deepStrictEqual(result.value.packtoryConfiguration.packages, [ { name: 'parser', roots: {} } ]);
+        test('normalizes a files-only package to settings without a package interface', function () {
+            const result = validateConfigurationWithoutRegistry(configurationFor({
+                publicEntries: {},
+                privateEntries: {}
+            }));
+            assert.ok(result.isOk, JSON.stringify(result));
+            assert.deepStrictEqual(result.value.packtoryConfiguration.packages, [ { name: 'parser', roots: {} } ]);
+        });
     });
 
     const invalidEntries = [

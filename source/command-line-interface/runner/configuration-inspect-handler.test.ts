@@ -251,6 +251,7 @@ suite('config-inspect-handler', function () {
                     .join('\n')
             });
         });
+
         test('prints JSON and declaration-only entry paths without duplicate declaration labels', async function () {
             const result = await inspectConfiguration({
                 registrySettings: registrySettingsFactory.build(),

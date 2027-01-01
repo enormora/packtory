@@ -18,145 +18,96 @@ export type ResolvedPackageRoots = PackageRootLayout & {
     readonly packageConfiguration: PackageConfiguration;
 };
 
-type ExplicitRootEntryResult = {
-    readonly issues: readonly string[];
-    readonly rootIdentifiers: ReadonlySet<string>;
-};
+type RootReference = readonly [name: string, root: string];
 
-type ExplicitRootEntryValidation<TEntry extends { readonly root: string; }> = {
+type RootReferences = {
+    readonly label: string;
     readonly duplicateLabel: string;
-    readonly entries: readonly TEntry[];
-    readonly entryNameFor: (entry: TEntry) => string;
-    readonly referenceLabel: string;
+    readonly entries: readonly RootReference[];
 };
 
-function unknownRootIssue(
-    packageConfiguration: PackageRoots,
-    referenceName: string,
-    rootIdentifier: string
-): string | undefined {
-    if (!Object.hasOwn(packageConfiguration.roots, rootIdentifier)) {
-        return `Package "${packageConfiguration.name}" ${referenceName} references unknown root "${rootIdentifier}"`;
-    }
-    return undefined;
-}
-
-function duplicateEntryIssue(
-    packageConfiguration: ExplicitPackageRoots,
-    seenValues: ReadonlySet<string>,
-    value: string,
-    label: string
-): string | undefined {
-    if (seenValues.has(value)) {
-        return `Package "${packageConfiguration.name}" declares duplicate ${label} "${value}"`;
-    }
-    return undefined;
-}
-
-function definedIssues(...issues: readonly (string | undefined)[]): readonly string[] {
-    return issues.filter(function (issue) {
-        return issue !== undefined;
-    });
-}
-
-function validateExplicitRootEntries<TEntry extends { readonly root: string; }>(
-    packageConfiguration: ExplicitPackageRoots,
-    validation: ExplicitRootEntryValidation<TEntry>
-): ExplicitRootEntryResult {
-    const issues: string[] = [];
-    const seenValues = new Set<string>();
-    const rootIdentifiers = new Set<string>();
-
-    for (const entry of validation.entries) {
-        const entryName = validation.entryNameFor(entry);
-        issues.push(
-            ...definedIssues(
-                unknownRootIssue(packageConfiguration, `${validation.referenceLabel} "${entryName}"`, entry.root),
-                duplicateEntryIssue(packageConfiguration, seenValues, entryName, validation.duplicateLabel)
-            )
-        );
-        seenValues.add(entryName);
-        rootIdentifiers.add(entry.root);
-    }
-
-    return { issues, rootIdentifiers };
-}
-
-function validateExplicitPublicEntries(packageConfiguration: ExplicitPackageRoots): ExplicitRootEntryResult {
-    const modules = validateExplicitRootEntries(packageConfiguration, {
-        duplicateLabel: 'export key',
-        entries: packageConfiguration.packageInterface.modules ?? [],
-        entryNameFor(entry) {
-            return entry.export;
-        },
-        referenceLabel: 'module export'
-    });
-    const executables = validateExplicitRootEntries(packageConfiguration, {
-        duplicateLabel: 'bin name',
-        entries: packageConfiguration.packageInterface.executables ?? [],
-        entryNameFor(entry) {
-            return entry.name;
-        },
-        referenceLabel: 'bin'
-    });
+function collectModuleReferences({ packageInterface }: ExplicitPackageRoots): RootReferences {
     return {
-        issues: [ ...modules.issues, ...executables.issues ],
-        rootIdentifiers: new Set([ ...modules.rootIdentifiers, ...executables.rootIdentifiers ])
+        label: 'module export',
+        duplicateLabel: 'export key',
+        entries: packageInterface.modules?.map(function (entry) {
+            return [ entry.export, entry.root ];
+        }) ?? []
     };
 }
 
-function validateExplicitPrivateRoots(
-    packageConfiguration: ExplicitPackageRoots,
-    publicRootIdentifiers: ReadonlySet<string>
-): ExplicitRootEntryResult {
-    const packageName = packageConfiguration.name;
-    const issues: string[] = [];
-    const seenRootIdentifiers = new Set<string>();
-    const rootIdentifiers = new Set<string>();
-    const privateRoots = packageConfiguration.packageInterface.privateRoots ?? [];
-
-    for (const rootIdentifier of privateRoots) {
-        issues.push(
-            ...definedIssues(
-                unknownRootIssue(packageConfiguration, `private root "${rootIdentifier}"`, rootIdentifier),
-                duplicateEntryIssue(packageConfiguration, seenRootIdentifiers, rootIdentifier, 'private root'),
-                publicRootIdentifiers.has(rootIdentifier)
-                    ? `Package "${packageName}" root "${rootIdentifier}" cannot be both public and private`
-                    : undefined
-            )
-        );
-        seenRootIdentifiers.add(rootIdentifier);
-        rootIdentifiers.add(rootIdentifier);
-    }
-
-    return { issues, rootIdentifiers };
+function collectExecutableReferences({ packageInterface }: ExplicitPackageRoots): RootReferences {
+    return {
+        label: 'bin',
+        duplicateLabel: 'bin name',
+        entries: packageInterface.executables?.map(function (entry) {
+            return [ entry.name, entry.root ];
+        }) ?? []
+    };
 }
 
-function collectExplicitUnusedRootIssues(
-    packageConfiguration: ExplicitPackageRoots,
-    usedRootIdentifiers: ReadonlySet<string>
+function collectPrivateReferences({ packageInterface }: ExplicitPackageRoots): RootReferences {
+    return {
+        label: 'private root',
+        duplicateLabel: 'private root',
+        entries: packageInterface.privateRoots?.map(function (root) {
+            return [ root, root ];
+        }) ?? []
+    };
+}
+
+function collectReferenceIssues(
+    configuration: ExplicitPackageRoots,
+    references: RootReferences,
+    publicRoots: ReadonlySet<string>
 ): readonly string[] {
-    const issues: string[] = [];
-
-    for (const rootIdentifier of Object.keys(packageConfiguration.roots)) {
-        if (!usedRootIdentifiers.has(rootIdentifier)) {
-            issues.push(
-                `Package "${packageConfiguration.name}" defines unused root "${rootIdentifier}" in explicit mode`
-            );
-        }
-    }
-
-    return issues;
+    const seen = new Set<string>();
+    const label = `Package "${configuration.name}"`;
+    return references.entries.flatMap(function ([ name, root ]) {
+        const exists = Object.hasOwn(configuration.roots, root);
+        const duplicate = seen.has(name);
+        seen.add(name);
+        return [
+            exists ? undefined : `${label} ${references.label} "${name}" references unknown root "${root}"`,
+            duplicate ? `${label} declares duplicate ${references.duplicateLabel} "${name}"` : undefined,
+            publicRoots.has(root) ? `${label} root "${root}" cannot be both public and private` : undefined
+        ]
+            .filter(function (issue) {
+                return issue !== undefined;
+            });
+    });
 }
 
-function validateExplicitRootConfiguration(packageConfiguration: ExplicitPackageRoots): readonly string[] {
-    const publicEntries = validateExplicitPublicEntries(packageConfiguration);
-    const privateRoots = validateExplicitPrivateRoots(packageConfiguration, publicEntries.rootIdentifiers);
-    const usedRootIdentifiers = new Set([ ...publicEntries.rootIdentifiers, ...privateRoots.rootIdentifiers ]);
+function collectRootNames(references: readonly RootReference[]): ReadonlySet<string> {
+    return new Set(references.map(function ([ , root ]) {
+        return root;
+    }));
+}
+
+function collectUnusedRootIssues(
+    configuration: ExplicitPackageRoots,
+    referencedRoots: ReadonlySet<string>
+): readonly string[] {
+    return Object.keys(configuration.roots).flatMap(function (root) {
+        return referencedRoots.has(root)
+            ? []
+            : [ `Package "${configuration.name}" defines unused root "${root}" in explicit mode` ];
+    });
+}
+
+function validateExplicitRootConfiguration(configuration: ExplicitPackageRoots): readonly string[] {
+    const modules = collectModuleReferences(configuration);
+    const executables = collectExecutableReferences(configuration);
+    const privateRoots = collectPrivateReferences(configuration);
+    const publicEntries = [ ...modules.entries, ...executables.entries ];
+    const publicRootNames = collectRootNames(publicEntries);
+    const referencedRootNames = collectRootNames([ ...publicEntries, ...privateRoots.entries ]);
+    const noConflictingRoots: ReadonlySet<string> = new Set();
     return [
-        ...publicEntries.issues,
-        ...privateRoots.issues,
-        ...collectExplicitUnusedRootIssues(packageConfiguration, usedRootIdentifiers)
+        ...collectReferenceIssues(configuration, modules, noConflictingRoots),
+        ...collectReferenceIssues(configuration, executables, noConflictingRoots),
+        ...collectReferenceIssues(configuration, privateRoots, publicRootNames),
+        ...collectUnusedRootIssues(configuration, referencedRootNames)
     ];
 }
 

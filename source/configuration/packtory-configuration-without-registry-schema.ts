@@ -2,7 +2,12 @@ import { map } from 'remeda';
 import type { NonEmptyTuple } from 'type-fest';
 import { z } from 'zod/mini';
 import type { $ZodType } from 'zod/v4/core';
-import type { PackageSourceConfiguration, PacktoryConfigurationSettings } from './configuration.ts';
+import type {
+    BuildSourceSettings,
+    PackageSourceConfiguration,
+    PacktoryConfigurationSettings,
+    ParsedPackageConfiguration
+} from './configuration.ts';
 import { changelogSettingsSchema } from './changelog-settings.ts';
 import { checksSchema } from './checks-schema.ts';
 import {
@@ -127,68 +132,68 @@ type ConfigurationWithPackageSources = {
     readonly packagesWithSources: NonEmptyTuple<PackageSourceConfiguration>;
 };
 
+type ConfigurationWithPackages<Package> = PacktoryConfigurationSettings & {
+    readonly packages: NonEmptyTuple<Package>;
+};
+
+function attachPackageSources<Package extends ParsedPackageConfiguration>(
+    { packages, ...settings }: ConfigurationWithPackages<Package>,
+    sourceSettings: (packageConfiguration: Package) => BuildSourceSettings
+): ConfigurationWithPackageSources {
+    return {
+        settings,
+        packagesWithSources: map(packages, function (packageConfiguration) {
+            return { packageConfiguration, ...sourceSettings(packageConfiguration) };
+        })
+    };
+}
+
 export const configurationWithPackageSourcesSchema: $ZodType<ConfigurationWithPackageSources> = z.union([
     z.pipe(
         packageConfigurationWithOptionalCommonPackageSettingsSchema,
-        z.transform(function ({ packages, ...settings }) {
-            return {
-                settings,
-                packagesWithSources: map(packages, function (packageConfiguration) {
-                    return {
-                        packageConfiguration,
-                        sourcesFolder: packageConfiguration.sourcesFolder,
-                        mainPackageManifest: packageConfiguration.mainPackageManifest
-                    };
-                })
-            };
+        z.transform(function (configuration) {
+            return attachPackageSources(configuration, function (packageConfiguration) {
+                return {
+                    sourcesFolder: packageConfiguration.sourcesFolder,
+                    mainPackageManifest: packageConfiguration.mainPackageManifest
+                };
+            });
         })
     ),
     z.pipe(
         packageConfigurationWithRequiredCommonPackageSettingsSchema,
-        z.transform(function ({ packages, ...settings }) {
-            const common = settings.commonPackageSettings;
-            return {
-                settings,
-                packagesWithSources: map(packages, function (packageConfiguration) {
-                    return {
-                        packageConfiguration,
-                        sourcesFolder: packageConfiguration.sourcesFolder ?? common.sourcesFolder,
-                        mainPackageManifest: packageConfiguration.mainPackageManifest ?? common.mainPackageManifest
-                    };
-                })
-            };
+        z.transform(function (configuration) {
+            const common = configuration.commonPackageSettings;
+            return attachPackageSources(configuration, function (packageConfiguration) {
+                return {
+                    sourcesFolder: packageConfiguration.sourcesFolder ?? common.sourcesFolder,
+                    mainPackageManifest: packageConfiguration.mainPackageManifest ?? common.mainPackageManifest
+                };
+            });
         })
     ),
     z.pipe(
         packageConfigurationWithRequiredMainPackageManifestSchema,
-        z.transform(function ({ packages, ...settings }) {
-            const common = settings.commonPackageSettings;
-            return {
-                settings,
-                packagesWithSources: map(packages, function (packageConfiguration) {
-                    return {
-                        packageConfiguration,
-                        sourcesFolder: packageConfiguration.sourcesFolder,
-                        mainPackageManifest: packageConfiguration.mainPackageManifest ?? common.mainPackageManifest
-                    };
-                })
-            };
+        z.transform(function (configuration) {
+            const common = configuration.commonPackageSettings;
+            return attachPackageSources(configuration, function (packageConfiguration) {
+                return {
+                    sourcesFolder: packageConfiguration.sourcesFolder,
+                    mainPackageManifest: packageConfiguration.mainPackageManifest ?? common.mainPackageManifest
+                };
+            });
         })
     ),
     z.pipe(
         packageConfigurationWithRequiredSourcesFolderSchema,
-        z.transform(function ({ packages, ...settings }) {
-            const common = settings.commonPackageSettings;
-            return {
-                settings,
-                packagesWithSources: map(packages, function (packageConfiguration) {
-                    return {
-                        packageConfiguration,
-                        sourcesFolder: packageConfiguration.sourcesFolder ?? common.sourcesFolder,
-                        mainPackageManifest: packageConfiguration.mainPackageManifest
-                    };
-                })
-            };
+        z.transform(function (configuration) {
+            const common = configuration.commonPackageSettings;
+            return attachPackageSources(configuration, function (packageConfiguration) {
+                return {
+                    sourcesFolder: packageConfiguration.sourcesFolder ?? common.sourcesFolder,
+                    mainPackageManifest: packageConfiguration.mainPackageManifest
+                };
+            });
         })
     )
 ]);

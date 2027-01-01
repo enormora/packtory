@@ -48,7 +48,7 @@ type ExecutableExposures = {
 type PublicExposures = ExecutableExposures | ModuleExposures;
 export type PackageInterface = Pick<Exposures, 'privateRoots'> & PublicExposures;
 
-export const packageInterfaceSchema = z.readonly(z.pipe(
+export const packageInterfaceSchema: z.ZodMiniType<PackageInterface> = z.readonly(z.pipe(
     exposuresSchema,
     z.custom<PackageInterface, Exposures>(function (value: Exposures) {
         return value.modules !== undefined || value.executables !== undefined;
