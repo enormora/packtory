@@ -29,7 +29,7 @@ export function createBenchmarkPipeline(fileManager: FileManager, inputs: Pipeli
             gitlabProjectAddress: undefined
         },
         repositoryFolder: inputs.repositoryFolder
-    });
+    }, undefined);
     const files = observeBenchmarkFiles({ ...inputs, fileManager, fileSystemHost: new RealFileSystemHost() });
     let eliminationParsedBytes = 0;
     let integrityParsedBytes = 0;

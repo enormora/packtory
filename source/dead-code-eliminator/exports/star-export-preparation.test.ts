@@ -25,6 +25,14 @@ suite('star export preparation', function () {
             assert.strictEqual(files['index.js'], 'export {value} from "./library.js";');
         });
 
+        test('lists every visible name of one module', function () {
+            const files = normalizedFiles({
+                'index.js': 'export * from "./library.js";',
+                'library.js': 'export const first=1;export const second=2;'
+            });
+            assert.strictEqual(files['index.js'], 'export {first,second} from "./library.js";');
+        });
+
         test('excludes conflicting names without losing distinct names', function () {
             const files = normalizedFiles({
                 'index.js': 'export * from "./a.js";export * from "./b.js";',

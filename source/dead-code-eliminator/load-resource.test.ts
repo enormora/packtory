@@ -5,6 +5,7 @@ import { createProject } from '../test-libraries/typescript-project.ts';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
 import { loadResources } from './load-resource.ts';
 import { createSourceEvaluation } from './evaluation/constant-evaluation.ts';
+import { intrinsicIntegrityOf } from './evaluation/evaluation-environment.ts';
 
 suite('resource preparation boundaries', function () {
     for (
@@ -77,6 +78,23 @@ suite('resource preparation boundaries', function () {
                 { value: 42 }
             );
             assert.strictEqual(creations, 2);
+        });
+    }
+
+    for (
+        const [ content, expected ] of [
+            [ 'export const value=1;', true ],
+            [ 'Symbol=replacement;export {};', false ]
+        ] as const
+    ) {
+        test(`registers whether built-in objects stay intact for ${content}`, function () {
+            const [ loaded ] = loadResources(createProject, [ {
+                ...bundleResource('/source/index.js', { content }),
+                isSubstituted: false
+            } ]);
+            assertDefined(loaded);
+            assertDefined(loaded.sourceFile);
+            assert.strictEqual(intrinsicIntegrityOf(loaded.sourceFile).isIntact([ 'Symbol' ]), expected);
         });
     }
 

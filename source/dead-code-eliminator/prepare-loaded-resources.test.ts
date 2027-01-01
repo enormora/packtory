@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { suite, test } from 'mocha';
+import { createDeadCodeEliminationTraceCollector } from '../test-libraries/dead-code-elimination-trace-fixtures.ts';
 import { createProject } from '../test-libraries/typescript-project.ts';
 import { bundleResource } from '../test-libraries/bundle-fixtures.ts';
 import { bundleForCodeFile, inputs, inputWithoutTransformations } from '../test-libraries/eliminator-test-support.ts';
@@ -23,6 +24,40 @@ suite('loaded resource preparation', function () {
         const prepared = prepareLoadedResources(loaded, input, undefined);
 
         assert.strictEqual(prepared[0]?.sourceFile?.getFullText(), content);
+    });
+
+    test('replaces star exports with the names they provide', function () {
+        const bundle = bundleForCodeFile({
+            name: 'package',
+            inputFilePath: '/source/index.js',
+            targetFilePath: 'index.js',
+            content: 'export * from "./dependency.js";',
+            extraResources: [ {
+                ...bundleResource('/source/dependency.js', { content: 'export const value=41;' }),
+                isSubstituted: false
+            } ]
+        });
+        const input = inputs(bundle)[0];
+        assertDefined(input);
+        const prepared = prepareLoadedResources(loadResources(createProject, bundle.contents), input, undefined);
+        assert.strictEqual(prepared[0]?.sourceFile?.getFullText(), 'export {value} from "./dependency.js";');
+    });
+
+    test('does not report bindings that remain after preparation', function () {
+        const bundle = bundleForCodeFile({
+            name: 'package',
+            inputFilePath: '/source/index.js',
+            targetFilePath: 'index.js',
+            content: 'function compute(){return 42;}export const result=compute();'
+        });
+        const input = inputs(bundle)[0];
+        assertDefined(input);
+        const { collector, events } = createDeadCodeEliminationTraceCollector();
+        prepareLoadedResources(loadResources(createProject, bundle.contents), input, {
+            collector,
+            retention: undefined
+        });
+        assert.deepStrictEqual(events, []);
     });
 
     test('uses linked module origins to reduce imported computations', function () {

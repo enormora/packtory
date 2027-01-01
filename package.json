@@ -33,16 +33,17 @@
         "@jridgewell/trace-mapping": "0.3.31",
         "@octokit/core": "7.0.8",
         "@octokit/plugin-paginate-rest": "16.0.0",
+        "@octokit/types": "18.0.0",
         "@pr-log/core": "0.0.5",
-        "@schema-hub/zod-error-formatter": "0.0.22",
+        "@schema-hub/zod-error-formatter": "0.0.25",
         "@ts-morph/common": "0.29.1",
         "@types/common-tags": "1.8.4",
-        "@types/hosted-git-info": "3.0.5",
+        "@types/hosted-git-info": "10.1.0",
         "@types/libnpmpublish": "11.2.0",
         "@types/npm-registry-fetch": "8.0.9",
         "cmd-ts": "0.15.0",
         "common-tags": "1.8.2",
-        "diff": "9.0.0",
+        "diff": "10.0.1",
         "fflate": "0.8.4",
         "hosted-git-info": "10.1.1",
         "libnpmpublish": "12.0.1",
@@ -50,9 +51,9 @@
         "npm-profile": "13.0.2",
         "npm-registry-fetch": "20.0.2",
         "open": "11.0.4",
-        "oxc-parser": "0.164.0",
+        "oxc-parser": "0.165.1",
         "p-map": "7.1.2",
-        "proxy-agent": "8.0.3",
+        "proxy-agent": "8.0.5",
         "proxy-from-env": "2.1.0",
         "remeda": "2.62.4",
         "semver": "7.8.6",
@@ -68,10 +69,10 @@
         "zod": "4.6.7"
     },
     "devDependencies": {
-        "@enormora/eslint-config-base": "0.0.92",
-        "@enormora/eslint-config-mocha-node-assert": "0.0.44",
-        "@enormora/eslint-config-node": "0.0.58",
-        "@enormora/eslint-config-typescript": "0.0.97",
+        "@enormora/eslint-config-base": "0.0.93",
+        "@enormora/eslint-config-mocha-node-assert": "0.0.45",
+        "@enormora/eslint-config-node": "0.0.59",
+        "@enormora/eslint-config-typescript": "0.0.98",
         "@enormora/objectory": "0.0.25",
         "@enormora/tsconfig": "0.0.3",
         "@ls-lint/ls-lint": "2.3.2",
@@ -93,7 +94,7 @@
         "dependency-cruiser": "18.9.1",
         "eslint": "10.17.0",
         "fast-check": "4.11.0",
-        "jscpd": "5.4.4",
+        "jscpd": "5.5.0",
         "knip": "6.49.0",
         "mocha": "11.8.0",
         "node-pty": "1.1.0",
@@ -103,7 +104,7 @@
         "tstyche": "7.2.5",
         "typescript": "6.0.3",
         "undici": "7.30.5",
-        "verdaccio": "7.2.0",
+        "verdaccio": "7.2.1",
         "yaml": "2.9.1"
     },
     "engines": {
@@ -116,11 +117,11 @@
         "eslint-plugin-functional@^10.0.1": {
             "deepmerge-ts@<8.0.0": "8.0.2"
         },
-        "glob@<14.0.6": "14.0.6",
+        "glob@<15.0.14": "15.0.14",
         "micromark-extension-math@^3.1.0": {
             "katex@<0.19.1": "0.19.1"
         },
-        "minimatch@>=11.0.6 <11.0.10": "11.0.10",
+        "minimatch@>=11.0.0 <11.0.25": "11.0.25",
         "mocha@11.8.0": {
             "diff@<8.0.3": "8.0.3",
             "serialize-javascript@<7.1.4": "7.1.4"

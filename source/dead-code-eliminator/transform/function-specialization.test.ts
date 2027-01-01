@@ -12,7 +12,8 @@ suite('function body specialization', function () {
             'function value(){return 42;}',
             'function value(){"use strict";return 42;}',
             'function value(){"one";"two";}',
-            'const value=()=>42;'
+            'const value=()=>42;',
+            'function value(){const result=unknown();return result;}'
         ]
     ) {
         test(`preserves trivial bodies and their source mappings in ${content}`, function () {
@@ -23,6 +24,12 @@ suite('function body specialization', function () {
             assert.deepStrictEqual(preparation.transformations, []);
         });
     }
+
+    test('closes a body whose computation has no result', function () {
+        const source = createProject().createSourceFile('input.js', 'function value(){42;}');
+        specializeExpressions(createSourcePreparation(source));
+        assert.strictEqual(source.getFullText(), 'function value(){}');
+    });
 
     for (
         const [ body, statements ] of [

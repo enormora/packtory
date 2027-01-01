@@ -19,7 +19,7 @@ export function createPackageEnvironment(
 ): PackageEnvironment {
     const packages = createPackageModules(createPackageState(sources, resolveModule));
     const trust = createPackageStateTrust(sources, resolveModule, createStatementCleanliness(), function () {
-        return globalObjectWriters(sources);
+        return globalObjectWriters(sources, packages.globalObject);
     });
     return {
         packageModule: packages.moduleOf,

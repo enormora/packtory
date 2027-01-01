@@ -55,6 +55,11 @@ suite('function forwarding proofs', function () {
                 ...forwardingFiles,
                 'barrel.js': 'export {read as other} from "./lib/read.js";'
             } ],
+            [
+                'provider with initialization',
+                request,
+                { ...forwardingFiles, 'lib/read.js': `console.log(1);${leaf}` }
+            ],
             [ 'invalid provider', request, { ...forwardingFiles, 'lib/read.js': 'export function read(x,x){}' } ],
             [
                 'invalid forwarder',
@@ -72,6 +77,7 @@ suite('function forwarding proofs', function () {
                 { ...forwardingFiles, 'barrel.js': `${forwardingFiles['barrel.js']}console.log(1);` }
             ],
             [ 'import attributes', 'import {read} from "./barrel.js" with {type:"json"};', forwardingFiles ],
+            [ 'namespace binding', 'import * as reader from "./barrel.js";', forwardingFiles ],
             [ 'default binding', 'import value,{read} from "./barrel.js";', forwardingFiles ],
             [ 'invalid importer', `${request}const read=1;`, forwardingFiles ],
             [ 'another named request', 'import {read,missing} from "./barrel.js";', forwardingFiles ],
@@ -165,6 +171,17 @@ suite('function forwarding proofs', function () {
         assert.strictEqual(
             moduleSource(bypassFunctionForwarding(loaded), 'index.js'),
             'import {read} from "./lib/read.js";'
+        );
+    });
+
+    test('records the defining module as a reference of the redirected request', function () {
+        const [ entry ] = bypassFunctionForwarding(loadModules({ 'index.js': request, ...forwardingFiles }));
+        assertDefined(entry);
+        assert.deepStrictEqual(
+            entry.resource.moduleReferences.map(function (reference) {
+                return reference.emittedSpecifier;
+            }),
+            [ './barrel.js', './lib/read.js' ]
         );
     });
 

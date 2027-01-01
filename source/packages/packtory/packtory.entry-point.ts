@@ -49,7 +49,7 @@ import { createPacktoryRuntime } from '../../packtory/packtory-runtime.entry-poi
 
 const { packtory, progressBroadcaster } = createPacktoryRuntime({
     continuousIntegrationEnvironment: readContinuousIntegrationEnvironment(process.env)
-});
+}, undefined);
 
 export const {
     analyzeReleaseAgainstLatestPublished,

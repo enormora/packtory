@@ -42,8 +42,15 @@ export function builderReturnExpression(builder: BuilderFunction): Expression | 
 }
 
 function objectMember(property: TypeScriptMorphNode): ObjectMember | undefined {
-    return property.asKind(SyntaxKind.PropertyAssignment) ?? property.asKind(SyntaxKind.MethodDeclaration) ??
-        property.asKind(SyntaxKind.GetAccessor) ?? property.asKind(SyntaxKind.SetAccessor);
+    if (
+        TypeScriptMorphNode.isPropertyAssignment(property) ||
+        TypeScriptMorphNode.isMethodDeclaration(property) ||
+        TypeScriptMorphNode.isGetAccessorDeclaration(property) ||
+        TypeScriptMorphNode.isSetAccessorDeclaration(property)
+    ) {
+        return property;
+    }
+    return undefined;
 }
 
 export function staticPropertyName(name: TypeScriptMorphNode): string | undefined {

@@ -1,10 +1,12 @@
-import { Octokit } from '@octokit/core';
-import { toGitHubRequest } from '../../common/github-request.ts';
 import {
-    createGitHubJavaScriptObjectNotationRequestHeaders,
     resolveGitHubResponse,
     resolveOptionalGitHubResponse
 } from './github-application-programming-interface-request.ts';
+import {
+    createGitHubReleaseRequests,
+    type GitHubReleaseClientDependencies,
+    type GitReferenceResponse
+} from './github-release-requests.ts';
 
 type GitHubReleaseRequest = {
     readonly body: string;
@@ -22,18 +24,6 @@ export type GitHubReleaseClient = {
     readonly ensureAnnotatedTag: (request: GitHubTagRequest) => Promise<'created' | 'existing'>;
 };
 
-type GitHubReleaseClientDependencies = {
-    readonly fetch: typeof globalThis.fetch;
-    readonly owner: string;
-    readonly repository: string;
-    readonly token: string;
-};
-type RawGitReference = {
-    readonly object: {
-        readonly sha: string;
-        readonly type: string;
-    };
-};
 const missingGitHubResourceStatusCode = 404;
 
 function assertTagTarget(tagName: string, actual: string, expected: string): void {
@@ -62,42 +52,19 @@ function readCreatedTagHash(response: unknown): string {
 }
 
 export function createGitHubReleaseClient(dependencies: GitHubReleaseClientDependencies): GitHubReleaseClient {
-    const requestHeaders = createGitHubJavaScriptObjectNotationRequestHeaders(dependencies.token, 'packtory');
-    const octokit = new Octokit({
-        request: {
-            fetch: dependencies.fetch
-        }
-    });
+    const requests = createGitHubReleaseRequests(dependencies);
 
-    async function readTagTarget(reference: RawGitReference): Promise<string> {
+    async function readTagTarget(reference: GitReferenceResponse): Promise<string> {
         if (reference.object.type === 'commit') {
             return reference.object.sha;
         }
-        const response = await resolveGitHubResponse(
-            octokit.request(
-                'GET /repos/{owner}/{repo}/git/tags/{tag_sha}',
-                toGitHubRequest({
-                    headers: requestHeaders,
-                    owner: dependencies.owner,
-                    repository: dependencies.repository,
-                    tag_sha: reference.object.sha
-                })
-            )
-        );
+        const response = await resolveGitHubResponse(requests.getTagObject(reference.object.sha));
         return response.data.object.sha;
     }
 
-    async function readTagReference(tagName: string): Promise<RawGitReference | undefined> {
+    async function readTagReference(tagName: string): Promise<GitReferenceResponse | undefined> {
         const response = await resolveOptionalGitHubResponse(
-            octokit.request(
-                'GET /repos/{owner}/{repo}/git/ref/{ref}',
-                toGitHubRequest({
-                    headers: requestHeaders,
-                    owner: dependencies.owner,
-                    repository: dependencies.repository,
-                    reference: `tags/${tagName}`
-                })
-            ),
+            requests.getTagReference(tagName),
             missingGitHubResourceStatusCode
         );
         return response?.data;
@@ -106,32 +73,14 @@ export function createGitHubReleaseClient(dependencies: GitHubReleaseClientDepen
     return {
         async createReleaseIfMissing(request) {
             const existing = await resolveOptionalGitHubResponse(
-                octokit.request(
-                    'GET /repos/{owner}/{repo}/releases/tags/{tag}',
-                    toGitHubRequest({
-                        headers: requestHeaders,
-                        owner: dependencies.owner,
-                        repository: dependencies.repository,
-                        tag: request.tagName
-                    })
-                ),
+                requests.getReleaseByTag(request.tagName),
                 missingGitHubResourceStatusCode
             );
             if (existing !== undefined) {
                 return 'existing';
             }
             const created = await resolveOptionalGitHubResponse(
-                octokit.request(
-                    'POST /repos/{owner}/{repo}/releases',
-                    toGitHubRequest({
-                        headers: requestHeaders,
-                        owner: dependencies.owner,
-                        repository: dependencies.repository,
-                        tag_name: request.tagName,
-                        name: request.name,
-                        body: request.body
-                    })
-                ),
+                requests.createRelease({ tag_name: request.tagName, name: request.name, body: request.body }),
                 missingGitHubResourceStatusCode
             );
             if (created === undefined) {
@@ -147,30 +96,13 @@ export function createGitHubReleaseClient(dependencies: GitHubReleaseClientDepen
                 return 'existing';
             }
             const tag = await resolveGitHubResponse(
-                octokit.request(
-                    'POST /repos/{owner}/{repo}/git/tags',
-                    toGitHubRequest({
-                        headers: requestHeaders,
-                        owner: dependencies.owner,
-                        repository: dependencies.repository,
-                        tag: request.tagName,
-                        message: request.message,
-                        object: request.targetHead,
-                        type: 'commit'
-                    })
-                )
-            );
-            const referenceRequest = octokit.request(
-                'POST /repos/{owner}/{repo}/git/refs',
-                toGitHubRequest({
-                    headers: requestHeaders,
-                    owner: dependencies.owner,
-                    repository: dependencies.repository,
-                    reference: `refs/tags/${request.tagName}`,
-                    hash: readCreatedTagHash(tag)
+                requests.createTagObject({
+                    tag: request.tagName,
+                    message: request.message,
+                    object: request.targetHead
                 })
             );
-            await resolveGitHubResponse(referenceRequest);
+            await resolveGitHubResponse(requests.createTagReference(request.tagName, readCreatedTagHash(tag)));
             return 'created';
         }
     };

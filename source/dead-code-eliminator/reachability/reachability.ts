@@ -7,7 +7,7 @@ import { classifyFileBindings, type SideEffectClassifier } from '../side-effect-
 import { createReachabilityTrace } from './reachability-trace.ts';
 import {
     buildDeclarationNodeIndex,
-    buildNodeByIdentifier,
+    buildNodesByIdentifier,
     type FileBindings
 } from './binding-identifier.ts';
 import { collectIdentifierTargets, survivingDeclarationExports } from './identifier-target-collector.ts';
@@ -30,7 +30,6 @@ type ReachabilityResult = {
     readonly exports: ReadonlyMap<string, ReadonlySet<string>>;
 };
 
-const emptyStringSet: ReadonlySet<string> = new Set<string>();
 type BindingGraph = SeedCollectionContext & {
     readonly expand: ExpandNeighbors<string>;
     readonly bindingTargets: (reachable: ReadonlySet<string>) => ReadonlySet<string>;
@@ -46,7 +45,7 @@ function createBindingGraph(
         publicPaths: input.entryPointFilePaths,
         observedBindings
     });
-    const nodeByIdentifier = buildNodeByIdentifier(input.files);
+    const nodesByIdentifier = buildNodesByIdentifier(input.files);
     return {
         declarationIndex,
         exportGraph,
@@ -55,8 +54,10 @@ function createBindingGraph(
             if (exportTargets !== undefined) {
                 return exportTargets();
             }
-            const node = nodeByIdentifier.get(identifier);
-            return node === undefined ? emptyStringSet : collectIdentifierTargets(node, declarationIndex, exportGraph);
+            const nodes = nodesByIdentifier.get(identifier) ?? [];
+            return nodes.flatMap(function (node) {
+                return Array.from(collectIdentifierTargets(node, declarationIndex, exportGraph));
+            });
         },
         bindingTargets(reachable) {
             return new Set(

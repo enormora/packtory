@@ -1,4 +1,4 @@
-import { Node as TypeScriptMorphNode, SyntaxKind, type Identifier } from 'ts-morph';
+import { Node as TypeScriptMorphNode, type Identifier } from 'ts-morph';
 import { bindingValueIsStable } from '../binding-stability.ts';
 import { constantStatement } from './constant-binding.ts';
 import { functionIsSynchronous, localFunction, type LocalFunction } from './call-target.ts';
@@ -17,7 +17,8 @@ function callableBindingName(declaration: TypeScriptMorphNode | undefined): Iden
     ) {
         return undefined;
     }
-    return declaration.getNameNode()?.asKind(SyntaxKind.Identifier);
+    const name = declaration.getNameNode();
+    return TypeScriptMorphNode.isIdentifier(name) ? name : undefined;
 }
 
 export function moduleCallable(declaration: TypeScriptMorphNode | undefined): LocalFunction | undefined {

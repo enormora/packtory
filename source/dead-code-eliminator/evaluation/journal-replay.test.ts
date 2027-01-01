@@ -262,6 +262,16 @@ suite('journal replay', function () {
             assert.deepStrictEqual(journal.changes().entryAdditions, [ { collection, key: 'key', guard: undefined } ]);
         });
 
+        test('replays the guard of a collection entry', function () {
+            const collection = createCollectionRecord(preexisting, 'Set');
+            const guard = { scope: identifier() };
+            const journal = createStateJournal();
+            replay({ kind: 'entry-write', record: collection, key: 'key', value: { value: 1 } }, journal);
+            replay({ kind: 'fill-guard', record: collection, key: 'key', guard }, journal);
+
+            assert.deepStrictEqual(journal.changes().entryAdditions, [ { collection, key: 'key', guard } ]);
+        });
+
         test('replays the removal of a collection entry', function () {
             const collection = createCollectionRecord(preexisting, 'Set');
             collection.defineEntry('key', { value: 1 });

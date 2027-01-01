@@ -10,7 +10,7 @@ type RawWorkflowRun = ReleaseWorkflowRun & {
     readonly conclusion: string | null;
     readonly status: string | null;
 };
-type WorkflowRunsResponse = {
+export type WorkflowRunsResponse = {
     readonly data: {
         readonly workflow_runs: readonly RawWorkflowRun[];
     };
@@ -39,14 +39,14 @@ type ListWorkflowRunsForRepository = (input: PullRequestRunLookupInput) => Promi
 type CancelWorkflowRun = (input: RunMutationInput) => Promise<unknown>;
 type DeleteWorkflowRun = (input: RunMutationInput) => Promise<unknown>;
 
-type CancelActiveDispatchedWorkflowRunsInput = {
+export type CancelActiveDispatchedWorkflowRunsInput = {
     readonly branch: string;
     readonly cancelWorkflowRun: CancelWorkflowRun;
     readonly listWorkflowRuns: ListWorkflowRuns;
     readonly requestContext: RequestContext;
     readonly workflow: ReleaseWorkflow;
 };
-type DeleteActionRequiredPullRequestRunsInput = {
+export type DeleteActionRequiredPullRequestRunsInput = {
     readonly branch: string;
     readonly deleteWorkflowRun: DeleteWorkflowRun;
     readonly headHash: string;

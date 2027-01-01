@@ -161,12 +161,16 @@ export function buildDeclarationNodeIndex(
     };
 }
 
-export function buildNodeByIdentifier(files: readonly FileBindingSet[]): Map<string, TypeScriptMorphNode> {
-    const map = new Map<string, TypeScriptMorphNode>();
+export function buildNodesByIdentifier(
+    files: readonly FileBindingSet[]
+): ReadonlyMap<string, readonly TypeScriptMorphNode[]> {
+    const nodesByIdentifier = new Map<string, readonly TypeScriptMorphNode[]>();
     for (const file of files) {
         for (const binding of file.bindings) {
-            map.set(bindingIdentifier(file.targetFilePath, binding.name), binding.referenceNode);
+            const identifier = bindingIdentifier(file.targetFilePath, binding.name);
+            const nodes = nodesByIdentifier.get(identifier) ?? [];
+            nodesByIdentifier.set(identifier, [ ...nodes, binding.referenceNode ]);
         }
     }
-    return map;
+    return nodesByIdentifier;
 }

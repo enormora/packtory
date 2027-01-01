@@ -56,6 +56,7 @@ suite('construction', function () {
             'class Holder { field = compute(); } new Holder(); return 1;',
             'class Holder { constructor() { compute(); } } new Holder(); return 1;',
             'return typeof new Arrow().toString;',
+            'return typeof new (class { #secret() {} static { compute(); } })();',
             'class Base {} class Holder extends Base {} return typeof new Holder();',
             'function Point() { return (() => 1).name; } new Point(); return 1;',
             'return typeof new (class { #secret() {} static ["prototype"] = 1; })();',

@@ -28,11 +28,20 @@ suite('switch reduction convergence', function () {
             [ 'switch(3){case 1:first();break;default:other();}', '{other();}' ],
             [ 'switch(2){default:other();case 1:first();break;case 2:second();break;}', '{second();}' ],
             [ 'switch(3){case 1:first();break;}', '{}' ],
+            [ 'switch(2){case 1:first();break;case 2:while(run()){break;}}', '{while(run()){break;}}' ],
             [
                 'outer:{switch(2){case 1:first();break;case 2:break outer;}second();}',
                 'outer:{{break outer;}}'
             ],
-            [ 'switch(value){case 1:first();break;}', 'switch(value){case 1:first();break;}' ]
+            [ 'switch(value){case 1:first();break;}', 'switch(value){case 1:first();break;}' ],
+            [
+                'switch(1){case unknown:first();break;case 1:second();break;}',
+                'switch(1){case unknown:first();break;case 1:second();break;}'
+            ],
+            [
+                'switch(2){case 1:let hidden=1;break;case 2:second();break;}',
+                'switch(2){case 1:let hidden=1;break;case 2:second();break;}'
+            ]
         ]
     ) {
         test(`selects only the reachable statements in ${body}`, function () {

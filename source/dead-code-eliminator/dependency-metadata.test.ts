@@ -105,6 +105,32 @@ suite('dependency metadata', function () {
         assert.deepStrictEqual(result.contents, [ resource ]);
     });
 
+    const leafResource = {
+        ...analyzedBundleResource('/source/index.js', {
+            content: 'export const api = 1;',
+            targetFilePath: 'index.js'
+        }),
+        directDependencies: new Set<never>(),
+        isSubstituted: false,
+        moduleReferences: []
+    } as const;
+    for (
+        const [ description, resource ] of [
+            [ 'an explicitly included resource', { ...leafResource, isExplicitlyIncluded: true } ],
+            [ 'a generated manifest', { ...leafResource, isExplicitlyIncluded: false, isGeneratedManifest: true } ]
+        ] as const
+    ) {
+        test(`recomputeDependencyMetadata leaves ${description} unchanged`, function () {
+            const { contents } = recomputeDependencyMetadata(
+                emptyDependencyMetadata,
+                [ resource ],
+                sourceFileIndex([ resource ]),
+                identity()
+            );
+            assert.strictEqual(contents[0], resource);
+        });
+    }
+
     test('recomputeDependencyMetadata keeps surviving local reference types as direct dependencies', function () {
         const content = [
             'import "./live.js";',

@@ -1,4 +1,5 @@
 import { map } from 'remeda';
+import { match } from 'ts-pattern';
 
 const declarationCompanionExtensions = [ '.d.cts', '.d.mts', '.d.ts' ] as const;
 
@@ -49,4 +50,25 @@ export function isDeclarationCompanionFilePath(filePath: string): filePath is De
     return declarationCompanionExtensions.some(function (extension) {
         return filePath.endsWith(extension);
     });
+}
+
+export function sourceDeclarationCandidates(filePath: string): readonly DeclarationCompanionPath[] {
+    if (isDeclarationCompanionFilePath(filePath)) {
+        return [];
+    }
+    const extension = filePath.slice(filePath.lastIndexOf('.'));
+    const pathWithoutExtension = filePath.slice(0, -extension.length);
+    return match(extension)
+        .with('.mts', function (): readonly DeclarationCompanionPath[] {
+            return [ `${pathWithoutExtension}.d.mts`, `${pathWithoutExtension}.d.ts` ];
+        })
+        .with('.cts', function (): readonly DeclarationCompanionPath[] {
+            return [ `${pathWithoutExtension}.d.cts`, `${pathWithoutExtension}.d.ts` ];
+        })
+        .with('.tsx', '.ts', function (): readonly DeclarationCompanionPath[] {
+            return [ `${pathWithoutExtension}.d.ts` ];
+        })
+        .otherwise(function () {
+            return [];
+        });
 }
