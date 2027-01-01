@@ -1,4 +1,6 @@
 import assert from 'node:assert';
+import path from 'node:path';
+import { pathToFileURL as pathToFileAddress } from 'node:url';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { assertDeepSubset } from '../test-libraries/deep-subset-assertion.ts';
@@ -24,7 +26,7 @@ suite('config-loader', function () {
         assertDeepSubset(importModule, {
             callCount: 1,
             firstCall: {
-                arguments: [ 'the-folder/packtory.config.js' ]
+                arguments: [ pathToFileAddress(path.join('the-folder', 'packtory.config.js')).href ]
             }
         });
     });

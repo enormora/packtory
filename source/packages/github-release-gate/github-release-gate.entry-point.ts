@@ -3,6 +3,7 @@
 import { execFile as executeFile } from 'node:child_process';
 import fileSystem from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL as pathToFileAddress } from 'node:url';
 import { createFileManager } from '../../file-manager/node-file-manager.ts';
 import {
     runGitHubReleaseGate,
@@ -48,7 +49,9 @@ function getEnvironmentVariable(variableName: string): string | undefined {
 
 async function loadPacktoryConfigurationFromCwd(): Promise<unknown> {
     const configurationFilePath = path.join(process.cwd(), 'packtory.config.js');
-    const module: unknown = await import(configurationFilePath);
+    // The ESM loader rejects Windows absolute paths (it reads "C:" as a
+    // URL scheme), so import a file:// URL instead of a plain path.
+    const module: unknown = await import(pathToFileAddress(configurationFilePath).href);
 
     if (!isConfigurationModule(module)) {
         throw new Error('Invalid config file');

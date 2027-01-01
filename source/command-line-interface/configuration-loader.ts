@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { pathToFileURL as pathToFileAddress } from 'node:url';
 import { hasProp as hasProperty, isPlainObject } from 'remeda';
 import { normalizePublishedConfiguration } from './published-configuration.ts';
 
@@ -67,7 +68,9 @@ export function createConfigurationLoader(dependencies: ConfigurationLoaderDepen
 
     async function loadPacktoryConfiguration(): Promise<unknown> {
         const configurationFilePath = path.join(currentWorkingDirectory, 'packtory.config.js');
-        return loadConfigurationModule(configurationFilePath, importModule);
+        // The ESM loader rejects Windows absolute paths (it reads "C:" as a
+        // URL scheme), so hand it a file:// URL instead of a plain path.
+        return loadConfigurationModule(pathToFileAddress(configurationFilePath).href, importModule);
     }
 
     return { load: loadPacktoryConfiguration };
