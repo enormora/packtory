@@ -1,4 +1,4 @@
-import fastCheck from 'fast-check';
+import { type Arbitrary, boolean, constant, integer, record } from 'fast-check';
 import { bundleResource, linkedBundle } from './bundle-fixtures.ts';
 import type { GeneratedDeadCodeEliminationProgram } from './dead-code-elimination-generated-programs.ts';
 
@@ -160,14 +160,13 @@ export function deadCodeEliminationSemanticProgram(
 export function deadCodeEliminationSemanticArbitrary(
     scenario: DeadCodeEliminationSemanticScenario,
     declarations: boolean
-): fastCheck.Arbitrary<GeneratedDeadCodeEliminationProgram> {
-    return fastCheck
-        .record({
-            scenario: fastCheck.constant(scenario),
-            declarations: fastCheck.constant(declarations),
-            value: fastCheck.integer({ min: -10, max: 10 }),
-            singleLine: fastCheck.boolean(),
-            sourceSkew: fastCheck.boolean()
-        })
+): Arbitrary<GeneratedDeadCodeEliminationProgram> {
+    return record({
+        scenario: constant(scenario),
+        declarations: constant(declarations),
+        value: integer({ min: -10, max: 10 }),
+        singleLine: boolean(),
+        sourceSkew: boolean()
+    })
         .map(deadCodeEliminationSemanticProgram);
 }

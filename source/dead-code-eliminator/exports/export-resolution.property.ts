@@ -1,5 +1,18 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import {
+    type Arbitrary,
+    array,
+    assert as assertProperty,
+    boolean,
+    constant,
+    constantFrom,
+    nat,
+    oneof,
+    property as defineProperty,
+    record,
+    tuple,
+    uniqueArray
+} from 'fast-check';
 import { hasProp } from 'remeda';
 import { suite, test } from 'mocha';
 import {
@@ -111,39 +124,39 @@ function resolutionIdentity(resolution: ExportResolution<number>): ExportResolut
 }
 
 const anonymousOriginFields = {
-    kind: fastCheck.constant('origin' as const),
-    origin: fastCheck.record({ name: fastCheck.constant(undefined), module: fastCheck.nat({ max: 7 }) })
+    kind: constant('origin' as const),
+    origin: record({ name: constant(undefined), module: nat({ max: 7 }) })
 };
 const namedOriginFields = {
-    kind: fastCheck.constant('origin' as const),
-    origin: fastCheck.record({
-        module: fastCheck.nat({ max: 7 }),
-        name: fastCheck.constantFrom('local', 'other')
+    kind: constant('origin' as const),
+    origin: record({
+        module: nat({ max: 7 }),
+        name: constantFrom('local', 'other')
     })
 };
-const originEntries = fastCheck.oneof(
-    fastCheck.record(namedOriginFields),
-    fastCheck.record(anonymousOriginFields)
+const originEntries = oneof(
+    record(namedOriginFields),
+    record(anonymousOriginFields)
 );
 
-const entries = fastCheck.oneof(
+const entries = oneof(
     originEntries,
-    fastCheck.record({
-        module: fastCheck.nat({ max: 7 }),
-        name: fastCheck.constantFrom('value', 'default')
+    record({
+        module: nat({ max: 7 }),
+        name: constantFrom('value', 'default')
     }),
-    fastCheck.constant(null)
+    constant(null)
 );
 
 const moduleGraphFields = {
-    closed: fastCheck.boolean(),
-    entries: fastCheck.array(fastCheck.tuple(fastCheck.constantFrom('value', 'default'), entries), {
+    closed: boolean(),
+    entries: array(tuple(constantFrom('value', 'default'), entries), {
         maxLength: 3
     }),
-    stars: fastCheck.uniqueArray(fastCheck.nat({ max: 7 }), { maxLength: 4 })
+    stars: uniqueArray(nat({ max: 7 }), { maxLength: 4 })
 };
-const moduleGraphs: fastCheck.Arbitrary<ModuleGraph> = fastCheck.array(
-    fastCheck.record(moduleGraphFields),
+const moduleGraphs: Arbitrary<ModuleGraph> = array(
+    record(moduleGraphFields),
     { minLength: 1, maxLength: 7 }
 );
 
@@ -157,7 +170,7 @@ function moduleQueries(
 }
 
 suite('export resolution properties', function () {
-    test('matches all terminating paths through cyclic graphs independently of query order', function () {
+    test('matches all terminating paths through cyclic graphs independently of query order', async function () {
         const nullPrototypeOrigin = { __proto__: null, name: undefined, module: 1 };
         const equivalentOrigins: ModuleGraph = [
             {
@@ -174,8 +187,8 @@ suite('export resolution properties', function () {
                 stars: []
             }
         ];
-        fastCheck.assert(
-            fastCheck.property(moduleGraphs, function (graph) {
+        await assertProperty(
+            defineProperty(moduleGraphs, function (graph) {
                 const modules = new Map(graph.map(function (module, index) {
                     return [ index, { ...module, entries: new Map(module.entries) } ] as const;
                 }));

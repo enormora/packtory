@@ -1,5 +1,13 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import {
+    array,
+    assert as assertProperty,
+    integer,
+    property as defineProperty,
+    record,
+    subarray,
+    uniqueArray
+} from 'fast-check';
 import { suite, test } from 'mocha';
 import { breadthFirstClosure } from '../../directed-graph/breadth-first-closure.ts';
 import {
@@ -52,21 +60,21 @@ function expectedProperties(graph: readonly DemandNode[], root: number): Readonl
     );
 }
 
-const graphs = fastCheck.integer({ min: 1, max: 16 }).chain(function (size) {
+const graphs = integer({ min: 1, max: 16 }).chain(function (size) {
     const nodeFields = {
-        properties: fastCheck.subarray([ 'first', 'second', 'third' ]),
-        dependencies: fastCheck.uniqueArray(fastCheck.integer({ min: 0, max: size - 1 }), { maxLength: size })
+        properties: subarray([ 'first', 'second', 'third' ]),
+        dependencies: uniqueArray(integer({ min: 0, max: size - 1 }), { maxLength: size })
     };
-    return fastCheck.array(
-        fastCheck.record(nodeFields),
+    return array(
+        record(nodeFields),
         { minLength: size, maxLength: size }
     );
 });
 
 suite('namespace demand solver properties', function () {
-    test('matches graph reachability independently of cycles and root order', function () {
-        fastCheck.assert(
-            fastCheck.property(graphs, function (graph) {
+    test('matches graph reachability independently of cycles and root order', async function () {
+        await assertProperty(
+            defineProperty(graphs, function (graph) {
                 const roots = graph.map(function (_node, index) {
                     return index;
                 });

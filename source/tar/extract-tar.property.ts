@@ -1,9 +1,9 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import { assert as assertProperty, property as defineProperty, uint8Array } from 'fast-check';
 import { suite, test } from 'mocha';
 import { extractTarEntries } from './extract-tar.ts';
 
-const nonGzipBufferArbitrary = fastCheck.uint8Array({ maxLength: 256 }).filter(function (data) {
+const nonGzipBufferArbitrary = uint8Array({ maxLength: 256 }).filter(function (data) {
     return data.length < 2 || data[0] !== 0x1F || data[1] !== 0x8B;
 });
 
@@ -18,8 +18,8 @@ async function expectFailure(action: () => Promise<unknown>): Promise<void> {
 
 suite('extract-tar', function () {
     test('extractTarEntries() rejects malformed non-gzip buffers explicitly', async function () {
-        await fastCheck.assert(
-            fastCheck.asyncProperty(nonGzipBufferArbitrary, async function (data) {
+        await assertProperty(
+            defineProperty(nonGzipBufferArbitrary, async function (data) {
                 await expectFailure(async function () {
                     await extractTarEntries(Buffer.from(data));
                 });
@@ -29,8 +29,8 @@ suite('extract-tar', function () {
     });
 
     test('extractTarEntries() rejects malformed non-gzip buffers without needing exact error text', async function () {
-        await fastCheck.assert(
-            fastCheck.asyncProperty(nonGzipBufferArbitrary, async function (data) {
+        await assertProperty(
+            defineProperty(nonGzipBufferArbitrary, async function (data) {
                 try {
                     const result = await extractTarEntries(Buffer.from(data));
                     assert.fail(`Expected extractTarEntries() to reject, but it returned ${result.length} entries`);

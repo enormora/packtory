@@ -1,9 +1,19 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import {
+    assert as assertProperty,
+    boolean,
+    constant,
+    integer,
+    oneof,
+    pre,
+    property as defineProperty,
+    string,
+    stringMatching
+} from 'fast-check';
 import { suite, test } from 'mocha';
 import { validateConfiguration } from './validation.ts';
 
-const packageNameArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,7}$/u);
+const packageNameArbitrary = stringMatching(/^[a-z][\da-z-]{0,7}$/u);
 
 type GeneratedPackageConfiguration = {
     readonly name: string;
@@ -22,32 +32,32 @@ function createValidPackage(name: string): GeneratedPackageConfiguration {
 }
 
 suite('validation', function () {
-    test('validateConfiguration() returns Result.err for malformed non-config values', function () {
-        const validationProperty = fastCheck.property(
-            fastCheck.oneof(
-                fastCheck.boolean(),
-                fastCheck.integer(),
-                fastCheck.string(),
-                fastCheck.constant(null),
-                fastCheck.constant(undefined)
+    test('validateConfiguration() returns Result.err for malformed non-config values', async function () {
+        const validationProperty = defineProperty(
+            oneof(
+                boolean(),
+                integer(),
+                string(),
+                constant(null),
+                constant(undefined)
             ),
             function (value) {
                 const result = validateConfiguration(value);
                 assert.strictEqual(result.isErr, true);
             }
         );
-        fastCheck.assert(
+        await assertProperty(
             validationProperty
         );
     });
 
-    test('validateConfiguration() rejects configs with missing bundle dependencies', function () {
-        fastCheck.assert(
-            fastCheck.property(
+    test('validateConfiguration() rejects configs with missing bundle dependencies', async function () {
+        await assertProperty(
+            defineProperty(
                 packageNameArbitrary,
                 packageNameArbitrary,
                 function (packageName, missingDependencyName) {
-                    fastCheck.pre(packageName !== missingDependencyName);
+                    pre(packageName !== missingDependencyName);
 
                     const result = validateConfiguration({
                         registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },
@@ -65,10 +75,10 @@ suite('validation', function () {
         );
     });
 
-    test('validateConfiguration() rejects duplicate package definitions and cyclic dependencies', function () {
-        fastCheck.assert(
-            fastCheck.property(packageNameArbitrary, packageNameArbitrary, function (firstName, secondName) {
-                fastCheck.pre(firstName !== secondName);
+    test('validateConfiguration() rejects duplicate package definitions and cyclic dependencies', async function () {
+        await assertProperty(
+            defineProperty(packageNameArbitrary, packageNameArbitrary, function (firstName, secondName) {
+                pre(firstName !== secondName);
 
                 const duplicateResult = validateConfiguration({
                     registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },

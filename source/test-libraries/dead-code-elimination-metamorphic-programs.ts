@@ -1,4 +1,4 @@
-import fastCheck from 'fast-check';
+import { type Arbitrary, constant, record } from 'fast-check';
 import {
     deadCodeEliminationDeclarationFor as declarationFor,
     deadCodeEliminationDependencyPath as dependencyPath,
@@ -446,14 +446,13 @@ export function generatedDeclarationCompanionMetamorphicRegression(): GeneratedD
 
 export function deadCodeEliminationMetamorphicProgramArbitraryFor(
     kind: DeadCodeEliminationMetamorphicTransformKind
-): fastCheck.Arbitrary<GeneratedDeadCodeEliminationMetamorphicCase> {
-    return fastCheck
-        .record({
-            kind: fastCheck.constant(kind),
-            expression: expressionArbitrary,
-            secondExpression: expressionArbitrary,
-            eventName: eventNameArbitrary
-        })
+): Arbitrary<GeneratedDeadCodeEliminationMetamorphicCase> {
+    return record({
+        kind: constant(kind),
+        expression: expressionArbitrary,
+        secondExpression: expressionArbitrary,
+        eventName: eventNameArbitrary
+    })
         .map(function (input) {
             return caseBuilders[kind](input);
         });

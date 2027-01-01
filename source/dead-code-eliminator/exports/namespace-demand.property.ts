@@ -1,5 +1,14 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import {
+    array,
+    assert as assertProperty,
+    constant,
+    constantFrom,
+    letrec,
+    oneof,
+    property as defineProperty,
+    tuple
+} from 'fast-check';
 import { suite, test } from 'mocha';
 import { allNamespaceProperties, mergeNamespaceDemand, type NamespaceDemand } from './namespace-demand.ts';
 
@@ -15,29 +24,27 @@ function expectedJoin(left: NamespaceDemand, right: NamespaceDemand): NamespaceD
     return result;
 }
 
-const demands = fastCheck
-    .letrec<{ readonly demand: NamespaceDemand; }>(function (tie) {
-        const propertyDemands = fastCheck
-            .array(fastCheck.tuple(fastCheck.constantFrom('first', 'second', 'third'), tie('demand')), {
-                maxLength: 4
-            })
-            .map(function (entries) {
-                return new Map(entries);
-            });
-        return {
-            demand: fastCheck.oneof(
-                { maxDepth: 4 },
-                fastCheck.constant<NamespaceDemand>(allNamespaceProperties),
-                propertyDemands
-            )
-        };
+const demands = letrec<{ readonly demand: NamespaceDemand; }>(function (tie) {
+    const propertyDemands = array(tuple(constantFrom('first', 'second', 'third'), tie('demand')), {
+        maxLength: 4
     })
+        .map(function (entries) {
+            return new Map(entries);
+        });
+    return {
+        demand: oneof(
+            { maxDepth: 4 },
+            constant<NamespaceDemand>(allNamespaceProperties),
+            propertyDemands
+        )
+    };
+})
     .demand;
 
 suite('namespace demand properties', function () {
-    test('matches finite-tree joins and reuses fixed points', function () {
-        fastCheck.assert(
-            fastCheck.property(demands, demands, function (firstConsumer, secondConsumer) {
+    test('matches finite-tree joins and reuses fixed points', async function () {
+        await assertProperty(
+            defineProperty(demands, demands, function (firstConsumer, secondConsumer) {
                 const actual = mergeNamespaceDemand(firstConsumer, secondConsumer);
                 assert.deepStrictEqual(actual, expectedJoin(firstConsumer, secondConsumer));
                 assert.deepStrictEqual(actual, mergeNamespaceDemand(secondConsumer, firstConsumer));

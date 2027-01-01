@@ -1,5 +1,11 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import {
+    type Arbitrary,
+    assert as assertProperty,
+    integer,
+    property as defineProperty,
+    shuffledSubarray
+} from 'fast-check';
 import { suite, test } from 'mocha';
 import { scheduleGraph, type GraphSchedule } from '../test-libraries/graph-test-support.ts';
 
@@ -36,12 +42,11 @@ function topologyOf(shape: GraphShape): GraphSchedule {
     })));
 }
 
-function createDirectedAcyclicGraphArbitrary(): fastCheck.Arbitrary<GraphShape> {
-    return fastCheck
-        .integer({
-            min: 1,
-            max: 4
-        })
+function createDirectedAcyclicGraphArbitrary(): Arbitrary<GraphShape> {
+    return integer({
+        min: 1,
+        max: 4
+    })
         .chain(function (nodeCount) {
             const nodeIdentifiers = Array.from({
                 length: nodeCount
@@ -57,7 +62,7 @@ function createDirectedAcyclicGraphArbitrary(): fastCheck.Arbitrary<GraphShape> 
                     return [];
                 });
             });
-            return fastCheck.shuffledSubarray(possibleEdges).map(function (edges) {
+            return shuffledSubarray(possibleEdges).map(function (edges) {
                 const graphShape: GraphShape = {
                     nodeIdentifiers,
                     edges: edges.map(function ([ fromIndex, toIndex ]) {
@@ -71,12 +76,11 @@ function createDirectedAcyclicGraphArbitrary(): fastCheck.Arbitrary<GraphShape> 
             });
         });
 }
-function createCyclicGraphArbitrary(): fastCheck.Arbitrary<GraphShape> {
-    return fastCheck
-        .integer({
-            min: 2,
-            max: 4
-        })
+function createCyclicGraphArbitrary(): Arbitrary<GraphShape> {
+    return integer({
+        min: 2,
+        max: 4
+    })
         .map(function (nodeCount) {
             const nodeIdentifiers = Array.from({
                 length: nodeCount
@@ -97,9 +101,9 @@ function createCyclicGraphArbitrary(): fastCheck.Arbitrary<GraphShape> {
 }
 
 suite('dependency graph topology', function () {
-    test('schedules every declared node exactly once after all of its prerequisites', function () {
-        fastCheck.assert(
-            fastCheck.property(createDirectedAcyclicGraphArbitrary(), function (shape) {
+    test('schedules every declared node exactly once after all of its prerequisites', async function () {
+        await assertProperty(
+            defineProperty(createDirectedAcyclicGraphArbitrary(), function (shape) {
                 const result = topologyOf(shape);
                 assert.ok(result.isOk);
                 const positions = new Map<string, number>();
@@ -117,9 +121,9 @@ suite('dependency graph topology', function () {
         );
     });
 
-    test('reports every generated cycle with its closing node', function () {
-        fastCheck.assert(
-            fastCheck.property(createCyclicGraphArbitrary(), function (shape) {
+    test('reports every generated cycle with its closing node', async function () {
+        await assertProperty(
+            defineProperty(createCyclicGraphArbitrary(), function (shape) {
                 const result = topologyOf(shape);
                 assert.ok(result.isErr);
                 const [ first ] = shape.nodeIdentifiers;
