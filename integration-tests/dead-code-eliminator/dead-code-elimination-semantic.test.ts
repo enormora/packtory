@@ -1,4 +1,4 @@
-import fastCheck from 'fast-check';
+import { assert as assertProperty, property as defineProperty } from 'fast-check';
 import { suite, test } from 'mocha';
 import type { GeneratedDeadCodeEliminationProgram } from '../../source/test-libraries/dead-code-elimination-generated-programs.ts';
 import {
@@ -18,8 +18,8 @@ suite('dead code elimination generated semantics', function () {
     ) {
         for (const declarations of [ true ]) {
             test(`preserves ${scenario}, declarations ${String(declarations)}`, async function () {
-                await fastCheck.assert(
-                    fastCheck.asyncProperty(
+                await assertProperty(
+                    defineProperty(
                         deadCodeEliminationSemanticArbitrary(scenario, declarations),
                         async function (program) {
                             await assertDeadCodeEliminationEquivalent({

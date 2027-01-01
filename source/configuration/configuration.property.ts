@@ -1,5 +1,16 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import {
+    assert as assertProperty,
+    boolean,
+    constant,
+    dictionary,
+    jsonValue,
+    option,
+    property as defineProperty,
+    record as recordOf,
+    stringMatching,
+    uniqueArray
+} from 'fast-check';
 import { suite, test } from 'mocha';
 import { configurationToResolveAndLinkOptions, type ResolveAndLinkOptions } from '../packtory/map-configuration.ts';
 import { linkedBundle, type BundleFixtureLinkedBundle } from '../test-libraries/bundle-fixtures.ts';
@@ -12,9 +23,9 @@ import {
     type AdditionalPackageManifestAttributes
 } from './package-manifest.ts';
 
-const packageNameArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,7}$/u);
-const fileNameArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,7}$/u);
-const dependencyNameArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,7}$/u);
+const packageNameArbitrary = stringMatching(/^[a-z][\da-z-]{0,7}$/u);
+const fileNameArbitrary = stringMatching(/^[a-z][\da-z-]{0,7}$/u);
+const dependencyNameArbitrary = stringMatching(/^[a-z][\da-z-]{0,7}$/u);
 const additionalAttributeKeyArbitrary = fileNameArbitrary.filter(function (key) {
     return !isForbiddenAdditionalPackageManifestAttributeName(key);
 });
@@ -133,29 +144,27 @@ function generatedConfigurationFor(configuration: GeneratedConfigurationInput): 
     };
 }
 
-const additionalAttributesArbitrary = fastCheck
-    .dictionary(additionalAttributeKeyArbitrary, fastCheck.jsonValue(), { maxKeys: 2 })
+const additionalAttributesArbitrary = dictionary(additionalAttributeKeyArbitrary, jsonValue(), { maxKeys: 2 })
     .map(function (attributes) {
         return additionalPackageManifestAttributesSchema.parse(attributes);
     });
 
-const validConfigurationArbitrary = fastCheck
-    .record({
-        packageName: packageNameArbitrary,
-        commonSourcesFolder: fastCheck.option(fastCheck.stringMatching(/^[a-z][\d/a-z-]{0,12}$/u), { nil: undefined }),
-        packageSourcesFolder: fastCheck.option(fastCheck.stringMatching(/^[a-z][\d/a-z-]{0,12}$/u), { nil: undefined }),
-        packageMainType: fastCheck.option(fastCheck.constant<'module'>('module'), { nil: undefined }),
-        commonMainType: fastCheck.option(fastCheck.constant<'module'>('module'), { nil: undefined }),
-        commonIncludeSourceMaps: fastCheck.option(fastCheck.boolean(), { nil: undefined }),
-        packageIncludeSourceMaps: fastCheck.option(fastCheck.boolean(), { nil: undefined }),
-        commonAdditionalAttributes: additionalAttributesArbitrary,
-        packageAdditionalAttributes: additionalAttributesArbitrary,
-        commonAdditionalFileName: fastCheck.option(fileNameArbitrary, { nil: undefined }),
-        packageAdditionalFileName: fastCheck.option(fileNameArbitrary, { nil: undefined }),
-        entryBaseName: fileNameArbitrary,
-        declarationBaseName: fastCheck.option(fileNameArbitrary, { nil: undefined }),
-        dependencyNames: fastCheck.uniqueArray(dependencyNameArbitrary, { maxLength: 2 })
-    })
+const validConfigurationArbitrary = recordOf({
+    packageName: packageNameArbitrary,
+    commonSourcesFolder: option(stringMatching(/^[a-z][\d/a-z-]{0,12}$/u), { nil: undefined }),
+    packageSourcesFolder: option(stringMatching(/^[a-z][\d/a-z-]{0,12}$/u), { nil: undefined }),
+    packageMainType: option(constant<'module'>('module'), { nil: undefined }),
+    commonMainType: option(constant<'module'>('module'), { nil: undefined }),
+    commonIncludeSourceMaps: option(boolean(), { nil: undefined }),
+    packageIncludeSourceMaps: option(boolean(), { nil: undefined }),
+    commonAdditionalAttributes: additionalAttributesArbitrary,
+    packageAdditionalAttributes: additionalAttributesArbitrary,
+    commonAdditionalFileName: option(fileNameArbitrary, { nil: undefined }),
+    packageAdditionalFileName: option(fileNameArbitrary, { nil: undefined }),
+    entryBaseName: fileNameArbitrary,
+    declarationBaseName: option(fileNameArbitrary, { nil: undefined }),
+    dependencyNames: uniqueArray(dependencyNameArbitrary, { maxLength: 2 })
+})
     .filter(function (configuration: GeneratedConfigurationInput) {
         return (
             (configuration.commonSourcesFolder !== undefined || configuration.packageSourcesFolder !== undefined) &&
@@ -259,9 +268,9 @@ function scheduledPackage(configuration: PacktoryConfiguration, packageName: str
 }
 
 suite('configuration', function () {
-    test('packtoryConfigurationSchema accepts generated valid config shapes unchanged', function () {
-        fastCheck.assert(
-            fastCheck.property(validConfigurationArbitrary, function (configuration) {
+    test('packtoryConfigurationSchema accepts generated valid config shapes unchanged', async function () {
+        await assertProperty(
+            defineProperty(validConfigurationArbitrary, function (configuration) {
                 const result = packtoryConfigurationSchema.safeParse(configuration);
 
                 if (!result.success) {
@@ -272,9 +281,9 @@ suite('configuration', function () {
         );
     });
 
-    test('configurationToResolveAndLinkOptions() keeps package-specific overrides over inherited common settings', function () {
-        fastCheck.assert(
-            fastCheck.property(validConfigurationArbitrary, function (configuration) {
+    test('configurationToResolveAndLinkOptions() keeps package-specific overrides over inherited common settings', async function () {
+        await assertProperty(
+            defineProperty(validConfigurationArbitrary, function (configuration) {
                 const [ packageConfiguration ] = configuration.packages;
                 if (packageConfiguration === undefined) {
                     assert.fail('Expected a package configuration');

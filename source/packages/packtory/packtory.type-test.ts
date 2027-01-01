@@ -423,6 +423,7 @@ describe('VersionProviderInput', function () {
     test('exposes package attribution inputs', function () {
         expect<VersionProviderInput['packageName']>().type.toBe<string>();
         expect<VersionProviderInput['currentVersion']>().type.toBe<string | undefined>();
+        expect<VersionProviderInput['changedManifestFields']>().type.toBe<readonly string[] | undefined>();
         expect<VersionProviderInput['targetSourceFiles']>().type.toBe<readonly string[]>();
         expect<VersionProviderInput['ignoredAttributionPaths']>().type.toBe<readonly string[]>();
         expect<VersionProviderInput['registrySettings']>().type.toBe<
@@ -433,6 +434,12 @@ describe('VersionProviderInput', function () {
 });
 
 describe('PacktoryConfiguration changelog structure', function () {
+    test('the changelog configuration accepts an optional boolean for dependency upgrade grouping', function () {
+        expect<NonNullable<ChangelogSettings['pullRequestLog']>['collapseDependencyUpgrades']>().type.toBe<
+            boolean | undefined
+        >();
+    });
+
     test('changelog exposes generation and output settings', function () {
         expect<ChangelogSettings['explicitBaseReference']>().type.toBe<string | undefined>();
         expect<NonNullable<ChangelogSettings['pullRequestLog']>['validLabels']>().type.toBe<

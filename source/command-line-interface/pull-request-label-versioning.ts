@@ -8,6 +8,7 @@ import type {
 import type { VersionProvider } from '../configuration/manual-versioning-settings.ts';
 import type { PacktoryConfiguration } from '../configuration/configuration.ts';
 import type { VersionSourceResolver } from '../packtory/map-configuration.ts';
+import { changesPublishedPackage, type PublishedPackageChanges } from '../packtory/published-pull-requests.ts';
 import { formatGitHubRepositoryName } from './runner/github-repository.ts';
 import {
     createPullRequestLogConfiguration
@@ -19,6 +20,7 @@ type VersioningEngineOperations = [
     'collectMergedPullRequests',
     'filterPullRequestsByTargetFiles',
     'readPullRequestChangedFiles',
+    'readPullRequestManifestFields',
     'resolveChangelogBaseReference',
     'resolvePullRequestLabels'
 ][number];
@@ -31,6 +33,20 @@ export type PullRequestLabelVersionSourceDependencies = {
     readonly workingDirectory: string;
 };
 
+type VersioningPullRequests = {
+    readonly attributed: readonly PullRequestWithLabel[];
+    readonly changingPublishedPackage: readonly PullRequestWithLabel[];
+};
+type PublishedPackageSelection =
+    Pick<
+        PublishedPackageChanges,
+        'changedFilesByPullRequest' | 'targetSourceFiles'
+    > &
+    {
+        readonly baseReference: string;
+        readonly changedManifestFields: readonly string[] | undefined;
+        readonly pullRequests: readonly PullRequestWithLabel[];
+    };
 type VersionBumpLevel = keyof PullRequestLogConfiguration['versionBumps'];
 
 function orderedVersionBumpLevels(): readonly VersionBumpLevel[] {
@@ -80,11 +96,31 @@ function incrementVersion(version: string, level: VersionBumpLevel): string {
 
 function selectNextVersion(
     currentVersion: string,
-    pullRequests: readonly PullRequestWithLabel[],
+    pullRequests: VersioningPullRequests,
     versionBumps: PullRequestLogConfiguration['versionBumps']
 ): string {
-    const versionBumpLevel = selectVersionBumpLevel(pullRequests, versionBumps);
+    const versionBumpLevel = selectVersionBumpLevel(pullRequests.changingPublishedPackage, versionBumps) ??
+        selectVersionBumpLevel(pullRequests.attributed, versionBumps);
     return versionBumpLevel === undefined ? currentVersion : incrementVersion(currentVersion, versionBumpLevel);
+}
+
+async function selectPullRequestsChangingPublishedPackage(
+    pullRequestLogEngine: Pick<VersioningEngine, 'readPullRequestManifestFields'>,
+    input: PublishedPackageSelection
+): Promise<readonly PullRequestWithLabel[]> {
+    const { baseReference, changedFilesByPullRequest, changedManifestFields, pullRequests, targetSourceFiles } = input;
+    if (changedManifestFields === undefined) {
+        return pullRequests;
+    }
+    const manifestFieldsByPullRequest = await pullRequestLogEngine.readPullRequestManifestFields({ baseReference });
+    return pullRequests.filter(function (pullRequest) {
+        return changesPublishedPackage(pullRequest, {
+            changedFilesByPullRequest,
+            manifestFieldsByPullRequest,
+            publishedManifestFields: changedManifestFields,
+            targetSourceFiles
+        });
+    });
 }
 
 export function createPullRequestLabelVersionSourceResolver(
@@ -94,7 +130,7 @@ export function createPullRequestLabelVersionSourceResolver(
         input: Parameters<VersionProvider>[0],
         changelogSettings: PacktoryConfiguration['changelog'],
         pullRequestLogConfiguration: PullRequestLogConfiguration
-    ): Promise<readonly PullRequestWithLabel[]> {
+    ): Promise<VersioningPullRequests> {
         const packageInformation = await dependencies.readPackageInformation();
         const githubRepository = formatGitHubRepositoryName(packageInformation);
         const pullRequestLogEngine = createEngine(dependencies, pullRequestLogConfiguration);
@@ -120,13 +156,23 @@ export function createPullRequestLabelVersionSourceResolver(
             changedFilesByPullRequest,
             ignoredAttributionPaths: input.ignoredAttributionPaths
         });
-        return pullRequestLogEngine.resolvePullRequestLabels({
+        const attributed = await pullRequestLogEngine.resolvePullRequestLabels({
             githubRepository,
             configuration: pullRequestLogConfiguration,
             pullRequests: targetPullRequests,
             targetName: input.packageName,
             targetScopedLabelPattern: changelogSettings?.targetScopedLabelPattern
         });
+        return {
+            attributed,
+            changingPublishedPackage: await selectPullRequestsChangingPublishedPackage(pullRequestLogEngine, {
+                baseReference: baseReference.reference,
+                changedFilesByPullRequest,
+                changedManifestFields: input.changedManifestFields,
+                pullRequests: attributed,
+                targetSourceFiles: input.targetSourceFiles
+            })
+        };
     }
 
     return function (sourceInput): VersionProvider {

@@ -34,6 +34,7 @@ function createReleasePackage(): ChangedReleasePackage {
         changedArtifactFiles: [ 'dist/index.js' ],
         sourceFiles: [ 'source/index.ts' ],
         changelogSourceFiles: [ 'source/index.ts' ],
+        changelogManifestFields: [],
         changelogDependencyNames: [],
         changelogDependencyUpdates: []
     };
@@ -72,6 +73,7 @@ function createReleaseChangelogEngine(overrides: ReleaseChangelogEngineOverrides
         renderGroupedTargetChangelog: fake.returns('## 1.0.1\n\n* Fix package (#1)\n'),
         renderTargetChangelog: fake.returns('## 1.0.1\n\n* Fix package (#1)\n'),
         resolveChangelogBaseReference: fake.resolves({ reference: 'pkg@1.0.0' }),
+        readPullRequestManifestFields: fake.resolves(new Map()),
         resolveLatestSemverChangelogBaseReference: fake.resolves({ reference: '1.0.0' }),
         resolvePullRequestLabels: fake.resolves([ { identifier: 1, label: 'bug', title: 'Fix package' } ]),
         updateChangelog: fake.returns('updated changelog'),

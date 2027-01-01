@@ -1,4 +1,4 @@
-import fastCheck from 'fast-check';
+import { type Arbitrary, constant, record } from 'fast-check';
 import {
     deadCodeEliminationDeclarationFor as declarationFor,
     deadCodeEliminationDependencyPath as dependencyPath,
@@ -309,23 +309,20 @@ function programFrom(input: ProgramInput): GeneratedDeadCodeEliminationProgram {
 
 export function deadCodeEliminationCoreProgramArbitraryFor(
     kind: DeadCodeEliminationCoreCaseKind
-): fastCheck.Arbitrary<GeneratedDeadCodeEliminationProgram> {
-    return fastCheck
-        .record({
-            kind: fastCheck.constant(kind),
-            expression: expressionArbitrary,
-            eventName: eventNameArbitrary
-        })
+): Arbitrary<GeneratedDeadCodeEliminationProgram> {
+    return record({
+        kind: constant(kind),
+        expression: expressionArbitrary,
+        eventName: eventNameArbitrary
+    })
         .map(coreCase)
         .map(programFrom);
 }
 
-export const deadCodeEliminationBroadProgramArbitrary: fastCheck.Arbitrary<GeneratedDeadCodeEliminationProgram> =
-    fastCheck
-        .record({
-            firstExpression: expressionArbitrary,
-            secondExpression: expressionArbitrary,
-            eventName: eventNameArbitrary
-        })
-        .map(broadCase)
-        .map(programFrom);
+export const deadCodeEliminationBroadProgramArbitrary: Arbitrary<GeneratedDeadCodeEliminationProgram> = record({
+    firstExpression: expressionArbitrary,
+    secondExpression: expressionArbitrary,
+    eventName: eventNameArbitrary
+})
+    .map(broadCase)
+    .map(programFrom);

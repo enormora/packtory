@@ -1,6 +1,6 @@
 import fileSystem from 'node:fs';
 import { InMemoryFileSystemHost, RealFileSystemHost, type FileSystemHost } from '@ts-morph/common';
-import { ModuleKind, ModuleResolutionKind, Project, ScriptTarget } from 'ts-morph';
+import { ModuleKind, ModuleResolutionKind, Project, ScriptTarget, ts } from 'ts-morph';
 import { z } from 'zod/mini';
 import type {
     AnalyzedBundle,
@@ -158,6 +158,7 @@ function createDeadCodeEliminationProject(hostFileSystem: FileSystemHost): Proje
         compilerOptions: {
             allowJs: true,
             module: ModuleKind.Node16,
+            moduleDetection: ts.ModuleDetectionKind.Legacy,
             esModuleInterop: true,
             noLib: true,
             target: ScriptTarget.ES2022,

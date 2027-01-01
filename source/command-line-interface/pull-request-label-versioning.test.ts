@@ -14,6 +14,7 @@ type VersioningEngine = ReturnType<PullRequestLabelVersionSourceDependencies['cr
 type ResolveBaseReferenceInput = Parameters<VersioningEngine['resolveChangelogBaseReference']>[0];
 type CollectPullRequestsInput = Parameters<VersioningEngine['collectMergedPullRequests']>[0];
 type ReadChangedFilesInput = Parameters<VersioningEngine['readPullRequestChangedFiles']>[0];
+type ReadManifestFieldsInput = Parameters<VersioningEngine['readPullRequestManifestFields']>[0];
 type FilterPullRequestsInput = Parameters<VersioningEngine['filterPullRequestsByTargetFiles']>[0];
 type ResolveLabelsInput = Parameters<VersioningEngine['resolvePullRequestLabels']>[0];
 type TokenSourceInput = {
@@ -65,6 +66,10 @@ function createEngine(overrides: Partial<VersioningEngine> = {}): VersioningEngi
                 ignoredAttributionPaths: [ 'CHANGELOG.md' ]
             });
             return input.pullRequests;
+        },
+        async readPullRequestManifestFields(input: ReadManifestFieldsInput) {
+            assert.deepStrictEqual(input, { baseReference: 'pkg@1.0.0' });
+            return new Map();
         },
         async resolvePullRequestLabels(input: ResolveLabelsInput) {
             assert.deepStrictEqual(
@@ -126,10 +131,72 @@ async function resolveVersionWithTokenSource(input: TokenSourceInput): Promise<s
     return provideVersion({
         packageName: 'package',
         currentVersion: '1.0.0',
+        changedManifestFields: [],
         targetSourceFiles: [ 'source/index.ts' ],
         ignoredAttributionPaths: [ 'CHANGELOG.md' ],
         registrySettings: {},
         stage: false
+    });
+}
+
+type ManifestPullRequestsInput = {
+    readonly changedManifestFields: readonly string[] | undefined;
+    readonly manifestFields: ReadonlyMap<number, readonly string[]>;
+};
+
+async function versionForManifestPullRequests(input: ManifestPullRequestsInput): Promise<string> {
+    const manifestFile = pullRequestChangedFileFactory.build({ path: 'package.json' });
+    const provideVersion = createVersionProvider(
+        createEngine({
+            async readPullRequestChangedFiles() {
+                return new Map([ [ 1, [ manifestFile ] ], [ 2, [ manifestFile ] ] ]);
+            },
+            async readPullRequestManifestFields() {
+                return input.manifestFields;
+            }
+        })
+    );
+
+    return provideVersion({
+        packageName: 'package',
+        currentVersion: '1.0.0',
+        changedManifestFields: input.changedManifestFields,
+        targetSourceFiles: [ 'source/index.ts' ],
+        ignoredAttributionPaths: [ 'CHANGELOG.md' ],
+        registrySettings: {},
+        stage: false
+    });
+}
+
+function registerManifestChangeTests(): void {
+    test('ignores the labels of pull requests that change no published manifest field', async function () {
+        assert.strictEqual(
+            await versionForManifestPullRequests({
+                changedManifestFields: [ 'engines' ],
+                manifestFields: new Map([ [ 1, [ 'engines' ] ], [ 2, [ 'devDependencies' ] ] ])
+            }),
+            '1.0.1'
+        );
+    });
+
+    test('uses the labels of all attributed pull requests when none changes a published manifest field', async function () {
+        assert.strictEqual(
+            await versionForManifestPullRequests({
+                changedManifestFields: [],
+                manifestFields: new Map([ [ 1, [ 'devDependencies' ] ], [ 2, [ 'devDependencies' ] ] ])
+            }),
+            '1.1.0'
+        );
+    });
+
+    test('uses the labels of all attributed pull requests when the published manifest is unknown', async function () {
+        assert.strictEqual(
+            await versionForManifestPullRequests({
+                changedManifestFields: undefined,
+                manifestFields: new Map([ [ 1, [ 'engines' ] ], [ 2, [ 'devDependencies' ] ] ])
+            }),
+            '1.1.0'
+        );
     });
 }
 
@@ -193,6 +260,7 @@ suite('pull-request-label-version-source', function () {
             await provideVersion({
                 packageName: 'package',
                 currentVersion: '1.0.0',
+                changedManifestFields: [],
                 targetSourceFiles: [ 'source/index.ts' ],
                 ignoredAttributionPaths: [ 'CHANGELOG.md' ],
                 registrySettings: {},
@@ -215,6 +283,7 @@ suite('pull-request-label-version-source', function () {
             await provideVersion({
                 packageName: 'package',
                 currentVersion: '1.0.0',
+                changedManifestFields: [],
                 targetSourceFiles: [ 'source/index.ts' ],
                 ignoredAttributionPaths: [ 'CHANGELOG.md' ],
                 registrySettings: {},
@@ -238,6 +307,7 @@ suite('pull-request-label-version-source', function () {
             await provideVersion({
                 packageName: 'package',
                 currentVersion: '1.0.0',
+                changedManifestFields: [],
                 targetSourceFiles: [ 'source/index.ts' ],
                 ignoredAttributionPaths: [ 'CHANGELOG.md' ],
                 registrySettings: {},
@@ -260,6 +330,7 @@ suite('pull-request-label-version-source', function () {
             await provideVersion({
                 packageName: 'package',
                 currentVersion: '1.0.0',
+                changedManifestFields: [],
                 targetSourceFiles: [ 'source/index.ts' ],
                 ignoredAttributionPaths: [ 'CHANGELOG.md' ],
                 registrySettings: {},
@@ -278,6 +349,9 @@ suite('pull-request-label-version-source', function () {
                 async collectMergedPullRequests() {
                     return [ { identifier: 1, title: 'Fix bug' } ];
                 },
+                async readPullRequestManifestFields() {
+                    return new Map();
+                },
                 async readPullRequestChangedFiles() {
                     return new Map([ [ 1, [ pullRequestChangedFileFactory.build({ path: 'source/index.ts' }) ] ] ]);
                 },
@@ -295,6 +369,7 @@ suite('pull-request-label-version-source', function () {
                 await provideVersion({
                     packageName: 'package',
                     currentVersion: 'invalid',
+                    changedManifestFields: [],
                     targetSourceFiles: [ 'source/index.ts' ],
                     ignoredAttributionPaths: [ 'CHANGELOG.md' ],
                     registrySettings: {},
@@ -318,6 +393,7 @@ suite('pull-request-label-version-source', function () {
             await provideVersion({
                 packageName: 'package',
                 currentVersion: undefined,
+                changedManifestFields: [],
                 targetSourceFiles: [ 'source/index.ts' ],
                 ignoredAttributionPaths: [],
                 registrySettings: {},
@@ -326,4 +402,6 @@ suite('pull-request-label-version-source', function () {
             '0.0.1'
         );
     });
+
+    registerManifestChangeTests();
 });

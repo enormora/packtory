@@ -87,6 +87,7 @@ function createPullRequestLogEngineFactory(
     overrides: Overrides
 ): CommandLineInterfaceRunnerDependencies['createPullRequestLogEngine'] {
     return overrides.createPullRequestLogEngine ?? fake.returns({
+        readPullRequestManifestFields: fake.resolves(new Map()),
         resolveLatestSemverChangelogBaseReference: fake.resolves({ reference: 'latest-semver' }),
         resolveChangelogBaseReference: fake.resolves({ reference: 'previous-ref' }),
         collectMergedPullRequests: fake.resolves([]),

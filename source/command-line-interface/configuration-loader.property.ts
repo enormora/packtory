@@ -1,5 +1,16 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import {
+    anything,
+    array,
+    assert as assertProperty,
+    boolean,
+    constant,
+    dictionary,
+    integer,
+    oneof,
+    property as defineProperty,
+    string
+} from 'fast-check';
 import { suite, test } from 'mocha';
 import { createConfigurationLoader, type ConfigurationLoader } from './configuration-loader.ts';
 
@@ -23,15 +34,15 @@ function createLoader(moduleValue: unknown): ConfigurationLoader {
 
 suite('config-loader', function () {
     test('load() rejects malformed module export shapes', async function () {
-        const invalidConfigurationValues = fastCheck.oneof(
-            fastCheck.boolean(),
-            fastCheck.integer(),
-            fastCheck.string(),
-            fastCheck.constant(null),
-            fastCheck.constant(undefined),
-            fastCheck.array(fastCheck.anything())
+        const invalidConfigurationValues = oneof(
+            boolean(),
+            integer(),
+            string(),
+            constant(null),
+            constant(undefined),
+            array(anything())
         );
-        const configurationProperty = fastCheck.asyncProperty(
+        const configurationProperty = defineProperty(
             invalidConfigurationValues,
             async function (moduleValue) {
                 await expectFailure(async function () {
@@ -39,14 +50,14 @@ suite('config-loader', function () {
                 });
             }
         );
-        await fastCheck.assert(
+        await assertProperty(
             configurationProperty
         );
     });
 
     test('load() rejects objects without config and buildConfiguration exports', async function () {
-        const configurationProperty = fastCheck.asyncProperty(
-            fastCheck.dictionary(fastCheck.string(), fastCheck.anything(), { maxKeys: 4 }),
+        const configurationProperty = defineProperty(
+            dictionary(string(), anything(), { maxKeys: 4 }),
             async function (moduleValue) {
                 if (
                     [ 'configuration', 'buildConfiguration', 'config', 'buildConfig' ].some(function (name) {
@@ -61,15 +72,15 @@ suite('config-loader', function () {
                 });
             }
         );
-        await fastCheck.assert(
+        await assertProperty(
             configurationProperty
         );
     });
 
     test('load() rejects non-function buildConfiguration exports when config is absent', async function () {
-        await fastCheck.assert(
-            fastCheck.asyncProperty(
-                fastCheck.anything().filter(function (value) {
+        await assertProperty(
+            defineProperty(
+                anything().filter(function (value) {
                     return typeof value !== 'function';
                 }),
                 async function (buildConfiguration) {

@@ -1,5 +1,17 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import {
+    type Arbitrary,
+    assert as assertProperty,
+    constant,
+    dictionary,
+    integer,
+    jsonValue,
+    option,
+    property as defineProperty,
+    record,
+    stringMatching,
+    tuple
+} from 'fast-check';
 import { suite, test } from 'mocha';
 import { hasProp as hasProperty } from 'remeda';
 import { additionalPackageManifestAttributesSchema } from '../../configuration/additional-package-manifest-attributes-schema.ts';
@@ -7,43 +19,40 @@ import { isForbiddenAdditionalPackageManifestAttributeName } from '../../configu
 import type { PublishedPackageManifest } from '../../published-package/published-package.ts';
 import { buildPackageManifest, type PackageManifestFields } from './builder.ts';
 
-const packageNameArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,7}$/u);
-const filePathArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,7}\.(?:js|d\.ts)$/u);
-const versionArbitrary = fastCheck
-    .tuple(
-        fastCheck.integer({ min: 0, max: 9 }),
-        fastCheck.integer({ min: 0, max: 9 }),
-        fastCheck.integer({ min: 0, max: 9 })
-    )
+const packageNameArbitrary = stringMatching(/^[a-z][\da-z-]{0,7}$/u);
+const filePathArbitrary = stringMatching(/^[a-z][\da-z-]{0,7}\.(?:js|d\.ts)$/u);
+const versionArbitrary = tuple(
+    integer({ min: 0, max: 9 }),
+    integer({ min: 0, max: 9 }),
+    integer({ min: 0, max: 9 })
+)
     .map(function ([ major, minor, patch ]) {
         return `${major}.${minor}.${patch}`;
     });
-const dependencyRecordArbitrary = fastCheck.dictionary(packageNameArbitrary, versionArbitrary, { maxKeys: 3 });
-const additionalAttributeKeyArbitrary = fastCheck.stringMatching(/^[a-z][\da-z-]{0,10}$/u).filter(function (key) {
+const dependencyRecordArbitrary = dictionary(packageNameArbitrary, versionArbitrary, { maxKeys: 3 });
+const additionalAttributeKeyArbitrary = stringMatching(/^[a-z][\da-z-]{0,10}$/u).filter(function (key) {
     return !isForbiddenAdditionalPackageManifestAttributeName(key);
 });
 
-const additionalAttributesArbitrary = fastCheck
-    .dictionary(additionalAttributeKeyArbitrary, fastCheck.jsonValue(), { maxKeys: 3 })
+const additionalAttributesArbitrary = dictionary(additionalAttributeKeyArbitrary, jsonValue(), { maxKeys: 3 })
     .map(function (attributes) {
         return additionalPackageManifestAttributesSchema.parse(attributes);
     });
 
 type PackageManifest = PublishedPackageManifest;
 
-const bundleArbitrary: fastCheck.Arbitrary<PackageManifestFields> = fastCheck
-    .record({
-        name: packageNameArbitrary,
-        version: versionArbitrary,
-        dependencies: dependencyRecordArbitrary,
-        peerDependencies: dependencyRecordArbitrary,
-        additionalAttributes: additionalAttributesArbitrary,
-        packageType: fastCheck.constant<'module'>('module'),
-        mainTargetFilePath: filePathArbitrary,
-        typesTargetFilePath: fastCheck.option(fastCheck.stringMatching(/^[a-z][\da-z-]{0,7}\.d\.ts$/u), {
-            nil: undefined
-        })
+const bundleArbitrary: Arbitrary<PackageManifestFields> = record({
+    name: packageNameArbitrary,
+    version: versionArbitrary,
+    dependencies: dependencyRecordArbitrary,
+    peerDependencies: dependencyRecordArbitrary,
+    additionalAttributes: additionalAttributesArbitrary,
+    packageType: constant<'module'>('module'),
+    mainTargetFilePath: filePathArbitrary,
+    typesTargetFilePath: option(stringMatching(/^[a-z][\da-z-]{0,7}\.d\.ts$/u), {
+        nil: undefined
     })
+})
     .filter(function (bundle) {
         return Object.keys(bundle.dependencies).every(function (name) {
             return !hasProperty(bundle.peerDependencies, name);
@@ -80,9 +89,9 @@ function assertManifestDependencyGroup(
 }
 
 suite('builder', function () {
-    test('buildPackageManifest() keeps generated manifest fields coherent with the bundle inputs', function () {
-        fastCheck.assert(
-            fastCheck.property(bundleArbitrary, function (bundle) {
+    test('buildPackageManifest() keeps generated manifest fields coherent with the bundle inputs', async function () {
+        await assertProperty(
+            defineProperty(bundleArbitrary, function (bundle) {
                 const manifest = buildPackageManifest(bundle);
 
                 assert.partialDeepStrictEqual(manifest, {
@@ -97,9 +106,9 @@ suite('builder', function () {
         );
     });
 
-    test('buildPackageManifest() preserves additional attributes without leaking dependency groups into each other', function () {
-        fastCheck.assert(
-            fastCheck.property(bundleArbitrary, function (bundle) {
+    test('buildPackageManifest() preserves additional attributes without leaking dependency groups into each other', async function () {
+        await assertProperty(
+            defineProperty(bundleArbitrary, function (bundle) {
                 const manifest = buildPackageManifest(bundle);
 
                 Object.entries(bundle.additionalAttributes).forEach(function ([ key, value ]) {

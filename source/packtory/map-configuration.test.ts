@@ -355,6 +355,7 @@ function registerPackageManifestAndVersioningTests(): void {
             await result.versioning.provideVersion({
                 packageName: 'foo',
                 currentVersion: undefined,
+                changedManifestFields: undefined,
                 targetSourceFiles: [],
                 ignoredAttributionPaths: [],
                 registrySettings: { authentication: { type: 'bearer-token', token: 'token' } },

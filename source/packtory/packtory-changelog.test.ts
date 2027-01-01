@@ -33,6 +33,7 @@ function releasePackage(overrides: ReleasePlanPackageOverrides): ReleasePlanPack
         artifactFiles: [ 'dist/index.js' ],
         sourceFiles: [ 'source/package-a.ts' ],
         changelogSourceFiles: [ 'source/package-a.ts' ],
+        changelogManifestFields: [],
         changelogDependencyNames: [],
         changelogDependencyUpdates: [],
         ...overrides,
@@ -50,6 +51,7 @@ type EngineCalls = {
         readonly PullRequest[]
     >;
     readonly readPullRequestChangedFiles: SinonSpy;
+    readonly readPullRequestManifestFields: SinonSpy;
     readonly renderGroupedTargetChangelog: SinonSpy<readonly [RenderGroupedTargetChangelogMarkdownInput], string>;
     readonly renderTargetChangelog: SinonSpy;
     readonly resolveChangelogBaseReference: SinonSpy;
@@ -108,6 +110,7 @@ function createEngine(): EngineFixture {
         resolveChangelogBaseReference: fake(async function (input: ChangelogBaseReferenceInput) {
             return { reference: `${input.packageName}-base` };
         }),
+        readPullRequestManifestFields: fake.resolves(new Map()),
         resolveLatestSemverChangelogBaseReference: fake.resolves({ reference: 'latest-semver' }),
         resolvePullRequestLabels: fake.resolves(labeledPullRequests)
     };

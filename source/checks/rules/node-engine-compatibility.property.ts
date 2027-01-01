@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import fc from 'fast-check';
+import { assert as assertProperty, integer, property as defineProperty } from 'fast-check';
 import { suite, test } from 'mocha';
 import { engineCheckInput, engineFileManager } from '../../test-libraries/node-engine-fixtures.ts';
 import { createNodeEngineCompatibilityRule } from './node-engine-compatibility.ts';
@@ -16,10 +16,10 @@ function requiredEngineChain(leafMinimum: number, depth: number): Readonly<Recor
 
 suite('Node engine compatibility across required dependency chains', function () {
     test('a transitive minimum constrains the original package at every depth', async function () {
-        await fc.assert(fc.asyncProperty(
-            fc.integer({ min: 1, max: 30 }),
-            fc.integer({ min: 1, max: 30 }),
-            fc.integer({ min: 1, max: 6 }),
+        await assertProperty(defineProperty(
+            integer({ min: 1, max: 30 }),
+            integer({ min: 1, max: 30 }),
+            integer({ min: 1, max: 6 }),
             async function (rootMinimum, leafMinimum, depth) {
                 const manifests = requiredEngineChain(leafMinimum, depth);
                 const rule = createNodeEngineCompatibilityRule({

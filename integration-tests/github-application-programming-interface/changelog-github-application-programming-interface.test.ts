@@ -1,11 +1,8 @@
 import assert from 'node:assert';
 import { setTimeout as waitForMilliseconds } from 'node:timers/promises';
-import {
-    defaultPrLogConfig as defaultPullRequestLogConfiguration,
-    createPrLogEngine as createLibraryEngine
-} from '@pr-log/core';
+import { defaultPrLogConfig as defaultPullRequestLogConfiguration } from '@pr-log/core';
 import { suite, test } from 'mocha';
-import { createPullRequestLogEngineFactory } from '../../source/changelog/pull-request-log.ts';
+import { createNodePullRequestLogEngine } from '../../source/changelog/changelog.entry-point.ts';
 import { generateChangelogOutputs } from '../../source/packtory/packtory-changelog.ts';
 import type { ChangedReleaseClassification, ReleasePlanPackage } from '../../source/packtory/packtory-results.ts';
 import { createChangelogGitRepository } from './changelog-git-repository.ts';
@@ -17,8 +14,6 @@ import {
     type DeterministicGitHubApplicationProgrammingInterfaceServerContext,
     withDeterministicGitHubApplicationProgrammingInterfaceServer
 } from './with-deterministic-github-application-programming-interface-server.ts';
-
-const createPullRequestLogEngine = createPullRequestLogEngineFactory(createLibraryEngine);
 
 async function withGitHubRequestDeadline<T>(
     githubApplicationProgrammingInterface: DeterministicGitHubApplicationProgrammingInterfaceServerContext,
@@ -74,6 +69,7 @@ function packagePlan(input: PackagePlanInput): ChangedPackage {
         artifactFiles: [ 'package.json', 'README.md' ],
         changedArtifactFiles: [ 'package.json' ],
         sourceFiles: [ 'source/packages/package-a/README.md' ],
+        changelogManifestFields: [],
         changelogDependencyNames: input.changelogDependencyNames,
         changelogDependencyUpdates: input.changelogDependencyUpdates,
         changelogSourceFiles: input.changelogSourceFiles
@@ -326,7 +322,7 @@ async function generateChangelog(
     changelogSourceFileRootsByPackageName: ReadonlyMap<string, readonly string[]>
 ): ReturnType<typeof generateChangelogOutputs> {
     const repositoryPath = await createChangelogGitRepository();
-    const engine = createPullRequestLogEngine({
+    const engine = createNodePullRequestLogEngine({
         configuration: defaultPullRequestLogConfiguration,
         githubApplicationProgrammingInterfaceBaseAddress: githubApplicationProgrammingInterface.baseAddress,
         githubToken: undefined,

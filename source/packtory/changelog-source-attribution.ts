@@ -1,9 +1,11 @@
 import path from 'node:path';
 import { TraceMap } from '@jridgewell/trace-mapping';
 import { isPlainObject } from 'remeda';
+import { changedPackageManifestFields } from '../changelog/package-manifest-fields.ts';
 import { bundleRelativePath, isPackageManifestPath, packageManifestFilePath } from '../common/package-layout.ts';
 import { compareValues } from '../common/sort-values.ts';
 import type { AnalyzedBundle, AnalyzedBundleResource } from '../dead-code-eliminator/analyzed-bundle.ts';
+import type { FileDescription } from '../file-manager/file-description.ts';
 import type { FileManager } from '../file-manager/file-manager.ts';
 import type { PublishedPackageManifest } from '../published-package/published-package.ts';
 
@@ -116,6 +118,21 @@ function packageManifestInputFilePaths(): string {
 
 export function isPackageManifestInputPath(filePath: string): boolean {
     return packageManifestInputFilePaths().includes(`\0${filePath}\0`);
+}
+
+export function packageManifestContentFrom(files: readonly FileDescription[]): string | undefined {
+    return files
+        .find(function (file) {
+            return bundleRelativePath(file.filePath) === packageManifestFilePath;
+        })
+        ?.content;
+}
+
+export function changedPublishedManifestFields(
+    publishedFiles: readonly FileDescription[],
+    currentManifest: string
+): readonly string[] {
+    return changedPackageManifestFields(packageManifestContentFrom(publishedFiles) ?? '{}', currentManifest);
 }
 
 export function changedPackageManifestDependencyNames(

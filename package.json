@@ -33,10 +33,10 @@
         "@jridgewell/trace-mapping": "0.3.31",
         "@octokit/core": "7.0.8",
         "@octokit/plugin-paginate-rest": "16.0.0",
-        "@octokit/types": "18.0.0",
-        "@pr-log/core": "0.0.5",
+        "@octokit/types": "19.0.0",
+        "@pr-log/core": "0.0.6",
         "@schema-hub/zod-error-formatter": "0.0.25",
-        "@ts-morph/common": "0.29.1",
+        "@ts-morph/common": "0.30.0",
         "@types/common-tags": "1.8.4",
         "@types/hosted-git-info": "10.1.0",
         "@types/libnpmpublish": "11.2.0",
@@ -53,7 +53,7 @@
         "open": "11.0.4",
         "oxc-parser": "0.165.1",
         "p-map": "7.1.2",
-        "proxy-agent": "8.0.5",
+        "proxy-agent": "8.0.6",
         "proxy-from-env": "2.1.0",
         "remeda": "2.62.4",
         "semver": "7.8.6",
@@ -61,7 +61,7 @@
         "ssri": "14.0.0",
         "tar-stream": "3.3.0",
         "true-myth": "9.4.0",
-        "ts-morph": "28.0.0",
+        "ts-morph": "29.1.1",
         "ts-pattern": "5.9.2",
         "type-fest": "6.0.3",
         "unix-permissions": "6.0.2",
@@ -93,9 +93,9 @@
         "c8": "12.0.0",
         "dependency-cruiser": "18.9.1",
         "eslint": "10.17.0",
-        "fast-check": "4.11.0",
+        "fast-check": "5.0.1",
         "jscpd": "5.5.0",
-        "knip": "6.49.0",
+        "knip": "6.59.0",
         "mocha": "11.8.0",
         "node-pty": "1.1.0",
         "rust-just": "1.60.0",
@@ -111,23 +111,37 @@
         "node": "^24.15.0 || ^26.0.0"
     },
     "overrides": {
+        "@npmcli/package-json@^8.0.1": {
+            "glob": "15.0.20"
+        },
         "@pr-log/core@0.0.5": {
-            "semver@<7.8.6": "7.8.6"
+            "semver": "7.8.6"
+        },
+        "@verdaccio/core@>=9.0.0-next-9.49": {
+            "minimatch": "11.0.25"
+        },
+        "@verdaccio/package-filter@>=14.0.0-next-9.73": {
+            "minimatch": "11.0.25"
+        },
+        "cacache@^21.0.2": {
+            "glob": "15.0.20"
         },
         "eslint-plugin-functional@^10.0.1": {
-            "deepmerge-ts@<8.0.0": "8.0.2"
+            "deepmerge-ts": "8.0.2"
         },
-        "glob@<15.0.14": "15.0.14",
         "micromark-extension-math@^3.1.0": {
-            "katex@<0.19.1": "0.19.1"
+            "katex": "0.19.4"
         },
-        "minimatch@>=11.0.0 <11.0.25": "11.0.25",
         "mocha@11.8.0": {
-            "diff@<8.0.3": "8.0.3",
-            "serialize-javascript@<7.1.4": "7.1.4"
+            "diff": "8.0.3",
+            "glob": "15.0.20",
+            "serialize-javascript": "7.1.4"
+        },
+        "test-exclude@^8.0.0": {
+            "glob": "15.0.20"
         },
         "typed-rest-client@^2.3.1": {
-            "qs@<6.17.1": "6.17.1"
+            "qs": "6.17.1"
         }
     }
 }

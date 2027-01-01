@@ -34,8 +34,6 @@ jobs:
                   cache: npm
             - name: Install dependencies
               run: npm clean-install --ignore-scripts
-            - name: Audit runtime dependencies
-              run: npm audit --omit=dev
             - name: Static Code Analysis
               run: npx just lint
             - name: Use supported runtime

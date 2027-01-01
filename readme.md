@@ -152,7 +152,7 @@ Packtory supports two versioning modes:
     - Provide the exact version number in the configuration with `{ automatic: false, version: '1.2.3' }`.
     - Or provide an async callback with `{ automatic: false, provideVersion }`.
     - Or derive the exact version with a named source, such as `{ automatic: false, source: 'pull-request-labels' }`.
-    - `provideVersion(input)` runs after Packtory has calculated the package attribution files. The input contains `packageName`, `currentVersion`, `targetSourceFiles`, `ignoredAttributionPaths`, `registrySettings`, and `stage`.
+    - `provideVersion(input)` runs after Packtory has calculated the package attribution files. The input contains `packageName`, `currentVersion`, `changedManifestFields`, `targetSourceFiles`, `ignoredAttributionPaths`, `registrySettings`, and `stage`. `changedManifestFields` names the generated `package.json` fields that differ from the published version, such as `engines` or `dependencies.react`. It is `undefined` when Packtory did not compare the package with a published version.
     - The returned version is validated like a static manual version. Returning `currentVersion` keeps the package on the current registry version when no release is needed.
     - Version sources are still manual versioning from Packtory's perspective because the source chooses the exact version. Packtory's automatic mode is reserved for artifact comparison plus patch bumps.
     - Before publishing, Packtory verifies the exact chosen version, then smoke-imports public runtime exports from changed generated artifacts. A version that already exists with different artifacts, or exists without being tagged `latest`, fails before any publish write starts.
@@ -178,7 +178,7 @@ versioning: {
 }
 ```
 
-This source uses the same pull request attribution files as changelog generation. It inspects merged pull request labels since the package's current version tag and applies `changelog.pullRequestLog.versionBumps`. If no attributed pull request has a matching label, it returns the current version.
+This source selects pull requests by the same published file and `package.json` field changes as changelog generation. It inspects their labels since the package's current version tag and applies `changelog.pullRequestLog.versionBumps`. If none of these labels causes a bump, it uses the labels of all pull requests that touch the package attribution files. If no attributed pull request has a matching label, it returns the current version.
 
 ### Pack (on-disk artifacts)
 
@@ -269,6 +269,7 @@ The configuration for `packtory` is an object with the following properties:
     - `pullRequestLog.ignoredLabels` skips pull request labels during changelog attribution.
     - `pullRequestLog.versionBumps` configures the `major`, `minor`, and `patch` label groups used by `versioning.source: 'pull-request-labels'`.
     - `pullRequestLog.dateFormat` customizes rendered changelog dates.
+    - Set `pullRequestLog.collapseDependencyUpgrades` to `true` to combine version chains, keep the highest target version across repeated dependency upgrades, and group repeated maintenance titles on the `upgrade` label. Custom collapse rules run first. The default is `false`.
     - `pullRequestLog.collapseRules` groups repeated pull request entries with a configured label, regular expression, replacement, and optional chain, highest-version, or same-title collapse fields.
     - `pullRequestLog.labelLookupIntervalMilliseconds` and `pullRequestLog.maximumRateLimitRetryCount` tune GitHub label lookup timing and retry behavior.
     - `targetScopedLabelPattern` customizes package-specific labels. It must contain `{targetName}` and `{label}`.
@@ -282,7 +283,7 @@ The configuration for `packtory` is an object with the following properties:
     - Output paths must be safe relative paths. Absolute paths and parent-traversing paths are rejected.
     - Duplicate `github-release` outputs, duplicate repository-file paths, and package-file destinations that resolve to the same file are rejected.
     - Generated changelog files are ignored during pull request source attribution.
-    - Generated `package.json` changes are attributed to manifest inputs, including root `package.json` fields used through `mainPackageManifest` or `additionalPackageManifestAttributes`.
+    - Generated `package.json` changes are attributed to manifest inputs, including root `package.json` fields used through `mainPackageManifest` or `additionalPackageManifestAttributes`. A pull request that touches no other package source is only listed when it modifies a root `package.json` field that differs between the published and the generated `package.json`. Development-only changes, such as `devDependencies`, are omitted.
     - JavaScript files are attributed through referenced source maps when they have a `sourceMappingURL`. Without that reference, the JavaScript file itself is attributed.
     - Changelog outputs are not automatically added to package artifacts. Use `additionalFiles` when a package artifact should include a generated changelog.
 

@@ -89,7 +89,7 @@ function localFileShapes(localFiles: DependencyFiles['localFiles']): readonly Re
 function expectedScannedFile(
     filePath: string,
     dependencies: readonly string[],
-    fileProject: typeof project | undefined
+    fileProject: Readonly<typeof project> | undefined
 ): Record<string, unknown> {
     return { filePath, targetFilePath: filePath, directDependencies: new Set(dependencies), project: fileProject };
 }

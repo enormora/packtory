@@ -44,6 +44,23 @@ function packagesWithoutSources(): readonly PacktoryConfigurationWithoutRegistry
 }
 
 suite('changelog-settings', function () {
+    suite('dependency upgrade grouping', function () {
+        test('schema accepts a boolean dependency upgrade grouping setting', function () {
+            const result = safeParse(changelogSettingsSchema, { pullRequestLog: { collapseDependencyUpgrades: true } });
+            assert.deepStrictEqual(result, {
+                success: true,
+                data: { pullRequestLog: { collapseDependencyUpgrades: true } }
+            });
+        });
+
+        test('schema rejects a non-boolean dependency upgrade grouping setting', function () {
+            const result = safeParse(changelogSettingsSchema, {
+                pullRequestLog: { collapseDependencyUpgrades: 'true' }
+            });
+            assert.strictEqual(result.success, false);
+        });
+    });
+
     suite('changelog schema outputs and labels', function () {
         test('schema accepts all output kinds', function () {
             const result = safeParse(changelogSettingsSchema, {

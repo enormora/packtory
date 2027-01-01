@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import { array, assert as assertProperty, boolean, integer, property as defineProperty } from 'fast-check';
 import { suite, test } from 'mocha';
 import type { Except } from 'type-fest';
 import { bindFixtureRoots } from '../test-libraries/bundle-fixtures.ts';
@@ -12,7 +12,7 @@ function noCompanionRoots(): readonly string[] {
     return [];
 }
 
-const importCountArbitrary = fastCheck.integer({ min: 0, max: 4 });
+const importCountArbitrary = integer({ min: 0, max: 4 });
 type SubstitutionScenario = {
     readonly bundleDependencies: readonly BundleSubstitutionSource[];
     readonly importPaths: readonly string[];
@@ -185,10 +185,10 @@ function assertSubstitutionResult(assertion: SubstitutionAssertion): void {
 }
 
 suite('substitute-bundles', function () {
-    test('substituteDependencies() only rewrites matched imports and never invents unrelated files', function () {
-        const validationProperty = fastCheck.property(
+    test('substituteDependencies() only rewrites matched imports and never invents unrelated files', async function () {
+        const validationProperty = defineProperty(
             importCountArbitrary,
-            fastCheck.array(fastCheck.boolean(), { minLength: 0, maxLength: 4 }),
+            array(boolean(), { minLength: 0, maxLength: 4 }),
             function (importCount, replacementFlags) {
                 const scenario = createSubstitutionScenario(importCount, replacementFlags);
                 const graph = createSubstitutionGraph(scenario.importPaths);
@@ -198,7 +198,7 @@ suite('substitute-bundles', function () {
                 assertSubstitutionResult({ result, ...scenario });
             }
         );
-        fastCheck.assert(
+        await assertProperty(
             validationProperty,
             { numRuns: 30 }
         );

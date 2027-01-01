@@ -68,6 +68,7 @@ const pullRequestLogSettingsFields = {
     ignoredLabels: labelListSchema,
     versionBumps: z.optional(pullRequestLogVersionBumpsSchema),
     dateFormat: z.optional(nonEmptyStringSchema),
+    collapseDependencyUpgrades: z.optional(z.boolean()),
     collapseRules: z.optional(z.readonly(z.array(pullRequestLogCollapseRuleSchema))),
     labelLookupIntervalMilliseconds: z.optional(z.number()),
     maximumRateLimitRetryCount: z.optional(z.number())
@@ -133,6 +134,7 @@ export type ChangelogSettings = {
             readonly patch?: readonly string[] | undefined;
         } | undefined;
         readonly dateFormat?: string | undefined;
+        readonly collapseDependencyUpgrades?: boolean | undefined;
         readonly collapseRules?: readonly PullRequestLogCollapseRuleSettings[] | undefined;
         readonly labelLookupIntervalMilliseconds?: number | undefined;
         readonly maximumRateLimitRetryCount?: number | undefined;

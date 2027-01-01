@@ -1,13 +1,21 @@
 import assert from 'node:assert';
-import fastCheck from 'fast-check';
+import {
+    array,
+    assert as assertProperty,
+    boolean,
+    property as defineProperty,
+    record,
+    string,
+    uniqueArray
+} from 'fast-check';
 import { suite, test } from 'mocha';
 import type { FileDescription } from './file-description.ts';
 import { compareFileDescriptions } from './compare.ts';
 
-const fileDescriptionArbitrary = fastCheck.record<FileDescription>({
-    filePath: fastCheck.string(),
-    content: fastCheck.string(),
-    isExecutable: fastCheck.boolean()
+const fileDescriptionArbitrary = record<FileDescription>({
+    filePath: string(),
+    content: string(),
+    isExecutable: boolean()
 });
 
 function firstFileDescription(fileDescriptions: readonly FileDescription[]): FileDescription {
@@ -19,10 +27,10 @@ function firstFileDescription(fileDescriptions: readonly FileDescription[]): Fil
 }
 
 suite('compare', function () {
-    test('compareFileDescriptions() is order-insensitive for equivalent file sets', function () {
-        fastCheck.assert(
-            fastCheck.property(
-                fastCheck.uniqueArray(fileDescriptionArbitrary, {
+    test('compareFileDescriptions() is order-insensitive for equivalent file sets', async function () {
+        await assertProperty(
+            defineProperty(
+                uniqueArray(fileDescriptionArbitrary, {
                     selector(fileDescription) {
                         return fileDescription.filePath;
                     },
@@ -37,11 +45,11 @@ suite('compare', function () {
         );
     });
 
-    test('compareFileDescriptions() reports non-equal when any file content changes', function () {
-        fastCheck.assert(
-            fastCheck.property(
-                fastCheck.array(fileDescriptionArbitrary, { minLength: 1, maxLength: 20 }),
-                fastCheck.string(),
+    test('compareFileDescriptions() reports non-equal when any file content changes', async function () {
+        await assertProperty(
+            defineProperty(
+                array(fileDescriptionArbitrary, { minLength: 1, maxLength: 20 }),
+                string(),
                 function (fileDescriptions, suffix) {
                     const modified = Array.from(fileDescriptions);
                     const first = firstFileDescription(modified);

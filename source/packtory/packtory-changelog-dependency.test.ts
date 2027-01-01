@@ -30,6 +30,7 @@ function releasePackage(overrides: Partial<ChangedPackage>): ChangedPackage {
         artifactFiles: [ 'dist/index.js' ],
         sourceFiles: [ 'source/package-a.ts' ],
         changelogSourceFiles: [ 'source/package-a.ts' ],
+        changelogManifestFields: [],
         changelogDependencyNames: [ '@scope/package' ],
         changelogDependencyUpdates: [ { name: '@scope/package', version: '1.2.3' } ],
         artifactState: 'changed',
@@ -99,6 +100,7 @@ function createEngine(overrides: Partial<ChangelogEngine>): ChangelogEngine {
             return renderPullRequests(input.mergedPullRequests);
         }),
         resolveChangelogBaseReference: fake.resolves({ reference: 'package-a-base' }),
+        readPullRequestManifestFields: fake.resolves(new Map([ [ 2, [ 'devDependencies' ] ] ])),
         resolveLatestSemverChangelogBaseReference: fake.resolves({ reference: 'latest-semver' }),
         resolvePullRequestLabels: fake(async function (options: ResolvePullRequestLabelsOptions) {
             return options.pullRequests.map(function (pullRequest): PullRequestWithLabel {
@@ -349,6 +351,35 @@ function registerManifestDependencyFilterTests(): void {
             groupedMarkdown: '',
             packageNamesWithoutChangelogEntries: [ 'package-a' ]
         });
+    });
+
+    test('keeps pull requests that change a published manifest field', async function () {
+        const engine = {
+            ...engineForEslintUpdate(eslintUpdateChangedFiles([ 'package.json' ])),
+            readPullRequestManifestFields: fake.resolves(new Map([ [ 2, [ 'engines' ] ] ]))
+        };
+        const publishedPackage = releasePackage({
+            releaseClassification: 'substantive',
+            changelogSourceFiles: [ 'package.json' ],
+            changelogManifestFields: [ 'engines' ],
+            changelogDependencyNames: [],
+            changelogDependencyUpdates: []
+        });
+
+        const changelog = await generate([ publishedPackage ], engine);
+
+        assert.strictEqual(
+            changelog.groupedMarkdown,
+            '* Update dependency eslint to v10.9.0 ([#2](https://github.com/owner/repo/pull/2))'
+        );
+    });
+
+    test('reads manifest fields since the changelog base reference', async function () {
+        const readPullRequestManifestFields = fake.resolves(new Map());
+
+        await generate([ releasePackage({}) ], createEngine({ readPullRequestManifestFields }));
+
+        assert.deepStrictEqual(readPullRequestManifestFields.firstCall.args, [ { baseReference: 'package-a-base' } ]);
     });
 
     test('keeps dependency update pull requests when changed file data is unavailable', async function () {
