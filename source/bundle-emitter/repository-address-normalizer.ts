@@ -29,10 +29,7 @@ export function normalizeRepositoryAddress(input: unknown): string | undefined {
         return undefined;
     }
 
-    const hosted = HostedGitInformation.fromUrl(rawAddress);
-    if (hosted !== undefined) {
-        return manualNormalize(hosted.https({ noCommittish: true }));
-    }
+    const hostedAddress = HostedGitInformation.fromUrl(rawAddress)?.https({ noCommittish: true });
 
-    return manualNormalize(rawAddress);
+    return manualNormalize(hostedAddress ?? rawAddress);
 }
