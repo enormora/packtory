@@ -1,12 +1,13 @@
-import { hasAtLeast } from 'remeda';
+import { hasAtLeast, mapValues } from 'remeda';
 import { Result } from 'true-myth';
+import type { Except } from 'type-fest';
 import type { ConfigurationIssues } from './configuration-issues.ts';
 import type { ParsedLegacyPackageConfiguration, ParsedPackageConfiguration } from './configuration.ts';
 import type { PackageInterface } from './package-interface.ts';
 
 type PublicEntries = NonNullable<ParsedPackageConfiguration['publicEntries']>;
 type Roots = ParsedLegacyPackageConfiguration['roots'];
-type EntryLayout = Pick<ParsedLegacyPackageConfiguration, 'packageInterface' | 'roots'>;
+type PackageSettings = Except<ParsedLegacyPackageConfiguration, 'defaultModuleRoot' | 'packageInterface' | 'roots'>;
 
 function exposePublicEntries(
     publicEntries: PublicEntries,
@@ -32,21 +33,23 @@ function exposePublicEntries(
 }
 
 function assembleEntryLayout(
-    name: string,
+    settings: PackageSettings,
     publicEntries: PublicEntries,
     privateEntries: Roots
-): Result<EntryLayout, ConfigurationIssues> {
+): Result<ParsedLegacyPackageConfiguration, ConfigurationIssues> {
     const privateNames = Object.keys(privateEntries);
     const surface = exposePublicEntries(publicEntries, privateNames);
     if (surface === undefined && privateNames.length > 0) {
-        return Result.err([ `Package "${name}" must declare a public entry when private entries are present` ]);
+        return Result.err([
+            `Package "${settings.name}" must declare a public entry when private entries are present`
+        ]);
     }
 
-    const publicSources = Object.entries(publicEntries).map(function ([ entryName, entry ]) {
-        return [ entryName, entry.source ] as const;
+    const publicSources = mapValues(publicEntries, function ({ source }) {
+        return source;
     });
-    const roots = { ...Object.fromEntries(publicSources), ...privateEntries };
-    return Result.ok(surface === undefined ? { roots } : { roots, packageInterface: surface });
+    const roots = { ...publicSources, ...privateEntries };
+    return Result.ok({ ...settings, roots, ...surface === undefined ? {} : { packageInterface: surface } });
 }
 
 function requireNamedEntries(
@@ -62,9 +65,7 @@ function requireNamedEntries(
     if (publicEntries === undefined) {
         return Result.err([ `Package "${name}" must declare publicEntries when privateEntries is configured` ]);
     }
-    return assembleEntryLayout(name, publicEntries, privateEntries ?? {}).map(function (layout) {
-        return { name, ...settings, ...layout };
-    });
+    return assembleEntryLayout({ name, ...settings }, publicEntries, privateEntries ?? {});
 }
 
 function hasLegacyRoots(

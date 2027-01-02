@@ -3,7 +3,18 @@ import { checksPerPackageSchema } from './checks-schema.ts';
 import { nonEmptyStringSchema } from './base-validations.ts';
 import { versioningSettingsSchema } from './versioning-settings.ts';
 
-export const perPackageSettingsShape = {
+type DependenciesSchema = Readonly<z.ZodMiniOptional<z.ZodMiniReadonly<z.ZodMiniArray<typeof nonEmptyStringSchema>>>>;
+
+type PerPackageSettingsFields = {
+    readonly name: typeof nonEmptyStringSchema;
+    readonly exportPackageManifest: z.ZodMiniOptional<z.ZodMiniLiteral<true>>;
+    readonly versioning: z.ZodMiniOptional<typeof versioningSettingsSchema>;
+    readonly bundleDependencies: DependenciesSchema;
+    readonly bundlePeerDependencies: DependenciesSchema;
+    readonly checks: z.ZodMiniOptional<typeof checksPerPackageSchema>;
+};
+
+export const perPackageSettingsShape: PerPackageSettingsFields = {
     name: nonEmptyStringSchema,
     exportPackageManifest: z.optional(z.literal(true)),
     versioning: z.optional(versioningSettingsSchema),

@@ -132,70 +132,82 @@ type ConfigurationWithPackageSources = {
     readonly packagesWithSources: NonEmptyTuple<PackageSourceConfiguration>;
 };
 
-type ConfigurationWithPackages<Package> = PacktoryConfigurationSettings & {
-    readonly packages: NonEmptyTuple<Package>;
+type ConfigurationWithPackages = PacktoryConfigurationSettings & {
+    readonly packages: NonEmptyTuple<ParsedPackageConfiguration>;
 };
 
-function attachPackageSources<Package extends ParsedPackageConfiguration>(
-    configuration: ConfigurationWithPackages<Package>,
-    sourceSettings: (packageConfiguration: Package) => BuildSourceSettings
-): ConfigurationWithPackageSources {
-    const { packages, ...settings } = configuration;
-    return {
-        settings,
-        packagesWithSources: map(packages, function (packageConfiguration) {
-            return { packageConfiguration, ...sourceSettings(packageConfiguration) };
+type SelectPackageSource<Configuration extends ConfigurationWithPackages, Source extends keyof BuildSourceSettings> = (
+    packageConfiguration: Configuration['packages'][number],
+    common: Configuration['commonPackageSettings']
+) => BuildSourceSettings[Source];
+
+function withPackageSources<Configuration extends ConfigurationWithPackages>(
+    schema: Readonly<z.ZodMiniType<Configuration>>,
+    selectSourcesFolder: SelectPackageSource<Configuration, 'sourcesFolder'>,
+    selectMainPackageManifest: SelectPackageSource<Configuration, 'mainPackageManifest'>
+): z.ZodMiniType<ConfigurationWithPackageSources> {
+    return z.pipe(
+        schema,
+        z.transform(function (configuration) {
+            const { packages, ...settings } = configuration;
+            const common = settings.commonPackageSettings;
+            return {
+                settings,
+                packagesWithSources: map(packages, function (packageConfiguration) {
+                    return {
+                        packageConfiguration,
+                        sourcesFolder: selectSourcesFolder(packageConfiguration, common),
+                        mainPackageManifest: selectMainPackageManifest(packageConfiguration, common)
+                    };
+                })
+            };
         })
+    );
+}
+
+function packageSource<Source extends keyof BuildSourceSettings>(
+    source: Source
+): (packageConfiguration: Pick<BuildSourceSettings, Source>) => BuildSourceSettings[Source] {
+    return function (packageConfiguration) {
+        return packageConfiguration[source];
+    };
+}
+
+type SourceOverrides = {
+    readonly [Setting in keyof BuildSourceSettings]?: BuildSourceSettings[Setting] | undefined;
+};
+
+function inheritedSource<Source extends keyof BuildSourceSettings>(
+    source: Source
+): (
+    packageConfiguration: SourceOverrides,
+    common: Pick<BuildSourceSettings, Source>
+) => BuildSourceSettings[Source] {
+    return function (packageConfiguration, common) {
+        return packageConfiguration[source] ?? common[source];
     };
 }
 
 const packageSourceVariants: NonEmptyTuple<z.ZodMiniType<ConfigurationWithPackageSources>> = [
-    z.pipe(
+    withPackageSources(
         packageConfigurationWithOptionalCommonPackageSettingsSchema,
-        z.transform(function (configuration) {
-            return attachPackageSources(configuration, function (packageConfiguration) {
-                return {
-                    sourcesFolder: packageConfiguration.sourcesFolder,
-                    mainPackageManifest: packageConfiguration.mainPackageManifest
-                };
-            });
-        })
+        packageSource('sourcesFolder'),
+        packageSource('mainPackageManifest')
     ),
-    z.pipe(
+    withPackageSources(
         packageConfigurationWithRequiredCommonPackageSettingsSchema,
-        z.transform(function (configuration) {
-            const common = configuration.commonPackageSettings;
-            return attachPackageSources(configuration, function (packageConfiguration) {
-                return {
-                    sourcesFolder: packageConfiguration.sourcesFolder ?? common.sourcesFolder,
-                    mainPackageManifest: packageConfiguration.mainPackageManifest ?? common.mainPackageManifest
-                };
-            });
-        })
+        inheritedSource('sourcesFolder'),
+        inheritedSource('mainPackageManifest')
     ),
-    z.pipe(
+    withPackageSources(
         packageConfigurationWithRequiredMainPackageManifestSchema,
-        z.transform(function (configuration) {
-            const common = configuration.commonPackageSettings;
-            return attachPackageSources(configuration, function (packageConfiguration) {
-                return {
-                    sourcesFolder: packageConfiguration.sourcesFolder,
-                    mainPackageManifest: packageConfiguration.mainPackageManifest ?? common.mainPackageManifest
-                };
-            });
-        })
+        packageSource('sourcesFolder'),
+        inheritedSource('mainPackageManifest')
     ),
-    z.pipe(
+    withPackageSources(
         packageConfigurationWithRequiredSourcesFolderSchema,
-        z.transform(function (configuration) {
-            const common = configuration.commonPackageSettings;
-            return attachPackageSources(configuration, function (packageConfiguration) {
-                return {
-                    sourcesFolder: packageConfiguration.sourcesFolder ?? common.sourcesFolder,
-                    mainPackageManifest: packageConfiguration.mainPackageManifest
-                };
-            });
-        })
+        inheritedSource('sourcesFolder'),
+        packageSource('mainPackageManifest')
     )
 ];
 
