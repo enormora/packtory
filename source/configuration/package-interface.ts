@@ -1,9 +1,10 @@
+import type { NonEmptyTuple } from 'type-fest';
 import { z } from 'zod/mini';
 import { nonEmptyStringSchema } from './base-validations.ts';
 
 export type PackageExportKey = '.' | `./${string}`;
 
-const exportKeySchema = z.pipe(
+export const exportKeySchema = z.pipe(
     z.string(),
     z.custom<PackageExportKey, string>(function (value: string) {
         return value === '.' || value.startsWith('./');
@@ -28,13 +29,18 @@ const nonEmptyModuleExposuresSchema = z.readonly(z.tuple([ moduleExposureSchema 
 const nonEmptyExecutableExposuresSchema = z.readonly(z.tuple([ executableExposureSchema ], executableExposureSchema));
 const nonEmptyPrivateRootsSchema = z.readonly(z.tuple([ nonEmptyStringSchema ], nonEmptyStringSchema));
 
-const exposuresSchema = z.strictObject({
+type Exposures<Module = z.output<typeof moduleExposureSchema>> = {
+    readonly modules?: NonEmptyTuple<Module> | undefined;
+    readonly executables?: NonEmptyTuple<z.output<typeof executableExposureSchema>> | undefined;
+    readonly privateRoots?: NonEmptyTuple<string> | undefined;
+};
+
+const exposuresSchema: z.ZodMiniType<Exposures, Exposures<z.input<typeof moduleExposureSchema>>> = z.strictObject({
     modules: z.optional(nonEmptyModuleExposuresSchema),
     executables: z.optional(nonEmptyExecutableExposuresSchema),
     privateRoots: z.optional(nonEmptyPrivateRootsSchema)
 });
 
-type Exposures = Readonly<z.infer<typeof exposuresSchema>>;
 type ModuleExposures = {
     readonly modules: NonNullable<Exposures['modules']>;
     readonly executables?: Exposures['executables'];
@@ -48,7 +54,7 @@ type ExecutableExposures = {
 type PublicExposures = ExecutableExposures | ModuleExposures;
 export type PackageInterface = Pick<Exposures, 'privateRoots'> & PublicExposures;
 
-export const packageInterfaceSchema = z.readonly(z.pipe(
+export const packageInterfaceSchema: z.ZodMiniType<PackageInterface> = z.readonly(z.pipe(
     exposuresSchema,
     z.custom<PackageInterface, Exposures>(function (value: Exposures) {
         return value.modules !== undefined || value.executables !== undefined;

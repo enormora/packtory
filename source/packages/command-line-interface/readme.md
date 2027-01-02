@@ -166,6 +166,7 @@ Example chain for a retained helper:
 **Config inspect behavior:**
 
 - `packtory configuration inspect` validates the same configuration file used by other command line interface commands, including `releasePullRequest` settings.
+- Packages with implicit exports get migration guidance for declaring `publicEntries` with explicit specifiers.
 - A valid run prints a compact summary of package names, resolved `sourcesFolder`, roots, `bundleDependencies`, and `bundlePeerDependencies`.
 - It never builds packages, reads registry metadata, writes files, or publishes packages.
 - `packtory configuration inspect` exits with code `0` on valid config and `1` on validation issues.

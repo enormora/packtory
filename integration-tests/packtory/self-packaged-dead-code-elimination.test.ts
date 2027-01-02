@@ -3,16 +3,13 @@ import fileSystem from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL as pathToFileAddress } from 'node:url';
 import { suite, test } from 'mocha';
+import type { Except } from 'type-fest';
 import { createFileManager } from '../../source/file-manager/node-file-manager.ts';
 import {
     resolveAndLinkAll,
     type PacktoryConfiguration as PublicPacktoryConfiguration,
     type ResolvedPackage
 } from '../../source/packages/packtory/packtory.entry-point.ts';
-import type {
-    PackageConfiguration,
-    PacktoryConfigurationWithoutRegistry
-} from '../../source/configuration/configuration.ts';
 import { assertValidDeadCodeEliminationOutput } from '../../source/test-libraries/dead-code-elimination-invariant-assertions.ts';
 import { importEmittedPackageEntryWithProjectDependencies } from './emitted-package-probe.ts';
 
@@ -32,6 +29,8 @@ const selfPackageImportTargets = [
     'dead-code-eliminator/imported-expression-origin.js'
 ];
 
+type PackageConfiguration = PublicPacktoryConfiguration['packages'][number];
+type PacktoryConfigurationWithoutRegistry = Except<PublicPacktoryConfiguration, 'registrySettings'>;
 type BuildSelfConfiguration = () => Promise<PublicPacktoryConfiguration>;
 
 type SelfConfigurationModule = {

@@ -7,7 +7,7 @@ import {
     createTestCasesForOptionalField,
     createTestCasesForRequiredField
 } from '../test-libraries/verify-schema-validation.ts';
-import { perPackageSettingsSchema } from './per-package-settings-schema.ts';
+import { packageSchemaWithPartialCommonSettings as perPackageSettingsSchema } from './package-schemas.ts';
 
 const validPerPackageSettings = {
     name: 'package',

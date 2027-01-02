@@ -1,16 +1,14 @@
 import { Result } from 'true-myth';
 import { rootEntryFile } from '../../common/package-root.ts';
+import type { PackageConfiguration, PacktoryConfiguration } from '../../configuration/configuration.ts';
 import { validateConfiguration as validatePacktoryConfiguration } from '../../configuration/validation.ts';
 import type { ConfigurationLoader } from '../configuration-loader.ts';
 import type { TerminalSpinnerRenderer } from '../spinner/terminal-spinner-renderer.ts';
-import {
-    validateCommandLineInterfacePacktoryConfiguration,
-    type CommandLineInterfacePacktoryConfigurationResult
-} from './release-pull-request-configuration.ts';
-import type { CommandLineInterfacePacktoryConfiguration } from './release-pull-request-configuration-schema.ts';
+import { validateCommandLineInterfacePacktoryConfiguration } from './release-pull-request-configuration.ts';
 import { getErrorSymbol, getSuccessSymbol } from './runner-symbols.ts';
 
 type Logger = (message: string) => void;
+type InspectableConfiguration = Result<PacktoryConfiguration, readonly string[]>;
 
 export type ConfigurationInspectHandlerDependencies = {
     readonly log: Logger;
@@ -35,7 +33,7 @@ function formatDependencyList(dependencies: readonly string[] | undefined): stri
         : dependencies.join(', ');
 }
 
-function formatRootEntries(roots: CommandLineInterfacePacktoryConfiguration['packages'][number]['roots']): string {
+function formatRootEntries(roots: PackageConfiguration['roots']): string {
     return (
         Object
             .entries(roots)
@@ -49,7 +47,13 @@ function formatRootEntries(roots: CommandLineInterfacePacktoryConfiguration['pac
     );
 }
 
-function formatPackageSummary(configuration: CommandLineInterfacePacktoryConfiguration): readonly string[] {
+function migrationGuidance(packageConfiguration: PackageConfiguration): readonly string[] {
+    return packageConfiguration.packageInterface === undefined && Object.keys(packageConfiguration.roots).length > 0
+        ? [ '  migration: declare implicit exports in publicEntries with explicit specifiers' ]
+        : [];
+}
+
+function formatPackageSummary(configuration: PacktoryConfiguration): readonly string[] {
     const commonSourcesFolder = configuration.commonPackageSettings?.sourcesFolder;
     return configuration.packages.map(function (packageConfiguration) {
         const sourcesFolder = packageConfiguration.sourcesFolder ?? commonSourcesFolder;
@@ -59,14 +63,15 @@ function formatPackageSummary(configuration: CommandLineInterfacePacktoryConfigu
                 `  sourcesFolder: ${sourcesFolder}`,
                 `  roots: ${formatRootEntries(packageConfiguration.roots)}`,
                 `  bundleDependencies: ${formatDependencyList(packageConfiguration.bundleDependencies)}`,
-                `  bundlePeerDependencies: ${formatDependencyList(packageConfiguration.bundlePeerDependencies)}`
+                `  bundlePeerDependencies: ${formatDependencyList(packageConfiguration.bundlePeerDependencies)}`,
+                ...migrationGuidance(packageConfiguration)
             ]
                 .join('\n')
         );
     });
 }
 
-function formatSuccess(configuration: CommandLineInterfacePacktoryConfiguration): string {
+function formatSuccess(configuration: PacktoryConfiguration): string {
     const packageCount = `${configuration.packages.length} package(s)`;
     return (
         [
@@ -78,20 +83,17 @@ function formatSuccess(configuration: CommandLineInterfacePacktoryConfiguration)
     );
 }
 
-function validateInspectableConfiguration(configuration: unknown): CommandLineInterfacePacktoryConfigurationResult {
+function validateInspectableConfiguration(configuration: unknown): InspectableConfiguration {
     const commandLineInterfaceResult = validateCommandLineInterfacePacktoryConfiguration(configuration);
     if (commandLineInterfaceResult.isErr) {
-        return commandLineInterfaceResult;
+        return Result.err(commandLineInterfaceResult.error);
     }
-    const packtoryResult = validatePacktoryConfiguration(configuration);
-    if (packtoryResult.isErr) {
-        return Result.err(packtoryResult.error);
-    }
-
-    return commandLineInterfaceResult;
+    return validatePacktoryConfiguration(configuration).map(function ({ packtoryConfiguration }) {
+        return packtoryConfiguration;
+    });
 }
 
-function reportInspectResult(log: Logger, result: CommandLineInterfacePacktoryConfigurationResult): number {
+function reportInspectResult(log: Logger, result: InspectableConfiguration): number {
     if (result.isErr) {
         log(formatIssueList(result.error));
         return 1;

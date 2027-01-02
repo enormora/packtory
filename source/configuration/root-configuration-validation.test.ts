@@ -84,6 +84,29 @@ suite('root-config-validation', function () {
     });
 
     suite('explicit surface validation', function () {
+        test('reports legacy exposure issues in module, executable, private, then unused-root order', function () {
+            const result = surfaceIssues(packageConfiguration({
+                roots: { main: { javaScript: 'index.js' }, unused: { javaScript: 'unused.js' } },
+                packageInterface: {
+                    modules: [ { root: 'main', export: '.' }, { root: 'missing', export: '.' } ],
+                    executables: [ { root: 'missing', name: 'run' }, { root: 'main', name: 'run' } ],
+                    privateRoots: [ 'main', 'absent', 'main' ]
+                }
+            }));
+
+            assert.deepStrictEqual(result, [
+                'Package "package-a" module export "." references unknown root "missing"',
+                'Package "package-a" declares duplicate export key "."',
+                'Package "package-a" bin "run" references unknown root "missing"',
+                'Package "package-a" declares duplicate bin name "run"',
+                'Package "package-a" root "main" cannot be both public and private',
+                'Package "package-a" private root "absent" references unknown root "absent"',
+                'Package "package-a" declares duplicate private root "main"',
+                'Package "package-a" root "main" cannot be both public and private',
+                'Package "package-a" defines unused root "unused" in explicit mode'
+            ]);
+        });
+
         test('resolvePackageRoots reports explicit module exports that reference unknown roots', function () {
             const result = surfaceIssues(
                 packageConfiguration({

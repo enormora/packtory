@@ -25,7 +25,10 @@ export type PublishedPackage = {
     readonly manifest: Readonly<Record<string, unknown>>;
 };
 
-export type PackageConfiguration = PacktoryConfiguration['packages'][number];
+export type PackageConfiguration = Extract<
+    PacktoryConfiguration['packages'][number],
+    { readonly roots: Readonly<Record<string, unknown>>; }
+>;
 export type PackageConfigurationList = readonly [PackageConfiguration, ...(readonly PackageConfiguration[])];
 type CommonPackageSettings = NonNullable<PacktoryConfiguration['commonPackageSettings']>;
 type PublishConfiguration = PacktoryConfiguration & {

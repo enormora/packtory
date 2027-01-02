@@ -48,7 +48,7 @@ export function normalizePublishedConfiguration(value: unknown): unknown {
         if ([ 'mainPackageManifest', 'additionalPackageManifestAttributes' ].includes(key)) {
             return fieldValue;
         }
-        if ([ 'roots', 'paths' ].includes(key)) {
+        if ([ 'roots', 'paths', 'publicEntries', 'privateEntries' ].includes(key)) {
             return normalizeNamedEntries(fieldValue);
         }
         if ([ 'type', 'provider', 'metadata' ].includes(key)) {

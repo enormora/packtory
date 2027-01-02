@@ -212,32 +212,75 @@ function assertInspectSucceedsWithMatch(result: InspectResult, pattern: RegExp):
 }
 
 suite('config-inspect-handler', function () {
-    test('prints JSON and declaration-only entry paths without duplicate declaration labels', async function () {
-        const result = await inspectConfiguration({
-            registrySettings: registrySettingsFactory.build(),
-            commonPackageSettings: commonPackageSettingsFactory.build(),
-            packages: [
-                { name: 'configs', roots: { main: { json: 'tsconfig.json' } } },
-                { name: 'types', roots: { main: { declarationFile: 'index.d.ts' } } }
-            ]
+    suite('entry sources', function () {
+        test('shows migration guidance for implicit exports and lists explicitly declared entry sources', async function () {
+            const result = await inspectConfiguration({
+                registrySettings: registrySettingsFactory.build(),
+                commonPackageSettings: commonPackageSettingsFactory.build(),
+                packages: [
+                    { name: 'legacy', roots: { parser: { javaScript: 'legacy.js' } } },
+                    {
+                        name: 'explicit',
+                        publicEntries: { parser: { source: { javaScript: 'index.js' }, specifiers: [ '.' ] } }
+                    },
+                    { name: 'file-only', roots: {} }
+                ]
+            });
+            assert.partialDeepStrictEqual(result, {
+                exitCode: 0,
+                message: [
+                    '✔ Config is valid',
+                    'Packages: 3 package(s)',
+                    '- legacy',
+                    '  sourcesFolder: dist',
+                    '  roots: parser: legacy.js',
+                    '  bundleDependencies: none',
+                    '  bundlePeerDependencies: none',
+                    '  migration: declare implicit exports in publicEntries with explicit specifiers',
+                    '- explicit',
+                    '  sourcesFolder: dist',
+                    '  roots: parser: index.js',
+                    '  bundleDependencies: none',
+                    '  bundlePeerDependencies: none',
+                    '- file-only',
+                    '  sourcesFolder: dist',
+                    '  roots: ',
+                    '  bundleDependencies: none',
+                    '  bundlePeerDependencies: none'
+                ]
+                    .join('\n')
+            });
         });
-        assert.partialDeepStrictEqual(result, {
-            exitCode: 0,
-            message: [
-                '✔ Config is valid',
-                'Packages: 2 package(s)',
-                '- configs',
-                '  sourcesFolder: dist',
-                '  roots: main: tsconfig.json',
-                '  bundleDependencies: none',
-                '  bundlePeerDependencies: none',
-                '- types',
-                '  sourcesFolder: dist',
-                '  roots: main: index.d.ts',
-                '  bundleDependencies: none',
-                '  bundlePeerDependencies: none'
-            ]
-                .join('\n')
+
+        test('prints JSON and declaration-only entry paths without duplicate declaration labels', async function () {
+            const result = await inspectConfiguration({
+                registrySettings: registrySettingsFactory.build(),
+                commonPackageSettings: commonPackageSettingsFactory.build(),
+                packages: [
+                    { name: 'configs', roots: { main: { json: 'tsconfig.json' } } },
+                    { name: 'types', roots: { main: { declarationFile: 'index.d.ts' } } }
+                ]
+            });
+            assert.partialDeepStrictEqual(result, {
+                exitCode: 0,
+                message: [
+                    '✔ Config is valid',
+                    'Packages: 2 package(s)',
+                    '- configs',
+                    '  sourcesFolder: dist',
+                    '  roots: main: tsconfig.json',
+                    '  bundleDependencies: none',
+                    '  bundlePeerDependencies: none',
+                    '  migration: declare implicit exports in publicEntries with explicit specifiers',
+                    '- types',
+                    '  sourcesFolder: dist',
+                    '  roots: main: index.d.ts',
+                    '  bundleDependencies: none',
+                    '  bundlePeerDependencies: none',
+                    '  migration: declare implicit exports in publicEntries with explicit specifiers'
+                ]
+                    .join('\n')
+            });
         });
     });
 
@@ -254,16 +297,19 @@ suite('config-inspect-handler', function () {
                 '  roots: main: index.js, d.ts: index.d.ts; commandLineInterface: cli.js',
                 '  bundleDependencies: package-b',
                 '  bundlePeerDependencies: package-c',
+                '  migration: declare implicit exports in publicEntries with explicit specifiers',
                 '- package-b',
                 '  sourcesFolder: custom-dist',
                 '  roots: main: package-b.js',
                 '  bundleDependencies: none',
                 '  bundlePeerDependencies: none',
+                '  migration: declare implicit exports in publicEntries with explicit specifiers',
                 '- package-c',
                 '  sourcesFolder: dist',
                 '  roots: main: package-c.js',
                 '  bundleDependencies: none',
-                '  bundlePeerDependencies: none'
+                '  bundlePeerDependencies: none',
+                '  migration: declare implicit exports in publicEntries with explicit specifiers'
             ]
                 .join('\n')
         });

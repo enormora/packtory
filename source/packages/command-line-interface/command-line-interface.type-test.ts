@@ -2,6 +2,25 @@ import { describe, expect, test } from 'tstyche';
 import type { PacktoryConfiguration } from './command-line-interface.entry-point.ts';
 
 describe('PacktoryConfiguration', function () {
+    test('accepts named public and private entries alongside common source settings', function () {
+        expect<PacktoryConfiguration>().type.toBeAssignableFrom<{
+            readonly commonPackageSettings: {
+                readonly sourcesFolder: 'dist';
+                readonly mainPackageManifest: { readonly type: 'module'; };
+            };
+            readonly packages: readonly [{
+                readonly name: 'tool';
+                readonly publicEntries: {
+                    readonly command: {
+                        readonly source: { readonly javaScript: 'cli.js'; };
+                        readonly binNames: readonly ['tool'];
+                    };
+                };
+                readonly privateEntries: { readonly worker: { readonly javaScript: 'worker.js'; }; };
+            }];
+        }>();
+    });
+
     test('accepts release pull request settings', function () {
         const configuration: PacktoryConfiguration = {
             packages: [

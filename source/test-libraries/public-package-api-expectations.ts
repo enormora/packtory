@@ -42,7 +42,7 @@ export type PackageConfiguration = PacktoryConfiguration['packages'][number];
 
 export type ChangelogSettings = NonNullable<PacktoryConfiguration['changelog']>;
 
-export type Root = PackageConfiguration['roots'][string];
+export type Root = NonNullable<PackageConfiguration['roots']>[string];
 
 export type LabelLookupIntervalMilliseconds = 500;
 

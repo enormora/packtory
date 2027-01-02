@@ -338,9 +338,9 @@ describe('PacktoryConfiguration - exposed structure', function () {
         expect<PacktoryConfiguration['packages']>().type.toBe<readonly PackageConfiguration[]>();
     });
 
-    test('PackageConfiguration requires name and roots', function () {
+    test('PackageConfiguration requires a name and accepts legacy roots', function () {
         expect<PackageConfiguration['name']>().type.toBe<string>();
-        expect<PackageConfiguration['roots']>().type.toBe<Readonly<Record<string, Root>>>();
+        expect<PackageConfiguration['roots']>().type.toBe<Readonly<Record<string, Root>> | undefined>();
     });
 
     test('Root supports JavaScript, JSON, and declaration-only entry points', function () {

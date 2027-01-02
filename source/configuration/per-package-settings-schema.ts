@@ -1,13 +1,21 @@
 import { z } from 'zod/mini';
 import { checksPerPackageSchema } from './checks-schema.ts';
 import { nonEmptyStringSchema } from './base-validations.ts';
-import { packageInterfaceSchema } from './package-interface.ts';
-import { rootSchema } from './root.ts';
+import type { ParsedPackageConfiguration } from './configuration.ts';
 import { versioningSettingsSchema } from './versioning-settings.ts';
 
-const rootsSchema = z.readonly(z.record(nonEmptyStringSchema, rootSchema));
+type DependenciesSchema = Readonly<z.ZodMiniOptional<z.ZodMiniReadonly<z.ZodMiniArray<typeof nonEmptyStringSchema>>>>;
 
-const basePerPackageSettingsShape = {
+type PerPackageSettingsFields = {
+    readonly name: typeof nonEmptyStringSchema;
+    readonly exportPackageManifest: z.ZodMiniOptional<z.ZodMiniLiteral<true>>;
+    readonly versioning: z.ZodMiniOptional<z.ZodMiniType<NonNullable<ParsedPackageConfiguration['versioning']>>>;
+    readonly bundleDependencies: DependenciesSchema;
+    readonly bundlePeerDependencies: DependenciesSchema;
+    readonly checks: z.ZodMiniOptional<typeof checksPerPackageSchema>;
+};
+
+export const perPackageSettingsShape: PerPackageSettingsFields = {
     name: nonEmptyStringSchema,
     exportPackageManifest: z.optional(z.literal(true)),
     versioning: z.optional(versioningSettingsSchema),
@@ -15,12 +23,3 @@ const basePerPackageSettingsShape = {
     bundlePeerDependencies: z.optional(z.readonly(z.array(nonEmptyStringSchema))),
     checks: z.optional(checksPerPackageSchema)
 } as const;
-
-const perPackageSettingsShape = {
-    ...basePerPackageSettingsShape,
-    roots: rootsSchema,
-    defaultModuleRoot: z.optional(nonEmptyStringSchema),
-    packageInterface: z.optional(packageInterfaceSchema)
-} as const;
-
-export const perPackageSettingsSchema = z.strictObject(perPackageSettingsShape);

@@ -1,3 +1,4 @@
+import type { Except, JsonValue } from 'type-fest';
 import { z } from 'zod/mini';
 import { additionalFileDescriptionSchema, type AdditionalFileDescription } from './additional-files.ts';
 import { additionalPackageManifestAttributesSchema } from './additional-package-manifest-attributes-schema.ts';
@@ -20,7 +21,20 @@ export type OptionalPackageSettings = {
     readonly deadCodeElimination?: DeadCodeEliminationSettings | undefined;
 };
 
-const optionalPackageSettingsFields = {
+type ParsedOptionalPackageSettings =
+    Except<OptionalPackageSettings, 'additionalPackageManifestAttributes' | 'publishSettings'> &
+    {
+        readonly additionalPackageManifestAttributes?: Readonly<Record<string, JsonValue>>;
+        readonly publishSettings?: z.output<typeof publishSettingsSchema>;
+    };
+
+type OptionalPackageSettingsFields = {
+    readonly [Name in keyof ParsedOptionalPackageSettings]-?: z.ZodMiniOptional<
+        z.ZodMiniType<Exclude<ParsedOptionalPackageSettings[Name], undefined>>
+    >;
+};
+
+const optionalPackageSettingsFields: OptionalPackageSettingsFields = {
     additionalChangelogSourceFiles: z.optional(z.readonly(z.array(nonEmptyStringSchema))),
     additionalFiles: z.optional(z.readonly(z.array(additionalFileDescriptionSchema))),
     includeSourceMapFiles: z.optional(z.boolean()),
@@ -29,4 +43,7 @@ const optionalPackageSettingsFields = {
     dependencyPolicy: z.optional(dependencyPolicySchema),
     deadCodeElimination: z.optional(deadCodeEliminationSettingsSchema)
 };
-export const optionalPackageSettingsSchema = z.strictObject(optionalPackageSettingsFields);
+export const optionalPackageSettingsSchema: z.ZodMiniObject<
+    z.util.Writeable<OptionalPackageSettingsFields>,
+    z.core.$strict
+> = z.strictObject(optionalPackageSettingsFields);
