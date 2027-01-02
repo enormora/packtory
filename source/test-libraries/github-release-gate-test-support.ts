@@ -229,11 +229,9 @@ export async function withGitHubApplicationProgrammingInterfaceServer<T>(
     }
 }
 
-export async function runEntryPointScript(
-    entryPointPath: string,
-    environmentVariables: FakeEnvironment,
-    dependencies: Readonly<EntryPointScriptDependencies> = {
-        cwd: process.cwd(),
+export function createEntryPointScriptDependencies(cwd: string): EntryPointScriptDependencies {
+    return {
+        cwd,
         executeFile(file, commandArguments, options, callback) {
             executeFile(file, commandArguments, {
                 cwd: options.cwd,
@@ -249,7 +247,13 @@ export async function runEntryPointScript(
             return await readFile(filePath, options);
         },
         temporaryDirectory
-    }
+    };
+}
+
+export async function runEntryPointScript(
+    entryPointPath: string,
+    environmentVariables: FakeEnvironment,
+    dependencies: Readonly<EntryPointScriptDependencies> = createEntryPointScriptDependencies(process.cwd())
 ): Promise<EntryPointScriptResult> {
     const temporaryFolder = await dependencies.mkdtemp(
         path.join(dependencies.temporaryDirectory(), githubReleaseGateTemporaryFolderPrefix)

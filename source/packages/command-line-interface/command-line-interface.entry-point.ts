@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 
+import { pathToFileURL as pathToFileAddress } from 'node:url';
 import type {
     CommandLineInterfaceConfigurationInput
 } from '../../command-line-interface/runner/release-pull-request-configuration-schema.ts';
 import { createCommandLineInterface } from '../../command-line-interface/command-line-runtime.entry-point.ts';
 
 async function importPacktoryConfiguration(modulePath: string): Promise<unknown> {
-    return import(modulePath);
+    return import(pathToFileAddress(modulePath).href);
 }
 
 const commandLineInterface = createCommandLineInterface(importPacktoryConfiguration);

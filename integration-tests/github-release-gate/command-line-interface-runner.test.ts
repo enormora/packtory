@@ -1,4 +1,6 @@
 import assert from 'node:assert';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { fileURLToPath as fileAddressToPath } from 'node:url';
 import { suite, test } from 'mocha';
 
@@ -6,6 +8,7 @@ import {
     continuousIntegrationRunsPath,
     createBaseEnvironment,
     createBaseRoutes,
+    createEntryPointScriptDependencies,
     createReleaseGateRoutes,
     getContinuousIntegrationRunsPath,
     pullsPath,
@@ -19,6 +22,8 @@ import { withDeadline } from '../../source/test-libraries/with-deadline.ts';
 const entryPointPath = fileAddressToPath(
     new URL('../../source/packages/github-release-gate/github-release-gate.entry-point.ts', import.meta.url)
 );
+
+const ignoredBuildFolder = fileAddressToPath(new URL('../../target/', import.meta.url));
 
 const entryPointScriptDeadlineMilliseconds = 10_000;
 const entryPointServerDeadlineMilliseconds = 12_000;
@@ -124,6 +129,30 @@ suite('github-release-gate-cli-runner', function () {
             'withGitHubApplicationProgrammingInterfaceServer',
             entryPointServerDeadlineMilliseconds
         );
+    });
+
+    test('CLI loads the configuration from a checkout folder with URL syntax in its name', async function () {
+        await mkdir(ignoredBuildFolder, { recursive: true });
+        const checkoutFolder = await mkdtemp(path.join(ignoredBuildFolder, 'release-gate-checkout-#%20-'));
+        try {
+            await writeFile(
+                path.join(checkoutFolder, 'packtory.config.js'),
+                'export function buildConfiguration() { throw new Error("configuration from checkout folder"); }'
+            );
+            const routes = createReleaseGateRoutes(await readTestCheckoutHead());
+
+            const result = await withGitHubApplicationProgrammingInterfaceServer(routes, async function (address) {
+                return await runEntryPointScript(
+                    entryPointPath,
+                    createBaseEnvironment({ GITHUB_API_BASE_URL: address }),
+                    createEntryPointScriptDependencies(checkoutFolder)
+                );
+            });
+
+            assert.deepStrictEqual(result, { exitCode: 1, output: 'configuration from checkout folder\n' });
+        } finally {
+            await rm(checkoutFolder, { recursive: true });
+        }
     });
 
     test('CLI entry point exits with code 1 on configuration errors', async function () {
