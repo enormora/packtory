@@ -16,7 +16,6 @@ const noSideEffectsAllowList = [
     'packtory/package-processing/package-processing.entry-point.js',
     'tar/tarball-builder.js',
     'configuration/packtory-configuration-without-registry-schema.js',
-    'dead-code-eliminator/statement-classifiers.js',
     'dead-code-eliminator/syntax-kind-sets.js',
     'dead-code-eliminator/transform/named-declaration-kinds.js',
     'configuration/checks-schema.js',
@@ -61,13 +60,7 @@ export async function buildConfiguration() {
             sourcesFolder,
             mainPackageManifest: packageManifest,
             includeSourceMapFiles: true,
-            deadCodeElimination: {
-                enabled: true,
-                pureImports: [
-                    { from: 'zod/mini' },
-                    { from: 'yoctocolors', imports: [ 'bold', 'dim', 'green', 'red', 'yellow' ] }
-                ]
-            },
+            deadCodeElimination: { enabled: true },
             publishSettings: {
                 access: 'public',
                 provenance: { type: 'automatic' }
