@@ -196,8 +196,8 @@ suite('changelog-pr-log-config', function () {
 
         assert.deepStrictEqual(pullRequestLogConfiguration.versionBumps, {
             major: [ 'breaking' ],
-            minor: [ 'feature' ],
-            patch: [ 'bug', 'enhancement', 'documentation', 'upgrade', 'refactor', 'build', 'operations' ]
+            minor: [ 'feature', 'enhancement' ],
+            patch: [ 'bug', 'documentation', 'upgrade', 'refactor', 'build', 'operations' ]
         });
     });
 
