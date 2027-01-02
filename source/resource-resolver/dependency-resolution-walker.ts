@@ -1,4 +1,5 @@
 import { hasAtLeast, identity, map } from 'remeda';
+import { computeOnce } from '../common/compute-once.ts';
 import type { PackageRoot } from '../common/package-root.ts';
 import {
     mergeDependencyFiles,
@@ -36,9 +37,9 @@ function planRootEntries<TResolveDeclarations extends boolean>(
         entries,
         resolveDeclarationFiles,
         request(filePath) {
-            const pending = entries.get(filePath) ?? Promise.withResolvers<LocalFile>();
-            entries.set(filePath, pending);
-            return pending;
+            return computeOnce(entries, filePath, function () {
+                return Promise.withResolvers<LocalFile>();
+            });
         }
     };
 }

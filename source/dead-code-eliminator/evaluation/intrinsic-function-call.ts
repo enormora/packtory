@@ -1,3 +1,4 @@
+import { computeOnce } from '../../common/compute-once.ts';
 import {
     isClosureResult,
     isPrimitiveResult,
@@ -31,8 +32,9 @@ function registeredSymbol(invocation: Invocation): AbstractValue | undefined {
         return undefined;
     }
     const name = String(key.value);
-    const symbol = registeredSymbols.get(name) ?? Symbol(name);
-    registeredSymbols.set(name, symbol);
+    const symbol = computeOnce(registeredSymbols, name, function () {
+        return Symbol(name);
+    });
     return { value: symbol };
 }
 
