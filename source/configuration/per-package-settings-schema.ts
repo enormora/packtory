@@ -1,6 +1,7 @@
 import { z } from 'zod/mini';
 import { checksPerPackageSchema } from './checks-schema.ts';
 import { nonEmptyStringSchema } from './base-validations.ts';
+import type { ParsedPackageConfiguration } from './configuration.ts';
 import { versioningSettingsSchema } from './versioning-settings.ts';
 
 type DependenciesSchema = Readonly<z.ZodMiniOptional<z.ZodMiniReadonly<z.ZodMiniArray<typeof nonEmptyStringSchema>>>>;
@@ -8,7 +9,7 @@ type DependenciesSchema = Readonly<z.ZodMiniOptional<z.ZodMiniReadonly<z.ZodMini
 type PerPackageSettingsFields = {
     readonly name: typeof nonEmptyStringSchema;
     readonly exportPackageManifest: z.ZodMiniOptional<z.ZodMiniLiteral<true>>;
-    readonly versioning: z.ZodMiniOptional<typeof versioningSettingsSchema>;
+    readonly versioning: z.ZodMiniOptional<z.ZodMiniType<NonNullable<ParsedPackageConfiguration['versioning']>>>;
     readonly bundleDependencies: DependenciesSchema;
     readonly bundlePeerDependencies: DependenciesSchema;
     readonly checks: z.ZodMiniOptional<typeof checksPerPackageSchema>;

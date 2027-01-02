@@ -1,10 +1,10 @@
 import type { NonEmptyTuple } from 'type-fest';
 import { z } from 'zod/mini';
 import { nonEmptyStringSchema } from './base-validations.ts';
-import { exportKeySchema, packageInterfaceSchema } from './package-interface.ts';
+import { exportKeySchema, packageInterfaceSchema, type PackageExportKey } from './package-interface.ts';
 import { rootSchema, scriptRootSchema } from './root.ts';
 
-const specifiersSchema: z.ZodMiniType<NonEmptyTuple<z.output<typeof exportKeySchema>>> = z.readonly(
+const specifiersSchema: z.ZodMiniType<NonEmptyTuple<PackageExportKey>> = z.readonly(
     z.tuple([ exportKeySchema ], exportKeySchema)
 );
 const binNamesSchema: z.ZodMiniType<NonEmptyTuple<string>> = z.readonly(
