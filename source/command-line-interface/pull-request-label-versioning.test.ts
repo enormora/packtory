@@ -227,7 +227,7 @@ suite('pull-request-label-version-source', function () {
                     {
                         bugLabel: 'Bug fixes',
                         majorBumpLabels: [ 'breaking' ],
-                        minorBumpLabels: [ 'feature' ],
+                        minorBumpLabels: [ 'feature', 'enhancement' ],
                         patchIncludesBug: true
                     }
                 );
