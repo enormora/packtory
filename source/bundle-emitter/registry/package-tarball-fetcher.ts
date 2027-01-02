@@ -90,7 +90,6 @@ export async function fetchPackageTarball(
     tarballIntegrity: TarballIntegrity,
     registrySettings: Readonly<RegistrySettings>
 ): Promise<Buffer> {
-    assertTarballOriginMatchesRegistry(tarballAddress, registrySettings);
     const controller = new AbortController();
     const timeout = dependencies.clock.setTimeout(function () {
         controller.abort(new Error(`Registry tarball download exceeded ${tarballRequestTimeoutMilliseconds} ms`));

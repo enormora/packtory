@@ -1,4 +1,5 @@
 import { match } from 'ts-pattern';
+import { computeOnce } from '../../common/compute-once.ts';
 
 export type ExportOrigin<Module> = { readonly module: Module; readonly name: string | undefined; };
 
@@ -126,11 +127,12 @@ export function createExportResolver<Module>(
     }
 
     function queryFor(module: Module, name: string): ExportQuery<Module> {
-        const byName = state.queries.get(module) ?? new Map<string, ExportQuery<Module>>();
-        state.queries.set(module, byName);
-        const query = byName.get(name) ?? scheduleQuery(module, name);
-        byName.set(name, query);
-        return query;
+        const byName = computeOnce(state.queries, module, function () {
+            return new Map<string, ExportQuery<Module>>();
+        });
+        return computeOnce(byName, name, function () {
+            return scheduleQuery(module, name);
+        });
     }
 
     function follow(query: ExportQuery<Module>, module: Module, name: string): void {

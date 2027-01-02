@@ -148,7 +148,12 @@ suite('release-pull-request-policy', function () {
                 ],
                 [ { ...validPublishInput, baseReference: 'next' }, 'merge-sha', 'Release PR base must be main' ],
                 [ { ...validPublishInput, merged: false }, 'merge-sha', 'Release PR must be merged' ],
-                [ validPublishInput, 'other-sha', 'Release PR merge commit must be other-sha' ]
+                [ validPublishInput, 'other-sha', 'Release PR merge commit must be other-sha' ],
+                [
+                    { ...validPublishInput, changedFiles: [ 'source/index.ts' ] },
+                    'merge-sha',
+                    'Unexpected release PR file change: source/index.ts'
+                ]
             ] as const
         ) {
             assertPolicyError(function () {

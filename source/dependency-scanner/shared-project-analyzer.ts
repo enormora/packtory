@@ -1,4 +1,5 @@
 import type { FileSystemHost, Project } from 'ts-morph';
+import { computeOnce } from '../common/compute-once.ts';
 import { valueFingerprint } from '../common/value-fingerprint.ts';
 import { observeCompilerInputs, type CompilerInputObservation } from './compiler-inputs.ts';
 import type { CompilerInputValidator } from './compiler-input-validator.ts';
@@ -49,9 +50,9 @@ function createSharedProject(dependencies: SharedProjectDependencies, request: P
         project: {
             ...original,
             getReferencedModules(filePath) {
-                const found = references.get(filePath) ?? original.getReferencedModules(filePath);
-                references.set(filePath, found);
-                return found;
+                return computeOnce(references, filePath, function () {
+                    return original.getReferencedModules(filePath);
+                });
             }
         }
     };

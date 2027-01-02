@@ -2,6 +2,7 @@
 import assert from 'node:assert';
 import path from 'node:path';
 import { suite, test } from 'mocha';
+import { InMemoryFileSystemHost } from 'ts-morph';
 import type { MainPackageManifest } from '../configuration/package-manifest.ts';
 import { createDelegatingFileSystemHost } from '../test-libraries/delegating-file-system-host.ts';
 import { createVirtualPackageManifestHost } from './virtual-package-manifest-host.ts';
@@ -31,6 +32,12 @@ suite('virtual-package-json-host', function () {
 
         assert.deepStrictEqual(JSON.parse(host.readFileSync(packageManifestPath, 'utf8')), stubMainPackageManifest);
         assert.deepStrictEqual(JSON.parse(await host.readFile(packageManifestPath, 'utf8')), stubMainPackageManifest);
+    });
+
+    test('createVirtualPackageManifestHost keeps the methods that the wrapped host inherits', function () {
+        const host = createVirtualPackageManifestHost(new InMemoryFileSystemHost(), '/p', stubMainPackageManifest);
+
+        assert.strictEqual(host.getCurrentDirectory(), '/');
     });
 
     test('createVirtualPackageManifestHost delegates unrelated file reads to the wrapped host', async function () {

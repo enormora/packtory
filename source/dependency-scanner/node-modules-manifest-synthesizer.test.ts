@@ -2,6 +2,7 @@
 import assert from 'node:assert';
 import path from 'node:path';
 import { suite, test } from 'mocha';
+import { InMemoryFileSystemHost } from 'ts-morph';
 import { createDelegatingFileSystemHost } from '../test-libraries/delegating-file-system-host.ts';
 import { createNodeModulesManifestSynthesizingHost } from './node-modules-manifest-synthesizer.ts';
 
@@ -153,6 +154,12 @@ suite('node-modules-manifest-synthesizer', function () {
     });
 
     suite('passthroughs', function () {
+        test('keeps the methods that the wrapped host inherits', function () {
+            const host = createNodeModulesManifestSynthesizingHost(new InMemoryFileSystemHost());
+
+            assert.strictEqual(host.getCurrentDirectory(), '/');
+        });
+
         for (const testCase of passthroughCases) {
             test(testCase.title, async function () {
                 const [ synchronous, asynchronous ] = await readBothWays(testCase.filePath, testCase.content);

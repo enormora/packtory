@@ -1,3 +1,4 @@
+import { computeOnce } from '../../common/compute-once.ts';
 import {
     isClassResult,
     isClosureResult,
@@ -57,9 +58,7 @@ function createIdentities<Identity>(): Identities<Identity> {
     const clones = new Map<Identity, Identity>();
     return {
         mapped(identity, create) {
-            const known = clones.get(identity) ?? create();
-            clones.set(identity, known);
-            return known;
+            return computeOnce(clones, identity, create);
         },
         seed(identity, clone) {
             clones.set(identity, clone);

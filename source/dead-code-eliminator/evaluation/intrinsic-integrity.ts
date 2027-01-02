@@ -4,7 +4,6 @@ import {
     Node as TypeScriptMorphNode,
     SyntaxKind,
     type CallExpression,
-    type Expression,
     type NewExpression,
     type Node as TypeScriptMorphNodeType,
     type ObjectLiteralElementLike,
@@ -15,8 +14,8 @@ import { readSyntaxAnalysis, type SyntaxAnalysisResults } from '../../source-tra
 import { hasDynamicScope } from '../dynamic-scope.ts';
 import { unwrapExpression } from '../expression-unwrapping.ts';
 import { globalPathOf, globalPropertyKeyOf, type GlobalPath } from './global-path.ts';
-import { createRuntimeSourceEvaluation, type SourceEvaluation } from './constant-evaluation.ts';
 import type { IntrinsicIntegrity } from './evaluation-environment.ts';
+import { evaluateGlobalKey } from './global-key-evaluation.ts';
 
 type CallArguments = readonly TypeScriptMorphNodeType[];
 type WrittenPaths = Iterable<GlobalPath>;
@@ -25,22 +24,12 @@ function wholeGlobalScope(): GlobalPath {
     return [];
 }
 
-const keyEvaluations = new WeakMap<SourceFile, SourceEvaluation>();
-
-function evaluateKey(expression: Expression): string | undefined {
-    const source = expression.getSourceFile();
-    const evaluation = keyEvaluations.get(source) ?? createRuntimeSourceEvaluation(source);
-    keyEvaluations.set(source, evaluation);
-    const value = evaluation.primitiveValue(expression);
-    return value === undefined ? undefined : String(value.value);
-}
-
 function pathOf(node: TypeScriptMorphNodeType | undefined): GlobalPath | undefined {
-    return TypeScriptMorphNode.isExpression(node) ? globalPathOf(node, evaluateKey) : undefined;
+    return TypeScriptMorphNode.isExpression(node) ? globalPathOf(node, evaluateGlobalKey) : undefined;
 }
 
 function keyOf(node: TypeScriptMorphNodeType | undefined): string | undefined {
-    return TypeScriptMorphNode.isExpression(node) ? globalPropertyKeyOf(node, evaluateKey) : undefined;
+    return TypeScriptMorphNode.isExpression(node) ? globalPropertyKeyOf(node, evaluateGlobalKey) : undefined;
 }
 
 function withoutPrototypeLink(path: GlobalPath): GlobalPath {

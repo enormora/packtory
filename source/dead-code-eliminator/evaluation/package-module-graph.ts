@@ -1,5 +1,13 @@
-import { Node as TypeScriptMorphNode, type SourceFile, type Statement } from 'ts-morph';
+import {
+    Node as TypeScriptMorphNode,
+    type Identifier,
+    type ImportDeclaration,
+    type SourceFile,
+    type Statement
+} from 'ts-morph';
+import { computeOnce } from '../../common/compute-once.ts';
 import { resolveRuntimeModule, type RuntimeModuleResolver } from '../runtime-module-resolution.ts';
+import type { StateRoot } from './global-object.ts';
 import { resolveModuleOnce } from './package-resolution.ts';
 
 const maximumModuleExpansions = 256;
@@ -39,6 +47,45 @@ export function packageRootOf(source: SourceFile): string {
     return filePath.slice(0, filePath.indexOf('/', scopeEnd));
 }
 
+function importedRoot(declaration: ImportDeclaration, resolve: RuntimeModuleResolver): StateRoot | undefined {
+    const module = resolveModuleOnce(resolve, declaration.getModuleSpecifierValue(), declaration.getSourceFile());
+    return module === undefined ? undefined : packageRootOf(module);
+}
+
+function importedNames(declaration: ImportDeclaration): readonly Identifier[] {
+    const named = declaration.getNamedImports().map(function (specifier) {
+        return specifier.getAliasNode() ?? specifier.getNameNode();
+    });
+    return [ declaration.getDefaultImport(), declaration.getNamespaceImport(), ...named ]
+        .filter(function isIdentifierName(name): name is Identifier {
+            return TypeScriptMorphNode.isIdentifier(name);
+        });
+}
+
+function indexImportsByRoot(
+    source: SourceFile,
+    resolve: RuntimeModuleResolver
+): ReadonlyMap<StateRoot | undefined, readonly ImportDeclaration[]> {
+    return Map.groupBy(source.getImportDeclarations(), function (declaration) {
+        return importedRoot(declaration, resolve);
+    });
+}
+
+export function readRootImportNames(
+    sources: readonly SourceFile[],
+    resolve: RuntimeModuleResolver
+): (root: StateRoot) => readonly Identifier[] {
+    const bySnapshot = new WeakMap<SourceFile['compilerNode'], ReturnType<typeof indexImportsByRoot>>();
+    return function (root) {
+        return sources.flatMap(function (source) {
+            const byRoot = computeOnce(bySnapshot, source.compilerNode, function () {
+                return indexImportsByRoot(source, resolve);
+            });
+            return (byRoot.get(root) ?? []).flatMap(importedNames);
+        });
+    };
+}
+
 function cycleStaysInPackage(stack: readonly SourceFile[], repeated: SourceFile): boolean {
     const cycle = stack.slice(stack.indexOf(repeated));
     const root = packageRootOf(repeated);
@@ -66,10 +113,10 @@ function walkPackageGraph(source: SourceFile): boolean {
     return !leavesThrough(source, [ source ]);
 }
 
-const selfContainedGraphs = new WeakMap<SourceFile, { readonly selfContained: boolean; }>();
+const selfContainedGraphs = new WeakMap<SourceFile, boolean>();
 
 export function packageGraphIsSelfContained(source: SourceFile): boolean {
-    const known = selfContainedGraphs.get(source) ?? { selfContained: walkPackageGraph(source) };
-    selfContainedGraphs.set(source, known);
-    return known.selfContained;
+    return computeOnce(selfContainedGraphs, source, function () {
+        return walkPackageGraph(source);
+    });
 }

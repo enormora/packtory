@@ -6,6 +6,7 @@ import {
     type Node as TypeScriptMorphNodeType,
     type Statement
 } from 'ts-morph';
+import { computeOnce } from '../../common/compute-once.ts';
 import { bindingValueIsStable } from '../binding-stability.ts';
 import type { StateJournal } from './state-journal.ts';
 import {
@@ -125,7 +126,7 @@ export function declarationOf(node: TypeScriptMorphNodeType): TypeScriptMorphNod
     return declarations.length === 1 ? declarations[0] : undefined;
 }
 
-const stableBindings = new WeakMap<TypeScriptMorphNodeType, { readonly stable: boolean; }>();
+const stableBindings = new WeakMap<TypeScriptMorphNodeType, boolean>();
 
 function declaredName(declaration: TypeScriptMorphNodeType): TypeScriptMorphNodeType | undefined {
     return TypeScriptMorphNode.isBindingNamed(declaration) || TypeScriptMorphNode.isFunctionDeclaration(declaration)
@@ -135,11 +136,9 @@ function declaredName(declaration: TypeScriptMorphNodeType): TypeScriptMorphNode
 
 function capturedBindingIsStable(declaration: TypeScriptMorphNodeType): boolean {
     const name = declaredName(declaration);
-    const known = stableBindings.get(declaration) ?? {
-        stable: TypeScriptMorphNode.isIdentifier(name) && bindingValueIsStable(name)
-    };
-    stableBindings.set(declaration, known);
-    return known.stable;
+    return computeOnce(stableBindings, declaration, function () {
+        return TypeScriptMorphNode.isIdentifier(name) && bindingValueIsStable(name);
+    });
 }
 
 function capturedReference(cell: BindingCell, declaration: TypeScriptMorphNodeType): EvaluationReference {

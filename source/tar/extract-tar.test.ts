@@ -3,8 +3,8 @@ import { suite, test } from 'mocha';
 import sinon from 'sinon';
 import { throwNonError } from '../test-libraries/non-error-failures.ts';
 import { withPromiseDeadline } from '../test-libraries/promise-with-deadline.ts';
+import { packIntoTarball } from '../test-libraries/tarball-fixtures.ts';
 import { extractTarEntries, type TarEntry } from './extract-tar.ts';
-import { createTarballBuilder } from './tarball-builder.ts';
 
 function rejectUnregisteredSourceError(error: unknown): never {
     throw new Error(`expected the source error listener to be registered before piping: ${String(error)}`);
@@ -204,32 +204,28 @@ suite('extract-tar', function () {
 
     suite('successful extraction', function () {
         test('returns an empty array when the given tar buffer has no files', async function () {
-            const builder = createTarballBuilder();
-            const tar = await builder.build([]);
+            const tar = await packIntoTarball([]);
             const entries = await withPromiseDeadline(extractTarEntries(tar), 'empty tar extraction');
 
             assert.deepStrictEqual(entries, []);
         });
 
         test('returns the extracted entries when the given tar buffer has files', async function () {
-            const builder = createTarballBuilder();
-            const tar = await builder.build([ { filePath: 'foo', content: 'bar', isExecutable: false } ]);
+            const tar = await packIntoTarball([ { filePath: 'foo', content: 'bar', isExecutable: false } ]);
             const entries = await withPromiseDeadline(extractTarEntries(tar), 'single-file tar extraction');
 
             assert.deepStrictEqual(entries, expectedSingleFileEntry(420));
         });
 
         test('returns the extracted entries when the given tar buffer has files which are executable', async function () {
-            const builder = createTarballBuilder();
-            const tar = await builder.build([ { filePath: 'foo', content: 'bar', isExecutable: true } ]);
+            const tar = await packIntoTarball([ { filePath: 'foo', content: 'bar', isExecutable: true } ]);
             const entries = await withPromiseDeadline(extractTarEntries(tar), 'executable tar extraction');
 
             assert.deepStrictEqual(entries, expectedSingleFileEntry(493));
         });
 
         test('returns every extracted entry in tar order when the tarball contains multiple files', async function () {
-            const builder = createTarballBuilder();
-            const tar = await builder.build([
+            const tar = await packIntoTarball([
                 { filePath: 'first.txt', content: 'first', isExecutable: false },
                 { filePath: 'second.txt', content: 'second', isExecutable: false }
             ]);

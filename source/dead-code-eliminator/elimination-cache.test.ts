@@ -78,6 +78,8 @@ function requestFor(dependencyPath: string): CachedAnalysisRequest {
     };
 }
 
+const storedGenerationsSchema = z.looseObject({ generations: z.array(z.unknown()) });
+
 suite('elimination cache', function () {
     test('reattaches a restored bundle to the current scheduled input', function () {
         const currentInput = { ...input, requestedBy: 'current schedule' };
@@ -208,23 +210,39 @@ suite('elimination cache', function () {
         });
     });
 
-    for (const generations of [ undefined, [], [ [] ] ]) {
-        test(`recomputes with invalid stored generations ${JSON.stringify(generations)}`, async function () {
+    suite('stored generations', function () {
+        test('recomputes when the storage holds more generations than requested', async function () {
             await withInMemoryCompilerWorkspace(async function (workspace) {
-                const content = 'export const replacement = 8;';
-                const dependency = await workspace.write('dependency.js', content);
-                await workspaceStorage(workspace).write({
-                    identity: 'stored-input',
-                    generations,
-                    compilerInputs: []
-                });
-                const [ [ updated ] ] = await createCache(workspace)({
-                    ...requestFor(dependency),
-                    identity: 'stored-input'
-                });
+                const initial = await workspace.write('initial.js', 'export const initial = 7;');
+                await createCache(workspace)({ ...requestFor(initial), identity: 'stored-input' });
+                const stored = storedGenerationsSchema.parse(await workspaceStorage(workspace).read());
+                await workspaceStorage(workspace).write({ ...stored, generations: [ ...stored.generations, [] ] });
+                const replacement = 'export const replacement = 8;';
+                const next = await workspace.write('replacement.js', replacement);
+                const [ [ updated ] ] = await createCache(workspace)({ ...requestFor(next), identity: 'stored-input' });
 
-                assert.strictEqual(updated.contents[0]?.fileDescription.content, content);
+                assert.strictEqual(updated.contents[0]?.fileDescription.content, replacement);
             });
         });
-    }
+
+        for (const generations of [ undefined, [], [ [] ] ]) {
+            test(`recomputes with invalid stored generations ${JSON.stringify(generations)}`, async function () {
+                await withInMemoryCompilerWorkspace(async function (workspace) {
+                    const content = 'export const replacement = 8;';
+                    const dependency = await workspace.write('dependency.js', content);
+                    await workspaceStorage(workspace).write({
+                        identity: 'stored-input',
+                        generations,
+                        compilerInputs: []
+                    });
+                    const [ [ updated ] ] = await createCache(workspace)({
+                        ...requestFor(dependency),
+                        identity: 'stored-input'
+                    });
+
+                    assert.strictEqual(updated.contents[0]?.fileDescription.content, content);
+                });
+            });
+        }
+    });
 });

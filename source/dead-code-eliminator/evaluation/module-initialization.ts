@@ -10,6 +10,7 @@ import {
     type VariableDeclaration,
     type VariableStatement
 } from 'ts-morph';
+import { computeOnce } from '../../common/compute-once.ts';
 import type { RuntimeModuleResolver } from '../runtime-module-resolution.ts';
 import { returnCreationIsPure } from '../liveness/builder-return.ts';
 import { pureDeclarationKinds } from '../syntax-kind-sets.ts';
@@ -155,14 +156,14 @@ export function createModuleInitialization(
     const graph: InitializationGraph = {
         resolveModule,
         dependenciesOf(source) {
-            const specifiers = dependencies.get(source) ?? initializationDependencies(source);
-            dependencies.set(source, specifiers);
-            return specifiers;
+            return computeOnce(dependencies, source, function () {
+                return initializationDependencies(source);
+            });
         },
         prefixIsSafe(source, limit) {
-            const boundary = boundaries.get(source) ?? initializationBoundary(source, evaluateSource);
-            boundaries.set(source, boundary);
-            return limit < boundary;
+            return limit < computeOnce(boundaries, source, function () {
+                return initializationBoundary(source, evaluateSource);
+            });
         }
     };
     return {
@@ -203,8 +204,8 @@ export function createModuleCompletionOrder(
     };
     const ordered = new WeakMap<SourceFile, boolean>();
     return function (source) {
-        const result = ordered.get(source) ?? initializationReaches(source, source.getEnd(), graph);
-        ordered.set(source, result);
-        return result;
+        return computeOnce(ordered, source, function () {
+            return initializationReaches(source, source.getEnd(), graph);
+        });
     };
 }

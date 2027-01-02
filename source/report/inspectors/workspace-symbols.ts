@@ -1,5 +1,5 @@
 import { Node as MorphNode, type SourceFile, type Symbol as MorphSymbol } from 'ts-morph';
-import { createWorklist } from '../../common/worklist.ts';
+import { breadthFirstClosure } from '../../directed-graph/breadth-first-closure.ts';
 
 const ambiguousExportDiagnosticCode = 2308;
 
@@ -43,17 +43,17 @@ function forwardedModules(source: SourceFile): ReadonlySet<SourceFile | undefine
 }
 
 function exportsAreResolved(source: SourceFile): boolean {
-    const remaining = new Set(source.getProject().getSourceFiles());
-    const pending = createWorklist([ source ]);
-    for (const current of pending) {
-        remaining.delete(current);
-        const targets = forwardedModules(current);
-        if (current.getFilePath().endsWith('.cjs') || targets.has(undefined)) {
-            return false;
-        }
-        pending.scheduleAll(remaining.intersection(targets));
-    }
-    return true;
+    const reachable = breadthFirstClosure<SourceFile | undefined>(
+        [ source ],
+        function (module) {
+            return module === undefined ? [] : forwardedModules(module);
+        },
+        undefined,
+        undefined
+    );
+    return Array.from(reachable).every(function (module) {
+        return module !== undefined && !module.getFilePath().endsWith('.cjs');
+    });
 }
 
 function hasExportConflict(source: SourceFile): boolean {

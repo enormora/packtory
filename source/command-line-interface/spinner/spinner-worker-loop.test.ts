@@ -138,7 +138,6 @@ function setupShutdownHarness(): ShutdownHarness {
     const harness = createHarness(1);
     harness.accessors.setColumns(80);
     harness.accessors.writeSlot(0, 'running', 'package', 'msg');
-    harness.accessors.bumpSlotGeneration(0);
     const runningMutation = harness.accessors.markMutation();
 
     harness.tick();
@@ -342,6 +341,32 @@ suite('spinner-worker-loop', function () {
             assert.strictEqual(harness.clearIntervalCalls()[0], 'ticker-handle');
             assert.strictEqual(harness.accessors.waitForRenderedMutation(runningMutation, 1), true);
             assert.strictEqual(harness.accessors.waitForRenderedMutation(shutdownMutation, 1), true);
+        });
+    });
+
+    suite('updates during the last render', function () {
+        test('startSpinnerWorker renders a slot that changes while the last frame is being written', function () {
+            const { input, accessors } = buildInput(1);
+            const captured: CapturedInterval = {};
+            const writes: string[] = [];
+            startSpinnerWorker(input, {
+                write(_fileDescriptor, chunk) {
+                    writes.push(chunk);
+                    accessors.writeSlot(0, 'succeeded', 'package', 'finished');
+                    accessors.requestShutdown();
+                },
+                setInterval(callback) {
+                    captured.callback = callback;
+                    return 'ticker-handle';
+                },
+                clearInterval: noop
+            });
+            accessors.setColumns(80);
+            accessors.writeSlot(0, 'running', 'package', 'building');
+
+            captured.callback?.();
+
+            assert.match(writes.at(-1) ?? '', /package: finished/u);
         });
     });
 

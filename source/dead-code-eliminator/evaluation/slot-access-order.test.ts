@@ -80,6 +80,21 @@ suite('slot access order', function () {
                 'a read separated by a presence test',
                 [ [ 'read', 'first', 'a' ], [ 'test' ], [ 'write', 'first', 'a', true ] ],
                 false
+            ],
+            [
+                'a read separated by an enumeration of another object',
+                [ [ 'read', 'first', 'a' ], [ 'enumerate', 'second' ], [ 'write', 'first', 'a', true ] ],
+                false
+            ],
+            [
+                'a read separated by a write to an object that was read earlier',
+                [
+                    [ 'read', 'second', 'a' ],
+                    [ 'read', 'first', 'a' ],
+                    [ 'write', 'second', 'a', true ],
+                    [ 'write', 'first', 'a', true ]
+                ],
+                false
             ]
         ] as const
     ) {

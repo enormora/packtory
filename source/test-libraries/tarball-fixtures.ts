@@ -1,3 +1,6 @@
+import { createTarballBuilder, type TarballBuilder } from '../tar/tarball-builder.ts';
+import { withPromiseDeadline } from './promise-with-deadline.ts';
+
 export const emptyTarball: Buffer = Buffer.from([
     31,
     139,
@@ -41,3 +44,7 @@ export const tarballWithOneFile: Buffer = Buffer.from(
     ]
         .flat()
 );
+
+export async function packIntoTarball(files: Parameters<TarballBuilder['build']>[0]): Promise<Buffer> {
+    return withPromiseDeadline(createTarballBuilder().build(files), 'tarball', 1000);
+}

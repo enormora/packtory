@@ -12,7 +12,7 @@ const executableFileMode = 493;
 const nonExecutableFileMode = 420;
 
 function addEntry(pack: Pack, filePath: string, isExecutable: boolean, payload: Buffer | string): void {
-    const entry = pack.entry(
+    pack.entry(
         {
             name: filePath,
             mtime: staticFileModificationTime,
@@ -20,7 +20,6 @@ function addEntry(pack: Pack, filePath: string, isExecutable: boolean, payload: 
         },
         payload
     );
-    entry.end(undefined);
 }
 
 export function createTarballBuilder(createGzip: typeof zlib.createGzip = zlib.createGzip): TarballBuilder {

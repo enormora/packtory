@@ -128,7 +128,6 @@ export function buildDeclarationNodeIndex(
 
     function addFilePathEntries(file: IndexedFileBindingSet, identifiersByName: DeclarationIdentifiersByName): void {
         index.identifiersByFileAndName.set(file.inputFilePath, identifiersByName);
-        index.identifiersByFileAndName.set(file.parsedInputFilePath, identifiersByName);
         index.identifiersByFileAndName.set(file.targetFilePath, identifiersByName);
         index.identifiersByTargetFileAndName.set(file.targetFilePath, identifiersByName);
         for (const parsedPath of parsedPathsForTarget(file)) {

@@ -97,4 +97,17 @@ suite('release-publish-authorization', function () {
             { message: 'Pull request #12 is not a merged release PR' }
         );
     });
+
+    test('rejects manual retries for release PRs from another repository', function () {
+        assert.throws(
+            function () {
+                authorizeReleasePublishFromPullRequest({
+                    configuration: policyConfiguration,
+                    pullRequest: { ...releasePullRequest, headRepository: 'other/repo' },
+                    repository: 'owner/repo'
+                });
+            },
+            { message: 'Release PRs must come from the release repository' }
+        );
+    });
 });

@@ -19,6 +19,10 @@ function linkedSource(): LinkedBundle {
     });
 }
 
+function listTwice<Entry>(entry: Entry): [Entry, Entry] {
+    return [ entry, entry ];
+}
+
 suite('elimination delta', function () {
     test('restores analyzed contents on a newly linked bundle', function () {
         const source = linkedSource();
@@ -91,28 +95,79 @@ suite('elimination delta', function () {
         }, { code: 'ERR_ASSERTION' });
     });
 
-    test('restores only the retained references of a linked dependency', function () {
-        const dependency = externalDependency('linked-package', [ '/source/index.js', '/source/pruned.js' ]);
-        const source = {
-            ...linkedSource(),
-            linkedBundleDependencies: new Map([ [ dependency.name, dependency ] ]),
-            substitutedInputFilePathsByPackageName: new Map([
-                [ dependency.name, new Set([ '/source/linked.js' ]) ],
-                [ 'unused', new Set([ '/source/unused.js' ]) ]
-            ])
-        };
-        const retained = externalDependency(dependency.name);
-        const transformed = analyzedBundle({
-            ...source,
-            contents: [],
-            linkedBundleDependencies: new Map([ [ dependency.name, retained ] ])
-        });
-        const restored = restoreEliminationDelta(source, captureEliminationDelta(source, transformed));
+    suite('ownership of cached entries', function () {
+        test('restores only the retained references of a linked dependency', function () {
+            const dependency = externalDependency('linked-package', [ '/source/index.js', '/source/pruned.js' ]);
+            const source = {
+                ...linkedSource(),
+                linkedBundleDependencies: new Map([ [ dependency.name, dependency ] ]),
+                substitutedInputFilePathsByPackageName: new Map([
+                    [ dependency.name, new Set([ '/source/linked.js' ]) ],
+                    [ 'unused', new Set([ '/source/unused.js' ]) ]
+                ])
+            };
+            const retained = externalDependency(dependency.name);
+            const transformed = analyzedBundle({
+                ...source,
+                contents: [],
+                linkedBundleDependencies: new Map([ [ dependency.name, retained ] ])
+            });
+            const restored = restoreEliminationDelta(source, captureEliminationDelta(source, transformed));
 
-        assert.deepStrictEqual(
-            [ restored.linkedBundleDependencies, restored.substitutedInputFilePathsByPackageName ],
-            [ transformed.linkedBundleDependencies, new Map([ [ dependency.name, new Set([ '/source/linked.js' ]) ] ]) ]
-        );
+            assert.deepStrictEqual(
+                [ restored.linkedBundleDependencies, restored.substitutedInputFilePathsByPackageName ],
+                [
+                    transformed.linkedBundleDependencies,
+                    new Map([ [ dependency.name, new Set([ '/source/linked.js' ]) ] ])
+                ]
+            );
+        });
+
+        test('rejects a cached dependency reference that is listed twice', function () {
+            const dependency = externalDependency('external-package');
+            const source = { ...linkedSource(), externalDependencies: new Map([ [ dependency.name, dependency ] ]) };
+            const delta = captureEliminationDelta(source, analyzedBundle({ ...source, contents: [] }));
+            const externalDependencies = delta.externalDependencies.map(function ({ name, references }) {
+                return { name, references: listTwice(references[0]) };
+            });
+
+            assert.throws(function () {
+                restoreEliminationDelta(source, { ...delta, externalDependencies });
+            }, { code: 'ERR_ASSERTION' });
+        });
+
+        test('rejects a cached direct dependency that the linked resource does not have', function () {
+            const source = linkedSource();
+            const resource = analyzedBundleResource('/source/index.js', {
+                directDependencies: new Set([ '/source/foreign.js' ])
+            });
+            const delta = captureEliminationDelta(source, analyzedBundle({ ...source, contents: [ resource ] }));
+
+            assert.throws(function () {
+                restoreEliminationDelta(source, delta);
+            }, { code: 'ERR_ASSERTION' });
+        });
+
+        test('rejects cached manifest content that differs from the linked manifest', function () {
+            const manifest = analyzedGeneratedManifest('/source/package.json', '{"type":"module"}');
+            const changed = analyzedGeneratedManifest('/source/package.json', '{"type":"commonjs"}');
+            const source = { ...linkedSource(), contents: [ manifest ] };
+            const delta = captureEliminationDelta(source, analyzedBundle({ ...source, contents: [ changed ] }));
+
+            assert.throws(function () {
+                restoreEliminationDelta(source, delta);
+            }, { code: 'ERR_ASSERTION' });
+        });
+
+        test('rejects linked bundles that contain the same path twice', function () {
+            const resource = analyzedBundleResource('/source/index.js');
+            const source = { ...linkedSource(), contents: [ resource, resource ] };
+            const delta = captureEliminationDelta(source, analyzedBundle({ ...source, contents: [ resource ] }));
+
+            assert.throws(function () {
+                restoreEliminationDelta(source, delta);
+            }, { code: 'ERR_ASSERTION' });
+        });
     });
 
     test('rejects a dependency reference to a file outside the original metadata', function () {

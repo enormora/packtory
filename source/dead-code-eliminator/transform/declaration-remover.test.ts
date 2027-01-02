@@ -106,6 +106,11 @@ suite('declaration-remover', function () {
             assert.strictEqual(text, '');
         });
 
+        test('removes empty statements between surviving declarations', function () {
+            const { text } = transform('export const live = 1;;', new Set([ 'live' ]));
+            assert.strictEqual(text, 'export const live = 1;');
+        });
+
         test('an empty file produces no mutations', function () {
             const { text } = transform('', new Set<string>());
             assert.strictEqual(text, '');

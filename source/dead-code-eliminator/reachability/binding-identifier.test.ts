@@ -161,6 +161,20 @@ suite('binding-id', function () {
         assert.strictEqual(index.boundFileByParsedPath.get('/authored/index.ts')?.targetFilePath, 'index.js');
     });
 
+    for (const path of [ '/input/a.ts', '/parsed/a.ts', 'a.js' ]) {
+        test(`buildDeclarationNodeIndex finds the bindings of a file by ${path}`, function () {
+            const index = buildDeclarationNodeIndex([
+                {
+                    ...fileBindings('/input/a.ts', [ descriptor('/declared/a.ts', 'a') ]),
+                    parsedInputFilePath: '/parsed/a.ts',
+                    targetFilePath: 'a.js'
+                }
+            ]);
+
+            assert.deepStrictEqual(index.identifiersByFileAndName.get(path)?.get('a'), [ 'a.js::a' ]);
+        });
+    }
+
     test('buildNodesByIdentifier maps every binding id back to all of its reference nodes in order', function () {
         const first = descriptor('/source/a.ts', 'a');
         const second = descriptor('/source/a.ts', 'a');

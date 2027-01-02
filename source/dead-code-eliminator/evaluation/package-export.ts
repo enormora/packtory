@@ -11,11 +11,22 @@ import {
     type VariableDeclaration
 } from 'ts-morph';
 import { identity, isDefined, isString, sortBy } from 'remeda';
+import { computeOnce } from '../../common/compute-once.ts';
+import { bindingValueIsStable } from '../binding-stability.ts';
 import { resolvePackageModule } from './package-resolution.ts';
 
 export type PackageExportDeclaration = ClassDeclaration | FunctionDeclaration | VariableDeclaration;
 
 export type PackageBinding = PackageExportDeclaration | SourceFile;
+
+const stableDeclarations = new WeakMap<PackageExportDeclaration, boolean>();
+
+export function declarationIsStable(declaration: PackageExportDeclaration): boolean {
+    const name = declaration.getNameNode();
+    return computeOnce(stableDeclarations, declaration, function () {
+        return TypeScriptMorphNode.isIdentifier(name) && bindingValueIsStable(name);
+    });
+}
 
 type ModuleExportLookup = (source: SourceFile, name: string) => PackageBinding | undefined;
 
@@ -152,11 +163,13 @@ type KnownExport = { readonly binding: PackageBinding | undefined; };
 const knownExports = new WeakMap<SourceFile, Map<string, KnownExport>>();
 
 export function packageExportBinding(source: SourceFile, name: string): PackageBinding | undefined {
-    const exports = knownExports.get(source) ?? new Map<string, KnownExport>();
-    knownExports.set(source, exports);
-    const known = exports.get(name) ?? { binding: exportBindingWithin(source, name, 0) };
-    exports.set(name, known);
-    return known.binding;
+    const exports = computeOnce(knownExports, source, function (): Map<string, KnownExport> {
+        return new Map();
+    });
+    return computeOnce(exports, name, function () {
+        return { binding: exportBindingWithin(source, name, 0) };
+    })
+        .binding;
 }
 
 type ExportNames = readonly string[] | undefined;
@@ -262,9 +275,10 @@ function sortedExportNames(source: SourceFile): ExportNames {
 }
 
 export function packageExportNames(source: SourceFile): ExportNames {
-    const known = knownExportNames.get(source) ?? { names: sortedExportNames(source) };
-    knownExportNames.set(source, known);
-    return known.names;
+    return computeOnce(knownExportNames, source, function () {
+        return { names: sortedExportNames(source) };
+    })
+        .names;
 }
 
 export function isPackageSource(source: SourceFile): boolean {

@@ -133,6 +133,29 @@ suite('runtime preparation convergence', function () {
             assert.strictEqual(source.getVariableDeclarationOrThrow('value').getInitializerOrThrow().getText(), '(42)');
         });
 
+        for (
+            const [ description, content, expected ] of [
+                [
+                    'reduces object bindings that nothing reads',
+                    'const {value}={value:unknown()};export{};',
+                    '(unknown());export{};'
+                ],
+                [
+                    'removes arguments that the callee ignores',
+                    'function effect(unused){console.log("effect");}export const value=effect(42);',
+                    'function effect(unused){console.log("effect");}export const value=effect();'
+                ]
+            ] as const
+        ) {
+            test(description, function () {
+                const source = createProject().createSourceFile('index.js', content);
+                prepareResolvedRuntimeSource(createSourcePreparation(source), undefined, function () {
+                    return false;
+                });
+                assert.strictEqual(source.getFullText(), expected);
+            });
+        }
+
         test('folds local calls before reachability analysis', function () {
             const source = createProject().createSourceFile(
                 'index.js',

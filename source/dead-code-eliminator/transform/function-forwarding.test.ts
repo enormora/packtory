@@ -185,6 +185,11 @@ suite('function forwarding proofs', function () {
         );
     });
 
+    test('depends directly on the defining module of the redirected request', function () {
+        const [ entry ] = bypassFunctionForwarding(loadModules({ 'index.js': request, ...forwardingFiles }));
+        assert.deepStrictEqual(entry?.resource.directDependencies, new Set([ 'lib/read.js' ]));
+    });
+
     test('retains a request without a resolved artifact reference', function () {
         const loaded = loadModules({ 'index.js': request, ...forwardingFiles }).map(function (entry) {
             return entry.sourceFile !== undefined && entry.resource.fileDescription.targetFilePath === 'index.js'

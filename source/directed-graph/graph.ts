@@ -70,12 +70,12 @@ function detectGraphCycles<TNode>(
 type TopologyCandidate<TNode> = {
     readonly node: TNode;
     readonly registrationOrder: number;
-    readonly prerequisites: readonly TopologyCandidate<TNode>[];
+    readonly openPrerequisites: ReadonlySet<TopologyCandidate<TNode>>;
     readonly consumers: readonly TopologyCandidate<TNode>[];
     readonly bindPrerequisites: (candidateFor: (node: TNode) => TopologyCandidate<TNode>) => void;
     readonly recordConsumer: (consumer: TopologyCandidate<TNode>) => void;
     readonly isReady: () => boolean;
-    readonly completePrerequisite: () => boolean;
+    readonly completePrerequisite: (prerequisite: TopologyCandidate<TNode>) => boolean;
 };
 
 function createTopologyCandidate<TNode>(
@@ -84,17 +84,16 @@ function createTopologyCandidate<TNode>(
     prerequisiteNodes: readonly TNode[]
 ): TopologyCandidate<TNode> {
     const consumers: TopologyCandidate<TNode>[] = [];
-    const prerequisites: TopologyCandidate<TNode>[] = [];
-    let remaining = prerequisiteNodes.length;
+    const openPrerequisites = new Set<TopologyCandidate<TNode>>();
     const candidate: TopologyCandidate<TNode> = {
         node,
         registrationOrder,
-        prerequisites,
+        openPrerequisites,
         consumers,
         bindPrerequisites(candidateFor) {
             for (const prerequisiteNode of prerequisiteNodes) {
                 const prerequisite = candidateFor(prerequisiteNode);
-                prerequisites.push(prerequisite);
+                openPrerequisites.add(prerequisite);
                 prerequisite.recordConsumer(candidate);
             }
         },
@@ -102,11 +101,11 @@ function createTopologyCandidate<TNode>(
             consumers.push(consumer);
         },
         isReady() {
-            return remaining === 0;
+            return openPrerequisites.size === 0;
         },
-        completePrerequisite() {
-            remaining -= 1;
-            return remaining === 0;
+        completePrerequisite(prerequisite) {
+            openPrerequisites.delete(prerequisite);
+            return openPrerequisites.size === 0;
         }
     };
     return candidate;
@@ -143,9 +142,9 @@ function nextTopologicalGeneration<TNode>(
     generation: NonEmptyGeneration<TopologyCandidate<TNode>>
 ): readonly TopologyCandidate<TNode>[] {
     const ready = new Set<TopologyCandidate<TNode>>();
-    for (const { consumers } of generation) {
-        for (const consumer of consumers) {
-            if (consumer.completePrerequisite()) {
+    for (const prerequisite of generation) {
+        for (const consumer of prerequisite.consumers) {
+            if (consumer.completePrerequisite(prerequisite)) {
                 ready.add(consumer);
             }
         }
@@ -155,31 +154,23 @@ function nextTopologicalGeneration<TNode>(
     });
 }
 
-type TopologicalLayers<TNode> = {
-    readonly generations: DependencyGenerations<TNode>;
-    readonly unscheduled: ReadonlySet<TopologyCandidate<TNode>>;
-};
-
 function collectTopologicalLayers<TNode>(
     candidates: readonly TopologyCandidate<TNode>[]
-): TopologicalLayers<TNode> {
-    const unscheduled = new Set(candidates);
+): DependencyGenerations<TNode> {
     let generation: readonly TopologyCandidate<TNode>[] = candidates.filter(function (candidate) {
         return candidate.isReady();
     });
-    const generations = candidates.reduce<NonEmptyGeneration<TNode>[]>(function (layers) {
+    return candidates.reduce<NonEmptyGeneration<TNode>[]>(function (layers) {
         if (!hasAtLeast(generation, 1)) {
             return layers;
         }
 
         layers.push(map(generation, function (candidate) {
-            unscheduled.delete(candidate);
             return candidate.node;
         }));
         generation = nextTopologicalGeneration(generation);
         return layers;
     }, []);
-    return { generations, unscheduled };
 }
 
 export function dependencyTopologyOf<TNode>(
@@ -198,9 +189,9 @@ export function dependencyTopologyOf<TNode>(
     nameOf: (node: TNode) => string
 ): Result<DependencyGenerations<TNode>, DependencyTopologyIssues> {
     const { candidates, initial } = topologyCandidates(nodes, prerequisitesFor);
-    const { generations, unscheduled } = collectTopologicalLayers(candidates);
-    const cycles = detectGraphCycles(initial.intersection(unscheduled), function ({ prerequisites }) {
-        return prerequisites;
+    const generations = collectTopologicalLayers(candidates);
+    const cycles = detectGraphCycles(initial, function ({ openPrerequisites }) {
+        return Array.from(openPrerequisites);
     });
     if (hasAtLeast(cycles, 1)) {
         return Result.err(map(cycles, function (cycle) {

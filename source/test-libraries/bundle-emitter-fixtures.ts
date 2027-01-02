@@ -2,11 +2,10 @@ import assert from 'node:assert';
 import { fake, type SinonSpy } from 'sinon';
 import { Maybe } from 'true-myth';
 import { createBundleEmitter, type BundleEmitter, type BundleEmitterDependencies } from '../bundle-emitter/emitter.ts';
-import { createTarballBuilder } from '../tar/tarball-builder.ts';
 import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
 import { versionedBundleWithManifest } from './bundle-fixtures.ts';
 import { buildSoftwareBillOfMaterialsFixtureContent } from './software-bill-of-materials-fixtures.ts';
-import { emptyTarball, tarballWithOneFile } from './tarball-fixtures.ts';
+import { emptyTarball, packIntoTarball, tarballWithOneFile } from './tarball-fixtures.ts';
 
 export const registrySettings = { authentication: { type: 'bearer-token', token: 'the-token' } } as const;
 
@@ -154,7 +153,7 @@ export async function runSoftwareBillOfMaterialsComparison(
     previousSoftwareBillOfMaterials: string,
     currentSoftwareBillOfMaterials: string
 ): Promise<boolean> {
-    const previousTarball = await createTarballBuilder().build([
+    const previousTarball = await packIntoTarball([
         {
             filePath: 'software-bill-of-materials.cyclonedx.json',
             content: previousSoftwareBillOfMaterials,

@@ -14,21 +14,12 @@ export type AggregatorState = {
 
 type ReportHandlers = { [TName in keyof Events]: (payload: Events[TName]) => void; };
 
-function getOrCreate(state: AggregatorState, packageName: string): PackageReport {
-    let entry = state.packages.get(packageName);
-    if (entry === undefined) {
-        entry = createEmptyPackageReport();
-        state.packages.set(packageName, entry);
-    }
-    return entry;
-}
-
 function updatePackage(
     state: AggregatorState,
     packageName: string,
     update: (entry: PackageReport) => PackageReport
 ): void {
-    state.packages.set(packageName, update(getOrCreate(state, packageName)));
+    state.packages.set(packageName, update(state.packages.get(packageName) ?? createEmptyPackageReport()));
 }
 
 function createInputReportHandlers(

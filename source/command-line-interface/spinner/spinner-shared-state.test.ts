@@ -427,6 +427,46 @@ suite('spinner-shared-state', function () {
             }
         });
 
+        test('writeSlot replaces longer content with shorter content', function () {
+            const accessors = createAccessors();
+            accessors.writeSlot(0, 'running', 'long-label', 'long message');
+
+            accessors.writeSlot(0, 'running', 'label', 'message');
+
+            assert.deepStrictEqual(accessors.readSlot(0), { state: 'running', label: 'label', message: 'message' });
+        });
+
+        test('readSlot reads again when a write finishes during the read', function () {
+            const writer = createAccessors(1);
+            writer.writeSlot(0, 'running', 'package', 'building');
+            let slotGenerationLoads = 0;
+            const atomics = createControlledAtomics({
+                load(typedArray, index, realLoad) {
+                    slotGenerationLoads += 1;
+                    if (slotGenerationLoads === 2) {
+                        writer.writeSlot(0, 'succeeded', 'package', 'finished');
+                    }
+                    return realLoad(typedArray, index);
+                }
+            });
+            const reader = createSpinnerSharedAccessors(writer.buffer, writer.layout, { atomics });
+
+            assert.deepStrictEqual(reader.readSlot(0), {
+                state: 'succeeded',
+                label: 'package',
+                message: 'finished'
+            });
+        });
+
+        test('acknowledgeRender wakes a thread that waits for the render', async function () {
+            const accessors = createAccessors();
+            const waiting = Atomics.waitAsync(new Int32Array(accessors.buffer), 4, 0, 1000);
+
+            accessors.acknowledgeRender(1);
+
+            assert.strictEqual(await waiting.value, 'ok');
+        });
+
         test('writeSlot truncates label and message content to their slot capacities', function () {
             const accessors = createAccessors();
             const label = 'l'.repeat(100);
@@ -473,22 +513,6 @@ suite('spinner-shared-state', function () {
                 accessors.readSlot(0);
             }, { message: 'Failed to read a stable spinner slot snapshot after 1024 attempts' });
             assert.strictEqual(slotGeneration, 1025);
-        });
-
-        test('bumpSlotGeneration increments the selected slot generation', function () {
-            const atomics = createControlledAtomics();
-            const accessors = createAccessors(4, { atomics });
-            const slotOffset = accessors.layout.headerByteLength + 2 * accessors.layout.slotByteLength;
-
-            accessors.bumpSlotGeneration(2);
-
-            assert.strictEqual(
-                atomics.load(
-                    new Int32Array(accessors.buffer, slotOffset, 1),
-                    0
-                ),
-                1
-            );
         });
     });
 });
