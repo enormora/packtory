@@ -133,7 +133,7 @@
             "katex": "0.19.5"
         },
         "mocha@11.8.0": {
-            "diff": "8.0.3",
+            "diff": "10.0.1",
             "glob": "15.0.20",
             "serialize-javascript": "7.1.4"
         },
