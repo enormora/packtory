@@ -1,7 +1,7 @@
 import { Maybe } from 'true-myth';
 import { noPublication } from '../bundle-emitter/publication-outcome.ts';
 import type { ValidConfigurationResult } from '../configuration/validation.ts';
-import type { PublishableBuildResult } from '../packtory/package-publication.ts';
+import type { PreparedBuildResult, PublishableBuildResult } from '../packtory/package-publication.ts';
 import type { PreparedReleasePackage, PublishStageResult } from '../packtory/stages/publish-stage.ts';
 import { analyzedBundle, versionedBundleWithManifest } from './bundle-fixtures.ts';
 import {
@@ -58,6 +58,10 @@ export function resolvedPublishPackageFixture(name: string): ResolvedPackageForB
         resolveOptions: { ...createResolveOptions(), name },
         packagePlan: generation[0].packagePlan
     };
+}
+
+export function prepareReleasePackageFixture(result: PreparedBuildResult): PreparedReleasePackage {
+    return { result, resolvedPackage: resolvedPublishPackageFixture(result.bundle.name) };
 }
 
 export function versionedPublishBundleFixture(name: string, version: string): BuildAndPublishResult['bundle'] {
