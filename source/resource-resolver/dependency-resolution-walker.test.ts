@@ -3,8 +3,13 @@ import { suite, test } from 'mocha';
 import { Maybe } from 'true-myth';
 import { createDependencyGraph, type DependencyGraph } from '../dependency-scanner/dependency-graph.ts';
 import type { DependencyScanner } from '../dependency-scanner/scanner.ts';
+import { withPromiseDeadline } from '../test-libraries/promise-with-deadline.ts';
 import { createBundleFileLocations } from './content.ts';
 import { resolveDependenciesForAllRoots, type RootScanRequest } from './dependency-resolution-walker.ts';
+
+async function withinDeadline<Resolution>(resolution: Promise<Resolution>): Promise<Resolution> {
+    return withPromiseDeadline(resolution, 'root resolution', 1000);
+}
 
 type ScanCall = {
     readonly entries: readonly string[];
@@ -98,12 +103,12 @@ function scannedRootFile(file: ScannedRootFile): ScannedRootFile {
 suite('dependency-resolution-walker', function () {
     test('retains JSON roots without scanning them as code', async function () {
         const { scanner, calls } = trackingScanner();
-        const { loadRoots, ...result } = await resolveDependenciesForAllRoots(
+        const { loadRoots, ...result } = await withinDeadline(resolveDependenciesForAllRoots(
             scanner,
             optionsForRoots({ config: { json: '/source/config.json' } }),
             [],
             createBundleFileLocations('/source')
-        );
+        ));
         const json = {
             filePath: '/source/config.json',
             targetFilePath: 'config.json',
@@ -124,12 +129,12 @@ suite('dependency-resolution-walker', function () {
             '/source/index.d.ts',
             graphWithFiles('/source/index.d.ts', [ '/source/settings.d.ts' ])
         ] ]);
-        const result = await resolveDependenciesForAllRoots(
+        const result = await withinDeadline(resolveDependenciesForAllRoots(
             scanner,
             optionsForRoots({ types: { declarationFile: '/source/index.d.ts' } }),
             [],
             createBundleFileLocations('/source')
-        );
+        ));
         assert.deepStrictEqual(calls, [ { entries: [ '/source/index.d.ts' ], resolveDeclarationFiles: true } ]);
         const roots = await result.loadRoots(scannedRootFile);
         assert.strictEqual(roots.types?.declarationFile, result.localFiles[0]);
@@ -143,7 +148,7 @@ suite('dependency-resolution-walker', function () {
 
     test('resolveDependenciesForAllRoots scans every root js entry once', async function () {
         const { scanner, calls } = trackingScanner();
-        await resolveDependenciesForAllRoots(
+        await withinDeadline(resolveDependenciesForAllRoots(
             scanner,
             optionsForRoots({
                 main: { javaScript: '/source/index.js' },
@@ -151,7 +156,7 @@ suite('dependency-resolution-walker', function () {
             }),
             [],
             createBundleFileLocations('/source')
-        );
+        ));
 
         assert.deepStrictEqual(
             calls
@@ -167,12 +172,12 @@ suite('dependency-resolution-walker', function () {
 
     test('resolveDependenciesForAllRoots also scans the declaration entry with resolveDeclarationFiles=true when present', async function () {
         const { scanner, calls } = trackingScanner();
-        await resolveDependenciesForAllRoots(
+        await withinDeadline(resolveDependenciesForAllRoots(
             scanner,
             optionsForRoots({ main: { javaScript: '/source/index.js', declarationFile: '/source/index.d.ts' } }),
             [],
             createBundleFileLocations('/source')
-        );
+        ));
 
         assert.deepStrictEqual(calls, [
             { entries: [ '/source/index.js' ], resolveDeclarationFiles: false },
@@ -186,12 +191,12 @@ suite('dependency-resolution-walker', function () {
             [ '/source/internal.d.ts', graphWithFiles('/source/internal.d.ts', []) ]
         ]);
 
-        const result = await resolveDependenciesForAllRoots(
+        const result = await withinDeadline(resolveDependenciesForAllRoots(
             scanner,
             optionsForRoots({ main: { javaScript: '/source/index.js', declarationFile: '/source/index.d.ts' } }),
             [],
             createBundleFileLocations('/source')
-        );
+        ));
         const indexFile = result.localFiles.find(function (localFile) {
             return localFile.filePath === '/source/index.js';
         });
@@ -209,7 +214,7 @@ suite('dependency-resolution-walker', function () {
 
     test('resolveDependenciesForAllRoots scans a shared declaration root once', async function () {
         const { scanner, calls } = trackingScanner();
-        await resolveDependenciesForAllRoots(
+        await withinDeadline(resolveDependenciesForAllRoots(
             scanner,
             optionsForRoots({
                 main: { javaScript: '/source/index.js', declarationFile: '/source/shared.d.ts' },
@@ -217,7 +222,7 @@ suite('dependency-resolution-walker', function () {
             }),
             [],
             createBundleFileLocations('/source')
-        );
+        ));
 
         assert.deepStrictEqual(calls, [
             { entries: [ '/source/index.js', '/source/other.js' ], resolveDeclarationFiles: false },
@@ -230,12 +235,12 @@ suite('dependency-resolution-walker', function () {
             [ '/source/index.js', graphWithFiles('/source/index.js', []) ]
         ]);
 
-        await resolveDependenciesForAllRoots(
+        await withinDeadline(resolveDependenciesForAllRoots(
             scanner,
             optionsForRoots({ main: { javaScript: '/source/index.js', declarationFile: '/source/types.d.ts' } }),
             [],
             createBundleFileLocations('/source')
-        );
+        ));
 
         assert.deepStrictEqual(calls, [
             { entries: [ '/source/index.js' ], resolveDeclarationFiles: false },
@@ -248,12 +253,12 @@ suite('dependency-resolution-walker', function () {
             [ '/source/index.js', graphWithFiles('/source/index.js', [ '/source/internal.js' ]) ]
         ]);
 
-        await resolveDependenciesForAllRoots(
+        await withinDeadline(resolveDependenciesForAllRoots(
             scanner,
             optionsForRoots({ main: { javaScript: '/source/index.js' } }),
             [],
             createBundleFileLocations('/source')
-        );
+        ));
 
         assert.deepStrictEqual(calls, [ { entries: [ '/source/index.js' ], resolveDeclarationFiles: false } ]);
     });
@@ -264,7 +269,7 @@ suite('dependency-resolution-walker', function () {
             [ '/source/internal.d.ts', graphWithFiles('/source/internal.d.ts', []) ]
         ]);
 
-        await resolveDependenciesForAllRoots(
+        await withinDeadline(resolveDependenciesForAllRoots(
             scanner,
             optionsForRoots({
                 main: { javaScript: '/source/index.js', declarationFile: '/source/index.d.ts' },
@@ -272,7 +277,7 @@ suite('dependency-resolution-walker', function () {
             }),
             [ '/source/internal.d.ts' ],
             createBundleFileLocations('/source')
-        );
+        ));
 
         assert.deepStrictEqual(calls, [
             { entries: [ '/source/index.js', '/source/other.js' ], resolveDeclarationFiles: false },

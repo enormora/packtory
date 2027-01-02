@@ -2,9 +2,8 @@ import assert from 'node:assert';
 import { suite, test } from 'mocha';
 import { fake, type SinonSpy } from 'sinon';
 import { Maybe } from 'true-myth';
-import { createTarballBuilder } from '../tar/tarball-builder.ts';
 import { versionedBundleWithManifest } from '../test-libraries/bundle-fixtures.ts';
-import { emptyTarball } from '../test-libraries/tarball-fixtures.ts';
+import { emptyTarball, packIntoTarball } from '../test-libraries/tarball-fixtures.ts';
 import type { VersionedBundleWithManifest } from '../version-manager/versioned-bundle.ts';
 import { createBundleEmitter, type BundleEmitter, type BundleEmitterDependencies } from './emitter.ts';
 
@@ -166,7 +165,7 @@ suite('emitter publish', function () {
     });
 
     test('checkBundleAlreadyPublished() ignores gitHead-only manifest differences', async function () {
-        const previousTarball = await createTarballBuilder().build([
+        const previousTarball = await packIntoTarball([
             {
                 filePath: 'package/package.json',
                 content: '{"name":"the-name","version":"1.0.0","gitHead":"old"}',

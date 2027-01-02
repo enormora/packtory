@@ -4,6 +4,7 @@ import zlib from 'node:zlib';
 import { suite, test } from 'mocha';
 import tar from 'tar-stream';
 import { assertDefined } from '../test-libraries/deep-subset-assertion.ts';
+import { withPromiseDeadline } from '../test-libraries/promise-with-deadline.ts';
 import { createPlaceholderTarballBuilder, type PlaceholderTarballBuilder } from './placeholder-tarball.ts';
 
 type PlaceholderTarballInput = Parameters<PlaceholderTarballBuilder['build']>[0];
@@ -59,11 +60,18 @@ function buildInput(overrides: Partial<PlaceholderTarballInput> = {}): Placehold
     };
 }
 
+async function buildWithinDeadline(
+    builder: PlaceholderTarballBuilder,
+    input: PlaceholderTarballInput
+): Promise<Buffer> {
+    return withPromiseDeadline(builder.build(input), 'placeholder tarball', 1000);
+}
+
 suite('placeholder-tarball', function () {
     test('emits a gzipped tarball with the package.json and readme.md under the package/ prefix', async function () {
         const builder = createPlaceholderTarballBuilder({ createGzip: zlib.createGzip, createPack: tar.pack });
 
-        const tarball = await builder.build(buildInput());
+        const tarball = await buildWithinDeadline(builder, buildInput());
         const entries = await extractTarball(tarball);
 
         const entryNames = entries.map(function (entry) {
@@ -75,7 +83,8 @@ suite('placeholder-tarball', function () {
     test('serializes the manifest as JSON with a trailing newline', async function () {
         const builder = createPlaceholderTarballBuilder({ createGzip: zlib.createGzip, createPack: tar.pack });
 
-        const tarball = await builder.build(
+        const tarball = await buildWithinDeadline(
+            builder,
             buildInput({
                 manifest: {
                     name: '@scope/example',
@@ -106,7 +115,7 @@ suite('placeholder-tarball', function () {
         const builder = createPlaceholderTarballBuilder({ createGzip: zlib.createGzip, createPack: tar.pack });
         const readmeContent = '# Title\n\nBody text.\n';
 
-        const tarball = await builder.build(buildInput({ readmeContent }));
+        const tarball = await buildWithinDeadline(builder, buildInput({ readmeContent }));
         const entries = await extractTarball(tarball);
         const readmeEntry = entries.find(function (entry) {
             return entry.name === 'package/readme.md';
@@ -119,7 +128,7 @@ suite('placeholder-tarball', function () {
     test('normalizes the gzip header operating-system byte to "unknown" for reproducible output', async function () {
         const builder = createPlaceholderTarballBuilder({ createGzip: zlib.createGzip, createPack: tar.pack });
 
-        const tarball = await builder.build(buildInput());
+        const tarball = await buildWithinDeadline(builder, buildInput());
         const gzipOperatingSystemByteIndex = 9;
         const unknownOperatingSystemFlag = 255;
 
