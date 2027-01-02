@@ -101,7 +101,7 @@
         "rust-just": "1.60.0",
         "sinon": "22.1.0",
         "tinybench": "6.2.6",
-        "tstyche": "7.2.5",
+        "tstyche": "8.1.2",
         "typescript": "6.0.3",
         "undici": "7.30.5",
         "verdaccio": "7.2.1",
